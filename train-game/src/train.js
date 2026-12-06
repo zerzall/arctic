@@ -6,6 +6,7 @@ import { makeFrame } from './track.js';
 import * as MD from './models.js';
 import { RouteMap } from './routemap.js';
 import { ZONES } from './config.js';
+import { patch, annotateTrain } from './props.js';
 
 export const GAP = 1.0;
 const WHEEL_R = 0.46;
@@ -19,8 +20,12 @@ const ZONE_SPEED = [26, 24, 24, 29, 25, 21, 23, 19];
 /** Lambert + a warm "inside the carriage" ambient that fades in when the camera is in the train. */
 export function makeTrainMaterial() {
   const uni = { uInterior: { value: 0 }, uWarm: { value: new THREE.Color(1.0, 0.84, 0.6) } };
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // wood grain and soft mottling on the bodywork come from the shared prop detail patch
+  const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), { ao: false, detail: true });
+  const detailCompile = m.onBeforeCompile;
+  m.customProgramCacheKey = () => 'train-clearcoat-detail';
   m.onBeforeCompile = (sh) => {
+    detailCompile(sh);
     sh.uniforms.uInterior = uni.uInterior;
     sh.uniforms.uWarm = uni.uWarm;
     sh.fragmentShader =
@@ -132,7 +137,7 @@ function makeCanvas(w, h) {
   const ctx = cv.getContext('2d');
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 16;
   return { cv, ctx, tex };
 }
 
@@ -235,7 +240,9 @@ export class Train {
       const group = new THREE.Group();
       group.name = def.name;
       group.matrixAutoUpdate = false;
-      const lit = new THREE.Mesh(def.b.build(), this.mat);
+      const litGeo = def.b.build();
+      annotateTrain(litGeo);
+      const lit = new THREE.Mesh(litGeo, this.mat);
       lit.castShadow = true; lit.receiveShadow = true;
       const glow = new THREE.Mesh(def.g.build(), MAT.glow);
       group.add(lit, glow);

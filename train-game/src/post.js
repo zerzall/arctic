@@ -81,6 +81,8 @@ uniform float uTime;
 uniform float uAspect;
 uniform vec3 uShadow;
 uniform vec3 uHigh;
+uniform vec2 uTexel;
+uniform float uSharp;
 varying vec2 vUv;
 
 float hash12(vec2 p) {
@@ -91,6 +93,18 @@ float hash12(vec2 p) {
 
 void main() {
   vec3 c = texture2D(tScene, vUv).rgb;
+  if (uSharp > 0.0) {
+    // contrast adaptive sharpening (after AMD CAS): crisper edges without halos, strongest where there is headroom
+    vec3 b = texture2D(tScene, vUv + vec2(0.0, -uTexel.y)).rgb;
+    vec3 d = texture2D(tScene, vUv + vec2(-uTexel.x, 0.0)).rgb;
+    vec3 f = texture2D(tScene, vUv + vec2(uTexel.x, 0.0)).rgb;
+    vec3 h = texture2D(tScene, vUv + vec2(0.0, uTexel.y)).rgb;
+    vec3 mn = min(min(min(b, d), min(f, h)), c);
+    vec3 mx = max(max(max(b, d), max(f, h)), c);
+    vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
+    vec3 w = amp * (-1.0 / mix(8.0, 5.0, clamp(uSharp, 0.0, 1.0)));
+    c = (c + (b + d + f + h) * w) / (1.0 + 4.0 * w);
+  }
   c += texture2D(tBloom, vUv).rgb * uBloom;
   // split toning: shadows lean towards the sky, highlights towards the sun
   float l = dot(clamp(c, 0.0, 1.0), vec3(0.2126, 0.7152, 0.0722));
@@ -129,6 +143,7 @@ export class Post {
     /** values that follow the atmosphere, set by setAtmosphere() */
     this.p = { bloom: 0.5, sat: 1.05, contrast: 0.12, vig: 0.2 };
     this.threshold = 1.0;
+    this.sharp = 0.3;
     this.knee = 0.18;
     renderer.info.autoReset = false;
 
@@ -146,7 +161,7 @@ export class Post {
     this.mComp = new THREE.ShaderMaterial({
       uniforms: {
         tScene: { value: null }, tBloom: { value: null }, uBloom: { value: 0.5 }, uSat: { value: 1 }, uContrast: { value: 0 }, uVig: { value: 0.2 },
-        uTime: { value: 0 }, uAspect: { value: 1.6 }, uShadow: { value: new THREE.Color(1, 1, 1) }, uHigh: { value: new THREE.Color(1, 1, 1) },
+        uTime: { value: 0 }, uAspect: { value: 1.6 }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: 0.3 }, uShadow: { value: new THREE.Color(1, 1, 1) }, uHigh: { value: new THREE.Color(1, 1, 1) },
       },
       vertexShader: VERT, fragmentShader: COMP_FRAG, depthTest: false, depthWrite: false, toneMapped: false,
     });
@@ -155,6 +170,8 @@ export class Post {
     this.fsScene = new THREE.Scene();
     this.fsScene.add(this.quad);
   }
+
+  setSharpness(k) { this.sharp = k; }
 
   /** 0 = off (render straight to the canvas), 1 = 2x MSAA + 4 bloom levels, 2 = 4x MSAA + 5 bloom levels */
   setLevel(level) {
@@ -260,6 +277,8 @@ export class Post {
     U.uVig.value = this.p.vig;
     U.uTime.value = time;
     U.uAspect.value = this.w / this.h;
+    U.uTexel.value.set(1 / this.w, 1 / this.h);
+    U.uSharp.value = this.sharp;
     r.setRenderTarget(null);
     r.render(this.fsScene, this.cam);
   }

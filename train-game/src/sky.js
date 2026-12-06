@@ -235,8 +235,9 @@ export class Sky {
     this.shadowExtent = 62;
     sc.left = -this.shadowExtent; sc.right = this.shadowExtent; sc.top = this.shadowExtent; sc.bottom = -this.shadowExtent;
     sc.near = 5; sc.far = 420;
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.04;
+    this.sun.shadow.bias = -0.0003;
+    this.sun.shadow.normalBias = 0.035;
+    this.sun.shadow.radius = 1.7; // soft edges even where a shadow texel is bigger than a screen pixel
     scene.add(this.sun, this.sun.target);
 
     scene.fog = new THREE.Fog(0xcde4f6, 30, 460);

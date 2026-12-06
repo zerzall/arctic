@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { SEA_Y } from './config.js';
 import { CHUNK, buildChunkGeometry, buildWaterGeometry, terrainMaterial, makeWaterMaterial } from './terrain.js';
 import { buildProps, applyLOD } from './scenery.js';
-import { propUniforms } from './props.js';
+import { propUniforms, coverUniforms } from './props.js';
+import { buildCover, applyCoverLOD } from './cover.js';
 import { buildTrackSegment, SEG } from './trackmesh.js';
 import { Features } from './features.js';
 
@@ -34,6 +35,39 @@ export class World {
 
   setQuality(q) {
     this.q = q;
+    coverUniforms.uFade.value.set(q.cover * 0.6, q.cover);
+    // a lower level has less cover: drop what exists, it is rebuilt at the new density as the camera needs it
+    for (const rec of this.chunks.values()) this.dropCover(rec);
+  }
+
+  dropCover(rec) {
+    if (!rec.cover) return;
+    rec.root.remove(rec.cover);
+    for (const m of rec.cover.children) m.dispose();
+    rec.cover = null;
+  }
+
+  /** Distance in the ground plane from a point to a chunk's footprint. */
+  chunkDist(rec, pos) {
+    const x0 = rec.cx * CHUNK, z0 = rec.cz * CHUNK;
+    const dx = Math.max(x0 - pos.x, 0, pos.x - (x0 + CHUNK)), dz = Math.max(z0 - pos.z, 0, pos.z - (z0 + CHUNK));
+    return Math.sqrt(dx * dx + dz * dz);
+  }
+
+  /** Build the ground cover of the nearest chunk that lacks it, if the camera can see that far. */
+  buildNearCover(pos) {
+    const range = this.q.cover;
+    if (!range) return false;
+    let best = null, bd = Infinity;
+    for (const rec of this.chunks.values()) {
+      if (rec.cover) continue;
+      const d = this.chunkDist(rec, pos);
+      if (d < range && d < bd) { bd = d; best = rec; }
+    }
+    if (!best) return false;
+    best.cover = buildCover(best.data, this.field, this.q);
+    best.root.add(best.cover);
+    return true;
   }
 
   makeChunk(cx, cz) {
@@ -71,7 +105,7 @@ export class World {
     root.add(props);
     this.root.add(root);
     const rec = {
-      cx, cz, root, mesh, props, waters,
+      cx, cz, root, mesh, props, waters, data, cover: null,
       center: new THREE.Vector3(cxm, (data.minH + data.maxH) / 2, czm),
     };
     this.chunks.set(cx + ',' + cz, rec);
@@ -80,6 +114,7 @@ export class World {
   }
 
   disposeChunk(rec) {
+    this.dropCover(rec);
     this.root.remove(rec.root);
     rec.mesh.geometry.dispose();
     for (const w of rec.waters) w.geometry.dispose();
@@ -98,6 +133,7 @@ export class World {
     }
     this.updateSegments(pos, 99, 1e9);
     this.features.update(pos, 1e9);
+    while (this.buildNearCover(pos));
   }
 
   updateSegments(pos, maxBuild = 1, deadline = 0) {
@@ -166,6 +202,7 @@ export class World {
     }
 
     if (performance.now() - t0 < budgetMs) this.updateSegments(pos, 1);
+    if (performance.now() - t0 < budgetMs * 0.75) this.buildNearCover(pos);
     this.features.update(pos, budgetMs - (performance.now() - t0));
 
     // level of detail on props
@@ -174,6 +211,11 @@ export class World {
         const dx = rec.center.x - pos.x, dz = rec.center.z - pos.z;
         const dist = Math.sqrt(dx * dx + dz * dz);
         applyLOD(rec.props, dist, this.q);
+        if (rec.cover) {
+          // chunks the camera has left far behind give their cover back
+          if (this.chunkDist(rec, pos) > this.q.cover + 50) this.dropCover(rec);
+          else applyCoverLOD(rec.cover, pos.x, pos.z, this.q.cover);
+        }
         rec.root.visible = dist < (R + 0.8) * CHUNK;
       }
     }

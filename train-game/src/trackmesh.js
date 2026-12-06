@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, MAT, mulberry32, hash2, mod, lerp, col } from './util.js';
 import { makeFrame, GAUGE } from './track.js';
+import { groundDetail, BUMP_GLSL } from './detail.js';
 
 export const SEG = 100;
 const SLEEPER_STEP = 0.72;
@@ -23,6 +24,36 @@ const C_SNOW = new THREE.Color(0xf4f8ff);
 const C_WIRE = new THREE.Color(0x20232a);
 const tmp = new THREE.Color();
 
+// Ballast gets a gravel texture: its vertices are flagged in the aBal attribute (see buildTrackSegment).
+const trackMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+trackMaterial.onBeforeCompile = (sh) => {
+  sh.uniforms.uDetail = { value: groundDetail() };
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float aBal;\nvarying vec3 vTP;\nvarying vec3 vTN;\nvarying float vBal;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTP = position;\nvTN = normal;\nvBal = aBal;');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', `#include <common>
+      uniform sampler2D uDetail;
+      varying vec3 vTP;
+      varying vec3 vTN;
+      varying float vBal;
+      ${BUMP_GLSL}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      // 1 = ballast stones, 2 = sleepers (wood mottling). Sampled unconditionally so the derivatives stay valid.
+      vec3 aw = pow(abs(vTN), vec3(3.0));
+      aw /= aw.x + aw.y + aw.z + 1e-4;
+      float sc = vBal > 1.5 ? 2.5 : 2.0;
+      vec4 tt = texture2D(uDetail, vTP.zy * sc) * aw.x + texture2D(uDetail, vTP.xz * sc) * aw.y + texture2D(uDetail, vTP.xy * sc) * aw.z;
+      float gBal = vBal > 1.5 ? tt.w : tt.y;
+      float isB = step(0.5, vBal);
+      float fpx = max(length(dFdx(vTP)), length(dFdy(vTP)));
+      float fBal = smoothstep(3.0, 9.0, 0.03 / max(fpx, 1e-5)) * (1.0 - step(1.5, vBal));
+      diffuseColor.rgb *= 1.0 + (gBal - 0.5) * (vBal > 1.5 ? 1.1 : 1.6) * isB;`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      normal = bumpN(-vViewPosition, normal, (gBal - 0.5) * 0.032 * fBal, 1.0);`);
+};
+trackMaterial.customProgramCacheKey = () => 'track-ballast';
+
 function pushV(b, p, n, c) {
   b.p.push(p[0], p[1], p[2]);
   b.n.push(n[0], n[1], n[2]);
@@ -33,6 +64,14 @@ function pushV(b, p, n, c) {
 function quadN(b, a, bb, c, d, n, color) {
   pushV(b, a, n, color); pushV(b, bb, n, color); pushV(b, c, n, color);
   pushV(b, a, n, color); pushV(b, c, n, color); pushV(b, d, n, color);
+}
+
+/**
+ * Same quad with the opposite winding. The track frame's right, up and forward axes form a left-handed set, so quads
+ * written for a right-handed one come out facing the wrong way and would be culled: ballast and rail tops were missing.
+ */
+function quadR(b, a, bb, c, d, n, color) {
+  quadN(b, d, c, bb, a, n, color);
 }
 
 /** Oriented box: centre, axes r,u,f (unit), half sizes. Skips the bottom face. */
@@ -86,6 +125,7 @@ export function buildTrackSegment(track, segIndex) {
   };
   const at = (F, x, y) => [F.p[0] + F.r[0] * x + F.u[0] * y, F.p[1] + F.r[1] * x + F.u[1] * y, F.p[2] + F.r[2] * x + F.u[2] * y];
 
+  const ballast = [];
   let prev = get(iStart);
   for (let i = iStart + 1; i <= iEnd; i++) {
     const cur = get(i);
@@ -93,32 +133,37 @@ export function buildTrackSegment(track, segIndex) {
     const top = tmp.copy(C_BALLAST_TOP).multiplyScalar(jit);
     const topC = new THREE.Color().copy(top);
     // ballast
+    const vb0 = b.p.length / 3;
     const A0 = at(prev, -2.95, -0.8), B0 = at(prev, -1.75, -0.22), C0 = at(prev, 1.75, -0.22), D0 = at(prev, 2.95, -0.8);
     const A1 = at(cur, -2.95, -0.8), B1 = at(cur, -1.75, -0.22), C1 = at(cur, 1.75, -0.22), D1 = at(cur, 2.95, -0.8);
-    quadN(b, B0, B1, C1, C0, prev.u, topC);
-    quadN(b, A0, A1, B1, B0, [-prev.r[0] + prev.u[0], -prev.r[1] + prev.u[1], -prev.r[2] + prev.u[2]], C_BALLAST_SIDE);
-    quadN(b, C0, C1, D1, D0, [prev.r[0] + prev.u[0], prev.r[1] + prev.u[1], prev.r[2] + prev.u[2]], C_BALLAST_SIDE);
+    quadR(b, B0, B1, C1, C0, prev.u, topC);
+    quadR(b, A0, A1, B1, B0, [-prev.r[0] + prev.u[0], -prev.r[1] + prev.u[1], -prev.r[2] + prev.u[2]], C_BALLAST_SIDE);
+    quadR(b, C0, C1, D1, D0, [prev.r[0] + prev.u[0], prev.r[1] + prev.u[1], prev.r[2] + prev.u[2]], C_BALLAST_SIDE);
+    ballast.push(vb0, b.p.length / 3);
     // rails
     for (const sx of [-1, 1]) {
       const cx = sx * GAUGE / 2;
       const o0 = at(prev, cx - 0.045, 0), o1 = at(cur, cx - 0.045, 0), i0 = at(prev, cx + 0.045, 0), i1 = at(cur, cx + 0.045, 0);
-      quadN(b, o0, o1, i1, i0, prev.u, C_RAIL_TOP);
+      quadR(b, o0, o1, i1, i0, prev.u, C_RAIL_TOP);
       const bo0 = at(prev, cx - 0.045, -0.17), bo1 = at(cur, cx - 0.045, -0.17), bi0 = at(prev, cx + 0.045, -0.17), bi1 = at(cur, cx + 0.045, -0.17);
-      quadN(b, bo0, bo1, o1, o0, [-prev.r[0], -prev.r[1], -prev.r[2]], C_RAIL_SIDE);
-      quadN(b, i0, i1, bi1, bi0, prev.r, C_RAIL_SIDE);
+      quadR(b, bo0, bo1, o1, o0, [-prev.r[0], -prev.r[1], -prev.r[2]], C_RAIL_SIDE);
+      quadR(b, i0, i1, bi1, bi0, prev.r, C_RAIL_SIDE);
     }
     prev = cur;
   }
 
   // sleepers
+  const sleepers0 = b.p.length / 3;
   const first = Math.ceil(s0 / SLEEPER_STEP);
   const last = Math.floor((s1 - 0.0001) / SLEEPER_STEP);
   for (let k = first; k <= last; k++) {
     track.frameAt(k * SLEEPER_STEP, _f);
     const c = [_f.pos.x + _f.up.x * -0.25, _f.pos.y + _f.up.y * -0.25, _f.pos.z + _f.up.z * -0.25];
     const wc = tmp.copy(C_WOOD).multiplyScalar(0.85 + hash2(k, 3) * 0.3);
-    obox(b, c, [_f.right.x, _f.right.y, _f.right.z], [_f.up.x, _f.up.y, _f.up.z], [_f.tan.x, _f.tan.y, _f.tan.z], 1.3, 0.085, 0.125, new THREE.Color().copy(wc));
+    obox(b, c, [_f.right.x, _f.right.y, _f.right.z], [_f.up.x, _f.up.y, _f.up.z], [-_f.tan.x, -_f.tan.y, -_f.tan.z], 1.3, 0.085, 0.125, new THREE.Color().copy(wc));
   }
+
+  const sleepers1 = b.p.length / 3;
 
   // poles and wires
   const zone = track.zoneAt(s0 + SEG / 2);
@@ -141,8 +186,12 @@ export function buildTrackSegment(track, segIndex) {
   }
 
   const geo = b.build();
+  const flags = new Float32Array(b.p.length / 3);
+  for (let k = 0; k < ballast.length; k += 2) flags.fill(1, ballast[k], ballast[k + 1]);
+  flags.fill(2, sleepers0, sleepers1);
+  geo.setAttribute('aBal', new THREE.BufferAttribute(flags, 1));
   const group = new THREE.Group();
-  const mesh = new THREE.Mesh(geo, MAT.lit);
+  const mesh = new THREE.Mesh(geo, trackMaterial);
   mesh.receiveShadow = true;
   mesh.castShadow = true;
   group.add(mesh);

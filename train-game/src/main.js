@@ -20,11 +20,13 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.hash.slice(1));
 
 // ------------------------------------------------------------------ quality levels
+// pr is the most pixels per CSS pixel a level may use (capped by the screen's own ratio); G.res scales it down when the GPU struggles
 const LEVELS = [
-  { name: 'low', viewChunks: 3.5, density: 0.45, shadow: 1024, extent: 46, pr: 0.8, particles: 0.4, post: 0 },
-  { name: 'med', viewChunks: 4.5, density: 0.75, shadow: 2048, extent: 58, pr: 1.15, particles: 0.7, post: 1 },
-  { name: 'high', viewChunks: 5.5, density: 1.0, shadow: 2048, extent: 62, pr: 1.75, particles: 1, post: 2 },
+  { name: 'low', viewChunks: 3.5, density: 0.45, cover: 52, shadow: 2048, extent: 34, pr: 1.5, particles: 0.4, post: 0 },
+  { name: 'med', viewChunks: 4.5, density: 0.75, cover: 76, shadow: 3072, extent: 46, pr: 2, particles: 0.7, post: 1 },
+  { name: 'high', viewChunks: 5.5, density: 1.0, cover: 100, shadow: 4096, extent: 56, pr: 2, particles: 1, post: 2 },
 ];
+const RES_MIN = 0.6;
 
 const tickPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const setLoad = (p, text) => {
@@ -40,12 +42,13 @@ function fail(msg) {
 // ------------------------------------------------------------------ globals filled in boot()
 let renderer, scene, camera, post;
 let track, field, sky, world, train, player, stars, passengers, particles, audio, ui, input;
-const quality = { viewChunks: 4.5, density: 0.75 };
+const quality = { viewChunks: 4.5, density: 0.75, cover: 76 };
 const G = {
   state: 'loading', // loading | title | play | pause
   time: 0,
   level: 1,
   autoQuality: true,
+  res: 1, // dynamic resolution scale, 1 = the level's full pixel ratio
   sens: 1,
   zoomForced: false,
   binoTimer: 0,
@@ -168,15 +171,43 @@ function guessLevel() {
   return 1;
 }
 
+function pixelRatio() {
+  return Math.max(0.5, Math.min(window.devicePixelRatio || 1, LEVELS[G.level].pr) * G.res);
+}
+
+/** Render scale below 1 is made up for with a sharpening step in the composite. */
+function sharpness() {
+  return clamp(0.32 + (1 - G.res) * 1.1, 0.32, 0.85);
+}
+
+/**
+ * Smallest render scale the current level may drop to. Resolution is the last thing given up: down to one rendered pixel
+ * per CSS pixel on any screen, and below that only on the lowest level, where nothing else is left to trade.
+ */
+function resFloor() {
+  const dpr = Math.min(window.devicePixelRatio || 1, LEVELS[G.level].pr);
+  return clamp((G.level > 0 ? 1 : 0.75) / dpr, RES_MIN, 1);
+}
+
+function applyRes(res) {
+  G.res = clamp(res, resFloor(), 1);
+  renderer.setPixelRatio(pixelRatio());
+  post.setSharpness(sharpness());
+  onResize();
+}
+
 function applyLevel(i, init = false) {
   G.level = clamp(i, 0, 2);
+  G.res = clamp(G.res, resFloor(), 1);
   const L = LEVELS[G.level];
   quality.viewChunks = L.viewChunks;
   quality.density = L.density;
+  quality.cover = L.cover;
   world.setQuality(quality);
   sky.setShadowQuality(L.shadow, L.extent);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, L.pr));
+  renderer.setPixelRatio(pixelRatio());
   post.setLevel(L.post);
+  post.setSharpness(sharpness());
   world.waterMat.uniforms.uDetail.value = G.level > 0 ? 1 : 0;
   setGlowBoost(post.enabled ? 2.6 : 1, post.enabled);
   if (stars && stars.mat.toneMapped === post.enabled) {
@@ -206,7 +237,7 @@ function wireUI() {
   ui.cb.onSens = (v) => { G.sens = v; };
   ui.cb.onQuality = (q) => {
     if (q === 'auto') { G.autoQuality = true; applyLevel(guessLevel()); }
-    else { G.autoQuality = false; applyLevel(q === 'low' ? 0 : 2); }
+    else { G.autoQuality = false; G.res = 1; applyLevel(q === 'low' ? 0 : 2); }
   };
 }
 
@@ -694,7 +725,7 @@ const frameTimes = [];
 let perfClock = 0;
 let lowTime = 0;
 let highTime = 0;
-let cooldown = 12;
+let cooldown = 8;
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -739,8 +770,18 @@ function adaptQuality(rawDt) {
   if (avg > 1 / 31) { lowTime += 1; highTime = 0; }
   else if (avg < 1 / 52) { highTime += 1; lowTime = Math.max(0, lowTime - 1); }
   else { lowTime = Math.max(0, lowTime - 1); highTime = Math.max(0, highTime - 0.5); }
-  if (lowTime >= 3 && G.level > 0 && cooldown <= 0) { applyLevel(G.level - 1); lowTime = 0; cooldown = 8; frameTimes.length = 0; }
-  else if (highTime >= 12 && G.level < 2 && cooldown <= 0) { applyLevel(G.level + 1); highTime = 0; cooldown = 20; frameTimes.length = 0; }
+  if (cooldown > 0) return;
+  // on screens denser than 1 pixel per CSS pixel, spend the surplus first (the sharpening step keeps the picture crisp);
+  // after that give up features rather than pixels, so the world never turns blocky
+  if (lowTime >= 2) {
+    if (G.res > resFloor() + 0.01) applyRes(G.res - 0.12);
+    else if (G.level > 0) { applyLevel(G.level - 1); applyRes(0.9); }
+    lowTime = 0; cooldown = 4; frameTimes.length = 0;
+  } else if (highTime >= 7) {
+    if (G.res < 0.999) applyRes(G.res + 0.08);
+    else if (G.level < 2) { applyLevel(G.level + 1); applyRes(0.86); cooldown = 6; }
+    highTime = 0; cooldown = Math.max(cooldown, 3); frameTimes.length = 0;
+  }
 }
 
 // ------------------------------------------------------------------ test and debug hooks
@@ -761,6 +802,10 @@ window.__game = {
   key(code, down = true) { if (down) input.press(code); else input.release(code); },
   tap(code) { input.tap(code); },
   render() { return renderFrame(); },
+  /** Feed the auto-quality controller synthetic frames of `dt` seconds for `seconds` seconds, for tests. */
+  adapt(dt, seconds) { for (let t = 0; t < seconds; t += dt) adaptQuality(dt); return this.perf(); },
+  /** Auto-quality bookkeeping, for tests. */
+  perf() { return { perfClock, lowTime, highTime, cooldown, frames: frameTimes.length, res: G.res, level: G.level, floor: resFloor() }; },
   info() {
     return {
       state: G.state, mode: player.mode, s: train.s, v: train.v, throttle: train.throttle, brake: train.brake, auto: train.auto,

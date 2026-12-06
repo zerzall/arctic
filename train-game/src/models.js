@@ -466,7 +466,7 @@ export function buildLocomotive() {
   P.b.box(0.1, FLOOR_Y, -0.55, 1.4, 1.55, 4.6, { side: 0x2c2f36, top: 0x3a3e47 });
   const boiler = new THREE.CylinderGeometry(0.62, 0.62, 5.1, 18);
   P.b.add(boiler, M(0.78, 2.18, 2.0, Math.PI / 2, 0, 0), (v) => (Math.abs(((v.z - 2.0) * 2.0) % 1) < 0.04 ? new THREE.Color(C.brass) : new THREE.Color(C.copper)));
-  for (const z of [-0.3, 0.9, 2.1, 3.3, 4.5]) P.b.add(new THREE.CylinderGeometry(0.645, 0.645, 0.1, 18), M(0.78, 2.18, z, Math.PI / 2, 0, 0), C.brass);
+  for (const z of [-0.3, 0.9, 2.1, 3.3, 4.4]) P.b.add(new THREE.CylinderGeometry(0.645, 0.645, 0.1, 18), M(0.78, 2.18, z, Math.PI / 2, 0, 0), C.brass);
   P.b.add(new THREE.SphereGeometry(0.62, 12, 8, 0, TAU, 0, Math.PI / 2), M(0.78, 2.18, -0.55, -Math.PI / 2, 0, 0), C.copper);
   P.colliders.push({ x0: 0.08, x1: 1.4, z0: -0.6, z1: 4.65 });
   // pipes along the ceiling and the left wall

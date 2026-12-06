@@ -188,6 +188,8 @@ export function buildProps(chunk, field, quality) {
     }
   }
 
+  chunk.blockers = coll.blockers;
+
   // turn collected instances into instanced meshes
   for (const [name, it] of coll.items) {
     if (!it.n) continue;

@@ -26,7 +26,7 @@ export const towerMaterial = (() => {
         vSeed = vec2(floor(mod(instanceMatrix[3].x * 0.173 + instanceMatrix[3].z * 0.311, 251.0)), isc.y);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uLamp;\nuniform float uHdr;\nvarying vec3 vLocal;\nvarying vec3 vNrm;\nvarying vec2 vSeed;' + HASH)
-      .replace('diffuseColor.rgb *= mix(vColor.rgb, vAccent, vAccentMask);', `diffuseColor.rgb *= mix(vColor.rgb, vAccent, vAccentMask);
+      .replace('diffuseColor.rgb *= vBase;', `diffuseColor.rgb *= vBase;
         vec3 winGlow = vec3(0.0);
         float sideFace = step(abs(vNrm.y), 0.5);
         if (sideFace > 0.5) {

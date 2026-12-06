@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { ZONE_COUNT, SEA_Y } from './config.js';
 import { noise2, fbm2, ridged2, smoothstep, clamp, lerp, hash2, HDR } from './util.js';
+import { groundDetail, BUMP_GLSL } from './detail.js';
 
 export const CHUNK = 96;
 export const CELLS = 32;
@@ -33,7 +34,7 @@ const PAL = {
 };
 
 const _c = [0, 0, 0];
-const _c2 = [0, 0, 0];
+const _c2 = [0, 0, 0, 0];
 
 export class TerrainField {
   constructor(track) {
@@ -156,6 +157,15 @@ export class TerrainField {
       }
     }
 
+    // small rolling relief (4 to 12 m across) that the broad region shapes lack, kept off the rail bed
+    {
+      const amp = w[0] * 0.55 + w[1] * 0.6 + w[2] * 0.85 + w[3] * 0.4 + w[5] * 0.3 + w[7] * 0.55;
+      if (amp > 0.001) {
+        const m = noise2(x * 0.115 + 31.7, z * 0.115 - 12.9) * 0.68 + noise2(x * 0.27 - 5.1, z * 0.27 + 44.3) * 0.32;
+        base += m * amp * smoothstep(7, 26, d);
+      }
+    }
+
     // bridges: ravines, sea crossings
     let bridgeM = 0;
     const bi = tr.bridgeInfo(s);
@@ -210,27 +220,75 @@ export class TerrainField {
   }
 
   // ----- colour -----
-  /** Writes a linear RGB colour for the vertex last evaluated by height(). */
-  colorFor(x, z, h, slope, out) {
+  /**
+   * Writes a linear RGB colour for the vertex last evaluated by height(). With `surf` it also writes how much of each
+   * detail texture (grass, soil and pebbles, rock, fine grain) the surface should show; the weights sum to 1.
+   */
+  colorFor(x, z, h, slope, out, surf) {
     const w = this.w, L = this.last;
     const n1 = noise2(x * 0.021 + 3.1, z * 0.021 + 8.2);
     const n2 = noise2(x * 0.07 - 9.4, z * 0.07 + 1.7);
     let r = 0, g = 0, b = 0, tw = 0;
+    let sg = 0, ss = 0, sr = 0, sn = 0;
     for (let i = 0; i < ZONE_COUNT; i++) {
       const wi = w[i];
       if (wi < 0.003) continue;
       this.zoneColor(i, x, z, h, slope, L, n1, n2, _c);
       r += _c[0] * wi; g += _c[1] * wi; b += _c[2] * wi; tw += wi;
+      if (surf) {
+        this.zoneSurf(i, x, z, h, slope, L, n1, n2, _c2);
+        sg += _c2[0] * wi; ss += _c2[1] * wi; sr += _c2[2] * wi; sn += _c2[3] * wi;
+      }
     }
     r /= tw; g /= tw; b /= tw;
+    sg /= tw; ss /= tw; sr /= tw; sn /= tw;
     // track verge: gravel strip beside the rails
-    const verge = (1 - smoothstep(3.2, 6.5, L.d)) * (1 - L.bridge);
+    const verge = (1 - smoothstep(2.9, 5.4, L.d)) * (1 - L.bridge);
     if (verge > 0.01) {
       r = lerp(r, PAL.gravel[0], verge * 0.8);
       g = lerp(g, PAL.gravel[1], verge * 0.8);
       b = lerp(b, PAL.gravel[2], verge * 0.8);
+      sg *= 1 - verge * 0.9; sr *= 1 - verge * 0.5; sn *= 1 - verge * 0.7;
+      ss += verge * 1.4;
     }
     out[0] = r; out[1] = g; out[2] = b;
+    if (surf) {
+      const sum = sg + ss + sr + sn;
+      if (sum < 1e-4) { surf[0] = 0; surf[1] = 0; surf[2] = 0; surf[3] = 1; } else {
+        surf[0] = sg / sum; surf[1] = ss / sum; surf[2] = sr / sum; surf[3] = sn / sum;
+      }
+    }
+  }
+
+  /** Which detail textures a region's ground is made of: out = [grass, soil, rock, grain]. */
+  zoneSurf(i, x, z, h, slope, L, n1, n2, out) {
+    const rockT = smoothstep(0.5, 0.85, slope);
+    let g = 0, s = 0, r = 0, n = 0;
+    switch (i) {
+      case 0: g = 1 - rockT; s = smoothstep(0.45, 0.8, n2) * 0.55 + 0.05; r = rockT; break;
+      case 1: g = 0.75 * (1 - rockT); s = 0.4 + smoothstep(0.1, 0.7, n2) * 0.3; r = rockT; break;
+      case 2: { const rk = smoothstep(0.55, 1.0, slope); n = 1 - rk; r = rk; s = (1 - smoothstep(4, 16, L.d)) * 0.3; break; }
+      case 3: { const rk = smoothstep(0.15, 0.55, slope); r = rk; n = (1 - rk) * 0.85; s = (1 - rk) * 0.3; break; }
+      case 4: {
+        const dep = SEA_Y - h;
+        if (dep > 0) n = 1;
+        else {
+          const above = -dep;
+          n = 0.85; s = 0.2; r = rockT;
+          g = Math.max(smoothstep(14, 40, -L.lat) * (0.5 + 0.5 * n1), smoothstep(2.5, 5, above) * 0.8);
+        }
+        break;
+      }
+      case 5: n = 0.85; s = 0.15; break;
+      case 6: {
+        if (hash2(Math.floor(x / 96), Math.floor(z / 96)) < 0.14) g = 1;
+        else { n = 0.7; s = 0.3; }
+        break;
+      }
+      case 7: g = 0.8 * (1 - rockT); s = smoothstep(0.4, 0.8, n2) * 0.4 + 0.1; r = rockT; break;
+    }
+    out[0] = g; out[1] = s; out[2] = r; out[3] = n;
+    return out;
   }
 
   zoneColor(i, x, z, h, slope, L, n1, n2, out) {
@@ -321,42 +379,47 @@ export class TerrainField {
 }
 
 // ---------- chunk meshes ----------
-const terrainMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+// Ground shading. Three taps of one tileable detail texture (broad, medium and fine scale) give grass, pebbles, rock
+// strata and grain; per-vertex weights pick which pattern a surface shows. The same height drives a screen-space bump,
+// so up close the ground catches the light unevenly. Mipmaps fade the pattern out with distance without shimmer.
+const terrainMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
 terrainMaterial.onBeforeCompile = (shader) => {
+  shader.uniforms.uDetail = { value: groundDetail() };
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec2 vWP;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position.xz;');
+    .replace('#include <common>', '#include <common>\nattribute vec4 aSurf;\nvarying vec2 vWP;\nvarying vec4 vSurf;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position.xz;\nvSurf = aSurf;');
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
+      uniform sampler2D uDetail;
       varying vec2 vWP;
-      float h21(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
-      float vn(vec2 p){
-        vec2 i = floor(p), f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
-      }
-      float tn(vec2 p){ return vn(p * 0.6) * 0.5 + vn(p * 1.7 + 11.0) * 0.3 + vn(p * 0.17 + 5.0) * 0.2; }`)
+      varying vec4 vSurf;
+      ${BUMP_GLSL}`)
     .replace(
       '#include <color_fragment>',
       `#include <color_fragment>
       float tDist = length(vViewPosition);
-      float nf = 1.0 - smoothstep(50.0, 190.0, tDist);
-      float tnv = tn(vWP);
-      diffuseColor.rgb *= 1.0 + (tnv - 0.5) * 0.46 * nf;`
+      float sA = dot(texture2D(uDetail, vWP * 0.5, 0.7), vSurf); // a touch blurred: at one texel per pixel hairlines read as noise
+      float sM = dot(texture2D(uDetail, vWP * 0.19 + vec2(0.23, 0.57), 1.6), vSurf);
+      float sAb = dot(texture2D(uDetail, vWP * 0.5, 2.0), vSurf); // blurred twin of sA: bump heights must not have pixel-sized steps
+      float sB = dot(texture2D(uDetail, vWP * 0.053 + vec2(0.37, 0.61), 4.0), vSurf);
+      float det = (sA - 0.5) + (sM - 0.5) * 1.1 + (sB - 0.5) * 1.5;
+      diffuseColor.rgb *= clamp(1.0 + det * (0.95 + 0.5 * vSurf.z), 0.45, 1.7);
+      // bright patches drift warm, shaded ones cool, so grass is not one flat green
+      diffuseColor.rgb *= 1.0 + (sB - 0.5) * vec3(0.16, 0.05, -0.2) * (vSurf.x + 0.4 * vSurf.w);`
     )
     .replace(
       '#include <normal_fragment_maps>',
       `#include <normal_fragment_maps>
       {
-        // a little micro relief so big flat triangles still catch the light unevenly
-        vec2 e = vec2(0.4, 0.0);
-        float gx = tn(vWP + e.xy) - tn(vWP - e.xy);
-        float gz = tn(vWP + e.yx) - tn(vWP - e.yx);
-        vec3 bump = (viewMatrix * vec4(-gx, 0.0, -gz, 0.0)).xyz * (1.1 * nf);
-        normal = normalize(normal + bump);
+        // rock keeps a chiselled facet look, soft ground is smooth
+        vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+        normal = normalize(mix(normal, fn, 0.1 + 0.55 * vSurf.z));
+        float bh = ((sAb - 0.5) * 0.04 + (sM - 0.5) * 0.12) * (0.8 + 1.4 * vSurf.z);
+        normal = bumpN(-vViewPosition, normal, bh, 1.0 - smoothstep(25.0, 95.0, tDist));
       }`
     );
 };
+terrainMaterial.customProgramCacheKey = () => 'terrain-detail';
 export { terrainMaterial };
 
 const WATER_VERT = /* glsl */ `
@@ -498,6 +561,7 @@ export function makeWaterMaterial() {
 }
 
 const _col = [0, 0, 0];
+const _surf = [0, 0, 0, 1];
 
 /**
  * Build the terrain geometry for chunk (cx, cz). Returns { geometry, minH, maxH, heights, water? }.
@@ -525,6 +589,7 @@ export function buildChunkGeometry(field, cx, cz) {
   const pos = new Float32Array(W * W * 3);
   const nor = new Float32Array(W * W * 3);
   const col = new Float32Array(W * W * 3);
+  const surf = new Float32Array(W * W * 4);
   let minH = 1e9, maxH = -1e9;
   for (let j = 0; j < W; j++) {
     for (let i = 0; i < W; i++) {
@@ -545,7 +610,8 @@ export function buildChunkGeometry(field, cx, cz) {
       const o = ek * 10;
       Lc.d = EX[o]; Lc.s = EX[o + 1]; Lc.ty = EX[o + 2]; Lc.lat = EX[o + 3]; Lc.flat = EX[o + 4];
       Lc.bridge = EX[o + 5]; Lc.dome = EX[o + 6]; Lc.domeId = EX[o + 7]; Lc.river = EX[o + 8]; Lc.tunnel = EX[o + 9];
-      field.colorFor(x, z, hh, slope, _col);
+      field.colorFor(x, z, hh, slope, _col, _surf);
+      surf[k * 4] = _surf[0]; surf[k * 4 + 1] = _surf[1]; surf[k * 4 + 2] = _surf[2]; surf[k * 4 + 3] = _surf[3];
       // concave ground (ditches, bank toes, cutting floors) is a touch darker, ridges a touch lighter
       const cav = ((H[ek - 1] + H[ek + 1] + H[ek - E] + H[ek + E]) * 0.25 - hh) / CELL;
       const ao = 1 - clamp(cav * 0.4, -0.05, 0.24);
@@ -570,10 +636,11 @@ export function buildChunkGeometry(field, cx, cz) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aSurf', new THREE.BufferAttribute(surf, 4));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + CHUNK / 2, (minH + maxH) / 2, z0 + CHUNK / 2), Math.hypot(CHUNK / 2, CHUNK / 2, (maxH - minH) / 2) + 2);
   g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, minH, z0), new THREE.Vector3(x0 + CHUNK, maxH, z0 + CHUNK));
-  return { geometry: g, minH, maxH, heights: H, EW, EX, x0, z0, cx, cz };
+  return { geometry: g, minH, maxH, heights: H, EW, EX, colors: col, surf, x0, z0, cx, cz };
 }
 
 /** Bilinear height sample from the extended grid of a built chunk. */
