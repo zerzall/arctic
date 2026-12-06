@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>The Grand Loop — a 3D train game</title>
+<style>
+:root {
+  --cream: #f6ecd2; --cream2: #ead9ae; --ink: #1b2430; --ink2: #2a3547; --brass: #d7ad4f; --red: #d8473a;
+  --accent: #5fb86a; --glass: rgba(16, 22, 34, 0.62);
+  --serif: Georgia, "Times New Roman", serif; --sans: "Trebuchet MS", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1220; color: var(--cream); font-family: var(--sans); user-select: none; -webkit-user-select: none; }
+canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+.hidden { display: none !important; }
+.fade { transition: opacity .5s ease; }
+
+/* ---------- title / ticket ---------- */
+#title { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 18px;
+  background: radial-gradient(ellipse at 50% 40%, rgba(10,16,28,.1), rgba(10,16,28,.72) 78%); overflow: auto; }
+.ticket { display: flex; width: min(980px, 100%); background: var(--cream); color: var(--ink); border-radius: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 0 0 3px #fff6dc, inset 0 0 0 6px rgba(120,84,30,.35); position: relative; overflow: hidden; }
+.ticket::before, .ticket::after { content: ""; position: absolute; width: 38px; height: 38px; border-radius: 50%; background: #0f1626; right: calc(190px - 19px); }
+.ticket::before { top: -19px; } .ticket::after { bottom: -19px; }
+.tmain { flex: 1; padding: 26px 30px 22px; min-width: 0; }
+.tstub { width: 190px; flex: none; border-left: 3px dashed rgba(27,36,48,.35); padding: 22px 16px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; background: linear-gradient(180deg, var(--cream2), var(--cream)); }
+.kicker { font-size: 12px; letter-spacing: .32em; text-transform: uppercase; color: #7a5d1f; font-weight: 700; }
+h1 { margin: 4px 0 2px; font-family: var(--serif); font-size: clamp(34px, 6vw, 62px); line-height: .95; letter-spacing: .02em; color: var(--ink); text-shadow: 3px 3px 0 var(--brass); }
+.tag { margin: 6px 0 14px; font-size: 15px; color: #475268; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+button { font-family: var(--sans); cursor: pointer; border: 0; }
+.btn { background: var(--ink); color: var(--cream); font-weight: 800; font-size: 17px; letter-spacing: .06em; padding: 13px 22px; border-radius: 12px; box-shadow: 0 4px 0 #0b1018; transition: transform .08s, box-shadow .08s, background .15s; text-transform: uppercase; }
+.btn:hover { background: #31415d; } .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #0b1018; }
+.btn.go { background: var(--red); box-shadow: 0 4px 0 #8a2a22; font-size: 19px; padding: 14px 26px; } .btn.go:hover { background: #ea5a4b; }
+.btn.alt { background: #2d7d6e; box-shadow: 0 4px 0 #17493f; } .btn.alt:hover { background: #3a9887; }
+.btn.small { font-size: 13px; padding: 8px 14px; letter-spacing: .04em; }
+.lbl { font-size: 12px; letter-spacing: .2em; text-transform: uppercase; font-weight: 800; color: #7a5d1f; margin: 16px 0 6px; }
+.chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+.chip { background: #fff8e4; border: 2px solid rgba(27,36,48,.18); border-left: 7px solid var(--c, #888); border-radius: 10px; padding: 7px 8px 7px 9px; text-align: left; color: var(--ink); font-size: 13px; font-weight: 700; line-height: 1.15; transition: transform .1s, background .15s; }
+.chip small { display: block; font-weight: 500; font-size: 11px; color: #5d687d; margin-top: 2px; }
+.chip:hover { background: #fff; transform: translateY(-2px); } .chip.sel { background: var(--c); color: #fff; border-color: var(--c); } .chip.sel small { color: rgba(255,255,255,.9); }
+.keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 5px 14px; margin-top: 4px; font-size: 13px; color: #3a455b; }
+kbd { display: inline-block; min-width: 24px; text-align: center; padding: 1px 6px; margin-right: 3px; font: 700 12px var(--sans); color: var(--ink); background: #fffdf4; border: 2px solid #b9a77a; border-bottom-width: 4px; border-radius: 6px; }
+.stub .big { font-family: var(--serif); font-size: 44px; font-weight: 900; color: var(--ink); line-height: 1; }
+.stub small { display: block; letter-spacing: .18em; font-size: 10px; color: #7a5d1f; font-weight: 800; }
+.barcode { width: 100%; height: 54px; background: repeating-linear-gradient(90deg, var(--ink) 0 3px, transparent 3px 5px, var(--ink) 5px 6px, transparent 6px 10px, var(--ink) 10px 14px, transparent 14px 16px); opacity: .85; border-radius: 3px; }
+.stamp { border: 3px solid var(--red); color: var(--red); font-weight: 900; letter-spacing: .12em; padding: 4px 10px; transform: rotate(-9deg); border-radius: 8px; font-size: 14px; }
+.qual { display: flex; gap: 6px; } .qual button { font-size: 12px; padding: 5px 10px; border-radius: 8px; background: #fff8e4; color: var(--ink); font-weight: 700; border: 2px solid rgba(27,36,48,.18); } .qual button.sel { background: var(--ink); color: var(--cream); }
+
+/* ---------- loading ---------- */
+#loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #0c1220; z-index: 50; transition: opacity .5s; }
+#loading .bar { width: min(340px, 70vw); height: 8px; background: rgba(255,255,255,.12); border-radius: 6px; overflow: hidden; }
+#loading .bar i { display: block; height: 100%; width: 5%; background: var(--brass); transition: width .3s; }
+#loading .lt { font-family: var(--serif); font-size: 28px; letter-spacing: .12em; }
+#loading .ls { color: #98a6c0; font-size: 14px; }
+
+/* ---------- HUD ---------- */
+#hud { position: fixed; inset: 0; pointer-events: none; }
+.glass { background: var(--glass); backdrop-filter: blur(4px); border: 1px solid rgba(255,255,255,.14); border-radius: 14px; box-shadow: 0 6px 22px rgba(0,0,0,.28); }
+#banner { position: absolute; left: 18px; top: 18px; padding: 10px 18px 10px 14px; display: flex; gap: 12px; align-items: center; border-left: 6px solid var(--accent); opacity: 0; transform: translateX(-24px); transition: opacity .6s, transform .6s; max-width: min(420px, 70vw); }
+#banner.show { opacity: 1; transform: none; }
+#banner .ic { width: 38px; height: 38px; border-radius: 50%; background: var(--accent); color: #fff; font: 900 20px var(--serif); display: flex; align-items: center; justify-content: center; flex: none; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+#banner b { display: block; font-family: var(--serif); font-size: 22px; letter-spacing: .03em; } #banner span { font-size: 13px; color: #c3cde0; }
+#next { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); padding: 8px 18px; text-align: center; min-width: 250px; }
+#next .t { font-size: 11px; letter-spacing: .24em; text-transform: uppercase; color: #aeb9cf; } #next .n { font-family: var(--serif); font-size: 19px; margin: 1px 0 5px; }
+#next .bar { height: 5px; background: rgba(255,255,255,.14); border-radius: 4px; overflow: hidden; } #next .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 4px; transition: width .2s; }
+#stars { position: absolute; right: 18px; top: 16px; padding: 7px 14px; font: 800 20px var(--sans); display: flex; gap: 8px; align-items: center; } #stars em { color: #ffd23a; font-style: normal; font-size: 22px; text-shadow: 0 0 10px rgba(255,200,40,.7); }
+#minimap { position: absolute; right: 18px; top: 66px; padding: 6px; } #minimap canvas { display: block; width: 190px; height: 150px; border-radius: 9px; background: rgba(8,12,22,.45); }
+#speedo { position: absolute; left: 18px; bottom: 18px; padding: 10px 16px 12px; min-width: 240px; }
+#speedo .big { font: 900 54px/1 var(--sans); letter-spacing: -.02em; } #speedo .big small { font-size: 16px; font-weight: 700; color: #aeb9cf; margin-left: 5px; letter-spacing: .06em; }
+.meters { display: flex; gap: 10px; margin-top: 6px; align-items: center; font-size: 11px; letter-spacing: .14em; color: #aeb9cf; font-weight: 700; }
+.meter { flex: 1; } .meter .bar { height: 8px; background: rgba(255,255,255,.14); border-radius: 5px; overflow: hidden; margin-top: 3px; } .meter .bar i { display: block; height: 100%; width: 0; border-radius: 5px; }
+#m-thr i { background: #6bf08a; } #m-brk i { background: #ff7a5a; }
+.lamps { display: flex; gap: 6px; margin-top: 8px; } .lamps span { font-size: 10px; font-weight: 800; letter-spacing: .1em; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.1); color: #7b87a0; } .lamps span.on { background: #ffd34a; color: #2a1d06; } .lamps span.on.g { background: #6bf08a; } .lamps span.on.o { background: #ff9a4a; }
+#prompt { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); padding: 10px 20px; font-size: 18px; font-weight: 700; white-space: nowrap; opacity: 0; transition: opacity .2s; display: flex; gap: 10px; align-items: center; }
+#prompt.show { opacity: 1; } #prompt kbd { background: #fffdf4; font-size: 15px; }
+#hint { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); font-size: 14px; color: #dbe4f4; text-shadow: 0 2px 8px #000, 0 0 3px #000; text-align: center; max-width: 80vw; line-height: 1.7; opacity: .95; transition: opacity .6s; } #hint kbd { background: rgba(255,253,244,.92); }
+#toasts { position: absolute; left: 50%; top: 112px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.toast { padding: 10px 22px; font-size: 22px; font-weight: 800; border-radius: 14px; background: rgba(20,28,44,.82); border: 2px solid var(--brass); box-shadow: 0 8px 26px rgba(0,0,0,.4); animation: pop 3.4s ease forwards; text-align: center; } .toast small { display: block; font-size: 13px; font-weight: 500; color: #c3cde0; }
+@keyframes pop { 0% { transform: scale(.7) translateY(-10px); opacity: 0; } 8% { transform: scale(1.08); opacity: 1; } 14% { transform: scale(1); } 82% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+#cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 0 0 0 2px rgba(0,0,0,.35); transition: opacity .2s; }
+#bubble { position: absolute; transform: translate(-50%, -100%); max-width: 280px; padding: 9px 14px; background: #fffdf4; color: var(--ink); border-radius: 16px; font-size: 15px; font-weight: 600; line-height: 1.3; box-shadow: 0 6px 20px rgba(0,0,0,.35); opacity: 0; transition: opacity .2s; text-align: center; }
+#bubble::after { content: ""; position: absolute; left: 50%; bottom: -9px; margin-left: -9px; border: 9px solid transparent; border-top-color: #fffdf4; border-bottom: 0; } #bubble.show { opacity: 1; } #bubble b { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #8a6b25; margin-bottom: 2px; }
+#fx { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity .35s; pointer-events: none; }
+#zoomvig { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 50%, transparent 38%, rgba(0,0,0,.85) 62%); transition: opacity .3s; }
+
+/* ---------- pause ---------- */
+#pause { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8,12,22,.66); backdrop-filter: blur(5px); padding: 14px; overflow: auto; }
+.panel { background: var(--cream); color: var(--ink); width: min(720px, 100%); border-radius: 20px; padding: 22px 26px; box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 0 0 3px #fff6dc; }
+.panel h2 { margin: 0 0 4px; font-family: var(--serif); font-size: 32px; } .panel .sub { color: #5d687d; font-size: 14px; margin-bottom: 8px; }
+.slider { display: flex; align-items: center; gap: 12px; margin: 6px 0; font-size: 14px; font-weight: 700; } .slider span { width: 120px; } .slider input { flex: 1; accent-color: var(--red); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+
+/* ---------- touch ---------- */
+#touch { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+#stick { position: absolute; left: 24px; bottom: 90px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.1); border: 2px solid rgba(255,255,255,.28); pointer-events: auto; touch-action: none; }
+#stick i { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: rgba(255,255,255,.35); }
+#look { position: absolute; right: 0; top: 80px; width: 52%; bottom: 200px; pointer-events: auto; touch-action: none; }
+.tb { position: absolute; width: 62px; height: 62px; border-radius: 50%; background: rgba(20,28,44,.7); border: 2px solid rgba(255,255,255,.4); color: #fff; font-weight: 800; font-size: 13px; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; }
+@media (max-width: 760px) { .ticket { flex-direction: column; } .tstub { display: none; } .ticket::before, .ticket::after { display: none; } .chips { grid-template-columns: repeat(2, 1fr); } .tmain { padding: 18px; } #minimap canvas { width: 130px; height: 104px; } #next { min-width: 190px; top: 8px; } #banner { top: 70px; } .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="zoomvig"></div>
+  <div id="cross"></div>
+  <div id="banner" class="glass"><div class="ic" id="b-ic">P</div><div><b id="b-name">Whispering Pines</b><span id="b-sub"></span></div></div>
+  <div id="next" class="glass"><div class="t" id="n-title">Next stop</div><div class="n" id="n-name">—</div><div class="bar"><i id="n-bar"></i></div></div>
+  <div id="stars" class="glass"><em>★</em><span id="s-count">0</span><small style="font-size:12px;color:#aeb9cf;font-weight:700">/ <span id="s-total">53</span></small></div>
+  <div id="minimap" class="glass"><canvas id="mm" width="380" height="300"></canvas></div>
+  <div id="speedo" class="glass">
+    <div class="big"><span id="v-kmh">0</span><small>KM/H</small></div>
+    <div class="meters"><div class="meter" id="m-thr">THROTTLE<div class="bar"><i></i></div></div><div class="meter" id="m-brk">BRAKE<div class="bar"><i></i></div></div></div>
+    <div class="lamps"><span id="l-lamp">LAMP</span><span id="l-auto" class="g">AUTO</span><span id="l-rev" class="o">REV</span><span id="l-bell">BELL</span></div>
+  </div>
+  <div id="hint"></div>
+  <div id="prompt" class="glass"><kbd>E</kbd><span id="p-text"></span></div>
+  <div id="toasts"></div>
+  <div id="bubble"><b></b><span></span></div>
+</div>
+
+<div id="touch" class="hidden">
+  <div id="stick"><i></i></div><div id="look"></div>
+  <div class="tb" id="t-e" style="right:22px;bottom:150px">E</div>
+  <div class="tb" id="t-jump" style="right:96px;bottom:104px">JUMP</div>
+  <div class="tb" id="t-horn" style="right:22px;bottom:230px">HORN</div>
+  <div class="tb" id="t-brake" style="right:96px;bottom:24px;background:rgba(140,40,30,.75)">BRAKE</div>
+  <div class="tb" id="t-up" style="right:170px;bottom:24px">THR+</div>
+  <div class="tb" id="t-dn" style="right:244px;bottom:24px">THR−</div>
+  <div class="tb" id="t-menu" style="left:24px;top:70px;width:48px;height:48px">||</div>
+</div>
+
+<div id="title" class="hidden">
+  <div class="ticket">
+    <div class="tmain">
+      <div class="kicker">Boarding pass · Platform 1</div>
+      <h1>THE GRAND LOOP</h1>
+      <div class="tag">Eleven kilometres, eight little worlds. Drive the engine from the cab, wander the carriages, and watch the day turn strange.</div>
+      <div class="row">
+        <button class="btn go" id="go-drive">▶ Take the controls</button>
+        <button class="btn alt" id="go-ride">☕ Sit back &amp; ride</button>
+      </div>
+      <div class="lbl">Start in</div>
+      <div class="chips" id="chips"></div>
+      <div class="lbl">How to play</div>
+      <div class="keys">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · <kbd>Shift</kbd> run</div>
+        <div><b>Mouse</b> look · <kbd>Space</kbd> jump</div>
+        <div><kbd>E</kbd> sit, drive, use things</div>
+        <div><kbd>W</kbd>/<kbd>S</kbd> or <kbd>R</kbd>/<kbd>F</kbd> throttle</div>
+        <div><kbd>X</kbd> / <kbd>Space</kbd> (seated) brake</div>
+        <div><kbd>H</kbd> whistle · <kbd>B</kbd> bell</div>
+        <div><kbd>L</kbd> lights · <kbd>V</kbd> reverse</div>
+        <div><kbd>C</kbd> autopilot · <kbd>T</kbd> chase cam</div>
+        <div><kbd>Z</kbd> hold to zoom · <kbd>Esc</kbd> menu</div>
+      </div>
+      <div class="row" style="margin-top:14px;justify-content:space-between">
+        <div><div class="lbl" style="margin:0 0 4px">Graphics</div><div class="qual" id="qual"><button data-q="auto" class="sel">Auto</button><button data-q="high">High</button><button data-q="low">Light</button></div></div>
+        <div style="font-size:12px;color:#5d687d;max-width:300px;text-align:right">Sound on recommended 🔊 · If the mouse doesn’t lock, click-drag to look around.</div>
+      </div>
+    </div>
+    <div class="tstub stub">
+      <div class="stamp">ALL ABOARD</div>
+      <div><small>SEAT</small><div class="big">1A</div><small>THE CAB</small></div>
+      <div style="width:100%"><div class="barcode"></div><small style="margin-top:6px">N° 0001 · ONE LOOP</small></div>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="hidden">
+  <div class="panel">
+    <h2>Paused</h2><div class="sub" id="pz-sub">The train rolls on, but you don’t have to.</div>
+    <div class="row"><button class="btn go small" id="p-resume">Resume</button><button class="btn small" id="p-auto">Autopilot: off</button><button class="btn small" id="p-chase">Chase camera</button><button class="btn small alt" id="p-title">Back to the ticket office</button></div>
+    <div class="lbl">Jump to a region</div><div class="chips" id="p-chips"></div>
+    <div class="grid2">
+      <div><div class="lbl">Sound</div>
+        <div class="slider"><span>Music</span><input id="vol-m" type="range" min="0" max="100" value="55"></div>
+        <div class="slider"><span>Effects</span><input id="vol-s" type="range" min="0" max="100" value="90"></div>
+        <div class="slider"><span>Mouse look</span><input id="sens" type="range" min="30" max="200" value="100"></div></div>
+      <div><div class="lbl">Graphics</div><div class="qual" id="p-qual"><button data-q="auto" class="sel">Auto</button><button data-q="high">High</button><button data-q="low">Light</button></div>
+        <div class="sub" style="margin-top:8px" id="p-fps"></div></div>
+    </div>
+  </div>
+</div>
+
+<div id="loading"><div class="lt">THE GRAND LOOP</div><div class="bar"><i id="load-bar"></i></div><div class="ls" id="load-text">Laying the track…</div></div>
+<div id="fx"></div>
+<script src="game.js"></script>
+</body>
+</html>

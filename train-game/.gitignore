@@ -1,0 +1,3 @@
+node_modules/
+# dev-only debug viewer bundle (build with: node build.mjs --entry=src/debug.js --out=public/debug.js --dev)
+public/debug.js
