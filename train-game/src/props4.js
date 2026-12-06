@@ -1,6 +1,6 @@
 // Props for Neon Metropolis (zone 6) and Hollow Hallow (zone 7).
 import * as THREE from 'three';
-import { GeoBuilder, M, mulberry32, noise2, clamp, TAU } from './util.js';
+import { GeoBuilder, M, mulberry32, noise2, clamp, TAU, HDR } from './util.js';
 import { def, W, patch, propUniforms } from './props.js';
 import { C, mix, ico, tube, ribbon, tri2, PI } from './propkit.js';
 
@@ -16,6 +16,7 @@ export const towerMaterial = (() => {
   mat.onBeforeCompile = (sh, r) => {
     base(sh, r);
     sh.uniforms.uLamp = propUniforms.uLamp;
+    sh.uniforms.uHdr = HDR;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vLocal;\nvarying vec3 vNrm;\nvarying vec2 vSeed;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -24,7 +25,7 @@ export const towerMaterial = (() => {
         vNrm = normal;
         vSeed = vec2(floor(mod(instanceMatrix[3].x * 0.173 + instanceMatrix[3].z * 0.311, 251.0)), isc.y);`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uLamp;\nvarying vec3 vLocal;\nvarying vec3 vNrm;\nvarying vec2 vSeed;' + HASH)
+      .replace('#include <common>', '#include <common>\nuniform float uLamp;\nuniform float uHdr;\nvarying vec3 vLocal;\nvarying vec3 vNrm;\nvarying vec2 vSeed;' + HASH)
       .replace('diffuseColor.rgb *= mix(vColor.rgb, vAccent, vAccentMask);', `diffuseColor.rgb *= mix(vColor.rgb, vAccent, vAccentMask);
         vec3 winGlow = vec3(0.0);
         float sideFace = step(abs(vNrm.y), 0.5);
@@ -56,9 +57,10 @@ export const towerMaterial = (() => {
           // dark podium
           diffuseColor.rgb *= mix(0.6, 1.0, step(3.4, vLocal.y));
         }`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n        totalEmissiveRadiance += winGlow;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n        totalEmissiveRadiance += winGlow;')
+      .replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n        gl_FragColor.rgb += winGlow * 1.5 * uHdr;');
   };
-  mat.customProgramCacheKey = () => 'tower-v1';
+  mat.customProgramCacheKey = () => 'tower-v2';
   return mat;
 })();
 

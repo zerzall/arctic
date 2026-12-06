@@ -1,7 +1,7 @@
 // Sky dome, sun/moon light, hemisphere light, fog, clouds, and atmosphere blending between regions.
 import * as THREE from 'three';
 import { ZONES, ZONE_COUNT } from './config.js';
-import { GeoBuilder, M, mulberry32, smoothstep, clamp, lerp, TAU } from './util.js';
+import { GeoBuilder, M, mulberry32, smoothstep, clamp, lerp, TAU, HDR } from './util.js';
 
 const D2R = Math.PI / 180;
 
@@ -22,6 +22,7 @@ uniform float uStars;
 uniform float uAurora;
 uniform float uTime;
 uniform float uDark;
+uniform float uHdr;
 varying vec3 vDir;
 
 float h11(float n) { return fract(sin(n) * 43758.5453123); }
@@ -75,6 +76,53 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  // sun disc and its core glow go past 1.0 when the bloom is on
+  gl_FragColor.rgb += uSunColor * (disc * 1.6 + pow(sd, 120.0) * 0.8) * step(-0.02, h) * uHdr * (1.0 - uDark);
+}`;
+
+const CLOUD_VERT = /* glsl */ `
+varying vec3 vN;
+varying vec3 vW;
+varying float vK;
+void main() {
+  mat4 im = instanceMatrix;
+  vec3 sc = vec3(length(im[0].xyz), length(im[1].xyz), length(im[2].xyz));
+  vec4 wp = modelMatrix * im * vec4(position, 1.0);
+  vN = normalize(mat3(modelMatrix) * (mat3(im) * (normal / (sc * sc))));
+  vW = wp.xyz;
+  vK = color.g;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+
+// Soft, sun-lit clouds: wrapped diffuse from the sun, a cool shadow side, a silver rim when the sun is behind, and a haze that fades them into the horizon.
+const CLOUD_FRAG = /* glsl */ `
+uniform vec3 uCloud;
+uniform vec3 uShade;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uHaze;
+uniform float uOpacity;
+uniform float uHdr;
+varying vec3 vN;
+varying vec3 vW;
+varying float vK;
+void main() {
+  vec3 n = normalize(vN);
+  vec3 toFrag = vW - cameraPosition;
+  float dist = length(toFrag);
+  vec3 v = toFrag / dist;
+  float lit = smoothstep(-1.0, 0.85, dot(n, uSunDir));
+  vec3 col = mix(uShade, uCloud + uSunColor * 0.18, lit);
+  col *= mix(0.78, 1.0, smoothstep(0.62, 1.0, vK));
+  float facing = abs(dot(n, v));
+  float rim = pow(1.0 - facing, 2.5) * pow(max(dot(v, uSunDir), 0.0), 4.0);
+  col += uSunColor * rim * 0.6;
+  col = mix(col, uHaze, smoothstep(500.0, 2400.0, dist) * 0.75);
+  float alpha = uOpacity * mix(0.7, 1.0, smoothstep(0.05, 0.5, facing));
+  gl_FragColor = vec4(col, alpha);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  gl_FragColor.rgb += uSunColor * rim * 0.9 * uHdr;
 }`;
 
 class AtmoState {
@@ -90,6 +138,7 @@ class AtmoState {
     this.sun = 3; this.el = 30; this.az = 100;
     this.hemi = 1;
     this.stars = 0; this.aurora = 0; this.cloudAmount = 0.5; this.exposure = 1; this.lamp = 0;
+    this.bloom = 0.5; this.sat = 1.05; this.contrast = 0.1; this.vig = 0.2;
     this.sunDir = new THREE.Vector3(0, 1, 0);
   }
 }
@@ -107,7 +156,7 @@ const ZC = ZONES.map((z) => {
 export function blendAtmosphere(w, out) {
   const keys = ['skyTop', 'horizon', 'fog', 'sunColor', 'hemiSky', 'hemiGround', 'cloud'];
   for (const k of keys) out[k].setRGB(0, 0, 0);
-  const nums = ['fogNear', 'fogFar', 'sun', 'hemi', 'stars', 'aurora', 'cloudAmount', 'exposure', 'lamp'];
+  const nums = ['fogNear', 'fogFar', 'sun', 'hemi', 'stars', 'aurora', 'cloudAmount', 'exposure', 'lamp', 'bloom', 'sat', 'contrast', 'vig'];
   for (const k of nums) out[k] = 0;
   // pick reference azimuth from dominant zone to blend angles on the short arc
   let dom = 0;
@@ -165,6 +214,7 @@ export class Sky {
       uAurora: { value: 0 },
       uTime: { value: 0 },
       uDark: { value: 0 },
+      uHdr: HDR,
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG,
@@ -194,7 +244,14 @@ export class Sky {
 
     // clouds
     this.cloudCount = 34;
-    const cmat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true, transparent: true, opacity: 0.96, depthWrite: false });
+    const cmat = new THREE.ShaderMaterial({
+      uniforms: {
+        uCloud: { value: new THREE.Color(1, 1, 1) }, uShade: { value: new THREE.Color(0.6, 0.65, 0.8) },
+        uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color(1, 1, 1) },
+        uHaze: { value: new THREE.Color(0.8, 0.9, 1) }, uOpacity: { value: 0.96 }, uHdr: HDR,
+      },
+      vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, vertexColors: true, transparent: true, depthWrite: false, fog: false,
+    });
     this.cloudMat = cmat;
     this.clouds = new THREE.InstancedMesh(buildCloudGeometry(), cmat, this.cloudCount);
     this.clouds.frustumCulled = false;
@@ -297,7 +354,11 @@ export class Sky {
       cm.setMatrixAt(i, this._m);
     }
     cm.instanceMatrix.needsUpdate = true;
-    this.cloudMat.color.copy(st.cloud);
-    this.cloudMat.color.lerp(st.fog, 0.15);
+    const cu = this.cloudMat.uniforms;
+    cu.uCloud.value.copy(st.cloud).lerp(st.fog, 0.08);
+    cu.uShade.value.copy(st.cloud).lerp(st.skyTop, 0.3).multiplyScalar(0.8);
+    cu.uSunDir.value.copy(st.sunDir);
+    cu.uSunColor.value.copy(st.sunColor);
+    cu.uHaze.value.copy(st.fog).lerp(st.horizon, 0.5);
   }
 }

@@ -343,6 +343,18 @@ export const MAT = {
   glowDouble: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
 };
 
+/** 1 while the post-processing pipeline is on: emissive things may then exceed 1.0 so the bloom picks them up. */
+export const HDR = { value: 0 };
+
+/** Materials of glowing things. With post-processing on they skip tone mapping and are pushed past 1.0. */
+export const glowMats = [MAT.glow, MAT.glowDouble];
+export function setGlowBoost(k, hdr) {
+  for (const m of glowMats) {
+    m.color.setScalar(k);
+    if (m.toneMapped === hdr) { m.toneMapped = !hdr; m.needsUpdate = true; }
+  }
+}
+
 export function disposeObject(obj) {
   obj.traverse((o) => {
     if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();

@@ -3,12 +3,16 @@
 import * as THREE from 'three';
 import { ZONE_COUNT, SEA_Y } from './config.js';
 import { CHUNK, CELLS, CELL, sampleGrid } from './terrain.js';
-import { getGeo, INFO, propMaterial, propGlowMaterial } from './props.js';
+import { getGeo, INFO, propMaterial, propGlowMaterial, foliageMaterial } from './props.js';
 import './props2.js';
 import './props3.js';
 import './props4.js';
 import { mulberry32, hash2, smoothstep, clamp, lerp, noise2, fbm2, TAU } from './util.js';
 import { ZONE_RULES } from './rules.js';
+
+// vegetation that moves in the wind (everything else keeps the rigid prop material)
+const SWAY = /^(pine|snowPine|oak|birch|bush|fern|grass|flower|palm|umbrellaTree|bananaPlant|willow|cottonTree|gumdropTree|candyFlower|lollipop|yucca)/;
+for (const n of Object.keys(INFO)) if (SWAY.test(n)) INFO[n].sway = true;
 
 const E = CELLS + 3;
 
@@ -188,7 +192,7 @@ export function buildProps(chunk, field, quality) {
   for (const [name, it] of coll.items) {
     if (!it.n) continue;
     const info = INFO[name];
-    const mesh = new THREE.InstancedMesh(getGeo(name), info.mat || (info.glow ? propGlowMaterial : propMaterial), it.n);
+    const mesh = new THREE.InstancedMesh(getGeo(name), info.mat || (info.glow ? propGlowMaterial : info.sway ? foliageMaterial : propMaterial), it.n);
     mesh.instanceMatrix.array.set(it.mats);
     mesh.instanceMatrix.needsUpdate = true;
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(it.cols), 3);

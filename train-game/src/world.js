@@ -186,11 +186,12 @@ export class World {
     propUniforms.uLamp.value = atmo.lamp;
     const u = this.waterMat.uniforms;
     u.uTime.value = time;
-    u.uSkyTint.value.copy(atmo.horizon).lerp(atmo.skyTop, 0.35);
+    u.uHorizon.value.copy(atmo.horizon);
+    u.uZenith.value.copy(atmo.skyTop);
     u.uSunDir.value.copy(sunDir);
     u.uSunColor.value.copy(atmo.sunColor);
     const lum = Math.min(1, atmo.hemi * 0.55 + atmo.sun * 0.12);
-    u.uShallow.value.setRGB(0.28 * lum + 0.04, 0.78 * lum + 0.04, 0.8 * lum + 0.06);
-    u.uDeep.value.setRGB(0.03 * lum + 0.01, 0.34 * lum + 0.02, 0.58 * lum + 0.04);
+    u.uShallow.value.setRGB(0.05 * lum + 0.01, 0.44 * lum + 0.02, 0.47 * lum + 0.035);
+    u.uDeep.value.setRGB(0.006 * lum + 0.004, 0.1 * lum + 0.01, 0.24 * lum + 0.025);
   }
 }

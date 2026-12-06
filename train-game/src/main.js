@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Track, makeFrame } from './track.js';
 import { TerrainField, CHUNK } from './terrain.js';
 import { Sky } from './sky.js';
+import { Post } from './post.js';
 import { World } from './world.js';
 import { Train } from './train.js';
 import { Player } from './player.js';
@@ -13,16 +14,16 @@ import { AudioEngine, MOODS } from './audio.js';
 import { UI } from './ui.js';
 import { Input } from './input.js';
 import { ZONES, ZONE_COUNT } from './config.js';
-import { clamp, damp, approach, lerp } from './util.js';
+import { clamp, damp, approach, lerp, setGlowBoost } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.hash.slice(1));
 
 // ------------------------------------------------------------------ quality levels
 const LEVELS = [
-  { name: 'low', viewChunks: 3.5, density: 0.45, shadow: 1024, extent: 46, pr: 0.8, particles: 0.4 },
-  { name: 'med', viewChunks: 4.5, density: 0.75, shadow: 2048, extent: 58, pr: 1.25, particles: 0.7 },
-  { name: 'high', viewChunks: 5.5, density: 1.0, shadow: 2048, extent: 62, pr: 2, particles: 1 },
+  { name: 'low', viewChunks: 3.5, density: 0.45, shadow: 1024, extent: 46, pr: 0.8, particles: 0.4, post: 0 },
+  { name: 'med', viewChunks: 4.5, density: 0.75, shadow: 2048, extent: 58, pr: 1.15, particles: 0.7, post: 1 },
+  { name: 'high', viewChunks: 5.5, density: 1.0, shadow: 2048, extent: 62, pr: 1.75, particles: 1, post: 2 },
 ];
 
 const tickPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -37,7 +38,7 @@ function fail(msg) {
 }
 
 // ------------------------------------------------------------------ globals filled in boot()
-let renderer, scene, camera;
+let renderer, scene, camera, post;
 let track, field, sky, world, train, player, stars, passengers, particles, audio, ui, input;
 const quality = { viewChunks: 4.5, density: 0.75 };
 const G = {
@@ -84,6 +85,7 @@ async function boot() {
     return;
   }
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  post = new Post(renderer);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   scene = new THREE.Scene();
@@ -141,6 +143,7 @@ async function boot() {
   setLoad(1, 'All aboard!');
   await tickPaint();
   renderer.compile(scene, camera);
+  if (post.enabled) { renderer.setRenderTarget(post.sceneRT); renderer.compile(scene, camera); renderer.setRenderTarget(null); }
   addEventListener('resize', onResize);
   document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play') pause(); });
   onResize();
@@ -173,6 +176,14 @@ function applyLevel(i, init = false) {
   world.setQuality(quality);
   sky.setShadowQuality(L.shadow, L.extent);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, L.pr));
+  post.setLevel(L.post);
+  world.waterMat.uniforms.uDetail.value = G.level > 0 ? 1 : 0;
+  setGlowBoost(post.enabled ? 2.6 : 1, post.enabled);
+  if (stars && stars.mat.toneMapped === post.enabled) {
+    stars.mat.toneMapped = !post.enabled;
+    stars.mat.emissiveIntensity = post.enabled ? 2.2 : 0.65;
+    stars.mat.needsUpdate = true;
+  }
   if (!init) onResize();
 }
 
@@ -333,6 +344,7 @@ function setAuto(on, announce = false) {
 function onResize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
+  post.resize();
   $('c').style.width = w + 'px';
   $('c').style.height = h + 'px';
   camera.aspect = w / h;
@@ -575,6 +587,7 @@ function tickSim(dt, force = false) {
   G.enclosure = damp(G.enclosure, enc, 7, dt || 0.016);
   const focus = player.mode === 'chase' && G.state === 'play' ? train.cars[2].pos : camera.position;
   sky.update(dt, camera, weights, G.enclosure, focus, renderer);
+  post.setAtmosphere(sky.state, G.enclosure);
   // keep the fog inside the streamed area
   const reach = (quality.viewChunks - 0.35) * CHUNK;
   if (scene.fog.far > reach) { scene.fog.far = reach; scene.fog.near = Math.min(scene.fog.near, reach * 0.3); }
@@ -697,7 +710,21 @@ function frame(now) {
   input.endFrame();
 
   if (G.state === 'play' && G.autoQuality) adaptQuality(rawDt);
-  renderer.render(scene, camera);
+  renderFrame();
+}
+
+function renderFrame() {
+  // test hook: a fixed camera for screenshots (window.__camOverride = {px,py,pz,lx,ly,lz,fov})
+  const o = window.__camOverride;
+  if (o) {
+    camera.position.set(o.px, o.py, o.pz);
+    camera.lookAt(o.lx, o.ly, o.lz);
+    if (o.fov && o.fov !== camera.fov) { camera.fov = o.fov; camera.updateProjectionMatrix(); }
+    camera.updateMatrixWorld();
+  }
+  if (post.enabled) post.render(scene, camera, sky.time);
+  else { renderer.info.reset(); renderer.render(scene, camera); }
+  return renderer.info.render;
 }
 
 function adaptQuality(rawDt) {
@@ -721,9 +748,11 @@ window.__game = {
   get state() { return G.state; },
   G, params,
   get three() { return { renderer, scene, camera }; },
-  get sys() { return { track, field, sky, world, train, player, stars, passengers, particles, audio, ui, input }; },
+  get sys() { return { track, field, sky, world, train, player, stars, passengers, particles, audio, ui, input, post }; },
   start: (mode = 'drive', zone = 0) => startGame(mode, zone, true),
   warp: (i) => warpTo(i),
+  /** Force a quality level (0 low, 1 medium, 2 high) - for tests. */
+  setLevel: (i) => applyLevel(i),
   /** Advance the simulation without rendering (for tests). */
   advance(seconds, step = 1 / 30) {
     let t = 0;
@@ -731,7 +760,7 @@ window.__game = {
   },
   key(code, down = true) { if (down) input.press(code); else input.release(code); },
   tap(code) { input.tap(code); },
-  render() { renderer.render(scene, camera); return renderer.info.render; },
+  render() { return renderFrame(); },
   info() {
     return {
       state: G.state, mode: player.mode, s: train.s, v: train.v, throttle: train.throttle, brake: train.brake, auto: train.auto,

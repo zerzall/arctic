@@ -14,7 +14,7 @@ export const ZONES = [
       skyTop: 0x3f8fe8, horizon: 0xcfe8ff, fog: 0xcde4f6, fogNear: 30, fogFar: 470,
       sunColor: 0xfff0d2, sun: 3.1, el: 36, az: 120,
       hemiSky: 0xa4d2ff, hemiGround: 0x4f7040, hemi: 1.25,
-      stars: 0, aurora: 0, cloud: 0xffffff, cloudAmount: 0.8, exposure: 1.0, lamp: 0,
+      stars: 0, aurora: 0, cloud: 0xffffff, cloudAmount: 0.8, exposure: 1.0, lamp: 0, bloom: 0.4, sat: 1.06, contrast: 0.1, vig: 0.18,
     },
   },
   {
@@ -24,7 +24,7 @@ export const ZONES = [
       skyTop: 0x4b78c8, horizon: 0xffd7a2, fog: 0xf0cb98, fogNear: 28, fogFar: 450,
       sunColor: 0xffb25e, sun: 3.3, el: 15, az: 245,
       hemiSky: 0xffd4a8, hemiGround: 0x80502c, hemi: 1.15,
-      stars: 0, aurora: 0, cloud: 0xffd8b0, cloudAmount: 0.6, exposure: 1.0, lamp: 0.1,
+      stars: 0, aurora: 0, cloud: 0xffd8b0, cloudAmount: 0.6, exposure: 1.0, lamp: 0.1, bloom: 0.5, sat: 1.08, contrast: 0.12, vig: 0.22,
     },
   },
   {
@@ -34,7 +34,7 @@ export const ZONES = [
       skyTop: 0x060f36, horizon: 0x86a8dc, fog: 0x95b0d8, fogNear: 22, fogFar: 420,
       sunColor: 0xffd0e4, sun: 1.7, el: 8, az: 200,
       hemiSky: 0x9ab4f0, hemiGround: 0xaec2e2, hemi: 1.5,
-      stars: 0.85, aurora: 1, cloud: 0xb4c4ee, cloudAmount: 0.35, exposure: 1.05, lamp: 0.45,
+      stars: 0.85, aurora: 1, cloud: 0xb4c4ee, cloudAmount: 0.35, exposure: 1.05, lamp: 0.45, bloom: 0.55, sat: 1.0, contrast: 0.12, vig: 0.22,
     },
   },
   {
@@ -44,7 +44,7 @@ export const ZONES = [
       skyTop: 0x2f86e0, horizon: 0xffe6c0, fog: 0xf0d3a6, fogNear: 45, fogFar: 520,
       sunColor: 0xfff3dc, sun: 3.7, el: 62, az: 185,
       hemiSky: 0xd0e6ff, hemiGround: 0xa8643a, hemi: 1.2,
-      stars: 0, aurora: 0, cloud: 0xffffff, cloudAmount: 0.25, exposure: 1.0, lamp: 0,
+      stars: 0, aurora: 0, cloud: 0xffffff, cloudAmount: 0.25, exposure: 1.0, lamp: 0, bloom: 0.3, sat: 1.08, contrast: 0.14, vig: 0.2,
     },
   },
   {
@@ -54,7 +54,7 @@ export const ZONES = [
       skyTop: 0x2b3f90, horizon: 0xff9560, fog: 0xffb487, fogNear: 35, fogFar: 500,
       sunColor: 0xff9a50, sun: 2.9, el: 7, az: 285,
       hemiSky: 0xffd2bc, hemiGround: 0x4c7088, hemi: 1.35,
-      stars: 0.05, aurora: 0, cloud: 0xff9a8a, cloudAmount: 0.7, exposure: 1.0, lamp: 0.2,
+      stars: 0.05, aurora: 0, cloud: 0xff9a8a, cloudAmount: 0.7, exposure: 1.0, lamp: 0.2, bloom: 0.6, sat: 1.1, contrast: 0.12, vig: 0.24,
     },
   },
   {
@@ -64,7 +64,7 @@ export const ZONES = [
       skyTop: 0x7cc8ff, horizon: 0xffd0ee, fog: 0xffd5f0, fogNear: 30, fogFar: 440,
       sunColor: 0xfff0f8, sun: 2.9, el: 46, az: 150,
       hemiSky: 0xffd8ff, hemiGround: 0xa6ecca, hemi: 1.45,
-      stars: 0, aurora: 0, cloud: 0xffe4ff, cloudAmount: 0.9, exposure: 1.05, lamp: 0,
+      stars: 0, aurora: 0, cloud: 0xffe4ff, cloudAmount: 0.9, exposure: 1.05, lamp: 0, bloom: 0.4, sat: 1.12, contrast: 0.08, vig: 0.12,
     },
   },
   {
@@ -74,7 +74,7 @@ export const ZONES = [
       skyTop: 0x04051c, horizon: 0x4c1a6e, fog: 0x2a1048, fogNear: 22, fogFar: 430,
       sunColor: 0x93a8ff, sun: 1.1, el: 32, az: 35,
       hemiSky: 0x6666c0, hemiGround: 0x2e1c5a, hemi: 1.3,
-      stars: 0.45, aurora: 0, cloud: 0x5a2a80, cloudAmount: 0.4, exposure: 1.1, lamp: 1,
+      stars: 0.45, aurora: 0, cloud: 0x5a2a80, cloudAmount: 0.4, exposure: 1.1, lamp: 1, bloom: 0.75, sat: 1.1, contrast: 0.16, vig: 0.28,
     },
   },
   {
@@ -84,7 +84,7 @@ export const ZONES = [
       skyTop: 0x02040a, horizon: 0x193640, fog: 0x112630, fogNear: 10, fogFar: 230,
       sunColor: 0xbfe2ff, sun: 1.25, el: 36, az: 300,
       hemiSky: 0x6a9cac, hemiGround: 0x22342a, hemi: 1.4,
-      stars: 1, aurora: 0, cloud: 0x1c3038, cloudAmount: 0.5, exposure: 1.15, lamp: 0.9,
+      stars: 1, aurora: 0, cloud: 0x1c3038, cloudAmount: 0.5, exposure: 1.15, lamp: 0.9, bloom: 0.85, sat: 1.02, contrast: 0.16, vig: 0.3,
     },
   },
 ];

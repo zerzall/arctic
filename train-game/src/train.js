@@ -25,7 +25,23 @@ export function makeTrainMaterial() {
     sh.uniforms.uWarm = uni.uWarm;
     sh.fragmentShader =
       'uniform float uInterior;\nuniform vec3 uWarm;\n' +
-      sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse += diffuseColor.rgb * uWarm * uInterior;');
+      sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * uWarm * uInterior;
+  {
+    // a clear-coat look: a tight glint of the sun plus a sky-coloured sheen that grows towards grazing angles
+    vec3 vv_ = normalize(vViewPosition);
+    vec3 nn_ = normalize(normal);
+    float outside_ = 1.0 - uInterior;
+    float fres_ = pow(1.0 - clamp(dot(nn_, vv_), 0.0, 1.0), 4.0);
+    #if NUM_DIR_LIGHTS > 0
+    float sunLit_ = dot(reflectedLight.directDiffuse, vec3(0.3333)) / max(dot(diffuseColor.rgb, vec3(0.3333)), 0.03);
+    float nh_ = max(dot(nn_, normalize(directionalLights[0].direction + vv_)), 0.0);
+    reflectedLight.directDiffuse += directionalLights[0].color * (pow(nh_, 70.0) * 0.5 + pow(nh_, 9.0) * 0.05) * smoothstep(0.02, 0.3, sunLit_) * outside_;
+    #endif
+    #if NUM_HEMI_LIGHTS > 0
+    reflectedLight.indirectDiffuse += hemisphereLights[0].skyColor * fres_ * 0.3 * outside_;
+    #endif
+  }`);
   };
   m.userData.uni = uni;
   return m;

@@ -1,17 +1,24 @@
 // Library of low-poly prop geometries (trees, rocks, plants, buildings) shared by all chunks.
 // Pure white vertex colour = "accent": it takes the per-instance colour, so one mesh comes in many hues.
 import * as THREE from 'three';
-import { GeoBuilder, M, mulberry32, noise2, smoothstep, lerp, clamp, TAU } from './util.js';
+import { GeoBuilder, M, mulberry32, noise2, smoothstep, lerp, clamp, TAU, glowMats } from './util.js';
 
 export const W = 0xffffff; // accent marker
 
 /** Shared shader uniforms for animated / night-aware prop materials (updated by World.updateEnvironment). */
 export const propUniforms = { uTime: { value: 0 }, uLamp: { value: 0 } };
 
-export function patch(mat) {
+export function patch(mat, opts = {}) {
+  const ao = opts.ao !== false && mat.type !== 'MeshBasicMaterial';
+  const sway = !!opts.sway;
   mat.onBeforeCompile = (sh) => {
+    if (sway) sh.uniforms.uTime = propUniforms.uTime;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vAccent;\nvarying float vAccentMask;')
+      .replace('#include <common>', `#include <common>
+        varying vec3 vAccent;
+        varying float vAccentMask;
+        ${ao ? 'attribute float aoH;\nvarying float vAO;' : ''}
+        ${sway ? 'uniform float uTime;' : ''}`)
       .replace('#include <color_vertex>', `#include <color_vertex>
         #ifdef USE_INSTANCING_COLOR
           vAccent = instanceColor.rgb;
@@ -20,16 +27,39 @@ export function patch(mat) {
         #endif
         vAccentMask = step(0.985, min(color.r, min(color.g, color.b)));
         vColor.rgb = color.rgb;`);
+    if (ao || sway) {
+      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float isc_ = length(instanceMatrix[0].xyz);
+          vec3 ipos_ = instanceMatrix[3].xyz;
+        #else
+          float isc_ = 1.0;
+          vec3 ipos_ = vec3(0.0);
+        #endif
+        ${ao ? 'vAO = mix(0.68, 1.0, smoothstep(0.0, clamp(aoH * isc_ * 0.3, 0.3, 1.7), position.y * isc_));' : ''}
+        ${sway ? `float hg_ = max(position.y, 0.0) * isc_;
+        float ph_ = ipos_.x * 0.37 + ipos_.z * 0.53;
+        float gust_ = sin(uTime * 0.8 + ph_) * 0.65 + sin(uTime * 2.1 + ph_ * 1.9) * 0.35;
+        float sw_ = gust_ * 0.035 * pow(hg_, 1.15) / isc_;
+        transformed.x += sw_;
+        transformed.z += sw_ * 0.6;` : ''}`);
+    }
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vAccent;\nvarying float vAccentMask;')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vColor.rgb, vAccent, vAccentMask);');
+      .replace('#include <common>', `#include <common>
+        varying vec3 vAccent;
+        varying float vAccentMask;
+        ${ao ? 'varying float vAO;' : ''}`)
+      .replace('#include <color_fragment>', `diffuseColor.rgb *= mix(vColor.rgb, vAccent, vAccentMask);${ao ? '\ndiffuseColor.rgb *= vAO;' : ''}`);
   };
-  mat.customProgramCacheKey = () => 'accent-' + mat.type;
+  mat.customProgramCacheKey = () => 'accent-' + mat.type + (ao ? '-ao' : '') + (sway ? '-sway' : '');
   return mat;
 }
 
 export const propMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true }));
+/** Same as propMaterial, but vegetation sways in the wind. */
+export const foliageMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), { sway: true });
 export const propGlowMaterial = patch(new THREE.MeshBasicMaterial({ vertexColors: true }));
+glowMats.push(propGlowMaterial);
 
 export const BUILD = {};
 export const INFO = {}; // name -> { glow, cast, receive }
@@ -41,6 +71,11 @@ export function getGeo(name) {
     const g = BUILD[name]();
     cache[name] = g.isBufferGeometry ? g : g.build();
     cache[name].userData.shared = true;
+    // the height of the prop, so the shader can darken its foot (cheap contact shading)
+    const geo = cache[name];
+    geo.computeBoundingBox();
+    const n = geo.attributes.position.count;
+    geo.setAttribute('aoH', new THREE.BufferAttribute(new Float32Array(n).fill(Math.max(0.2, geo.boundingBox.max.y)), 1));
   }
   return cache[name];
 }

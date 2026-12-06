@@ -2,7 +2,7 @@
 // plus the chunk meshes (heights, colours, water) built from it.
 import * as THREE from 'three';
 import { ZONE_COUNT, SEA_Y } from './config.js';
-import { noise2, fbm2, ridged2, smoothstep, clamp, lerp, hash2 } from './util.js';
+import { noise2, fbm2, ridged2, smoothstep, clamp, lerp, hash2, HDR } from './util.js';
 
 export const CHUNK = 96;
 export const CELLS = 32;
@@ -327,13 +327,34 @@ terrainMaterial.onBeforeCompile = (shader) => {
     .replace('#include <common>', '#include <common>\nvarying vec2 vWP;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = position.xz;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec2 vWP;\nfloat h21(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }')
+    .replace('#include <common>', `#include <common>
+      varying vec2 vWP;
+      float h21(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+      float vn(vec2 p){
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float tn(vec2 p){ return vn(p * 0.6) * 0.5 + vn(p * 1.7 + 11.0) * 0.3 + vn(p * 0.17 + 5.0) * 0.2; }`)
     .replace(
       '#include <color_fragment>',
       `#include <color_fragment>
-      float nz = h21(floor(vWP * 0.9)) * 0.55 + h21(floor(vWP * 0.23)) * 0.45;
-      float nf = 1.0 - smoothstep(40.0, 140.0, length(vViewPosition));
-      diffuseColor.rgb *= 1.0 + (nz - 0.5) * 0.16 * nf;`
+      float tDist = length(vViewPosition);
+      float nf = 1.0 - smoothstep(50.0, 190.0, tDist);
+      float tnv = tn(vWP);
+      diffuseColor.rgb *= 1.0 + (tnv - 0.5) * 0.46 * nf;`
+    )
+    .replace(
+      '#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+      {
+        // a little micro relief so big flat triangles still catch the light unevenly
+        vec2 e = vec2(0.4, 0.0);
+        float gx = tn(vWP + e.xy) - tn(vWP - e.xy);
+        float gz = tn(vWP + e.yx) - tn(vWP - e.yx);
+        vec3 bump = (viewMatrix * vec4(-gx, 0.0, -gz, 0.0)).xyz * (1.1 * nf);
+        normal = normalize(normal + bump);
+      }`
     );
 };
 export { terrainMaterial };
@@ -357,33 +378,97 @@ void main() {
 const WATER_FRAG = /* glsl */ `
 #include <fog_pars_fragment>
 uniform float uTime;
+uniform float uDetail;
+uniform float uHdr;
 uniform vec3 uShallow;
 uniform vec3 uDeep;
-uniform vec3 uSkyTint;
+uniform vec3 uHorizon;
+uniform vec3 uZenith;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 varying float vDepth;
 varying vec3 vWorld;
+
 float h21(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+float vn(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// Slope (dh/dx, dh/dz) of a few travelling swells. Amplitude times wavenumber is folded into the weights.
+vec2 swell(vec2 p, float t) {
+  p += vec2(sin(p.y * 0.23 + t * 0.21), cos(p.x * 0.19 - t * 0.17)) * 1.4; // domain warp: the pattern never reads as tiled
+  vec2 d1 = vec2(0.80, 0.60), d2 = vec2(-0.50, 0.87), d3 = vec2(0.20, -0.98);
+  return d1 * cos(dot(p, d1) * 0.55 + t * 0.90) * 0.040
+       + d2 * cos(dot(p, d2) * 0.93 + t * 1.20) * 0.050
+       + d3 * cos(dot(p, d3) * 1.70 + t * 1.50) * 0.055;
+}
+// small fast wrinkles that break the sun's reflection into glitter
+vec2 wrinkles(vec2 p, float t) {
+  vec2 d4 = vec2(-0.93, -0.37), d5 = vec2(0.37, 0.93), d6 = vec2(0.71, -0.71);
+  return d4 * cos(dot(p, d4) * 3.1 + t * 2.1) * 0.050
+       + d5 * cos(dot(p, d5) * 4.7 - t * 2.6) * 0.050
+       + d6 * cos(dot(p, d6) * 7.3 + t * 3.4) * 0.045;
+}
+// bright webbing of light on the lake bed
+float caustic(vec2 p, float t) {
+  vec2 q = p * 0.85;
+  float a = 1.0 - abs(sin(q.x * 1.2 + sin(q.y * 0.9 + t * 0.7) * 1.5 + t * 0.35));
+  float b = 1.0 - abs(sin(q.y * 1.4 + sin(q.x * 0.8 - t * 0.6) * 1.5 - t * 0.30));
+  return pow(max(a, b), 9.0);
+}
+
 void main() {
-  float depthT = smoothstep(0.0, 6.0, vDepth);
-  vec3 col = mix(uShallow, uDeep, depthT);
-  vec3 vdir = normalize(vWorld - cameraPosition);
-  // faceted ripple normal
-  vec2 q = vWorld.xz * 0.5;
-  float t = uTime * 0.6;
-  vec3 n = normalize(vec3(sin(q.x * 1.7 + t) * 0.12 + sin(q.y * 2.3 - t * 1.3) * 0.08, 1.0, cos(q.y * 1.9 + t * 0.8) * 0.12 + cos(q.x * 2.9 - t) * 0.07));
-  float fres = pow(1.0 - clamp(dot(-vdir, n), 0.0, 1.0), 3.0);
-  col = mix(col, uSkyTint, clamp(fres * 0.7, 0.0, 0.85));
+  vec3 toFrag = vWorld - cameraPosition;
+  float dist = length(toFrag);
+  vec3 vdir = toFrag / dist;
+  float t = uTime;
+  bool rich = uDetail > 0.5;
+
+  // surface normal: broad swells, plus fast wrinkles up close; flattens with distance so it doesn't shimmer
+  vec2 s = swell(vWorld.xz, t);
+  if (rich) s += wrinkles(vWorld.xz, t) * (1.0 - smoothstep(40.0, 150.0, dist));
+  s *= 1.0 - 0.6 * smoothstep(80.0, 260.0, dist);
+  vec3 n = normalize(vec3(-s.x, 1.0, -s.y));
+
+  // body colour: shallow to deep, with light webbing in the shallows
+  float depthT = 1.0 - exp(-max(vDepth, 0.0) * 0.5);
+  vec3 body = mix(uShallow, uDeep, depthT);
+  if (rich) {
+    float cz = smoothstep(0.05, 0.6, vDepth) * (1.0 - smoothstep(0.9, 2.4, vDepth)) * (1.0 - smoothstep(20.0, 60.0, dist));
+    body += (uShallow * 0.5 + uSunColor * 0.1) * caustic(vWorld.xz * 1.7, t) * cz * 0.45;
+  }
+
+  // mirror the sky: fresnel decides how much of it shows
+  float cosT = clamp(dot(-vdir, n), 0.0, 1.0);
+  float F = clamp(0.05 + 0.95 * pow(1.0 - cosT, 4.0), 0.0, 1.0);
+  vec3 rd = reflect(vdir, n);
+  rd.y = abs(rd.y);
+  vec3 sky = mix(uHorizon, uZenith, pow(clamp(rd.y, 0.0, 1.0), 0.5));
+  float sd = max(dot(rd, uSunDir), 0.0);
+  sky += uSunColor * pow(sd, 14.0) * 0.28;
+  vec3 col = mix(body, sky, F * 0.88);
+
+  // the sun's glitter
   vec3 hv = normalize(uSunDir - vdir);
-  float spec = pow(max(dot(n, hv), 0.0), 140.0);
-  col += uSunColor * spec * 1.4;
-  float foam = smoothstep(0.7, 0.05, vDepth) * (0.5 + 0.5 * sin(vWorld.x * 0.9 + vWorld.z * 0.8 + uTime * 2.0));
-  col = mix(col, vec3(1.0), foam * 0.55);
-  float alpha = clamp(smoothstep(-0.05, 0.35, vDepth) * (0.62 + depthT * 0.3) + fres * 0.2, 0.0, 0.94);
+  float glit = pow(max(dot(n, hv), 0.0), rich ? 260.0 : 140.0);
+  col += uSunColor * glit * 1.4 * (1.0 - uHdr);
+
+  // foam: a solid lip at the shore plus bands that wander in and out
+  float fn = vn(vWorld.xz * 0.8 + vec2(t * 0.1, -t * 0.07));
+  float lip = smoothstep(0.26 + fn * 0.14, 0.0, vDepth);
+  float bands = smoothstep(0.35, 0.95, sin(vDepth * 7.0 - t * 1.5 + fn * 6.0) * 0.5 + 0.5) * smoothstep(1.3, 0.2, vDepth);
+  float foam = clamp(max(lip, bands * 0.7), 0.0, 1.0) * (0.55 + 0.45 * fn);
+  float foamLight = clamp(dot(uShallow, vec3(0.3, 0.55, 0.15)) * 2.4 + 0.15, 0.0, 1.0);
+  col = mix(col, mix(uShallow, vec3(1.0), 0.6) * foamLight, foam * 0.62);
+
+  float alpha = clamp(smoothstep(-0.05, 0.35, vDepth) * (0.62 + depthT * 0.3) + F * 0.22, 0.0, 0.94);
+  alpha = max(alpha, foam * 0.55 * smoothstep(-0.05, 0.2, vDepth));
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  gl_FragColor.rgb += uSunColor * glit * 2.0 * uHdr * (1.0 - foam);
   #include <fog_fragment>
 }`;
 
@@ -395,7 +480,9 @@ export function makeWaterMaterial() {
         uTime: { value: 0 },
         uShallow: { value: new THREE.Color(0x58d0d4) },
         uDeep: { value: new THREE.Color(0x0b5f94) },
-        uSkyTint: { value: new THREE.Color(0xbfe0ff) },
+        uHorizon: { value: new THREE.Color(0xbfe0ff) },
+        uZenith: { value: new THREE.Color(0x5aa0e8) },
+        uDetail: { value: 1 },
         uSunDir: { value: new THREE.Vector3(0.4, 0.6, 0.3).normalize() },
         uSunColor: { value: new THREE.Color(0xfff0d0) },
       },
@@ -406,6 +493,7 @@ export function makeWaterMaterial() {
     depthWrite: false,
     fog: true,
   });
+  m.uniforms.uHdr = HDR;
   return m;
 }
 
@@ -458,7 +546,10 @@ export function buildChunkGeometry(field, cx, cz) {
       Lc.d = EX[o]; Lc.s = EX[o + 1]; Lc.ty = EX[o + 2]; Lc.lat = EX[o + 3]; Lc.flat = EX[o + 4];
       Lc.bridge = EX[o + 5]; Lc.dome = EX[o + 6]; Lc.domeId = EX[o + 7]; Lc.river = EX[o + 8]; Lc.tunnel = EX[o + 9];
       field.colorFor(x, z, hh, slope, _col);
-      col[k * 3] = _col[0]; col[k * 3 + 1] = _col[1]; col[k * 3 + 2] = _col[2];
+      // concave ground (ditches, bank toes, cutting floors) is a touch darker, ridges a touch lighter
+      const cav = ((H[ek - 1] + H[ek + 1] + H[ek - E] + H[ek + E]) * 0.25 - hh) / CELL;
+      const ao = 1 - clamp(cav * 0.4, -0.05, 0.24);
+      col[k * 3] = _col[0] * ao; col[k * 3 + 1] = _col[1] * ao; col[k * 3 + 2] = _col[2] * ao;
     }
   }
   const idx = new Uint32Array(CELLS * CELLS * 6);
