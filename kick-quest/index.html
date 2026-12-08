@@ -6,11 +6,12 @@
 <title>Kick Quest</title>
 <style>
   html,body{margin:0;height:100%;background:#0d0d14;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,sans-serif}
-  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  #wrap{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center}
   canvas{display:block;background:#000;border-radius:6px}
-  #touch{position:fixed;left:0;right:0;bottom:0;height:0;display:none;pointer-events:none}
+  #touch{position:absolute;left:0;top:0;right:0;bottom:0;display:none;pointer-events:none}
   #touch.on{display:block}
-  .grp{position:fixed;bottom:14px;display:flex;gap:12px;pointer-events:auto}
+  .grp{position:absolute;bottom:14px;display:flex;gap:12px;pointer-events:auto}
+  #rot{position:absolute;left:0;right:0;top:10px;text-align:center;color:#fff;font:600 15px system-ui;opacity:.85;display:none;pointer-events:none}
   .grp.l{left:14px}.grp.r{right:14px}
   .grp button{width:76px;height:76px;border-radius:50%;border:3px solid rgba(255,255,255,.7);background:rgba(20,20,30,.45);color:#fff;font:700 18px system-ui;-webkit-tap-highlight-color:transparent;touch-action:none}
   .grp button.on,.grp button:active{background:rgba(255,255,255,.35)}
@@ -18,11 +19,12 @@
 </style>
 </head>
 <body>
-<div id="wrap"><canvas id="c"></canvas></div>
+<div id="wrap"><canvas id="c"></canvas>
 <div id="touch">
   <div class="grp l"><button data-a="left">◀</button><button data-a="right">▶</button></div>
   <div class="grp r"><button data-a="kick" class="kick">KICK</button><button data-a="jump">JUMP</button></div>
 </div>
+<div id="rot">Tip: turn your device sideways for a bigger game</div></div>
 <script>
 (()=>{
 'use strict';
@@ -35,8 +37,24 @@ const W=960,H=540,Q=2,FLOOR=450,G=1700,STEP=1/120;
 const MAXHP=5,STARS_NEEDED=8;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 cv.width=W*Q;cv.height=H*Q;
-function fit(){const s=Math.min(innerWidth/W,innerHeight/H);cv.style.width=Math.floor(W*s)+'px';cv.style.height=Math.floor(H*s)+'px'}
-addEventListener('resize',fit);fit();
+const wrapEl=document.getElementById('wrap'),rotEl=document.getElementById('rot'),touchEl=document.getElementById('touch');
+/* Size everything from the *visible* viewport (iPad toolbars, rotation and pinch-zoom change it without a normal resize) */
+function fit(){
+  const vv=window.visualViewport;
+  const vw=vv?vv.width:innerWidth,vh=vv?vv.height:innerHeight;
+  const ox=vv?vv.offsetLeft:0,oy=vv?vv.offsetTop:0;
+  wrapEl.style.left=ox+'px';wrapEl.style.top=oy+'px';wrapEl.style.width=vw+'px';wrapEl.style.height=vh+'px';
+  const s=Math.min(vw/W,vh/H);
+  cv.style.width=Math.floor(W*s)+'px';cv.style.height=Math.floor(H*s)+'px';
+  rotEl.style.display=(vh>vw*1.1&&touchEl.classList.contains('on'))?'block':'none';
+}
+addEventListener('resize',fit);addEventListener('orientationchange',()=>{fit();setTimeout(fit,300);setTimeout(fit,800)});
+addEventListener('pageshow',fit);document.addEventListener('visibilitychange',fit);
+if(window.visualViewport){visualViewport.addEventListener('resize',fit);visualViewport.addEventListener('scroll',fit)}
+setInterval(fit,400);
+/* no accidental pinch / double-tap zoom */
+for(const ev of['gesturestart','gesturechange','gestureend','dblclick'])document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
 
 /* ---------- helpers ---------- */
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -46,6 +64,7 @@ const mod=(a,n)=>((a%n)+n)%n;
 function seeded(s){return()=>{s=(s*16807)%2147483647;return(s-1)/2147483646}}
 
 /* ---------- input ---------- */
+fit();
 const held={left:0,right:0,jump:0,kick:0},press={jump:0,kick:0,start:0};
 const keymap={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',KeyX:'kick',KeyJ:'kick',KeyK:'kick',KeyZ:'kick'};
 addEventListener('keydown',e=>{
@@ -57,8 +76,8 @@ addEventListener('keydown',e=>{
 });
 addEventListener('keyup',e=>{const a=keymap[e.code];if(a)held[a]=0});
 addEventListener('blur',()=>{for(const k in held)held[k]=0});
-const touchEl=document.getElementById('touch');
-if(matchMedia('(pointer:coarse)').matches||'ontouchstart' in window)touchEl.classList.add('on');
+if(matchMedia('(pointer:coarse)').matches||matchMedia('(any-pointer:coarse)').matches||'ontouchstart' in window||navigator.maxTouchPoints>0)touchEl.classList.add('on');
+addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){touchEl.classList.add('on');fit()}},{passive:true});
 touchEl.querySelectorAll('button').forEach(b=>{
   const a=b.dataset.a;
   const down=e=>{e.preventDefault();ensureAudio();if(!held[a]&&(a==='jump'||a==='kick'))press[a]=1;held[a]=1;press.start=1;b.classList.add('on')};
