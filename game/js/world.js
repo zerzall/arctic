@@ -1,0 +1,196 @@
+// The lie of the land: one 400 x 400 m valley, described by plain functions.
+// Everything else (mesh, plants, water, footsteps) reads heights from here.
+
+export const SIZE = 400;
+export const HALF = SIZE / 2;
+export const WATER = 0; // the river's surface
+
+export const PLACES = {
+  landing: { x: 45, z: 112, r: 21, name: 'Landing glade' },
+  bridge: { x: -8, z: 9, r: 9, name: 'Lantern bridge' },
+  stones: { x: -98, z: -48, r: 18, name: 'The Listening Stones' },
+  falls: { x: 36, z: -122, r: 24, name: 'Silverveil Falls' },
+  elder: { x: 104, z: 18, r: 20, name: 'The Elder Tree' },
+};
+
+// -- repeatable randomness ----------------------------------------------------
+
+export function random(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hash(x, y) {
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+export function noise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const fx = x - xi, fy = y - yi;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+export function fbm(x, y, octaves = 4) {
+  let sum = 0, gain = 0.5, total = 0;
+  for (let i = 0; i < octaves; i++) {
+    sum += noise(x, y) * gain;
+    total += gain;
+    gain *= 0.5;
+    x = x * 2.03 + 17.1;
+    y = y * 2.03 + 9.7;
+  }
+  return sum / total;
+}
+
+export const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+export const mix = (a, b, t) => a + (b - a) * t;
+export const smooth = (lo, hi, v) => {
+  const t = clamp((v - lo) / (hi - lo));
+  return t * t * (3 - 2 * t);
+};
+
+// -- river and paths ------------------------------------------------------------
+
+function curve(points, step = 2.5) {
+  const out = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)], p1 = points[i], p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+    const n = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+    for (let k = 0; k < n; k++) {
+      const t = k / n, t2 = t * t, t3 = t2 * t;
+      out.push([0, 1].map(a => 0.5 * (2 * p1[a] + (p2[a] - p0[a]) * t
+        + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t2
+        + (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * t3)));
+    }
+  }
+  out.push(points.at(-1));
+  return out;
+}
+
+export const RIVER = curve([[38, -141], [31, -112], [10, -82], [22, -46], [2, -10], [-18, 28], [-50, 52],
+  [-62, 92], [-110, 118], [-152, 148], [-215, 168]]);
+export const PATHS = [
+  curve([[45, 112], [32, 82], [28, 48], [10, 18], [-8, 9], [-26, 0], [-62, -24], [-98, -48]]),
+  curve([[28, 48], [46, 8], [56, -44], [60, -88], [52, -113]]),
+  curve([[46, 8], [72, 16], [92, 18]]),
+];
+
+function toCurve(line, x, z) {
+  let best = 1e9, dx = 0, dz = 0;
+  for (let i = 0; i < line.length - 1; i++) {
+    const [ax, az] = line[i], bx = line[i + 1][0] - ax, bz = line[i + 1][1] - az;
+    const t = clamp(((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz));
+    const d = Math.hypot(x - ax - bx * t, z - az - bz * t);
+    if (d < best) {
+      best = d;
+      const l = Math.hypot(bx, bz);
+      dx = bx / l;
+      dz = bz / l;
+    }
+  }
+  return { d: best, dx, dz };
+}
+
+export const riverAt = (x, z) => toCurve(RIVER, x, z);
+export const pathDistance = (x, z) => Math.min(...PATHS.map(p => toCurve(p, x, z).d));
+
+const near = (place, x, z) => Math.hypot(x - place.x, z - place.z);
+
+function shape(x, z, river, path) {
+  let h = 2.5 + (fbm(x * 0.013 + 4, z * 0.013, 4) - 0.5) * 9 + (fbm(x * 0.07, z * 0.07 + 8, 3) - 0.5) * 1.5;
+  h = 1.05 + Math.log1p(Math.exp((h - 1.05) * 1.6)) / 1.6; // never dips into the river by itself
+
+  // A low rise under the stones and level ground at the landing glade.
+  h = mix(h, 5.6 + (h - 3) * 0.1, 1 - smooth(9, 34, near(PLACES.stones, x, z)));
+  h = mix(h, 2.7 + (h - 3) * 0.08, 1 - smooth(12, 30, near(PLACES.landing, x, z)));
+  h = mix(h, 3.6 + (h - 3) * 0.2, 1 - smooth(10, 28, near(PLACES.elder, x, z)));
+  h -= (1 - smooth(0.4, 2.2, path)) * 0.12;
+
+  // Valley walls close the edges; the falls spill over the northern one.
+  const wobble = (fbm(x * 0.03 + 30, z * 0.03, 3) - 0.5) * 30;
+  const edge = Math.max(Math.abs(x), Math.abs(z)) + wobble;
+  const wall = smooth(163, 186, edge);
+  const crag = fbm(x * 0.09, z * 0.09, 4) * 6;
+  const outflow = 1 - smooth(8, 26, river.d);
+  const exit = x < -120 ? outflow : 0;
+  h += wall * (13 + crag) * (1 - exit * 0.95);
+  const terrace = smooth(-141, -148, z + (fbm(x * 0.12, 3, 2) - 0.5) * 7) * (1 - smooth(34, 62, Math.abs(x - 38)));
+  h = Math.max(h, terrace * (17 + crag * 0.4));
+
+  // The river bed, widening into a pool below the falls and a slow bend.
+  const pool = near(PLACES.falls, x, z);
+  const width = 3.1 + (fbm(x * 0.05, z * 0.05 + 50, 2) - 0.5) * 2.4;
+  let bed = smooth(width + 6.5, width - 0.6, river.d);
+  if (z < -139) bed = 0;
+  h = mix(h, -1.05, bed);
+  h = mix(h, -1.7, smooth(19, 9, pool + (fbm(x * 0.11, z * 0.11, 2) - 0.5) * 8) * (z > -146 ? 1 : 0));
+  return h;
+}
+
+// -- the sampled grid ---------------------------------------------------------------
+
+export const CELLS = 400;
+const N = CELLS + 1;
+export const heights = new Float32Array(N * N);
+const path = new Float32Array(N * N);
+const flow = new Float32Array(N * N * 2);
+
+export function buildLand() {
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const x = i - HALF, z = j - HALF, k = j * N + i;
+      const river = riverAt(x, z);
+      path[k] = pathDistance(x, z);
+      heights[k] = shape(x, z, river, path[k]);
+      const calm = river.d > 6 ? Math.exp(-(river.d - 6) / 6) : 1;
+      flow[k * 2] = river.dx * calm;
+      flow[k * 2 + 1] = river.dz * calm;
+    }
+  }
+}
+
+function sample(grid, x, z) {
+  const gx = clamp(x + HALF, 0, CELLS - 0.001), gz = clamp(z + HALF, 0, CELLS - 0.001);
+  const i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, k = j * N + i;
+  return (grid[k] * (1 - u) + grid[k + 1] * u) * (1 - v) + (grid[k + N] * (1 - u) + grid[k + N + 1] * u) * v;
+}
+
+export const heightAt = (x, z) => sample(heights, x, z);
+export const pathAt = (x, z) => sample(path, x, z);
+export const flowGrid = flow;
+export function slopeAt(x, z) {
+  return Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2;
+}
+export function normalAt(x, z, out) {
+  return out.set(heightAt(x - 1, z) - heightAt(x + 1, z), 2, heightAt(x, z - 1) - heightAt(x, z + 1)).normalize();
+}
+
+// -- things you bump into -------------------------------------------------------------
+
+export const solids = []; // { x, z, r }
+const buckets = new Map();
+const bucket = (x, z) => `${Math.floor(x / 12)},${Math.floor(z / 12)}`;
+
+export function addSolid(x, z, r) {
+  const s = { x, z, r };
+  solids.push(s);
+  const reach = r + 1;
+  for (let i = Math.floor((x - reach) / 12); i <= Math.floor((x + reach) / 12); i++) {
+    for (let j = Math.floor((z - reach) / 12); j <= Math.floor((z + reach) / 12); j++) {
+      const key = `${i},${j}`;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(s);
+    }
+  }
+}
+export const solidsNear = (x, z) => buckets.get(bucket(x, z)) || [];

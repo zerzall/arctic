@@ -1,0 +1,162 @@
+// The ground: one height grid cut into tiles, painted by slope, path, shore and shade.
+import * as THREE from 'three';
+import { CELLS, HALF, SIZE, clamp, fbm, flowGrid, heightAt, heights, noise, pathAt, smooth, solids } from './world.js';
+import { NOISE_GLSL, patch } from './shading.js';
+
+const N = CELLS + 1;
+export const ground = { heights: { value: null }, map: { value: null }, flow: { value: null } };
+
+/** r: path, g: shore, b: shade from trunks, a: how well grass grows. */
+export function paintGround(keepClear) {
+  const size = 512, data = new Uint8Array(size * size * 4);
+  const shade = new Float32Array(size * size).fill(1);
+  const toPixel = v => (v + HALF) / SIZE * size;
+  for (const s of solids) {
+    const reach = s.r * 2.2 + 0.9, x0 = toPixel(s.x), z0 = toPixel(s.z), px = reach / SIZE * size;
+    for (let j = Math.max(0, Math.floor(z0 - px)); j <= Math.min(size - 1, z0 + px); j++) {
+      for (let i = Math.max(0, Math.floor(x0 - px)); i <= Math.min(size - 1, x0 + px); i++) {
+        const dist = Math.hypot(i + 0.5 - x0, j + 0.5 - z0) / size * SIZE;
+        shade[j * size + i] *= 0.4 + 0.6 * smooth(s.r * 0.7, reach, dist);
+      }
+    }
+  }
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      const x = (i + 0.5) / size * SIZE - HALF, z = (j + 0.5) / size * SIZE - HALF, k = (j * size + i) * 4;
+      const h = heightAt(x, z), wobble = noise(x * 0.6, z * 0.6) - 0.5;
+      const trail = 1 - smooth(0.7, 2.3, pathAt(x, z) + wobble * 1.3);
+      const shore = 1 - smooth(0.15, 1.0, h + wobble * 0.4);
+      const slope = Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2;
+      const patchy = smooth(0.3, 0.58, fbm(x * 0.05 + 11, z * 0.05, 3));
+      const grass = (0.25 + 0.75 * patchy) * (1 - smooth(0.25, 0.75, trail)) * smooth(0.12, 0.5, h)
+        * (1 - smooth(0.6, 0.95, slope)) * smooth(0.45, 0.8, shade[j * size + i]) * keepClear(x, z);
+      data[k] = trail * 255;
+      data[k + 1] = clamp(shore) * 255;
+      data[k + 2] = shade[j * size + i] * 255;
+      data[k + 3] = clamp(grass) * 255;
+    }
+  }
+  const map = new THREE.DataTexture(data, size, size);
+  map.magFilter = map.minFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  ground.map.value = map;
+
+  const tall = new THREE.DataTexture(heights, N, N, THREE.RedFormat, THREE.FloatType);
+  tall.needsUpdate = true;
+  ground.heights.value = tall;
+
+  const drift = new Uint8Array(N * N * 4);
+  for (let k = 0; k < N * N; k++) {
+    drift[k * 4] = 127.5 + flowGrid[k * 2] * 127;
+    drift[k * 4 + 1] = 127.5 + flowGrid[k * 2 + 1] * 127;
+    drift[k * 4 + 3] = 255;
+  }
+  const stream = new THREE.DataTexture(drift, N, N);
+  stream.magFilter = stream.minFilter = THREE.LinearFilter;
+  stream.needsUpdate = true;
+  ground.flow.value = stream;
+}
+
+/** GLSL: the same bilinear height lookup that the game logic uses. */
+export const HEIGHT_GLSL = /* glsl */`
+uniform highp sampler2D uHeights;
+float landHeight(vec2 xz){
+  vec2 g = clamp(xz + ${HALF.toFixed(1)}, vec2(0.), vec2(${CELLS - 0.001}));
+  ivec2 i = ivec2(g); vec2 f = g - vec2(i);
+  return mix(mix(texelFetch(uHeights, i, 0).r, texelFetch(uHeights, i + ivec2(1,0), 0).r, f.x),
+             mix(texelFetch(uHeights, i + ivec2(0,1), 0).r, texelFetch(uHeights, i + ivec2(1,1), 0).r, f.x), f.y);
+}`;
+
+export function addTerrain(scene, tex) {
+  const material = patch(new THREE.MeshStandardMaterial({ roughness: 0.95 }), 'ground', shader => {
+    const u = shader.uniforms;
+    u.uGround = ground.map;
+    for (const name of ['moss', 'litter', 'path', 'cliff']) {
+      u[`t_${name}`] = { value: tex[name] };
+      u[`n_${name}`] = { value: tex[`${name}_n`] };
+    }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLand; varying vec3 vUpward;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position; vUpward = normal;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vLand; varying vec3 vUpward;
+        uniform sampler2D uGround, t_moss, t_litter, t_path, t_cliff, n_moss, n_litter, n_path, n_cliff;
+        ${NOISE_GLSL}
+        vec3 bump = vec3(0.); float damp = 0.;`)
+      .replace('#include <map_fragment>', `
+        vec2 at = vLand.xz;
+        vec4 g = texture2D(uGround, (at + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)});
+        vec3 up = normalize(vUpward);
+        float broad = fbm2(at * .06), fine = vnoise(at * 1.4);
+        vec2 a = at * .31, b = mat2(.8,.6,-.6,.8) * at * .11;
+        vec3 moss = mix(texture2D(t_moss, a).rgb, texture2D(t_moss, b).rgb, .45);
+        moss *= mix(vec3(.62,.86,.5), vec3(.5,.84,.66), smoothstep(.3,.65,broad)) * 1.02;
+        vec3 litter = mix(texture2D(t_litter, a * 1.2).rgb, texture2D(t_litter, b * 1.7).rgb, .35) * vec3(1.3,1.12,.95);
+        vec3 trail = mix(texture2D(t_path, a).rgb, texture2D(t_path, b * 1.6).rgb, .35) * vec3(1.45,1.3,1.12);
+        float wLitter = smoothstep(.44, .62, fbm2(at * .09 + 31.) + (fine - .5) * .22 + (1. - g.b) * .4);
+        float wTrail = smoothstep(.28, .62, g.r + (fine - .5) * .35);
+        float wShore = smoothstep(.35, .8, g.g + (fine - .5) * .3);
+        float wCliff = smoothstep(.22, .4, 1. - up.y + (fine - .5) * .1);
+        vec3 col = mix(moss, litter, wLitter);
+        vec3 nor = mix(texture2D(n_moss, a).xyz, texture2D(n_litter, a * 1.2).xyz, wLitter);
+        col = mix(col, trail, max(wTrail, wShore));
+        nor = mix(nor, texture2D(n_path, a).xyz, max(wTrail, wShore)) * 2. - 1.;
+        bump = vec3(nor.x, 0., -nor.y) * .9;
+        if (wCliff > 0.) {
+          vec3 w = pow(abs(up), vec3(4.)); w /= w.x + w.y + w.z;
+          vec2 sx = vLand.zy * .14, sz = vLand.xy * .14, sy = at * .14;
+          vec3 rock = texture2D(t_cliff, sx).rgb * w.x + texture2D(t_cliff, sy).rgb * w.y + texture2D(t_cliff, sz).rgb * w.z;
+          rock = mix(rock, texture2D(t_cliff, sx * .31 + .4).rgb * w.x + texture2D(t_cliff, sz * .31 + .4).rgb * w.z + rock * w.y, .5) * 1.5;
+          rock = mix(rock, vec3(.09,.15,.06) * (.6 + rock.g * 3.), smoothstep(.45, .7, fbm2(vec2(vLand.x + vLand.z, vLand.y * .35) * .35)) * .6);
+          vec3 nx = texture2D(n_cliff, sx).xyz * 2. - 1., nz = texture2D(n_cliff, sz).xyz * 2. - 1.;
+          col = mix(col, rock * vec3(.82,.92,.88), wCliff);
+          bump = mix(bump, vec3(0., nx.y, nx.x) * w.x + vec3(nz.x, nz.y, 0.) * w.z, wCliff);
+        }
+        damp = clamp(g.g * 1.3 - .15, 0., 1.) * (1. - wCliff * .6);
+        col *= mix(1., .5, damp);
+        if (vLand.y < 0.) col *= mix(vec3(1.), vec3(.35,.62,.58), clamp(-vLand.y * .9, 0., 1.));
+        col *= .78 + .44 * broad;
+        col *= .35 + .65 * g.b;
+        diffuseColor.rgb = col;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.93, .42, damp);')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * bump);');
+  });
+
+  // Low ground beyond the valley, seen only through the gap where the river leaves.
+  const beyond = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x24351f, roughness: 1 }));
+  beyond.position.y = -2.2;
+  scene.add(beyond);
+
+  const tiles = 8, step = CELLS / tiles;
+  for (let tz = 0; tz < tiles; tz++) {
+    for (let tx = 0; tx < tiles; tx++) {
+      const side = step + 1, position = new Float32Array(side * side * 3), normal = new Float32Array(side * side * 3);
+      const n = new THREE.Vector3();
+      for (let j = 0; j < side; j++) {
+        for (let i = 0; i < side; i++) {
+          const gx = tx * step + i, gz = tz * step + j, k = (j * side + i) * 3, at = gz * N + gx;
+          position.set([gx - HALF, heights[at], gz - HALF], k);
+          const l = heights[at - (gx > 0 ? 1 : 0)], r = heights[at + (gx < CELLS ? 1 : 0)];
+          const t = heights[at - (gz > 0 ? N : 0)], b = heights[at + (gz < CELLS ? N : 0)];
+          n.set(l - r, 2, t - b).normalize().toArray(normal, k);
+        }
+      }
+      const index = [];
+      for (let j = 0; j < step; j++) {
+        for (let i = 0; i < step; i++) {
+          const a = j * side + i, c = a + side;
+          index.push(a, c, a + 1, a + 1, c, c + 1);
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+      geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+      geometry.setIndex(index);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      scene.add(mesh);
+    }
+  }
+}

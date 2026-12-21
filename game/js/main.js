@@ -1,0 +1,416 @@
+// Starbough: a small valley on a ringed world. This file loads it, runs it and draws it.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { PLACES, buildLand, clamp, heightAt, mix, riverAt, slopeAt, smooth, solidsNear } from './world.js';
+import { SUN, installHaze, time } from './shading.js';
+import { addSky } from './sky.js';
+import { addForest } from './forest.js';
+import { addTerrain, paintGround } from './terrain.js';
+import { addGrass, addPlants, addSpores, eye, feet } from './plants.js';
+import { cullScatter } from './scatter.js';
+import { addWater } from './water.js';
+import { addPlaces, crossesRail, footing, layDeck } from './places.js';
+import { createHeroine } from './heroine.js';
+import { createControls } from './controls.js';
+import { createAudio } from './audio.js';
+import { createPost } from './post.js';
+
+const $ = id => document.getElementById(id);
+const phone = matchMedia('(pointer: coarse)').matches;
+const QUALITY = phone
+  ? { cards: 15, sides: 26, giants: 125, slim: 70, grass: 20000, grassReach: 17, plants: 0.5, plantShadows: false, shadow: 1024, spread: 30, samples: 2, ratio: 1.5, lights: 2, spores: 220, shafts: 26 }
+  : { cards: 26, sides: 44, giants: 150, slim: 110, grass: 62000, grassReach: 27, plants: 1, plantShadows: true, shadow: 2048, spread: 36, samples: 4, ratio: 1.75, lights: 4, spores: 500, shafts: 40 };
+const TEXTURES = ['bark', 'moss', 'litter', 'path', 'cliff'];
+const MODELS = ['fern_02', 'calathea_orbifolia_01', 'anthurium_botany_01', 'shrub_sorrel_01', 'weed_plant_02', 'shrub_04', 'rock_moss_set_01', 'dead_tree_trunk'];
+
+// -- loading ------------------------------------------------------------------------
+
+function loadAll(onProgress) {
+  const total = TEXTURES.length * 2 * 0.35 + MODELS.length * 0.3 + 10;
+  let done = 0, part = 0;
+  const tick = weight => { done += weight; onProgress((done + part) / total); };
+  const gltf = new GLTFLoader();
+  // Plain image loading works in more places than fetching blobs.
+  gltf.register(parser => { parser.textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
+  const images = new THREE.TextureLoader(), tex = {}, models = {};
+  const texture = async name => {
+    const t = await images.loadAsync(`assets/textures/${name}.webp`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = phone ? 4 : 8;
+    if (!name.endsWith('_n')) t.colorSpace = THREE.SRGBColorSpace;
+    tex[name] = t;
+    tick(0.35);
+  };
+  const model = async name => {
+    models[name] = await gltf.loadAsync(`assets/models/${name}.glb`);
+    tick(0.3);
+  };
+  const her = gltf.loadAsync('assets/heroine.glb', e => {
+    part = Math.min(9.5, e.loaded / 1.1e6);
+    tick(0);
+  }).then(g => { part = 0; tick(10); return g; });
+  return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), ...MODELS.map(model)])
+    .then(([heroine]) => ({ heroine, tex, models }));
+}
+const breathe = () => new Promise(r => setTimeout(r, 0)); // let the loading bar draw
+
+// -- the game -----------------------------------------------------------------------------
+
+async function start() {
+  const canvas = $('view');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.info.autoReset = false;
+  canvas.addEventListener('webglcontextlost', e => {
+    e.preventDefault();
+    say('The picture stopped. Reload the page to carry on.', true);
+  });
+
+  const { heroine, tex, models } = await loadAll(p => { $('bar').style.width = `${clamp(p) * 86}%`; });
+  const stage = async (label, width) => { $('status').textContent = label; $('bar').style.width = `${width}%`; await breathe(); };
+
+  installHaze();
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0xffffff, 1, 100); // switches on the shared haze
+  await stage('Raising the valley', 88);
+  buildLand();
+  layDeck();
+  addSky(scene, renderer);
+  await stage('Growing the trees', 91);
+  addForest(scene, tex, QUALITY);
+  await stage('Planting', 94);
+  const visit = addPlaces(scene, tex, QUALITY);
+  addPlants(scene, models, QUALITY);
+  paintGround((x, z) => {
+    const l = PLACES.landing, s = PLACES.stones;
+    return Math.min(clamp((Math.hypot(x - l.x - 6, z - l.z - 3) - 5) / 3), clamp((Math.hypot(x - s.x, z - s.z) - 2) / 3));
+  });
+  await stage('Filling the river', 96);
+  addTerrain(scene, tex);
+  const grass = addGrass(scene, QUALITY);
+  addWater(scene);
+  addSpores(scene, QUALITY.spores);
+
+  const sun = new THREE.DirectionalLight(new THREE.Color(1, 0.8, 0.57), 4.6);
+  sun.castShadow = true;
+  sun.shadow.mapSize.setScalar(QUALITY.shadow);
+  sun.shadow.bias = -0.0009;
+  sun.shadow.normalBias = 0.05;
+  sun.shadow.radius = 2.2;
+  Object.assign(sun.shadow.camera, { left: -QUALITY.spread, right: QUALITY.spread, top: QUALITY.spread, bottom: -QUALITY.spread, near: 1, far: 190 });
+  const fill = new THREE.HemisphereLight(0x9fd0cc, 0x3d4a2a, 0.55);
+  const key = new THREE.SpotLight(0xfff0e2, 0, 6, 0.7, 1, 1.2); // a soft light for portraits
+  scene.add(sun, sun.target, fill, key, key.target);
+
+  const her = createHeroine(heroine);
+  scene.add(her.group);
+  her.group.traverse(o => o.layers.set(1));
+  for (const l of [sun, fill, key]) l.layers.enable(1);
+  scene.traverse(o => { if (o.isPointLight) o.layers.enable(1); });
+
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.08, 900), post = createPost(renderer, { samples: QUALITY.samples, shafts: true });
+  camera.layers.enableAll();
+  const audio = createAudio(), read = createControls(canvas, $('stick'), $('jump'));
+
+  // -- state
+  const awayFromSun = Math.atan2(-SUN.x, -SUN.z);
+  const player = { at: new THREE.Vector3(PLACES.landing.x - 2, 0, PLACES.landing.z + 5), v: new THREE.Vector3(), yaw: awayFromSun, turn: 0, rise: 0, grounded: true, coyote: 0 };
+  player.at.y = footing(player.at.x, player.at.z).y;
+  const look = { yaw: awayFromSun + Math.PI + 0.2, pitch: 0.1, far: 3.1, reach: 3.1 };
+  let playing = false, closeUp = false, blend = 0, orbit = 0, scale = 1, fine = !phone;
+
+  // -- the picture's size, lowered by itself on slower machines
+  function resize() {
+    const ratio = Math.min(devicePixelRatio || 1, QUALITY.ratio) * scale;
+    const w = Math.max(2, Math.round(innerWidth * ratio)), h = Math.max(2, Math.round(innerHeight * ratio));
+    renderer.setSize(w, h, false);
+    post.resize(w, h);
+    camera.aspect = innerWidth / innerHeight;
+  }
+  addEventListener('resize', resize);
+  resize();
+  const pace = { sum: 0, n: 0, hold: 0 };
+  function watchPace(ms) {
+    if (ms > 200) return;
+    pace.sum += ms;
+    if (++pace.n < 40) return;
+    const mean = pace.sum / pace.n;
+    pace.sum = pace.n = 0;
+    if (pace.hold-- > 0) return;
+    const next = mean > 26 ? scale * 0.85 : mean < 14 ? scale * 1.1 : scale;
+    const wanted = clamp(next, 0.5, 1);
+    if (Math.abs(wanted - scale) > 0.02) {
+      if (wanted > scale) pace.hold = 6;
+      scale = wanted;
+      resize();
+    }
+  }
+  function setDetail(on) {
+    fine = on;
+    grass.geometry.instanceCount = Math.round(QUALITY.grass * (on ? 1 : 0.4));
+    QUALITY.ratio = on ? (phone ? 2 : 1.75) : (phone ? 1.25 : 1);
+    scale = 1;
+    pace.hold = 3;
+    resize();
+  }
+
+  // -- walking about
+  const wish = new THREE.Vector3(), step = new THREE.Vector3();
+  function blocked(x, z) {
+    const f = footing(x, z);
+    if (f.wood) return false;
+    if (f.y < -0.72) return true;
+    if (Math.max(Math.abs(x), Math.abs(z)) > 176) return true;
+    if (f.y > 9 && f.y > player.at.y) return true; // the valley's walls are for looking at
+    return f.y > player.at.y + 0.02 && slopeAt(x, z) > 1.05;
+  }
+  function walk(dt, input) {
+    const p = player, forward = look.yaw;
+    wish.set(Math.sin(forward) * input.y - Math.cos(forward) * input.x, 0, Math.cos(forward) * input.y + Math.sin(forward) * input.x);
+    const push = Math.min(1, wish.length()), depth = Math.max(0, -heightAt(p.at.x, p.at.z)), wade = footing(p.at.x, p.at.z).wood ? 1 : 1 - clamp(depth / 0.9) * 0.6;
+    const pace = (input.run ? 5.3 : mix(1.0, 1.75, push) + (input.touch ? 0.9 * push : 0)) * wade;
+    if (push > 0.05) wish.normalize().multiplyScalar(pace);
+    else wish.set(0, 0, 0);
+    const grip = 1 - Math.exp(-(p.grounded ? (push > 0.05 ? 7 : 10) : 1.6) * dt);
+    p.v.x += (wish.x - p.v.x) * grip;
+    p.v.z += (wish.z - p.v.z) * grip;
+
+    const speed = Math.hypot(p.v.x, p.v.z);
+    let turned = 0;
+    if (push > 0.05) {
+      let d = Math.atan2(wish.x, wish.z) - p.yaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      turned = d * (1 - Math.exp(-(input.run ? 7 : 9) * dt));
+      p.yaw += turned;
+    }
+    else if (p.face !== undefined) { // turn to the path as the game begins
+      const d = Math.atan2(Math.sin(p.face - p.yaw), Math.cos(p.face - p.yaw));
+      p.yaw += d * (1 - Math.exp(-2.4 * dt));
+      if (Math.abs(d) < 0.02) p.face = undefined;
+    }
+    if (push > 0.05) p.face = undefined;
+    p.turn += (turned / Math.max(dt, 1e-3) - p.turn) * (1 - Math.exp(-8 * dt));
+
+    // Small steps, so nothing is passed through at speed.
+    const parts = Math.max(1, Math.ceil(speed * dt / 0.12));
+    for (let i = 0; i < parts; i++) {
+      step.set(p.v.x, 0, p.v.z).multiplyScalar(dt / parts);
+      for (const [dx, dz] of [[step.x, 0], [0, step.z]]) {
+        const x = p.at.x + dx, z = p.at.z + dz;
+        if (blocked(x, z) || (footing(p.at.x, p.at.z).wood && crossesRail(p.at.x, p.at.z, x, z))) {
+          if (dx) p.v.x *= 0.5; else p.v.z *= 0.5;
+        } else {
+          p.at.x = x;
+          p.at.z = z;
+        }
+      }
+      for (const s of solidsNear(p.at.x, p.at.z)) {
+        const ox = p.at.x - s.x, oz = p.at.z - s.z, d = Math.hypot(ox, oz) || 1e-3, r = s.r + 0.26;
+        if (d < r) {
+          p.at.x = s.x + ox / d * r;
+          p.at.z = s.z + oz / d * r;
+        }
+      }
+    }
+
+    const ground = footing(p.at.x, p.at.z).y;
+    p.coyote = p.grounded ? 0.1 : p.coyote - dt;
+    if (input.jump && p.coyote > 0) {
+      p.rise = 4.7;
+      p.grounded = false;
+      p.coyote = 0;
+    }
+    if (p.grounded) {
+      if (p.at.y - ground > 0.45) p.grounded = false;
+      else p.at.y += (ground - p.at.y) * (1 - Math.exp(-22 * dt));
+      p.rise = 0;
+    } else {
+      p.rise -= 12.5 * dt;
+      p.at.y += p.rise * dt;
+      if (p.at.y <= ground && p.rise <= 0) {
+        p.at.y = ground;
+        p.grounded = true;
+        p.rise = 0;
+        audio.step(surfaceAt(p.at), true);
+      }
+    }
+    return Math.hypot(p.v.x, p.v.z);
+  }
+  const surfaceAt = at => footing(at.x, at.z).wood ? 'wood' : heightAt(at.x, at.z) < 0.02 ? 'water' : 'moss';
+
+  // -- the camera: behind her as she walks, in front of her for a portrait
+  const head = new THREE.Vector3(), target = new THREE.Vector3(), from = new THREE.Vector3(), aim = new THREE.Vector3(), smoothY = { v: player.at.y };
+  const pose = { chase: new THREE.Vector3(), chaseAim: new THREE.Vector3(), face: new THREE.Vector3(), faceAim: new THREE.Vector3() };
+  function film(dt, input) {
+    look.yaw -= input.lookX;
+    look.pitch = clamp(look.pitch + input.lookY, -0.5, 1.15);
+    look.far = clamp(look.far + input.zoom, 1.7, 7.5);
+    const tall = camera.aspect < 0.8;
+    smoothY.v += (player.at.y - smoothY.v) * (1 - Math.exp(-(player.grounded ? 12 : 7) * dt));
+
+    target.set(player.at.x, smoothY.v + 1.42, player.at.z);
+    const cp = Math.cos(look.pitch), dir = from.set(-Math.sin(look.yaw) * cp, Math.sin(look.pitch), -Math.cos(look.yaw) * cp);
+    let reach = look.far * (tall ? 1.12 : 1);
+    for (let d = 0.6; d < reach; d += 0.18) {
+      const x = target.x + dir.x * d, y = target.y + dir.y * d, z = target.z + dir.z * d;
+      if (y < Math.max(footing(x, z).y, 0) + 0.22 || solidsNear(x, z).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15)) { reach = Math.max(0.55, d - 0.2); break; }
+    }
+    look.reach += (reach - look.reach) * (1 - Math.exp(-(reach < look.reach ? 18 : 3) * dt));
+    pose.chase.copy(target).addScaledVector(dir, look.reach);
+    const shoulder = tall ? 0.12 : 0.34;
+    pose.chaseAim.copy(target);
+    for (const v of [pose.chase, pose.chaseAim]) v.add(aim.set(-Math.cos(look.yaw) * shoulder, 0, Math.sin(look.yaw) * shoulder));
+
+    // Portrait: slow drift in front of her, with the low sun behind.
+    orbit += dt;
+    const sway = Math.sin(orbit * 0.24) * 0.2 + (closeUp ? look.offset || 0 : 0), a = player.yaw + sway, wide = !playing && !closeUp;
+    const near = wide ? (tall ? 3.1 : 2.6) : (tall ? 1.02 : 0.92);
+    her.head(head);
+    pose.face.set(player.at.x + Math.sin(a) * near, player.at.y + (wide ? 1.36 : 1.55), player.at.z + Math.cos(a) * near);
+    pose.faceAim.set(player.at.x, player.at.y + (wide ? (tall ? 1.02 : 1.12) : (tall ? 1.505 : 1.485)), player.at.z);
+    if (wide && !tall) pose.faceAim.add(aim.set(-Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62));
+
+    const want = playing && !closeUp ? 1 : 0;
+    blend += (want - blend) * (1 - Math.exp(-3.2 * dt));
+    if (Math.abs(want - blend) < 0.002) blend = want;
+    const k = blend * blend * (3 - 2 * blend);
+    camera.position.lerpVectors(pose.face, pose.chase, k);
+    aim.lerpVectors(pose.faceAim, pose.chaseAim, k);
+    camera.position.y = Math.max(camera.position.y, footing(camera.position.x, camera.position.z).y + 0.2, 0.2);
+    camera.fov = mix(tall ? 34 : 30, tall ? 64 : 52, k);
+    camera.updateProjectionMatrix();
+    camera.lookAt(aim);
+    key.position.copy(camera.position).add(target.set(Math.cos(a) * 0.9, 0.75, -Math.sin(a) * 0.9));
+    key.target.position.copy(head);
+    key.intensity = (1 - k) * (wide ? 15 : 6);
+    return k;
+  }
+
+  const texel = QUALITY.spread * 2 / QUALITY.shadow, sx = new THREE.Vector3(), sy = new THREE.Vector3();
+  sx.crossVectors(new THREE.Vector3(0, 1, 0), SUN).normalize();
+  sy.crossVectors(SUN, sx);
+  function followSun() {
+    // Move in whole shadow pixels, so shadow edges don't crawl.
+    camera.getWorldDirection(target);
+    target.y = 0;
+    target.multiplyScalar(blend * QUALITY.spread * 0.55).add(player.at);
+    const a = Math.round(target.dot(sx) / texel) * texel, b = Math.round(target.dot(sy) / texel) * texel, c = target.dot(SUN);
+    sun.target.position.set(0, 0, 0).addScaledVector(sx, a).addScaledVector(sy, b).addScaledVector(SUN, c);
+    sun.position.copy(sun.target.position).addScaledVector(SUN, 110);
+  }
+
+  // -- on-screen words and buttons
+  let quietAt = 0;
+  function say(text, stay) {
+    $('toast').textContent = text;
+    $('toast').classList.add('on');
+    quietAt = stay ? Infinity : performance.now() + 3800;
+  }
+  const found = new Set();
+  function onFind(name, count, all) {
+    found.add(name);
+    say(count === all ? `${name}. You've found all five places.` : name);
+    $('count').textContent = `${count} of ${all} places found`;
+    audio.chime();
+  }
+  const press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
+  function setCloseUp(on) {
+    closeUp = on;
+    look.offset = 0;
+    press('face', on);
+    if (on) player.yaw = awayFromSun + 0.25;
+  }
+  $('face').addEventListener('click', () => setCloseUp(!closeUp));
+  $('sound').addEventListener('click', () => {
+    audio.start();
+    audio.mute(!audio.quiet);
+    press('sound', !audio.quiet);
+  });
+  $('detail').addEventListener('click', () => {
+    setDetail(!fine);
+    press('detail', fine);
+    say(fine ? 'Finer picture' : 'Smoother picture');
+  });
+  press('detail', fine);
+  $('begin').addEventListener('click', () => {
+    playing = true;
+    look.yaw = Math.PI + 0.12; // north, under the ringed giant
+    look.pitch = -0.19;
+    player.face = look.yaw;
+    document.body.classList.add('playing');
+    audio.start();
+    canvas.focus();
+  });
+  addEventListener('keydown', e => { if (playing && e.code === 'KeyF' && !e.repeat) setCloseUp(!closeUp); });
+  document.addEventListener('visibilitychange', () => audio.pause(document.hidden));
+
+  // -- every frame
+  const pilot = {}; // tests steer through this
+  const still = { x: 0, y: 0, run: false, jump: false, lookX: 0, lookY: 0, zoom: 0 };
+  let last = performance.now();
+  function advance(dt) {
+    const input = playing ? { ...read(), ...pilot } : (read(), still);
+    if (closeUp) {
+      if (Math.hypot(input.x, input.y) > 0.3 || input.jump) setCloseUp(false);
+      look.offset = clamp((look.offset || 0) - input.lookX * 0.8, -0.9, 0.9);
+      input.lookX = input.lookY = 0;
+    }
+    time.value += dt;
+    const speed = walk(dt, input);
+    her.group.position.copy(player.at);
+    const stepped = her.update(dt, {
+      speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise,
+      gaze: blend < 0.5 ? camera.position : null,
+    });
+    if (stepped) audio.step(surfaceAt(player.at), speed > 3);
+    film(dt, input);
+    feet.value.copy(player.at);
+    eye.value.set(player.at.x, player.at.z);
+    followSun();
+    cullScatter(camera.position, fine ? 1 : 0.75);
+    if (playing) visit(dt, player.at, onFind);
+    audio.update(riverAt(player.at.x, player.at.z).d, Math.hypot(player.at.x - 38, player.at.z + 141));
+  }
+  function draw() {
+    renderer.info.reset();
+    post.render(scene, camera, 1 - smooth(0.02, 0.4, blend));
+  }
+  function frame(now) {
+    const ms = now - last;
+    last = now;
+    advance(clamp(ms / 1000, 0.001, 0.05));
+    if (now > quietAt) { $('toast').classList.remove('on'); quietAt = Infinity; }
+    post.fade.value = Math.min(1, post.fade.value + ms / 1400);
+    draw();
+    watchPace(ms);
+  }
+
+  await stage('Letting the light in', 98);
+  advance(0.016);
+  await renderer.compileAsync(scene, camera).catch(() => {});
+  $('bar').style.width = '100%';
+  document.body.classList.add('ready');
+
+  // If the page updates while someone is playing, put them back where they were.
+  const hot = window.claude?.hot;
+  hot?.snapshot?.(() => ({ x: player.at.x, z: player.at.z, yaw: look.yaw, playing }));
+  const resume = d => {
+    if (!d?.playing) return;
+    player.at.set(d.x, footing(d.x, d.z).y, d.z);
+    $('begin').click();
+    look.yaw = d.yaw;
+  };
+  if (hot?.ready) hot.ready(resume); else if (hot?.data) resume(hot.data);
+
+  if (window.starboughTest) window.starboughTest({ THREE, pilot, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; } });
+  else renderer.setAnimationLoop(frame);
+}
+
+start().catch(error => {
+  console.error(error);
+  document.body.classList.add('failed');
+  $('status').textContent = /webgl/i.test(error.message)
+    ? "This browser couldn't start 3D graphics. Try Safari or Chrome, up to date, with graphics acceleration on."
+    : "Something didn't load. Check your connection and reload the page.";
+});

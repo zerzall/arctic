@@ -1,0 +1,145 @@
+// All sound is made on the spot: slow chords, bells, wind, water, birds and footsteps.
+import { random } from './world.js';
+
+export function createAudio() {
+  let ctx = null, master, river, falls, noiseBuffer, bells, quiet = false, next = 0, bar = 0;
+  const rnd = random(17);
+  const hz = n => 440 * 2 ** ((n - 69) / 12);
+  // A gentle turn around D lydian: chord notes, then the bell notes that suit it.
+  const CHORDS = [[38, 57, 62, 66, 69], [40, 56, 59, 64, 71], [35, 54, 59, 62, 69], [43, 55, 62, 66, 71]];
+  const BELLS = [[74, 78, 81, 85, 88], [76, 80, 83, 88], [71, 78, 81, 86], [74, 79, 83, 86, 90]];
+
+  function start() {
+    if (ctx) { ctx.resume?.(); return; }
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return;
+    ctx = new Context();
+    ctx.resume?.();
+    master = ctx.createGain();
+    master.gain.value = 0;
+    const limiter = ctx.createDynamicsCompressor();
+    master.connect(limiter).connect(ctx.destination);
+    master.gain.linearRampToValueAtTime(quiet ? 0 : 0.8, ctx.currentTime + 3);
+
+    noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+    const d = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1;
+
+    // One soft echoing hall for the music.
+    const hall = ctx.createConvolver(), tail = ctx.createBuffer(2, ctx.sampleRate * 3.5, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const t = tail.getChannelData(c);
+      for (let i = 0; i < t.length; i++) t[i] = (rnd() * 2 - 1) * (1 - i / t.length) ** 3.2;
+    }
+    hall.buffer = tail;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.5;
+    bells = ctx.createGain();
+    bells.gain.value = 0.5;
+    bells.connect(hall).connect(wet).connect(master);
+    bells.connect(master);
+
+    const bed = (frequency, q, level, type = 'bandpass') => {
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = noiseBuffer;
+      s.loop = true;
+      s.playbackRate.value = 0.8 + rnd() * 0.3;
+      f.type = type;
+      f.frequency.value = frequency;
+      f.Q.value = q;
+      g.gain.value = level;
+      s.connect(f).connect(g).connect(master);
+      s.start(0, rnd() * 2);
+      return { f, g };
+    };
+    const leaves = bed(420, 0.5, 0.035);
+    const lfo = ctx.createOscillator(), depth = ctx.createGain();
+    lfo.frequency.value = 0.07;
+    depth.gain.value = 0.018;
+    lfo.connect(depth).connect(leaves.g.gain);
+    lfo.start();
+    river = bed(900, 0.6, 0);
+    falls = bed(520, 0.3, 0, 'lowpass');
+    next = ctx.currentTime + 0.4;
+  }
+
+  function tone(note, at, length, level, type = 'sine', attack = 0.01, out = bells) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type;
+    o.frequency.value = hz(note);
+    o.detune.value = (rnd() - 0.5) * 8;
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(level, at + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    o.connect(g).connect(out);
+    o.start(at);
+    o.stop(at + length + 0.05);
+  }
+  function bell(note, at, level) {
+    tone(note, at, 3.4, level, 'sine', 0.006);
+    tone(note + 12, at, 1.6, level * 0.35, 'sine', 0.004);
+    tone(note + 19.02, at, 0.7, level * 0.16, 'sine', 0.003);
+  }
+  function bird(at) {
+    const f0 = 1700 + rnd() * 1500, notes = 2 + Math.floor(rnd() * 4), pan = ctx.createStereoPanner?.() || ctx.createGain();
+    if (pan.pan) pan.pan.value = rnd() * 1.6 - 0.8;
+    pan.connect(bells);
+    for (let i = 0; i < notes; i++) {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = at + i * (0.13 + rnd() * 0.08);
+      o.frequency.setValueAtTime(f0 * (1 + rnd() * 0.2), t);
+      o.frequency.exponentialRampToValueAtTime(f0 * (0.7 + rnd() * 0.7), t + 0.1);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.035, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+      o.connect(g).connect(pan);
+      o.start(t);
+      o.stop(t + 0.15);
+    }
+  }
+
+  return {
+    start,
+    get quiet() { return quiet; },
+    mute(on) {
+      quiet = on;
+      if (ctx) master.gain.setTargetAtTime(on ? 0 : 0.8, ctx.currentTime, 0.15);
+    },
+    pause(on) {
+      if (ctx) (on ? ctx.suspend() : ctx.resume()).catch?.(() => {});
+    },
+    update(riverGap, fallsGap) {
+      if (!ctx || ctx.state !== 'running') return;
+      const now = ctx.currentTime;
+      river.g.gain.setTargetAtTime(0.075 * Math.exp(-riverGap / 11), now, 0.4);
+      falls.g.gain.setTargetAtTime(0.42 * Math.exp(-fallsGap / 24), now, 0.4);
+      while (next < now + 1.5) {
+        const chord = CHORDS[bar % 4], scale = BELLS[bar % 4], length = 9.5;
+        chord.forEach((n, i) => {
+          tone(n, next + i * 0.12, length + 4, i ? 0.05 : 0.11, i ? 'triangle' : 'sine', 3.2);
+          if (i) tone(n + 0.06, next + i * 0.12, length + 4, 0.03, 'sine', 3.8);
+        });
+        for (let i = 0; i < 6; i++) if (rnd() < 0.55) bell(scale[Math.floor(rnd() * scale.length)], next + i * length / 6 + rnd() * 0.12, 0.04 + rnd() * 0.05);
+        if (rnd() < 0.8) bird(next + 1 + rnd() * 7);
+        next += length;
+        bar++;
+      }
+    },
+    step(surface, run) {
+      if (!ctx || quiet) return;
+      const now = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = noiseBuffer;
+      f.type = surface === 'water' ? 'bandpass' : 'lowpass';
+      f.frequency.value = { wood: 420, water: 1300, moss: 900 }[surface] * (0.85 + rnd() * 0.3);
+      f.Q.value = surface === 'wood' ? 5 : 0.8;
+      const level = (surface === 'wood' ? 0.4 : surface === 'water' ? 0.2 : 0.13) * (run ? 1.35 : 1), length = surface === 'water' ? 0.26 : 0.12;
+      g.gain.setValueAtTime(level, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + length);
+      s.connect(f).connect(g).connect(master);
+      s.start(now, rnd() * 2.5, length + 0.02);
+    },
+    chime() {
+      if (!ctx || quiet) return;
+      [74, 78, 81, 86].forEach((n, i) => bell(n, ctx.currentTime + 0.05 + i * 0.16, 0.13));
+    },
+  };
+}

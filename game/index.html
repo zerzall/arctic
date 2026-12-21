@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Starbough</title>
+<meta name="claude:search" content="Starbough is a small 3D exploration game that runs in the browser. You walk, run and jump as Tamsin Vale through a 400 by 400 metre alien forest valley of giant lantern trees, looking for five places: a landing glade, a lantern bridge, a waterfall, a ring of stones and an ancient tree. Golden backlit haze, a ringed planet in the sky, touch and keyboard controls. Also: space adventure, open world, science fantasy, three.js.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Forum&display=swap">
+<style>
+:root { color-scheme: dark; --ink: #f6efe0; --amber: #ffb765; --deep: #0b1a1a; --veil: rgba(8, 22, 22, .55); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--deep); color: var(--ink);
+  font: 400 17px/1.45 "Alegreya Sans", "Gill Sans", "Trebuchet MS", sans-serif; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+
+#title { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 18px; pointer-events: none;
+  padding: calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(6vw, calc(24px + env(safe-area-inset-left)));
+  background: linear-gradient(90deg, rgba(6, 18, 18, .78), rgba(6, 18, 18, .28) 46%, transparent 68%); transition: opacity .9s; }
+h1 { margin: 0; font: 400 clamp(58px, 8.4vw, 118px)/.95 Forum, "Palatino Linotype", Palatino, serif; letter-spacing: -.01em; text-shadow: 0 2px 40px rgba(0, 0, 0, .45); }
+#title p { margin: 0; max-width: 25em; font-size: 19px; text-shadow: 0 1px 14px rgba(0, 0, 0, .7); }
+#begin { align-self: flex-start; min-height: 54px; padding: 0 38px; border-radius: 27px; background: var(--amber); color: #2a1604; font-weight: 700; font-size: 20px;
+  pointer-events: auto; opacity: 0; visibility: hidden; transition: opacity .6s, background .2s; box-shadow: 0 6px 40px rgba(255, 160, 70, .35); }
+#begin:hover { background: #ffc988; }
+#keys { font-size: 16px !important; opacity: .86; }
+.fingers { display: none; }
+#load { width: min(300px, 70vw); }
+#load div { height: 3px; border-radius: 2px; background: rgba(246, 239, 224, .22); overflow: hidden; margin-top: 8px; }
+#bar { display: block; height: 100%; width: 2%; background: var(--amber); transition: width .3s; }
+.ready #begin { opacity: 1; visibility: visible; }
+.ready #load { display: none; }
+.failed #load div { display: none; }
+.playing #title { opacity: 0; visibility: hidden; transition: opacity .9s, visibility 0s .9s; }
+.playing #begin { pointer-events: none; }
+
+#tools { position: fixed; display: flex; gap: 8px; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); }
+#tools button, #jump { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--veil); padding: 0; opacity: .85; transition: background .2s, color .2s; }
+#tools button:hover { opacity: 1; }
+#tools button[aria-pressed=true] { color: var(--amber); }
+#sound[aria-pressed=false] .on, #sound[aria-pressed=true] .off { display: none; }
+svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#count { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); line-height: 46px; font-size: 17px; text-shadow: 0 1px 8px rgba(0, 0, 0, .8); }
+#toast { position: fixed; left: 50%; top: 17%; transform: translate(-50%, 8px); width: max-content; max-width: 88vw; text-align: center; font: 400 clamp(28px, 4.4vw, 46px)/1.1 Forum, Palatino, serif;
+  text-shadow: 0 2px 26px rgba(0, 0, 0, .75), 0 0 4px rgba(0, 0, 0, .4); opacity: 0; transition: opacity .8s, transform .8s; pointer-events: none; }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+#jump { display: none; position: fixed; right: calc(26px + env(safe-area-inset-right)); bottom: calc(34px + env(safe-area-inset-bottom)); width: 74px; height: 74px; touch-action: none; }
+#jump svg { width: 32px; height: 32px; }
+#stick { position: fixed; width: 112px; height: 112px; margin: -56px; border-radius: 50%; border: 2px solid rgba(246, 239, 224, .4); opacity: 0; transition: opacity .15s; pointer-events: none; }
+#stick.on { opacity: 1; }
+#stick i { position: absolute; inset: 31px; border-radius: 50%; background: rgba(246, 239, 224, .55); }
+body:not(.playing) :is(#tools, #count, #jump) { visibility: hidden; }
+
+@media (pointer: coarse) {
+  .fingers { display: inline; }
+  .board { display: none; }
+  #jump { display: grid; }
+}
+@media (max-aspect-ratio: 4/5) {
+  #title { justify-content: flex-end; background: linear-gradient(0deg, rgba(6, 18, 18, .88), rgba(6, 18, 18, .35) 42%, transparent 62%); gap: 14px; padding-bottom: calc(44px + env(safe-area-inset-bottom)); }
+  h1 { font-size: clamp(58px, 19vw, 96px); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="The Lanternwood, seen from behind Tamsin Vale"></canvas>
+
+<main id="title">
+  <h1>Starbough</h1>
+  <p>Tamsin Vale has set her ship down among the lantern trees. Five places are waiting in this valley. Find them all.</p>
+  <p id="keys"><span class="board">W A S D to walk, Shift to run, Space to jump, drag to look around, F to see her face.</span><span class="fingers">Left thumb walks, and runs when pushed all the way. Right thumb looks around.</span></p>
+  <div id="load" role="status"><span id="status">Crossing the haze</span><div><i id="bar"></i></div></div>
+  <button id="begin">Begin</button>
+</main>
+
+<div id="count">0 of 5 places found</div>
+<div id="tools">
+  <button id="face" aria-pressed="false" aria-label="See Tamsin up close" title="See Tamsin up close"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/></svg></button>
+  <button id="sound" aria-pressed="true" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="on" d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="off" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
+  <button id="detail" aria-pressed="true" aria-label="Finer picture" title="Finer picture"><svg viewBox="0 0 24 24"><path d="M12 3.500 13.800 10l6.700 2-6.700 2L12 20.500 10.200 14l-6.700-2 6.700-2z"/></svg></button>
+</div>
+<div id="toast" role="status"></div>
+<div id="stick"><i></i></div>
+<button id="jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
