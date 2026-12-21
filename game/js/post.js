@@ -35,7 +35,7 @@ export function createPost(renderer, { samples, shafts }) {
       for (int i = 0; i < 22; i++) { vec2 q = clamp(p, 0., 1.); c += min(texture2D(t, q).rgb, vec3(1.6)) * w * step2(q, p); w *= .93; p += step; }
       gl_FragColor = vec4(c / 22. * power, 1.); }`.replace('void main()', 'float step2(vec2 a, vec2 b){ return a == b ? 1. : 0.; }\n    void main()'),
   { t: { value: null }, sun: { value: new THREE.Vector2() }, power: { value: 0 } });
-  const finish = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t, glow, rays; uniform float aspect, fade, seed;
+  const finish = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t, glow, rays; uniform float aspect, fade, seed, mood;
     vec3 film(vec3 x){ // ACES, fitted by Stephen Hill
       const mat3 a = mat3(.59719,.076,.0284, .35458,.90834,.13383, .04823,.01566,.83777);
       const mat3 b = mat3(1.60475,-.10208,-.00327, -.53108,1.10813,-.07276, -.07367,-.00605,1.07602);
@@ -43,18 +43,18 @@ export function createPost(renderer, { samples, shafts }) {
     void main(){
       vec3 c = texture2D(t, vUv).rgb;
       c += texture2D(glow, vUv).rgb * .16;
-      c += texture2D(rays, vUv).rgb * vec3(1., .82, .58);
+      c += texture2D(rays, vUv).rgb * mix(vec3(1., .82, .58), vec3(.18, .26, .26), mood);
       vec2 p = (vUv - .5) * vec2(min(aspect, 1.3), 1.);
       c *= mix(1., .5, smoothstep(.35, 1.05, length(p) * 1.25));
       c = film(c * 1.34);
       float l = dot(c, vec3(.2126, .7152, .0722));
-      c = mix(c, c * vec3(.86, 1.03, 1.05) + vec3(.0, .008, .011), (1. - smoothstep(.0, .5, l)) * .75);
-      c = mix(c, c * vec3(1.05, 1.0, .92), smoothstep(.4, .95, l) * .8);
-      c = mix(vec3(l), c, 1.07);
+      c = mix(c, c * vec3(.86, 1.03, 1.05) + vec3(.0, .008, .011), (1. - smoothstep(.0, .5, l)) * mix(.75, .12, mood));
+      c = mix(c, c * mix(vec3(1.05, 1.0, .92), vec3(1.01, 1., .99), mood), smoothstep(.4, .95, l) * .8);
+      c = mix(vec3(l), c, mix(1.07, 1.17, mood));
       c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.)), vec3(1. / 2.4)) - .055, step(.0031308, c));
       c += (fract(sin(dot(gl_FragCoord.xy + seed, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .014;
       gl_FragColor = vec4(c * fade, 1.); }`,
-  { t: { value: null }, glow: { value: null }, rays: { value: null }, aspect: { value: 1 }, fade: { value: 0 }, seed: { value: 0 } });
+  { t: { value: null }, glow: { value: null }, rays: { value: null }, aspect: { value: 1 }, fade: { value: 0 }, seed: { value: 0 }, mood: { value: 0 } });
 
   // Portraits: the world behind her melts into discs of light, as through a fast lens.
   const lens = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform float aspect, wide;
@@ -63,10 +63,19 @@ export function createPost(renderer, { samples, shafts }) {
         vec3 c = min(texture2D(t, vUv + vec2(cos(a) / aspect, sin(a)) * r * .026 * wide).rgb, vec3(9.));
         float w = .25 + pow(max(c.r, max(c.g, c.b)), 2.) * 1.5; sum += c * w; all += w; }
       gl_FragColor = vec4(sum / all, 1.); }`, { t: { value: null }, aspect: { value: 1 }, wide: { value: 1 } });
-  const copy = pass('varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb, 1.); }', { t: { value: null } });
+  // For a close portrait the valley sinks into teal mist, lit from behind her, with a few warm lamps far off.
+  const mist = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform float aspect, mood; uniform vec2 head;
+    float lamp(vec2 at, float r){ float d = length((vUv - at) * vec2(aspect, 1.)); return smoothstep(r, r * .72, d) * (.75 + .25 * smoothstep(r * .4, r * .9, d)); }
+    void main(){ vec3 c = texture2D(t, vUv).rgb; vec2 p = (vUv - head) * vec2(aspect, 1.);
+      float glow = exp(-dot(p - vec2(.13, .2), p - vec2(.13, .2)) * 9.), halo = exp(-dot(p, p) * 2.6), low = smoothstep(.55, 0., vUv.y);
+      vec3 haze = vec3(.052, .088, .092) + vec3(.2, .29, .29) * halo + vec3(1.15, 1.42, 1.4) * glow;
+      haze *= 1. - .55 * low;
+      vec3 lamps = vec3(2.1, 1.02, .42) * (lamp(head + vec2(-.36 / aspect, .13), .036) + .55 * lamp(head + vec2(-.29 / aspect, -.12), .021) + .5 * lamp(head + vec2(.37 / aspect, -.05), .026) + .3 * lamp(head + vec2(.3 / aspect, -.2), .017));
+      gl_FragColor = vec4(mix(c, c * vec3(.16, .2, .2) + haze + lamps, mood), 1.); }`,
+  { t: { value: null }, aspect: { value: 1 }, mood: { value: 0 }, head: { value: new THREE.Vector2(0.5, 0.6) } });
   const soft = [target(4, 4), target(4, 4)];
 
-  function portrait(world, eye, wide) {
+  function portrait(world, eye, wide, mood) {
     lens.uniforms.wide.value = wide;
     eye.layers.set(0);
     renderer.setRenderTarget(frame);
@@ -76,13 +85,19 @@ export function createPost(renderer, { samples, shafts }) {
     run(lens, soft[0]);
     lens.uniforms.t.value = soft[0].texture;
     run(lens, soft[1]);
-    copy.uniforms.t.value = soft[1].texture;
-    run(copy, frame);
+    mist.uniforms.t.value = soft[1].texture;
+    mist.uniforms.aspect.value = finish.uniforms.aspect.value;
+    mist.uniforms.mood.value = mood.amount;
+    v.copy(mood.head).project(eye);
+    mist.uniforms.head.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
+    run(mist, frame);
+    mood.light(mood.amount);
     renderer.autoClear = renderer.shadowMap.autoUpdate = false;
     eye.layers.set(1);
     renderer.setRenderTarget(frame);
     renderer.clearDepth();
     renderer.render(world, eye);
+    mood.light(0);
     renderer.autoClear = renderer.shadowMap.autoUpdate = true;
     eye.layers.enableAll();
   }
@@ -107,8 +122,8 @@ export function createPost(renderer, { samples, shafts }) {
       ray.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
       finish.uniforms.aspect.value = w / h;
     },
-    render(world, eye, closeUp) {
-      if (closeUp > 0) portrait(world, eye, closeUp); // 0 to 1: how far the lens is open
+    render(world, eye, closeUp, mood) {
+      if (closeUp > 0) portrait(world, eye, closeUp, mood); // 0 to 1: how far the lens is open
       else {
         renderer.setRenderTarget(frame);
         renderer.render(world, eye);
@@ -140,6 +155,7 @@ export function createPost(renderer, { samples, shafts }) {
       finish.uniforms.t.value = frame.texture;
       finish.uniforms.glow.value = up[0].texture;
       finish.uniforms.rays.value = ray.texture;
+      finish.uniforms.mood.value = closeUp > 0 ? mood.amount : 0;
       finish.uniforms.seed.value = Math.random() * 100;
       run(finish, null);
     },

@@ -10,7 +10,7 @@ import { addGrass, addPlants, addSpores, eye, feet } from './plants.js';
 import { cullScatter } from './scatter.js';
 import { addWater } from './water.js';
 import { addPlaces, crossesRail, footing, layDeck } from './places.js';
-import { createHeroine } from './heroine.js';
+import { createHeroine, paleHair } from './heroine.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
 import { createPost } from './post.js';
@@ -100,8 +100,25 @@ async function start() {
   sun.shadow.radius = 2.2;
   Object.assign(sun.shadow.camera, { left: -QUALITY.spread, right: QUALITY.spread, top: QUALITY.spread, bottom: -QUALITY.spread, near: 1, far: 190 });
   const fill = new THREE.HemisphereLight(0x9fd0cc, 0x3d4a2a, 0.55);
-  const key = new THREE.SpotLight(0xfff0e2, 0, 6, 0.7, 1, 1.2); // a soft light for portraits
+  const coolBack = new THREE.Color(0.78, 1, 0.98), coolFill = new THREE.Color(0.9, 0.86, 0.82);
+  const key = new THREE.SpotLight(0xffeee8, 0, 6, 0.7, 1, 1.2); // a soft light for portraits
   scene.add(sun, sun.target, fill, key, key.target);
+
+  // How she is lit for a close portrait: a cool light behind, a soft warm one in front.
+  const day = { sun: sun.color.clone(), sunPower: sun.intensity, fill: fill.color.clone(), fillPower: fill.intensity };
+  const mood = {
+    amount: 0,
+    head: new THREE.Vector3(),
+    light(k) {
+      sun.color.copy(day.sun).lerp(coolBack, k);
+      sun.intensity = mix(day.sunPower, 5.2, k);
+      paleHair(k);
+      fill.color.copy(day.fill).lerp(coolFill, k);
+      fill.intensity = mix(day.fillPower, 0.5, k);
+      scene.environmentIntensity = mix(1, 0.42, k) * mood.air;
+    },
+    air: scene.environmentIntensity,
+  };
 
   const her = createHeroine(heroine);
   scene.add(her.group);
@@ -265,8 +282,9 @@ async function start() {
     // Portrait: slow drift in front of her, with the low sun behind.
     orbit += dt;
     const sway = Math.sin(orbit * 0.24) * 0.2 + (closeUp ? look.offset || 0 : 0), a = player.yaw + sway, wide = !playing && !closeUp;
-    const near = wide ? (tall ? 3.1 : 2.6) : (tall ? 1.02 : 0.92);
+    const near = wide ? (tall ? 3.1 : 2.6) : (tall ? 2.1 : 1.95);
     her.head(head);
+    mood.head.copy(head);
     pose.face.set(player.at.x + Math.sin(a) * near, player.at.y + (wide ? 1.36 : 1.55), player.at.z + Math.cos(a) * near);
     pose.faceAim.set(player.at.x, player.at.y + (wide ? (tall ? 1.02 : 1.12) : (tall ? 1.505 : 1.485)), player.at.z);
     if (wide && !tall) pose.faceAim.add(aim.set(-Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62));
@@ -278,12 +296,13 @@ async function start() {
     camera.position.lerpVectors(pose.face, pose.chase, k);
     aim.lerpVectors(pose.faceAim, pose.chaseAim, k);
     camera.position.y = Math.max(camera.position.y, footing(camera.position.x, camera.position.z).y + 0.2, 0.2);
-    camera.fov = mix(tall ? 34 : 30, tall ? 64 : 52, k);
+    camera.fov = mix(wide ? (tall ? 34 : 30) : (tall ? 15 : 13), tall ? 64 : 52, k);  // a long lens up close, as portraits are taken
     camera.updateProjectionMatrix();
     camera.lookAt(aim);
-    key.position.copy(camera.position).add(target.set(Math.cos(a) * 0.9, 0.75, -Math.sin(a) * 0.9));
+    if (wide) key.position.copy(camera.position).add(target.set(Math.cos(a) * 0.9, 0.75, -Math.sin(a) * 0.9));
+    else key.position.copy(head).add(target.set(Math.sin(a) * 1.15 - Math.cos(a) * 0.55, 0.34, Math.cos(a) * 1.15 + Math.sin(a) * 0.55));
     key.target.position.copy(head);
-    key.intensity = (1 - k) * (wide ? 15 : 6);
+    key.intensity = (1 - k) * (wide ? 15 : mix(6, 2.3, mood.amount));
     return k;
   }
 
@@ -351,6 +370,8 @@ async function start() {
   let last = performance.now();
   function advance(dt) {
     const input = playing ? { ...read(), ...pilot } : (read(), still);
+    mood.amount += ((closeUp ? 1 : 0) - mood.amount) * (1 - Math.exp(-3.4 * dt));
+    if (Math.abs(mood.amount - (closeUp ? 1 : 0)) < 0.004) mood.amount = closeUp ? 1 : 0;
     if (closeUp) {
       if (Math.hypot(input.x, input.y) > 0.3 || input.jump) setCloseUp(false);
       look.offset = clamp((look.offset || 0) - input.lookX * 0.8, -0.9, 0.9);
@@ -361,7 +382,7 @@ async function start() {
     her.group.position.copy(player.at);
     const stepped = her.update(dt, {
       speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise,
-      gaze: blend < 0.5 ? camera.position : null,
+      gaze: blend < 0.5 ? camera.position : null, portrait: mood.amount * (1 - blend),
     });
     if (stepped) audio.step(surfaceAt(player.at), speed > 3);
     film(dt, input);
@@ -374,7 +395,7 @@ async function start() {
   }
   function draw() {
     renderer.info.reset();
-    post.render(scene, camera, 1 - smooth(0.02, 0.4, blend));
+    post.render(scene, camera, 1 - smooth(0.02, 0.4, blend), mood);
   }
   function frame(now) {
     const ms = now - last;
@@ -403,7 +424,7 @@ async function start() {
   };
   if (hot?.ready) hot.ready(resume); else if (hot?.data) resume(hot.data);
 
-  if (window.starboughTest) window.starboughTest({ THREE, pilot, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; } });
+  if (window.starboughTest) window.starboughTest({ THREE, pilot, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 

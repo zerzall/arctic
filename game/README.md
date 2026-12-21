@@ -40,9 +40,10 @@ Two tools rebuild the files in `assets/`:
 
 ## Credits
 
-- Tamsin's base body, face parts, eyes, lashes, brows and hair underlayer: [MakeHuman](http://www.makehumancommunity.org/)
-  data, CC0, read from the npm package `ara3d-data`. Her face shape, colouring, hair, dress,
-  pearls, boots and movement are made here.
+- Tamsin's base body, eyes, lashes and shoes: [MakeHuman](http://www.makehumancommunity.org/) data, CC0, read from the
+  npm package `ara3d-data`. Her hair, dress, pearls, boots and movement are made here.
+- Her face: `tools/face/shape.json` (proportions) and `tools/face/skin.webp` (painted skin) were measured and
+  painted from the owner's AI-made reference pictures. The pictures themselves are not in this repository.
 - Ground, bark and rock textures, plants, rocks and logs: [Poly Haven](https://polyhaven.com/), CC0.
 - [three.js](https://threejs.org/), MIT.
 - Forum and Alegreya Sans, SIL Open Font License, from Google Fonts.

@@ -30,6 +30,14 @@ function curve(keys, p) {
 
 const sun = `vec3(${SUN.toArray().map(v => v.toFixed(4)).join(',')})`;
 
+// The colour of light that comes through her hair: gold by day, pale in a portrait.
+const GOLD = new THREE.Vector3(1.2, 0.97, 0.7), PALE = new THREE.Vector3(1.45, 1.18, 1.0);
+const rim = { value: GOLD.clone() }, sheen = { value: 0.5 };
+export function paleHair(k) {
+  rim.value.lerpVectors(GOLD, PALE, k);
+  sheen.value = 0.5 + 0.5 * k;
+}
+
 function dressUp(root, sway) {
   root.traverse(o => {
     if (!o.isMesh) return;
@@ -38,22 +46,29 @@ function dressUp(root, sway) {
     const m = o.material;
     if (m.map) m.map.anisotropy = 8;
     if (m.name === 'hair' || m.name === 'hair-under') {
-      m.envMapIntensity = 1.35;
+      m.envMapIntensity = 0.65;
       m.alphaToCoverage = true;
       patch(m, m.name, shader => {
         shader.uniforms.uSway = sway;
+        shader.uniforms.uRim = rim;
+        shader.uniforms.uSheen = sheen;
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nuniform vec3 uSway; uniform float uTime; uniform vec2 uWind;')
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             float loose = smoothstep(1.53, 1.34, position.y); loose *= loose;
             float flutter = sin(uTime * 2.3 + position.x * 14. + position.y * 9.) * .5 + sin(uTime * 4.1 + position.z * 21.) * .25;
             transformed += loose * (uSway + vec3(.006, .002, .006) * flutter);`);
-        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uSheen;').replace('#include <emissivemap_fragment>', `
             vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sun}, 0.)).xyz);
             float rim = pow(1. - abs(dot(normalize(vNormal), toEye)), 2.5);
-            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.25, .95, .62) * (rim * .55 + .2) * (.5 + .5 * max(dot(-toEye, sunDir), 0.));`);
+            totalEmissiveRadiance += diffuseColor.rgb * uRim * (rim * .55 + .2) * (.5 + .5 * max(dot(-toEye, sunDir), 0.));
+            // Sleek hair shines in a band across the strands, which hang almost straight down.
+            vec3 n = normalize(vNormal), down = normalize((viewMatrix * vec4(0., -1., 0., 0.)).xyz);
+            vec3 strand = normalize(down - n * dot(down, n) + vec3(1e-4)), half_ = normalize(toEye + normalize(vec3(-.25, .75, .6)));
+            float along = dot(strand, half_), shine = pow(max(1. - along * along, 0.), 26.), lum = dot(diffuseColor.rgb, vec3(.33));
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, .95, .84) * shine * (.12 + 1.5 * lum * lum) * uSheen;`);
       });
-    } else if (m.name === 'skin') {
+    } else if (m.name === 'skin' || m.name === 'face') {
       m.envMapIntensity = 1.7;
       patch(m, 'skin', shader => {
         // Light that has wandered through skin comes back warm, most of all at the edges.
@@ -65,8 +80,24 @@ function dressUp(root, sway) {
     } else if (m.name === 'dress' || m.name === 'pearl' || m.name === 'seam') {
       m.envMapIntensity = 1.25;
       if (m.name === 'dress') m.emissive.setRGB(0.05, 0.042, 0.034);
+      if (m.name === 'pearl') {
+        patch(m, 'pearl', shader => {
+          // Each pearl holds one small warm light and glows a little at its rim.
+          shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+              vec3 toEye = normalize(vViewPosition), n = normalize(vNormal), back = reflect(-toEye, n);
+              float spark = pow(max(dot(back, normalize(vec3(-.28, .55, .8))), 0.), 48.), edge = 1. - max(dot(n, toEye), 0.);
+              totalEmissiveRadiance += vec3(3.2, 2.6, 2.1) * spark + vec3(.16, .1, .07) * edge * edge;`);
+        });
+      }
     } else if (m.name === 'eyes') {
-      m.envMapIntensity = 1.5;
+      m.envMapIntensity = 1.2;
+      patch(m, 'eyes', shader => {
+        // A bright window high on each iris, and a little light inside it.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+            vec3 toEye = normalize(vViewPosition), back = reflect(-toEye, normalize(vNormal));
+            float window = smoothstep(.989, .996, dot(back, normalize(vec3(-.26, .3, .9))));
+            totalEmissiveRadiance += diffuseColor.rgb * .1 + vec3(1., .97, .92) * window * .8;`);
+      });
     } else if (m.name === 'lashes' || m.name === 'brows') {
       o.castShadow = false;
       m.depthWrite = false;
@@ -127,8 +158,9 @@ export function createHeroine(gltf) {
   /**
    * speed: metres a second along the ground; velocity: world velocity; yaw: facing.
    * gaze: optional world point to look at.
+   * portrait: 0 to 1, how far she tilts her head for a close-up.
    */
-  function update(dt, { speed, velocity, yaw, turn, grounded, rise, gaze }) {
+  function update(dt, { speed, velocity, yaw, turn, grounded, rise, gaze, portrait = 0 }) {
     const t = time.value, st = state, ease = k => 1 - Math.exp(-k * dt);
     st.moving += (smooth(0.15, 1.1, speed) - st.moving) * ease(9);
     st.run += (smooth(2.3, 4.2, speed) - st.run) * ease(7);
@@ -178,8 +210,9 @@ export function createHeroine(gltf) {
     }
     st.look.x += (lookY - st.look.x) * ease(4);
     st.look.y += (lookX - st.look.y) * ease(4);
-    spin('neck', st.look.y * 0.4 - (1 + run * 4) * m, st.look.x * 0.4 + twist * 2 * m, 0);
-    spin('head', st.look.y * 0.6 - (1 + run * 4) * m + 1.5 * idle, st.look.x * 0.6 + twist * 1.5 * m, shift * 1.5 * idle + wave * m);
+    spin('neck', st.look.y * 0.4 - (1 + run * 4) * m, st.look.x * 0.4 + twist * 2 * m, -2.5 * portrait);
+    spin('head', st.look.y * 0.6 - (1 + run * 4) * m + 1.5 * idle - 3 * portrait, st.look.x * 0.6 + twist * 1.5 * m,
+      shift * 1.5 * idle + wave * m - 6 * portrait);
 
     nextBlink -= dt;
     if (nextBlink < 0) {

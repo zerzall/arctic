@@ -156,6 +156,34 @@ def tube(path, radius, sides=6, closed=False):
     return np.array(pos), np.array(nrm), np.array(tris), np.array(src)
 
 
+def ribbon(path, up, half, thick, sides=8):
+    """A flat band along a polyline: `up` is the direction its face points at each step."""
+    path = np.asarray(path)
+    along = np.gradient(path, axis=0)
+    across = np.cross(along, up)
+    across /= np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-9)
+    face = np.cross(across, along)
+    face /= np.maximum(np.linalg.norm(face, axis=1, keepdims=True), 1e-9)
+    angles = np.linspace(0, 2 * np.pi, sides, endpoint=False)
+    pos, nrm, src, tris = [], [], [], []
+    for i in range(len(path)):
+        for t in angles:
+            pos.append(path[i] + across[i] * np.cos(t) * half + face[i] * np.sin(t) * thick)
+            n = across[i] * np.cos(t) / half + face[i] * np.sin(t) / thick
+            nrm.append(n / np.linalg.norm(n))
+            src.append(i)
+    for i in range(len(path) - 1):
+        for s in range(sides):
+            a, b = i * sides + s, i * sides + (s + 1) % sides
+            tris += [(a, a + sides, b + sides), (a, b + sides, b)]
+    tris = np.array(tris)
+    pos, nrm = np.array(pos), np.array(nrm)
+    first = tris[0]
+    if np.dot(np.cross(pos[first[1]] - pos[first[0]], pos[first[2]] - pos[first[0]]), nrm[first[0]]) < 0:
+        tris = tris[:, ::-1]
+    return pos, nrm, tris, np.array(src)
+
+
 def icosphere(level=1):
     """Unit sphere vertices and triangles."""
     t = (1 + 5 ** 0.5) / 2
