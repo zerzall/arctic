@@ -259,7 +259,7 @@ export function addPlants(scene, models, quality) {
   const q = quality.plants;
   const clump = (x, z, f, cut) => fbm(x * f + 60, z * f, 2) > cut;
   grow('fern_02', place(1500 * q, (x, z) => clump(x, z, 0.06, 0.47) && soil(x, z, 1.7, -0.2)),
-    { size: [1.0, 2.3], far: 62, tint: () => hsl(0.24 + rnd() * 0.12, 0.45, 0.62 + rnd() * 0.15), cast: quality.plantShadows });
+    { size: [1.0, 2.3], far: q >= 1 ? 62 : 46, tint: () => hsl(0.24 + rnd() * 0.12, 0.45, 0.62 + rnd() * 0.15), cast: quality.plantShadows });
   grow('shrub_sorrel_01', place(1900 * q, (x, z) => clump(x + 90, z, 0.08, 0.45) && soil(x, z, 1.1, -0.3)),
     { size: [1.3, 2.4], far: 34, tint: () => hsl(0.3 + rnd() * 0.12, 0.4, 0.7) });
   grow('calathea_orbifolia_01', place(420 * q, (x, z) => (damp(x, z) || clump(x, z + 40, 0.05, 0.6)) && soil(x, z, 2.2, 0)),
@@ -274,7 +274,7 @@ export function addPlants(scene, models, quality) {
   // The banks: ferns and broad leaves crowd down to the water, with reeds standing at its edge.
   const bank = (x, z, a, b) => { const r = riverAt(x, z); return r.d > a && r.d < b && pathAt(x, z) > 1.8 && heightAt(x, z) > 0.12 && slopeAt(x, z) < 1 && kept(x, z) && free(x, z, -0.2); };
   grow('fern_02', place(620 * q, (x, z) => bank(x, z, 1.5, 11) && fbm(x * 0.11, z * 0.11 + 30, 2) > 0.42),
-    { size: [1.1, 2.6], far: 75, tint: () => hsl(0.27 + rnd() * 0.1, 0.45, 0.62 + rnd() * 0.15), cast: quality.plantShadows });
+    { size: [1.1, 2.6], far: q >= 1 ? 75 : 54, tint: () => hsl(0.27 + rnd() * 0.1, 0.45, 0.62 + rnd() * 0.15), cast: quality.plantShadows });
   grow('calathea_orbifolia_01', place(230 * q, (x, z) => bank(x, z, 1.5, 9) && fbm(x * 0.09 + 50, z * 0.09, 2) > 0.48),
     { size: [1.5, 3], far: 70, tint: () => hsl(0.34 + rnd() * 0.1, 0.3, 0.72).multiplyScalar(2.3), cast: quality.plantShadows });
   addReeds(scene, rnd, place(900 * q, (x, z) => { const h = heightAt(x, z); return h > -0.3 && h < 0.42 && riverAt(x, z).d < 9 && pathAt(x, z) > 2.4 && z > -136 && fbm(x * 0.13 + 9, z * 0.13, 2) > 0.5; }));
@@ -303,7 +303,7 @@ export function addPlants(scene, models, quality) {
     [[0.85, 0.13, 0.16], 150, { petals: 5, wide: 0.66, cup: 0.8, tip: 1.02, heart: 0.2, eye: [0.05, 0.05, 0.035], throat: [0.09, 0.015, 0.03], size: 1.2 }],
   ].forEach(([colour, off, kind], k) => {
     const spots = place(1500 * q, (x, z) => fbm(x * 0.055 + off, z * 0.055 - off, 2) > 0.555 && soil(x, z, 1.2, -0.2) && slopeAt(x, z) < 0.8 && free(x, z, 0.4));
-    scatter(scene, flowerClump(60 + k, colour, kind, q >= 1), blooms, spots.map(p => ({ ...p, y: heightAt(p.x, p.z) - 0.03, ry: rnd() * TAU, s: 1.05 + rnd() * 0.75 })), { far: 55, cell: 25 });
+    scatter(scene, flowerClump(60 + k, colour, kind, q >= 1), blooms, spots.map(p => ({ ...p, y: heightAt(p.x, p.z) - 0.03, ry: rnd() * TAU, s: 1.05 + rnd() * 0.75 })), { far: q >= 1 ? 55 : 36, cell: 25 });
   });
 
   // Mossy rocks: river stones, hillside boulders, and a scatter along the paths.
