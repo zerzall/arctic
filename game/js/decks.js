@@ -11,12 +11,15 @@ export const BRIDGE = 1.15;      // half a bridge's width
 
 // Five great trees in a ring round the glade. The southern one is a stump: ships land on it.
 export const TREES = {
-  pad: { x: 46, z: 152, y: 17, stump: true },
-  garden: { x: 82, z: 136, y: 18.2 },
-  loft: { x: 82, z: 92, y: 20.6 },
-  stair: { x: 15, z: 88, y: 20 },
-  hearth: { x: 8, z: 128, y: 18.6 },
+  pad: { x: 46, z: 152, y: 34, stump: true },
+  garden: { x: 82, z: 136, y: 35.4 },
+  loft: { x: 82, z: 92, y: 38.4 },
+  stair: { x: 15, z: 88, y: 37.4 },
+  hearth: { x: 8, z: 128, y: 35.8 },
 };
+/** The town's trees: how thick at the foot, how tall, and the trunk's radius at a height. */
+export const TRUNK = { r: 4.7, height: 152 };
+export const trunkRadius = y => TRUNK.r * (0.34 + 0.66 * Math.pow(1 - Math.min(1, y / TRUNK.height), 1.15)) * 1.06;
 export const BRIDGES = [['pad', 'garden', 1.9], ['garden', 'loft', 2.2], ['loft', 'stair', 3.4], ['stair', 'hearth', 1.9], ['hearth', 'pad', 2.3]]
   .map(([a, b, sag]) => {
     const p = TREES[a], q = TREES[b], length = Math.hypot(q.x - p.x, q.z - p.z);
@@ -29,8 +32,8 @@ export function bridgeHeight(b, s) {
   return mix(b.p.y, b.q.y, t) - b.sag * 4 * t * (1 - t);
 }
 
-// A ramp winds once round the north-western tree, from the forest floor up to its deck.
-export const RAMP = { tree: TREES.stair, in: 10.45, out: 12.5, from: 0.5, sweep: 5.2, landing: 0.42, foot: 0 };
+// A ramp winds twice round the north-western tree, from the forest floor up to its deck.
+export const RAMP = { tree: TREES.stair, in: 10.45, out: 12.5, from: 0.5, sweep: 5.2 + TAU, landing: 0.42, foot: 0 };
 export const layRamp = () => {
   const r = (RAMP.in + RAMP.out) / 2, t = RAMP.tree;
   RAMP.foot = heightAt(t.x + Math.cos(RAMP.from) * r, t.z + Math.sin(RAMP.from) * r) + 0.04;
@@ -50,12 +53,15 @@ for (const b of BRIDGES) {
   });
 }
 surfaces.push({
-  x: RAMP.tree.x, z: RAMP.tree.z, r: RAMP.out, at(dx, dz, inset) {
+  x: RAMP.tree.x, z: RAMP.tree.z, r: RAMP.out, at(dx, dz, inset, y) {
     const d = Math.hypot(dx, dz);
     if (d > RAMP.out - inset || d < DECK - 2) return null;
-    const a = ((Math.atan2(dz, dx) - RAMP.from) % TAU + TAU) % TAU;
-    if (a > RAMP.sweep - 0.02) return a < RAMP.sweep + RAMP.landing - inset / d ? RAMP.tree.y : null;
-    return d > RAMP.in + inset ? rampHeight(a / RAMP.sweep) : null;
+    const turn = ((Math.atan2(dz, dx) - RAMP.from) % TAU + TAU) % TAU;
+    for (let a = turn + TAU * Math.floor(RAMP.sweep / TAU); a > -0.01; a -= TAU) { // from the top turn down
+      const h = a > RAMP.sweep + RAMP.landing - inset / d ? null : a > RAMP.sweep - 0.02 ? RAMP.tree.y : d > RAMP.in + inset ? rampHeight(a / RAMP.sweep) : null;
+      if (h !== null && h <= y) return h;
+    }
+    return null;
   },
 });
 
@@ -65,7 +71,7 @@ export function deckAt(x, z, y = Infinity, inset = 0) {
   for (const s of surfaces) {
     const dx = x - s.x, dz = z - s.z;
     if (dx * dx + dz * dz > s.r * s.r) continue;
-    const h = s.at(dx, dz, inset);
+    const h = s.at(dx, dz, inset, y);
     if (h !== null && h <= y && h > best) best = h;
   }
   return best;

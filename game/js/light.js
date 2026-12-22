@@ -1,0 +1,135 @@
+// Sunlight across the whole valley: one fine shadow picture near the player, redrawn
+// every frame, and one of the great trees over all the land, drawn once. Openings in the
+// canopy are laid out here too, so that the sun reaches the places that matter.
+import * as THREE from 'three';
+import { FALLS, HALF, PATHS, PLACES, SIZE, fbm, heightAt, random, riverAt, smooth } from './world.js';
+import { BRIDGES, DECK, TREES } from './decks.js';
+import { SUN, patch } from './shading.js';
+
+const SLANT = { x: SUN.x / SUN.y, z: SUN.z / SUN.y };
+/** Where the sunbeam through a point meets the ground at height 0. */
+export const groundSpot = (x, y, z) => [x - SLANT.x * y, z - SLANT.z * y];
+
+const N = 256, open = new Uint8Array(N * N);
+const uOpen = { value: null };
+export function openAt(x, y, z) {
+  const [gx, gz] = groundSpot(x, y, z), i = Math.floor((gx / SIZE + 0.5) * N), j = Math.floor((gz / SIZE + 0.5) * N);
+  return i < 0 || j < 0 || i >= N || j >= N ? 1 : open[j * N + i] / 255;
+}
+
+/** Holes in the leaves, each a spot on the ground that the sun should reach. */
+export function layOpenings() {
+  const holes = [], rnd = random(515);
+  const hole = (x, y, z, r) => holes.push([...groundSpot(x, y, z), r]);
+  Object.values(TREES).forEach(t => { for (let k = 0; k < 5; k++) { const a = k * 2.4 + 0.4; hole(t.x + Math.cos(a) * DECK * 0.62, t.y + 1, t.z + Math.sin(a) * DECK * 0.62, t.stump ? 8 : 4.6); } });
+  for (const b of BRIDGES) for (const s of [0.3, 0.52, 0.72]) hole(b.p.x + (b.q.x - b.p.x) * s, b.p.y, b.p.z + (b.q.z - b.p.z) * s, 4.2);
+  for (const [p, r] of [[PLACES.landing, 9], [PLACES.stones, 10], [PLACES.bridge, 9], [PLACES.elder, 6]]) hole(p.x + 3, heightAt(p.x, p.z), p.z - 2, r);
+  for (const f of FALLS) for (const [y, r] of [[0, f.width * 1.5], [f.high * 0.5, f.width * 1.2], [f.high, f.width]]) hole(f.x + f.dx * 6, y, f.z + f.dz * 6, r);
+  for (const line of PATHS) for (let i = 3; i < line.length; i += 6) if (rnd() < 0.8) hole(line[i][0] + (rnd() - 0.5) * 7, heightAt(...line[i]) + 1, line[i][1] + (rnd() - 0.5) * 7, 2 + rnd() * 3);
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const x = ((i + 0.5) / N - 0.5) * SIZE, z = ((j + 0.5) / N - 0.5) * SIZE;
+      let v = smooth(0.525, 0.6, fbm(x * 0.075 + 31, z * 0.075 + 7, 3)); // chance gaps, a few steps wide
+      v = Math.max(v, smooth(6.5, 2.5, riverAt(x, z).d) * smooth(0.4, 0.55, fbm(x * 0.05 + 3, z * 0.05 + 17, 2)));
+      for (const [hx, hz, r] of holes) {
+        const d = Math.hypot(hx - x, hz - z);
+        if (d < r * 1.3) v = Math.max(v, smooth(r * 1.3, r * 0.7, d + (fbm(x * 0.3, z * 0.3, 2) - 0.5) * r * 0.9));
+      }
+      open[j * N + i] = v * 255;
+    }
+  }
+  const map = new THREE.DataTexture(open, N, N, THREE.RedFormat);
+  map.magFilter = map.minFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  uOpen.value = map;
+}
+
+/** Shade that is absent where the canopy is open. Leaves are cut out as they look; boughs vanish only high up. */
+function shadeOf(options, key, test) {
+  return patch(new THREE.MeshDepthMaterial(options), key, shader => {
+    shader.uniforms.uOpen = uOpen;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSpot;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 inWorld = vec4(transformed, 1.);
+        #ifdef USE_INSTANCING
+          inWorld = instanceMatrix * inWorld;
+        #endif
+        inWorld = modelMatrix * inWorld;
+        vSpot = vec3((inWorld.xz - vec2(${SLANT.x.toFixed(5)}, ${SLANT.z.toFixed(5)}) * inWorld.y) / ${SIZE.toFixed(1)} + .5, inWorld.y);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSpot; uniform sampler2D uOpen;')
+      .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\nif (${test}) discard;`);
+  });
+}
+export const leafShade = map => shadeOf({ map, alphaTest: 0.4, side: THREE.DoubleSide }, 'leaf-shade', 'texture2D(uOpen, vSpot.xy).r > .5');
+export const barkShade = () => shadeOf({}, 'bark-shade', 'vSpot.z > 46. && texture2D(uOpen, vSpot.xy).r > .5');
+
+/** Teach the lighting code to take both shadow pictures for the one sun. */
+export function installSun() {
+  const C = THREE.ShaderChunk, at = C.lights_fragment_begin.indexOf('#if ( NUM_DIR_LIGHTS > 0 )');
+  let head = C.lights_fragment_begin.slice(0, at), body = C.lights_fragment_begin.slice(at);
+  const call = k => `getShadow( directionalShadowMap[ ${k} ], directionalLightShadows[ ${k} ].shadowMapSize, 1., directionalLightShadows[ ${k} ].shadowBias, directionalLightShadows[ ${k} ].shadowRadius, vDirectionalShadowCoord[ ${k} ] )`;
+  body = body.replace('#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )', `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 0
+      if ( receiveShadow ) {
+        vec2 rim = abs( vDirectionalShadowCoord[ 0 ].xy - .5 ) * 2.;
+        float past = smoothstep( .82, .98, max( rim.x, rim.y ) );
+        float lit = ${call(1)};
+        if ( past < 1. ) lit = min( lit, mix( ${call(0)}, 1., past ) );
+        directLight.color *= lit;
+      }
+    #elif defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS < 2 && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )`)
+    .replace('RE_Direct( directLight', `#if NUM_DIR_LIGHT_SHADOWS < 2 || UNROLLED_LOOP_INDEX == 0
+      RE_Direct( directLight`)
+    .replace('material, reflectedLight );', 'material, reflectedLight );\n\t\t#endif');
+  C.lights_fragment_begin = head + body;
+}
+
+/** The second picture's light: it adds no light of its own, only the great trees' shade. */
+export function farSun(size) {
+  const l = new THREE.DirectionalLight(0x000000, 1), c = l.shadow.camera;
+  l.castShadow = true;
+  l.position.copy(SUN).multiplyScalar(420);
+  l.shadow.mapSize.set(size, Math.round(size * 0.72));
+  l.shadow.autoUpdate = false;
+  l.shadow.bias = -0.0011;
+  l.shadow.normalBias = 0.25;
+  l.shadow.radius = 1.6;
+  const wide = HALF * (Math.abs(SUN.x) + Math.abs(SUN.z)) / Math.hypot(SUN.x, SUN.z) + 4;
+  Object.assign(c, { left: -wide, right: wide, bottom: -wide * SUN.y - 4, top: wide * SUN.y + 52, near: 60, far: 800 });
+  c.updateProjectionMatrix();
+  c.layers.enableAll();
+  return l;
+}
+
+/** Draw the great trees' shade once: only what is marked big casts here, and nothing else does afterwards. */
+export function bakeShade(renderer, scene, light, lights, stand) {
+  const eye = new THREE.PerspectiveCamera(), blank = new THREE.WebGLRenderTarget(4, 4), kept = [];
+  eye.layers.set(9);
+  for (const l of lights) l.layers.enable(9);
+  scene.add(...stand);
+  scene.traverse(o => { if (o.isMesh) { kept.push([o, o.castShadow, o.visible]); o.castShadow = !!o.userData.big; o.visible = true; } });
+  const still = lights.filter(l => l !== light && l.shadow).map(l => { const was = l.shadow.autoUpdate; l.shadow.autoUpdate = false; return [l, was]; });
+  light.shadow.needsUpdate = true;
+  renderer.setRenderTarget(blank);
+  renderer.render(scene, eye);
+  renderer.setRenderTarget(null);
+  blank.dispose();
+  for (const [l, was] of still) l.shadow.autoUpdate = was;
+  for (const [o, cast, seen] of kept) { o.castShadow = cast && !o.userData.big; o.visible = seen; }
+  scene.remove(...stand);
+  for (const l of lights) l.layers.disable(9);
+}
+
+/** Plain shapes that stand in for the town while its far shade is drawn. */
+export function townShade() {
+  const m = new THREE.MeshBasicMaterial(), out = [];
+  const add = (g, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.userData.big = true; o.updateMatrixWorld(); out.push(o); };
+  for (const t of Object.values(TREES)) add(new THREE.CylinderGeometry(DECK - 0.2, DECK - 0.2, 0.2, 24), t.x, t.y - 0.3, t.z);
+  for (const b of BRIDGES) {
+    const g = new THREE.BoxGeometry(2, 0.1, b.length - 2 * DECK);
+    g.rotateY(Math.atan2(b.dx, b.dz));
+    add(g, (b.p.x + b.q.x) / 2, (b.p.y + b.q.y) / 2 - b.sag * 0.6, (b.p.z + b.q.z) / 2);
+  }
+  return out;
+}

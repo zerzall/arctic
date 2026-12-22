@@ -3,9 +3,9 @@
 
     python3 game/tools/build_leaves.py [--cache DIR]
 
-Makes one picture with two sprays side by side: broad leaves for the giants
-and fine fronds for the slim trees. Each spray grows upward from the middle
-of its lower edge.
+Makes one picture of four: broad leaves and fine fronds for shrubs near the eye
+above, and below them a whole leafy branch for the crowns of the giants and a
+curtain of hanging vines. Each grows upward from its lower edge.
 """
 
 import argparse
@@ -85,17 +85,22 @@ def lay(canvas, leaf, x, y, angle, length, shade):
     pad.alpha_composite(small, (pad.width // 2 - small.width // 2, pad.height // 2 - small.height))
     pad = pad.rotate(-math.degrees(angle), Image.BICUBIC)
     at = (round(x - pad.width / 2), round(y - pad.height / 2))
-    # A soft shadow under each leaf keeps the layers apart.
+    # A soft shadow under each leaf keeps the layers apart. Only the part of the canvas under it is touched.
+    box = (max(0, at[0]), max(0, at[1]), min(canvas.width, at[0] + pad.width + 3), min(canvas.height, at[1] + pad.height + 6))
+    if box[0] >= box[2] or box[1] >= box[3]:
+        return
+    here = (at[0] - box[0], at[1] - box[1])
+    under_all = canvas.crop(box)
     shadow = Image.new("RGBA", pad.size, (18, 26, 10, 0))
-    shadow.putalpha(pad.getchannel("A").filter(ImageFilter.GaussianBlur(5)).point(lambda v: int(v * 0.4)))
-    under = Image.new("RGBA", canvas.size)
-    under.paste(shadow, (at[0] + 3, at[1] + 6))
-    solid = canvas.getchannel("A")
-    under.putalpha(Image.fromarray(np.minimum(np.asarray(under.getchannel("A")), np.asarray(solid))))
-    canvas.alpha_composite(under)
-    layer = Image.new("RGBA", canvas.size)
-    layer.paste(pad, at)
-    canvas.alpha_composite(layer)
+    shadow.putalpha(pad.getchannel("A").filter(ImageFilter.GaussianBlur(max(1.5, length / 20))).point(lambda v: int(v * 0.4)))
+    under = Image.new("RGBA", under_all.size)
+    under.paste(shadow, (here[0] + 3, here[1] + 6))
+    under.putalpha(Image.fromarray(np.minimum(np.asarray(under.getchannel("A")), np.asarray(under_all.getchannel("A")))))
+    under_all.alpha_composite(under)
+    layer = Image.new("RGBA", under_all.size)
+    layer.paste(pad, here)
+    under_all.alpha_composite(layer)
+    canvas.paste(under_all, box)
 
 
 def twig(draw, points, wide, colour):
@@ -160,6 +165,75 @@ def fine(fronds):
     return canvas
 
 
+def shoot(leaves):
+    """One slender twig with leaves either side."""
+    canvas = Image.new("RGBA", (400, 640))
+    points = limb(200, 636, 0, 520, (RNG.random() - 0.5) * 0.7, 10)
+    twig(ImageDraw.Draw(canvas), points, 9, (70, 62, 38, 255))
+    order = [(i, way) for i in range(1, 11) for way in (-1, 1)] + [(10, 0)]
+    for i, way in order:
+        x, y = points[i]
+        heading = math.atan2(x - points[i - 1][0], points[i - 1][1] - y)
+        light = 0.7 + 0.45 * RNG.random()
+        lay(canvas, leaves[int(RNG.integers(len(leaves)))], x, y, heading + way * (0.7 + RNG.random() * 0.4), 150 - i * 5 + RNG.random() * 30, (light * 0.96, light * 1.02, light * 0.88))
+    return canvas.crop(canvas.getbbox())
+
+
+def branch(sprays):
+    """A branch as wide as a room: small sprays along forking shoots, dark at the back and light in front."""
+    canvas = Image.new("RGBA", (SIZE, SIZE))
+    draw = ImageDraw.Draw(canvas)
+    shoots, spots = [limb(SIZE / 2, SIZE - 6, 0.06, 800, -0.2, 12)], []
+    for i in range(1, 12):
+        for way in (-1, 1):
+            x, y = shoots[0][i]
+            heading = way * (1.18 - i * 0.055) + (RNG.random() - 0.5) * 0.3
+            shoots.append(limb(x, y, heading, (470 - i * 27) * (0.62 + RNG.random() * 0.45), -way * 0.35, 7))
+    for n, points in enumerate(shoots):
+        twig(draw, points, 9 if n else 15, (62, 52, 38, 255))
+        for i in range(2 if n else 6, len(points)):
+            x, y = points[i]
+            heading = math.atan2(x - points[i - 1][0], points[i - 1][1] - y)
+            for way in (-1, 1, -1, 1):
+                spots.append((x + RNG.normal() * 9, y + RNG.normal() * 9, heading + way * (0.25 + RNG.random() * 0.85)))
+    RNG.shuffle(spots)
+    for n, (x, y, angle) in enumerate(spots):
+        length = 86 + RNG.random() * 60
+        for _ in range(6):
+            tip = (x + math.sin(angle) * length, y - math.cos(angle) * length)
+            if 24 < tip[0] < SIZE - 24 and 24 < tip[1] < SIZE - 10:
+                break
+            length *= 0.75
+        light = 0.42 + 0.78 * (n / len(spots)) ** 1.3 + RNG.random() * 0.1
+        warm = RNG.random() * 0.14
+        lay(canvas, sprays[int(RNG.integers(len(sprays)))], x, y, angle, length, (light * (0.95 + warm), light * 1.03, light * 0.86))
+    return canvas
+
+
+def curtain(leaves):
+    """Vines that hang; the picture is upside down, so they too grow up from the lower edge."""
+    canvas = Image.new("RGBA", (SIZE, SIZE))
+    draw = ImageDraw.Draw(canvas)
+    laid = []
+    for k in range(13):
+        x = SIZE * (0.07 + 0.86 * (k + 0.5) / 13) + RNG.normal() * 14
+        long = SIZE * min(0.97, 0.42 + RNG.random() * 0.6) * (0.75 + 0.25 * math.sin((k + 0.5) / 13 * math.pi))
+        points = limb(x, SIZE, RNG.normal() * 0.03, long, RNG.normal() * 0.09, 40)
+        twig(draw, points, 6, (70, 64, 40, 255))
+        bare = RNG.random() * 0.35
+        for i in range(1, 41):
+            if RNG.random() < bare * 0.6:
+                continue
+            for way in (-1, 1):
+                laid.append((points[i][0], points[i][1] + RNG.normal() * 9, way * (0.35 + RNG.random() * 0.9), (28 + RNG.random() * 34) * (1.1 - 0.5 * i / 40)))
+    RNG.shuffle(laid)
+    for n, (x, y, angle, length) in enumerate(laid):
+        light = 0.55 + 0.6 * n / len(laid) + RNG.random() * 0.12
+        if 40 < x < SIZE - 40:
+            lay(canvas, leaves[int(RNG.integers(len(leaves)))], x, y, angle, length, (light * 0.95, light * 1.04, light * 0.8))
+    return canvas
+
+
 def bleed(image):
     """Carry leaf colour out under the clear parts, so edges never go dark."""
     data = np.asarray(image).astype(np.float32)
@@ -183,8 +257,15 @@ if __name__ == "__main__":
     leaves = [upright(leaf) for leaf in cutouts(cache, "island_tree_01", 9000)]
     fronds = [stalk_down(upright(leaf)) for leaf in cutouts(cache, "jacaranda_tree", 40000)]
     print(len(leaves), "leaves,", len(fronds), "fronds")
-    sheet = Image.new("RGBA", (SIZE * 2, SIZE))
-    sheet.paste(broad(leaves), (0, 0))
+    sheet = Image.new("RGBA", (SIZE * 2, SIZE * 2))
+    whole = broad(leaves)
+    sheet.paste(whole, (0, 0))
     sheet.paste(fine(fronds), (SIZE, 0))
-    bleed(sheet).save(OUT, "WEBP", quality=80, alpha_quality=80, method=6, exact=True)
+    sprays = [shoot(leaves) for _ in range(7)]
+    sheet.paste(branch(sprays), (0, SIZE))
+    sheet.paste(curtain([leaf.resize((leaf.width // 4, leaf.height // 4), Image.LANCZOS) for leaf in leaves]), (SIZE, SIZE))
+    parts = [bleed(sheet.crop((x, y, x + SIZE, y + SIZE))) for y in (0, SIZE) for x in (0, SIZE)]
+    for k, part in enumerate(parts):
+        sheet.paste(part, (k % 2 * SIZE, k // 2 * SIZE))
+    sheet.save(OUT, "WEBP", quality=76, alpha_quality=80, method=6, exact=True)
     print(OUT, OUT.stat().st_size // 1024, "KB")

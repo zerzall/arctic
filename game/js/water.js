@@ -1,65 +1,115 @@
 // The river, its pool, and Silverveil Falls.
 import * as THREE from 'three';
-import { HALF, SIZE, heightAt, noise } from './world.js';
+import { FALLS, HALF, SIZE, heightAt, noise } from './world.js';
 import { NOISE_GLSL, patch, time } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 
-const FALL = { x: 38, width: 13 };
+/** What the water mirrors: the wood as seen from a few spots along the rivers, pictured once. */
+const mirror = { a: { value: null }, b: { value: null }, mix: { value: 0 } }, spots = [];
+export function pictureMirrors(renderer, scene, size, cull) {
+  const hidden = [];
+  scene.traverse(o => { if (o.userData.unmirrored && o.visible) { o.visible = false; hidden.push(o); } });
+  for (const [x, z] of [[54, 112], [-14, 22], [36, -122]]) {
+    const target = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const eye = new THREE.CubeCamera(0.5, 600, target);
+    eye.position.set(x, 1.3, z);
+    eye.layers.enableAll();
+    cull({ x, z }, 0.45);
+    eye.update(renderer, scene);
+    spots.push({ x, z, map: target.texture });
+  }
+  cull({ x: 0, z: 0 }, 1e6);
+  for (const o of hidden) o.visible = true;
+  mirror.a.value = mirror.b.value = spots[0].map;
+}
+let shown = 0, next = 0;
+/** Fade to the picture nearest to where she is. */
+export function turnMirrors(dt, at) {
+  if (!spots.length) return;
+  if (shown === next) {
+    const near = spots.map((s, i) => [Math.hypot(s.x - at.x, s.z - at.z), i]).sort((p, q) => p[0] - q[0])[0];
+    if (near[1] === shown || near[0] > Math.hypot(spots[shown].x - at.x, spots[shown].z - at.z) - 8) return;
+    next = near[1];
+    mirror.b.value = spots[next].map;
+    mirror.mix.value = 0;
+  }
+  mirror.mix.value = Math.min(1, mirror.mix.value + dt / 2.5);
+  if (mirror.mix.value === 1) { mirror.a.value = mirror.b.value; mirror.mix.value = 0; shown = next; }
+}
+
 
 export function addWater(scene) {
   const geometry = new THREE.PlaneGeometry(SIZE, SIZE, 40, 40).rotateX(-Math.PI / 2);
   const material = patch(new THREE.MeshStandardMaterial({
-    color: 0xffffff, roughness: 0.09, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 1.25,
+    color: 0xffffff, roughness: 0.13, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 0,
   }), 'river', shader => {
-    Object.assign(shader.uniforms, { uHeights: ground.heights, uFlow: ground.flow });
+    Object.assign(shader.uniforms, { uHeights: ground.heights, uFlow: ground.flow, uMirrorA: mirror.a, uMirrorB: mirror.b, uMirror: mirror.mix });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vAt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position.xz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec2 vAt; uniform float uTime; uniform sampler2D uFlow;
+        varying vec2 vAt; uniform float uTime, uMirror; uniform sampler2D uFlow; uniform samplerCube uMirrorA, uMirrorB;
         ${NOISE_GLSL} ${HEIGHT_GLSL}
-        vec3 ripple; float foam;
-        float swell(vec2 p){ return vnoise(p * 1.1) * .6 + vnoise(p * 2.7 + 4.) * .28 + vnoise(p * 6.1 + 9.) * .12; }
-        vec3 slope(vec2 p){ float e = .09, a = swell(p); return vec3(a - swell(p + vec2(e, 0.)), a - swell(p + vec2(0., e)), a); }`)
+        vec3 ripple; float foam, deepness, calm;
+        float swell(vec2 p){ return vnoise(p) * .55 + vnoise(p * 2.3 + 4.) * .3 + vnoise(p * 5.3 + 9.) * .15; }
+        vec3 slope(vec2 p){ float e = .11, a = swell(p); return vec3(a - swell(p + vec2(e, 0.)), a - swell(p + vec2(0., e)), a); }`)
       .replace('#include <map_fragment>', `
         float land = landHeight(vAt), depth = -land;
         if (depth < -.05) discard;
         vec2 drift = (texture2D(uFlow, (vAt + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)}).xy - .5) * 2.;
-        vec2 pool = vAt - vec2(${FALL.x.toFixed(1)}, -140.5);
-        float churn = smoothstep(17., 2., length(pool * vec2(.8, 1.)));
-        float p0 = fract(uTime * .22), p1 = fract(uTime * .22 + .5), w = abs(p0 * 2. - 1.);
-        vec3 s = mix(slope(vAt * 1.25 - drift * (p0 - .5) * 6.5), slope(vAt * 1.25 + 31. - drift * (p1 - .5) * 6.5), w);
-        s.xy += slope(vAt * 2.6 + vec2(0., -uTime * 1.6)).xy * churn * 1.4;
-        ripple = vec3(s.x, 0., s.y) * (1.5 + churn * 2.5) * smoothstep(-.02, .3, depth);
-        float edge = 1. - smoothstep(.0, .22 + .16 * s.z, depth + .02);
-        float lace = smoothstep(.56, .86, s.z + edge * .26);
-        foam = clamp(lace * edge * .75 + churn * smoothstep(.45, .8, s.z + churn * .42), 0., 1.);
-        diffuseColor.rgb = mix(vec3(.05,.15,.125), vec3(.012,.055,.06), smoothstep(.1, 1.5, depth));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.6,.7,.68), foam);
-        diffuseColor.a = max(smoothstep(-.05, .06, depth) * mix(.32, .9, smoothstep(0., 1.3, depth)), foam * .85);`)
+        float quick = length(drift), away = length(vViewPosition);
+        vec2 way = drift / max(quick, .01), across = vec2(-way.y, way.x);
+        float churn = 0.;
+        ${FALLS.map(f => `{ vec2 q = vAt - vec2(${f.x.toFixed(1)}, ${f.z.toFixed(1)}); churn = max(churn, smoothstep(${(f.width * 1.35).toFixed(1)}, 2., length(q * ${f.dx ? 'vec2(1., .8)' : 'vec2(.8, 1.)'}))); }`).join('\n        ')}
+        // Ripples ride the current, drawn out along it; a second set of slow swells keeps them from repeating.
+        vec2 stretch = vec2(dot(vAt, way) * .62, dot(vAt, across) * 1.15) * 1.3;
+        float p0 = fract(uTime * .2), p1 = fract(uTime * .2 + .5), w = abs(p0 * 2. - 1.);
+        vec3 s = mix(slope(vAt * 1.05 - drift * (p0 - .5) * 6.), slope(vAt * 1.05 + 31. - drift * (p1 - .5) * 6.), w);
+        s.xy += slope(vAt * .23 + uTime * vec2(.11, .07)).xy * 1.1 + slope(vAt * 2.6 + vec2(0., -uTime * 1.6)).xy * churn * 1.4;
+        calm = 1. / (1. + away * .018);
+        ripple = vec3(s.x, 0., s.y) * (.95 + churn * 2.8) * smoothstep(-.02, .3, depth);
+        float edge = 1. - smoothstep(.0, .2 + .16 * s.z, depth + .02);
+        float lace = smoothstep(.52, .82, s.z + edge * .3);
+        // White water where the bed is shallow or the banks close in, in streaks that run with the river.
+        float run = vnoise(vec2(dot(vAt, way) * .5 - uTime * 1.5, dot(vAt, across) * 2.3)) * .6 + vnoise(vec2(dot(vAt, way) * 1.3 - uTime * 2.6, dot(vAt, across) * 5.) + 7.) * .4;
+        float riffle = smoothstep(.75, .3, depth) * smoothstep(.52, .7, vnoise(vAt * .13 + 5.)) * quick;
+        foam = clamp(lace * edge * .8 + churn * smoothstep(.42, .78, s.z + churn * .42) + riffle * smoothstep(.55, .78, run) * .8, 0., 1.);
+        deepness = smoothstep(.05, 1.2, depth);
+        diffuseColor.rgb = mix(vec3(.06,.12,.085), vec3(.008,.045,.043), deepness);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62,.7,.68), foam);
+        diffuseColor.a = max(smoothstep(-.05, .06, depth) * mix(.3, .93, deepness), foam * .85);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .9, foam);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * ripple);')
       .replace('#include <opaque_fragment>', `
-        float glance = pow(1. - max(dot(normalize(vViewPosition), normal), 0.), 4.);
-        diffuseColor.a = max(diffuseColor.a, glance * .95 * smoothstep(-.03, .1, depth));
+        outgoingLight += reflectedLight.directSpecular / (1. + reflectedLight.directSpecular * 1.5) - reflectedLight.directSpecular; // glints that fade at their edges
+        vec3 look = normalize(vViewPosition), upright = normalize(mat3(viewMatrix) * vec3(ripple.x * .5 * calm, 1., ripple.z * .5 * calm));
+        float glance = .035 + .965 * pow(1. - max(dot(look, upright), 0.), 5.);
+        vec3 back = reflect(-look, upright) * mat3(viewMatrix); back.y = abs(back.y) + .02;
+        vec3 seen = mix(textureLod(uMirrorA, vec3(-back.x, back.yz), 1.2 * (1. - calm)).rgb, textureLod(uMirrorB, vec3(-back.x, back.yz), 1.2 * (1. - calm)).rgb, uMirror);
+        float shine = clamp(glance * 1.15 + .075, 0., 1.) * (1. - foam);
+        outgoingLight = outgoingLight * (1. - shine) + min(seen, vec3(3.)) * shine;
+        diffuseColor.a = max(diffuseColor.a, shine * smoothstep(-.03, .1, depth));
         #include <opaque_fragment>`);
   });
   const river = new THREE.Mesh(geometry, material);
   river.receiveShadow = true;
   river.renderOrder = 1;
+  river.userData.unmirrored = true;
   scene.add(river);
   addFalls(scene);
 }
 
-/** A sheet of water that follows the terrace, bends over its lip and drops to the pool. */
-function sheet(columns, spread, push, seed) {
-  const position = [], uv = [], index = [], rows = 34, brink = [];
+/** A sheet of water that follows the ledge, bends over its lip and drops to the pool. */
+function sheet(fall, columns, spread, push, seed) {
+  const position = [], uv = [], index = [], rows = 46, back0 = 9, brink = [];
+  const spot = (o, s) => [fall.x + fall.dx * s - fall.dz * o, fall.z + fall.dz * s + fall.dx * o]; // o: sideways, s: the way the water runs
+  const land = (o, s) => heightAt(...spot(o, s));
   for (let c = 0; c <= columns; c++) {
-    const x = FALL.x + (c / columns - 0.5) * FALL.width * spread;
-    let lip = -141;
-    for (let z = -165; z < -138; z += 0.25) if (heightAt(x, z) > 12.5) lip = z;
-    brink.push({ lip, top: heightAt(x, lip - 1.2) + 0.32 });
+    const o = (c / columns - 0.5) * fall.width * spread;
+    let lip = 0;
+    for (let s = -24; s < 3; s += 0.25) if (land(o, s) > fall.high * 0.74) lip = s;
+    brink.push({ lip, top: land(o, lip - 1.2) + 0.32 });
   }
   for (let k = 0; k < 6; k++) { // an even brink, whatever the rock does
     for (let c = 1; c < columns; c++) {
@@ -68,17 +118,17 @@ function sheet(columns, spread, push, seed) {
     }
   }
   for (let c = 0; c <= columns; c++) {
-    const u = c / columns, x = FALL.x + (u - 0.5) * FALL.width * spread;
-    const { lip, top } = brink[c], wander = (noise(u * 6 + seed, 2) - 0.5) * 1.2;
+    const u = c / columns, o = (u - 0.5) * fall.width * spread, { lip, top } = brink[c], wander = (noise(u * 6 + seed, 2) - 0.5) * 1.6;
     let along = 0, last = null;
     for (let r = 0; r <= rows; r++) {
-      const back = r < 8, s = back ? r / 8 : (r - 8) / (rows - 8);
-      const z = back ? lip - 9 + 9.4 * s : lip + 0.4 + (2.1 + push + wander) * Math.sqrt(s);
-      const y = back ? Math.max(top - 0.25 * s * s, heightAt(x, z) + 0.12) : (top - 0.25) * (1 - s) - 0.35 * s;
+      const back = r < 8, t = back ? r / 8 : (r - 8) / (rows - 8);
+      const s = back ? lip - back0 + (back0 + 0.4) * t : lip + 0.4 + (3 + push + wander) * Math.sqrt(t);
+      const fallTo = (top - 0.25) * (1 - t) - 0.35 * t, [x, z] = spot(o * (back ? 1 : 1 + 0.12 * t), s);
+      const y = back ? Math.max(top - 0.25 * t * t, heightAt(x, z) + 0.12) : Math.max(fallTo, heightAt(x, z) + 0.35);
       const p = [x, y, z];
-      if (last) along += Math.hypot(p[1] - last[1], p[2] - last[2]);
-      last = p;
-      position.push(...p);
+      if (last) along += Math.hypot(p[1] - last[1], (s - last.s));
+      last = Object.assign(p, { s });
+      position.push(p[0], p[1], p[2]);
       uv.push(u, along);
     }
   }
@@ -97,7 +147,7 @@ function sheet(columns, spread, push, seed) {
 }
 
 function addFalls(scene) {
-  const veil = (seed, strength) => patch(new THREE.MeshStandardMaterial({
+  const veil = (seed, strength, wide, high) => patch(new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.55, transparent: true, depthWrite: false, side: THREE.DoubleSide,
   }), `veil${seed}`, shader => {
     shader.vertexShader = shader.vertexShader
@@ -106,41 +156,51 @@ function addFalls(scene) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vFall; uniform float uTime;\n${NOISE_GLSL}`)
       .replace('#include <map_fragment>', `
-        float drop = max(vFall.y - 9., 0.), run = vFall.y - uTime * 5.2;
-        float x = vFall.x * 20. + ${seed.toFixed(1)};
-        float threads = vnoise(vec2(x * 2.3, run * .16)) * .5 + vnoise(vec2(x * 6.1, run * .34)) * .32 + vnoise(vec2(x * 1.1, run * .8)) * .18;
-        float edge = smoothstep(0., .1, vFall.x) * smoothstep(1., .9, vFall.x);
-        float torn = smoothstep(.2 + drop * .004, .7, threads + .12 * edge);
-        diffuseColor.rgb = mix(vec3(.2,.36,.36), vec3(.86,.93,.92), torn);
-        diffuseColor.a = edge * mix(.5, 1., torn) * smoothstep(.12 + drop * .009, .44, threads + .16) * ${strength.toFixed(2)} * smoothstep(0., 3., vFall.y);`)
+        float drop = max(vFall.y - 9., 0.), deep = drop / ${high.toFixed(1)}, x = (vFall.x - .5) * ${wide.toFixed(1)} + ${(seed * 13).toFixed(1)};
+        // Water speeds up as it falls: thin threads at the brink, long torn plumes below that swing a little.
+        float time = uTime * 1.25, run = sqrt(drop + 1.) * 5.2 - time * 3.1; x += (vnoise(vec2(run * .35, ${seed.toFixed(1)})) - .5) * deep * 1.6;
+        float threads = vnoise(vec2(x * 3.1, run * .5)) * .42 + vnoise(vec2(x * 7.7, run * .9)) * .3 + vnoise(vec2(x * 1.15, run * .7 + 5.)) * .28;
+        float plume = vnoise(vec2(x * .55, run * .42 + 9.)) * .65 + vnoise(vec2(x * 1.7, run * .8)) * .35;
+        float side = abs(vFall.x - .5) * 2., edge = smoothstep(1., .72, side + (threads - .5) * .55);
+        float torn = smoothstep(.3, .72, mix(threads, plume, smoothstep(.0, .5, deep) * .6));
+        diffuseColor.rgb = mix(vec3(.17,.33,.33), vec3(.86,.94,.93), torn);
+        float gaps = smoothstep(.1 + deep * .24, .46 + deep * .1, mix(threads, plume, .45) + .1);
+        diffuseColor.a = edge * gaps * mix(.55, 1., torn) * ${strength.toFixed(2)} * smoothstep(6.8, 9.3, vFall.y);`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(.2,.21,.19) * torn;');
   });
-  for (const [seed, spread, push, strength] of [[1.0, 1, 0, 0.95], [7.0, 0.72, 0.9, 0.7]]) {
-    const mesh = new THREE.Mesh(sheet(22, spread, push, seed), veil(seed, strength));
-    mesh.renderOrder = 2 + push;
-    scene.add(mesh);
-  }
+  FALLS.forEach((fall, k) => {
+    for (const [seed, spread, push, strength] of [[1.0, 1, 0, 0.95], [2.0, 0.78, 1.3, 0.7]]) {
+      const mesh = new THREE.Mesh(sheet(fall, 26, spread, push, seed + k * 4), veil(seed + k * 4, strength, fall.width * spread, fall.high));
+      mesh.renderOrder = 2 + push;
+      scene.add(mesh);
+    }
+  });
 
-  // Mist: soft puffs that rise from the pool.
-  const count = 46, position = new Float32Array(count * 3), seed = new Float32Array(count);
-  for (let i = 0; i < count; i++) {
-    position.set([FALL.x + (noise(i * 3.7, 1) - 0.5) * 16, 0, -139 + noise(i * 1.9, 7) * 9], i * 3);
-    seed[i] = noise(i * 5.3, 11);
-  }
+  // Mist: soft puffs that rise from the pools.
+  const position = [], seed = [], way = [];
+  FALLS.forEach((f, k) => {
+    for (let i = 0; i < f.width * 5; i++) {
+      const o = (noise(i * 3.7, 1 + k) - 0.5) * f.width * 1.5, s = 2 + noise(i * 1.9, 7 + k) * 8;
+      position.push(f.x + f.dx * s - f.dz * o, 0, f.z + f.dz * s + f.dx * o);
+      seed.push(noise(i * 5.3, 11 + k));
+      way.push(f.dx, f.dz);
+    }
+  });
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  g.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 1));
+  g.setAttribute('way', new THREE.Float32BufferAttribute(way, 2));
   const mist = new THREE.Points(g, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: { uTime: time, uTall: { value: 900 } },
-    vertexShader: /* glsl */`attribute float seed; uniform float uTime, uTall; varying float vA; varying float vS;
-      void main(){ float life = fract(uTime * (.05 + seed * .05) + seed * 7.3); vec3 p = position;
-        p.y += life * (2.5 + seed * 6.); p.z += life * 5.; p.x += sin(seed * 40. + uTime * .2) * 1.5 * life;
+    vertexShader: /* glsl */`attribute float seed; attribute vec2 way; uniform float uTime, uTall; varying float vA; varying float vS; varying float vFar;
+      void main(){ float life = fract(uTime * (.045 + seed * .045) + seed * 7.3); vec3 p = position;
+        p.y += life * (3. + seed * 11.); p.xz += way * life * 7.; p.x += sin(seed * 40. + uTime * .2) * 1.5 * life;
         vA = smoothstep(0., .2, life) * (1. - life); vS = seed;
-        vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
-        gl_PointSize = min((3. + life * 6.) * uTall / max(-mv.z, 1.), 420.); vA *= smoothstep(1.5, 8., -mv.z); }`,
-    fragmentShader: /* glsl */`varying float vA; varying float vS; uniform float uTime; ${NOISE_GLSL}
+        vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; vFar = exp(-max(-mv.z - 30., 0.) * .011);
+        gl_PointSize = min((3. + life * 8.) * uTall / max(-mv.z, 1.), 420.); vA *= smoothstep(1.5, 8., -mv.z); }`,
+    fragmentShader: /* glsl */`varying float vA; varying float vS; varying float vFar; uniform float uTime; ${NOISE_GLSL}
       void main(){ vec2 p = gl_PointCoord - .5; float d = smoothstep(.5, .05, length(p));
-        float n = fbm2(p * 4. + vS * 30. + uTime * .1); gl_FragColor = vec4(vec3(.62,.76,.74), d * n * vA * .34); }`,
+        float n = fbm2(p * 4. + vS * 30. + uTime * .1); gl_FragColor = vec4(vec3(.56,.7,.68) * mix(.6, 1., vFar), d * n * vA * .3 * vFar); }`,
   }));
   mist.frustumCulled = false;
   mist.renderOrder = 5;

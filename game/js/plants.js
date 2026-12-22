@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, PLACES, SIZE, addSolid, fbm, heightAt, noise, pathAt, random, riverAt, slopeAt, solidsNear } from './world.js';
-import { SUN, SWAY_GLSL, patch } from './shading.js';
+import { NOISE_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 import { scatter } from './scatter.js';
 
@@ -10,15 +10,18 @@ const TAU = Math.PI * 2;
 export const eye = { value: new THREE.Vector2() };
 export const feet = { value: new THREE.Vector3() };
 
-/** A patch of grass that wraps around the camera, planted entirely on the GPU. */
-export function addGrass(scene, quality) {
-  const rnd = random(8), position = [], normal = [], tip = [], index = [];
-  for (let b = 0; b < 7; b++) {
-    const a = b / 7 * TAU + rnd() * 0.6, d = 0.04 + rnd() * 0.22, x = Math.cos(a) * d, z = Math.sin(a) * d;
-    const face = rnd() * TAU, wide = 0.011 + rnd() * 0.008, tall = 0.26 + rnd() * 0.32, lean = 0.1 + rnd() * 0.2;
+/**
+ * A patch of grass that wraps around the camera, planted entirely on the GPU.
+ * `from`: nothing grows nearer than this; a second, plainer patch takes over there and reaches much further.
+ */
+export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 }) {
+  const rnd = random(8), position = [], normal = [], tip = [], index = [], plain = blades < 7;
+  for (let b = 0; b < blades; b++) {
+    const a = b / blades * TAU + rnd() * 0.6, d = (0.04 + rnd() * 0.22) * (plain ? 2.2 : 1), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    const face = rnd() * TAU, wide = (0.011 + rnd() * 0.008) * broad, tall = 0.26 + rnd() * 0.32, lean = 0.1 + rnd() * 0.2;
     const sx = Math.cos(face) * wide, sz = Math.sin(face) * wide, lx = Math.cos(a) * lean, lz = Math.sin(a) * lean;
     const base = position.length / 3;
-    for (const [s, w] of [[0, 1], [0.5, 0.8], [1, 0]]) {
+    for (const [s, w] of plain ? [[0, 1], [1, 0]] : [[0, 1], [0.5, 0.8], [1, 0]]) {
       const ox = x + lx * s * s, oz = z + lz * s * s, y = tall * s * (1 - 0.12 * s);
       for (const side of w ? [-1, 1] : [0]) {
         position.push(ox + sx * w * side, y, oz + sz * w * side);
@@ -26,20 +29,21 @@ export function addGrass(scene, quality) {
         tip.push(s);
       }
     }
-    index.push(base, base + 1, base + 3, base, base + 3, base + 2, base + 2, base + 3, base + 4);
+    if (plain) index.push(base, base + 1, base + 2);
+    else index.push(base, base + 1, base + 3, base, base + 3, base + 2, base + 2, base + 3, base + 4);
   }
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
   g.setAttribute('tip', new THREE.Float32BufferAttribute(tip, 1));
   g.setIndex(index);
-  const spot = new Float32Array(quality.grass * 4);
-  for (let i = 0; i < quality.grass; i++) spot.set([rnd(), rnd(), rnd(), rnd()], i * 4);
+  const spot = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) spot.set([rnd(), rnd(), rnd(), rnd()], i * 4);
   g.setAttribute('spot', new THREE.InstancedBufferAttribute(spot, 4));
-  g.instanceCount = quality.grass;
+  g.instanceCount = count;
 
-  const width = quality.grassReach * 2;
-  const material = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 0.75 }), 'grass', shader => {
+  const width = reach * 2;
+  const material = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 0.75 }), `grass${from}`, shader => {
     Object.assign(shader.uniforms, { uHeights: ground.heights, uGround: ground.map, uEye: eye, uFeet: feet });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
@@ -50,7 +54,7 @@ export function addGrass(scene, quality) {
         const float W = ${width.toFixed(1)};
         vec2 at = mod(spot.xy * W - uEye, W) - W * .5 + uEye;
         vec4 g = texture2D(uGround, (at + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)});
-        float far = smoothstep(W * .5, W * .3, length(at - uEye));
+        float far = smoothstep(W * .5, W * .3, length(at - uEye))${from ? ` * smoothstep(${(from * 0.75).toFixed(1)}, ${(from * 1.15).toFixed(1)}, length(at - uEye))` : ''};
         float grow = smoothstep(spot.z * .8, spot.z * .8 + .25, g.a) * far * (.55 + spot.w * .75) * step(max(abs(at.x), abs(at.y)), 198.) * smoothstep(9., 4., uFeet.y - landHeight(uEye)); // not from up in the trees
         float turn = spot.z * 6.283; mat2 r = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
         vec3 transformed = position * vec3(1. + (1. - far) * 1.5, 1., 1. + (1. - far) * 1.5);
@@ -60,7 +64,7 @@ export function addGrass(scene, quality) {
         transformed.xz += normalize(away + 1e-4) * close * .28; transformed.y *= 1. - close * .55;
         transformed += vec3(at.x, landHeight(at) - .02, at.y);
         if (grow < .03) transformed = vec3(0., -1e4, 0.);
-        transformed.y -= 2. * smoothstep(1.25, .5, distance(cameraPosition, transformed)); // never across the lens
+        transformed.y -= 1.3 * smoothstep(1.7, .8, distance(cameraPosition, transformed)); // never across the lens
         vTip = tip;
         vTone = mix(vec3(.105,.18,.04), vec3(.10,.19,.09), spot.w) * (.6 + .4 * g.b);`);
     shader.fragmentShader = shader.fragmentShader
@@ -74,6 +78,7 @@ export function addGrass(scene, quality) {
   const mesh = new THREE.Mesh(g, material);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
+  mesh.userData.unmirrored = true;
   scene.add(mesh);
   return mesh;
 }
@@ -96,7 +101,7 @@ function pieces(gltf) {
 }
 
 function leafy(material, key, stiffness) {
-  const m = new THREE.MeshStandardMaterial({ map: material.map, normalMap: material.normalMap, roughness: 0.62, side: THREE.DoubleSide });
+  const m = new THREE.MeshStandardMaterial({ map: material.map || null, normalMap: material.normalMap || null, roughness: 0.62, side: THREE.DoubleSide });
   return patch(m, key, shader => {
     shader.uniforms.uFeet = feet;
     shader.vertexShader = shader.vertexShader
@@ -110,7 +115,8 @@ function leafy(material, key, stiffness) {
         #endif`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
-        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.2,1.15,.55) * (.05 + .75 * pow(max(dot(-normalize(vViewPosition), sunDir), 0.), 4.));`);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.2,1.15,.55) * (.05 + .75 * pow(max(dot(-normalize(vViewPosition), sunDir), 0.), 4.));`)
+      .replace('#include <opaque_fragment>', 'outgoingLight = clamp(outgoingLight, vec3(0.), vec3(3.));\n#include <opaque_fragment>');
   });
 }
 
@@ -127,7 +133,7 @@ export function addPlants(scene, models, quality) {
     return list;
   };
   const landing = PLACES.landing, stones = PLACES.stones;
-  const kept = (x, z) => Math.hypot(x - landing.x, z - landing.z) > 9 && Math.hypot(x - stones.x, z - stones.z) > 9;
+  const kept = (x, z) => Math.hypot(x - landing.x, z - landing.z) > 3 && Math.hypot(x - stones.x, z - stones.z) > 9;
   const damp = (x, z) => riverAt(x, z).d < 16;
   const soil = (x, z, path, gap) => heightAt(x, z) > 0.32 && pathAt(x, z) > path && slopeAt(x, z) < 0.7 && kept(x, z) && free(x, z, gap);
 
@@ -154,6 +160,27 @@ export function addPlants(scene, models, quality) {
   grow('shrub_04', place(170 * q, (x, z) => soil(x, z, 3, 0.4)),
     { size: [1.1, 2.4], far: 85, tint: () => hsl(0.3 + rnd() * 0.14, 0.35, 0.62), cast: true, stiffness: 0.5 });
 
+  // The banks: ferns and broad leaves crowd down to the water, with reeds standing at its edge.
+  const bank = (x, z, a, b) => { const r = riverAt(x, z); return r.d > a && r.d < b && pathAt(x, z) > 1.8 && heightAt(x, z) > 0.12 && slopeAt(x, z) < 1 && kept(x, z) && free(x, z, -0.2); };
+  grow('fern_02', place(620 * q, (x, z) => bank(x, z, 1.5, 11) && fbm(x * 0.11, z * 0.11 + 30, 2) > 0.42),
+    { size: [1.1, 2.6], far: 75, tint: () => hsl(0.27 + rnd() * 0.1, 0.45, 0.62 + rnd() * 0.15), cast: quality.plantShadows });
+  grow('calathea_orbifolia_01', place(230 * q, (x, z) => bank(x, z, 1.5, 9) && fbm(x * 0.09 + 50, z * 0.09, 2) > 0.48),
+    { size: [1.5, 3], far: 70, tint: () => hsl(0.4 + rnd() * 0.1, 0.35, 0.68), cast: quality.plantShadows });
+  addReeds(scene, rnd, place(900 * q, (x, z) => { const h = heightAt(x, z); return h > -0.3 && h < 0.42 && riverAt(x, z).d < 9 && pathAt(x, z) > 2.4 && z > -136 && fbm(x * 0.13 + 9, z * 0.13, 2) > 0.5; }));
+  addPebbles(scene, rnd, place(2600 * q, (x, z) => { const h = heightAt(x, z); return h > -0.35 && h < 0.5 && riverAt(x, z).d < 14 && fbm(x * 0.2, z * 0.2 + 5, 2) > 0.4; }));
+
+  // Tree ferns stand in the damp hollows and lean over the streams.
+  const crowns = [treeFern(3, 15), treeFern(8, 12)], stand = crowns.map(() => []);
+  place(150 * q, (x, z) => soil(x, z, 2.8, 0.9) && kept(x, z) && (riverAt(x, z).d < 13 ? riverAt(x, z).d > 2.5 && fbm(x * 0.07, z * 0.07 + 80, 2) > 0.42 : fbm(x * 0.045 + 20, z * 0.045, 2) > 0.6)
+    && Object.values(PLACES).every(p => Math.hypot(p.x - x, p.z - z) > p.r + 1)).forEach(p => {
+    const s = 0.6 + rnd() * 0.75;
+    stand[rnd() < 0.55 ? 0 : 1].push({ ...p, y: heightAt(p.x, p.z) - 0.1, ry: rnd() * TAU, s, sy: s * (0.75 + rnd() * 0.6), tilt: (rnd() - 0.5) * 0.2, colour: hsl(0.2 + rnd() * 0.14, 0.4, 0.68 + rnd() * 0.2) });
+    addSolid(p.x, p.z, 0.3 * s);
+  });
+  const ferny = leafy({}, 'treefern', 0.22);
+  ferny.vertexColors = true;
+  crowns.forEach((g, i) => scatter(scene, g, ferny, stand[i], { far: 130, cell: 60, cast: quality.plantShadows }));
+
   // Mossy rocks: river stones, hillside boulders, and a scatter along the paths.
   const rocks = pieces(models.rock_moss_set_01), sets = rocks.map(() => []);
   const rock = (x, z, s, sink = 0.22) => {
@@ -164,13 +191,13 @@ export function addPlants(scene, models, quality) {
   };
   place(150, (x, z) => { const d = riverAt(x, z).d; return d > 2.2 && d < 7 && z > -138 && Math.hypot(x + 8, z - 9) > 9; }).forEach(p => rock(p.x, p.z, 0.5 + rnd() ** 2 * 2.6));
   place(110, (x, z) => pathAt(x, z) > 2.6 && kept(x, z) && free(x, z, 1)).forEach(p => rock(p.x, p.z, 0.6 + rnd() ** 3 * 4.4));
-  place(60, (x, z) => slopeAt(x, z) > 0.7).forEach(p => rock(p.x, p.z, 2 + rnd() * 5, 0.4));
+  place(60, (x, z) => slopeAt(x, z) > 0.6 && slopeAt(x, z) < 1.1).forEach(p => rock(p.x, p.z, 2 + rnd() * 5, 0.4));
   for (let i = 0; i < 26; i++) {
     const a = rnd() * Math.PI + Math.PI, d = 11 + rnd() * 6;
     rock(PLACES.falls.x + Math.cos(a) * d * 1.1, PLACES.falls.z + Math.sin(a) * d + 2, 1.2 + rnd() * 2.6, 0.3);
   }
   const stone = rocks[0].material;
-  const rockMaterial = new THREE.MeshStandardMaterial({ map: stone.map, normalMap: stone.normalMap, roughness: 0.85, color: 0xc4d2c8 });
+  const rockMaterial = mossy(new THREE.MeshStandardMaterial({ map: stone.map, normalMap: stone.normalMap, roughness: 0.85, color: 0xc9d2cf }));
   rocks.forEach((r, i) => scatter(scene, r.geometry, rockMaterial, sets[i], { far: 120, cast: true }));
 
   const log = pieces(models.dead_tree_trunk)[0], logs = [];
@@ -183,6 +210,121 @@ export function addPlants(scene, models, quality) {
   scatter(scene, log.geometry, new THREE.MeshStandardMaterial({ map: logStone.map, normalMap: logStone.normalMap, roughness: 0.95, color: 0xb9c4a6 }), logs, { far: 120, cast: true });
 
   addGlowcaps(scene, rnd, place, free);
+}
+
+/** Moss settles on whatever faces the sky; the water's edge is dark and wet. */
+function mossy(material) {
+  return patch(material, 'mossy', shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRock; varying float vSky;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vRock = (instanceMatrix * vec4(position, 1.)).xyz; vSky = normalize(mat3(instanceMatrix) * normal).y;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRock; varying float vSky; float wet = 0.;\n${NOISE_GLSL}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float grain = dot(diffuseColor.rgb, vec3(.33));
+        diffuseColor.rgb = mix(vec3(grain), diffuseColor.rgb, .45) * vec3(1.02, 1.06, 1.05) * 1.25;
+        float patchy = fbm2(vRock.xz * 1.7 + vRock.y * .8) + (grain - .2) * .5, moss = smoothstep(.62, .95, vSky * .75 + patchy * .75);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .125, .042) * (.6 + patchy * 1.3), moss);
+        wet = smoothstep(.34, .02, vRock.y); diffuseColor.rgb *= mix(1., .42, wet);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(roughness, .97, moss), .3, wet);');
+  });
+}
+
+/** A slender trunk under a wheel of arching fronds, each with its own leaflets. */
+function treeFern(seed, fronds) {
+  const rnd = random(seed), position = [], normal = [], tone = [], index = [], at = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3(), n = new THREE.Vector3(), last = new THREE.Vector3();
+  const point = (x, y, z, nx, ny, nz, r, g, b) => { position.push(x, y, z); normal.push(nx, ny, nz); tone.push(r, g, b); return position.length / 3 - 1; };
+  const tall = 4.4, bow = 0.35 + rnd() * 0.3, rings = 9;
+  for (let i = 0; i <= rings; i++) for (let k = 0; k <= 7; k++) { // shaggy with the stubs of old fronds
+    const t = i / rings, a = k / 7 * TAU, r = (0.2 - 0.07 * t + 0.1 * Math.exp(-t * 9)) * (i % 2 ? 1.16 : 0.9), dark = i % 2 ? 1 : 0.55;
+    point(bow * t * t + Math.cos(a) * r, tall * t - 0.15, Math.sin(a) * r, Math.cos(a), i % 2 ? 0.4 : -0.3, Math.sin(a), 0.085 * dark, 0.06 * dark, 0.035 * dark);
+  }
+  for (let i = 0; i < rings; i++) for (let k = 0; k < 7; k++) { const a = i * 8 + k, b = a + 8; index.push(a, b, a + 1, a + 1, b, b + 1); }
+  for (let f = 0; f < fronds; f++) {
+    const young = f >= fronds - 3, a = f * 2.39996 + rnd() * 0.3, long = (young ? 1.5 : 2.5) + rnd() * 0.7, lift = young ? 1.25 : 0.55 + rnd() * 0.45, droop = young ? 0.9 : 1.5 + rnd() * 0.5, pairs = 17;
+    const curve = s => { // out and up, then over
+      const turn = lift - droop * s, reach = long * s;
+      return at.set(bow + Math.cos(a) * reach * Math.cos(turn * 0.7) * (1 - 0.12 * s), tall - 0.12 + reach * Math.sin(lift) * (1 - s * 0.55) - 0.32 * long * droop * s * s * s, Math.sin(a) * reach * Math.cos(turn * 0.7) * (1 - 0.12 * s));
+    };
+    side.set(-Math.sin(a), 0, Math.cos(a));
+    curve(0); last.copy(at);
+    let stem = -1;
+    const shade = 0.8 + rnd() * 0.4;
+    for (let i = 1; i <= pairs; i++) {
+      const s = i / pairs;
+      curve(s);
+      way.subVectors(at, last).normalize();
+      n.crossVectors(side, way).normalize();
+      if (n.y < 0) n.negate();
+      const wide = 0.52 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.1 + s * 0.88)), 0.75) * (young ? 0.55 : 1), half = long / pairs * 0.46, g = shade * (0.55 + 0.6 * s);
+      for (const q of [-1, 1]) {
+        const c = (x, back) => [at.x + side.x * q * x * wide + way.x * (x * 0.17 + back), at.y + way.y * (x * 0.17 + back) - x * x * wide * 0.3, at.z + side.z * q * x * wide + way.z * (x * 0.17 + back)];
+        const m = [n.x + side.x * q * 0.3, n.y, n.z + side.z * q * 0.3], col = k => [0.085 * g * k, 0.17 * g * k, 0.04 * g * k];
+        const foot = point(...c(0, 0), ...m, ...col(0.6)), low = point(...c(0.45, -half), ...m, ...col(0.95)), high = point(...c(0.45, half), ...m, ...col(0.95)), tip = point(...c(1, 0), ...m, ...col(1.25));
+        index.push(foot, low, high, low, tip, high);
+      }
+      const l = point(at.x - side.x * 0.014, at.y, at.z - side.z * 0.014, n.x, n.y, n.z, 0.09, 0.075, 0.03), r = point(at.x + side.x * 0.014, at.y, at.z + side.z * 0.014, n.x, n.y, n.z, 0.09, 0.075, 0.03);
+      if (stem >= 0) index.push(stem, stem + 1, l, stem + 1, r, l);
+      stem = l;
+      last.copy(at);
+    }
+  }
+  const g = new THREE.BufferGeometry().setIndex(index);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));
+  return g;
+}
+
+function addReeds(scene, rnd, spots) {
+  const position = [], normal = [], tone = [], index = [];
+  for (let b = 0; b < 9; b++) {
+    const a = rnd() * TAU, d = rnd() * 0.22, x = Math.cos(a) * d, z = Math.sin(a) * d, tall = 0.7 + rnd() * 0.75, lean = 0.12 + rnd() * 0.42, face = rnd() * TAU, wide = 0.012 + rnd() * 0.012;
+    const base = position.length / 3;
+    for (const s of [0, 0.35, 0.7, 1]) {
+      for (const side of s === 1 ? [0] : [-1, 1]) {
+        position.push(x + Math.cos(a) * lean * s * s + Math.cos(face) * wide * side * (1.1 - s * 0.7), tall * (s - 0.18 * lean * s * s), z + Math.sin(a) * lean * s * s + Math.sin(face) * wide * side * (1.1 - s * 0.7));
+        normal.push(Math.cos(a) * 0.6, 0.9, Math.sin(a) * 0.6);
+        const t = 0.35 + 0.75 * s;
+        tone.push(0.13 * t + 0.05 * s, 0.2 * t, 0.055 * t);
+      }
+    }
+    index.push(base, base + 1, base + 3, base, base + 3, base + 2, base + 2, base + 3, base + 5, base + 2, base + 5, base + 4, base + 4, base + 5, base + 6);
+  }
+  const g = new THREE.BufferGeometry().setIndex(index);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));
+  const material = leafy({}, 'reeds', 1.6);
+  material.vertexColors = true;
+  scatter(scene, g, material, spots.map(p => ({ ...p, y: heightAt(p.x, p.z) - 0.05, ry: rnd() * TAU, s: 0.7 + rnd() * 0.75, colour: new THREE.Color().setHSL(0.16 + rnd() * 0.14, 0.4, 0.72) })), { far: 75 });
+}
+
+function addPebbles(scene, rnd, spots) {
+  const kinds = [1, 2, 3].map(k => {
+    const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = 0.78 + 0.4 * noise(x * 1.3 + k * 9 + y, z * 1.3 - y + k * 4);
+      p.setXYZ(i, x * r * 1.15, y * r * 0.55, z * r);
+    }
+    g.computeVertexNormals();
+    // the flat faces of an icosahedron, rounded off
+    const n = g.attributes.normal;
+    for (let i = 0; i < p.count; i++) {
+      const v = new THREE.Vector3(p.getX(i), p.getY(i) * 2.2, p.getZ(i)).normalize().lerp(new THREE.Vector3(n.getX(i), n.getY(i), n.getZ(i)), 0.25).normalize();
+      n.setXYZ(i, v.x, v.y, v.z);
+    }
+    return g;
+  }), sets = kinds.map(() => []);
+  for (const p of spots) {
+    for (let i = 0, n = 1 + Math.floor(rnd() * 3); i < n; i++) {
+      const x = p.x + (rnd() - 0.5) * 0.9, z = p.z + (rnd() - 0.5) * 0.9, s = 0.035 + rnd() ** 3 * 0.2;
+      sets[Math.floor(rnd() * 3)].push({ x, y: heightAt(x, z) + s * 0.1, z, ry: rnd() * TAU, s, tilt: (rnd() - 0.5) * 0.4, colour: new THREE.Color().setHSL(rnd() < 0.5 ? 0.08 : 0.2, 0.08 + rnd() * 0.12, 0.07 + rnd() ** 2 * 0.2) });
+    }
+  }
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.7, envMapIntensity: 0.6 });
+  kinds.forEach((g, i) => scatter(scene, g, material, sets[i], { far: 34, cell: 40 }));
 }
 
 /** Small cyan mushrooms, clustered at the feet of trees and along the banks. */

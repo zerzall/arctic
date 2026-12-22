@@ -16,7 +16,7 @@ const HEADERS = { 'User-Agent': 'game-asset-fetch/1.0' };
 
 // name on Poly Haven -> name in the game
 const TEXTURES = {
-  tree_bark_03: 'bark', forrest_ground_01: 'moss', forest_leaves_03: 'litter',
+  bark_willow_02: 'bark', forrest_ground_01: 'moss', forest_leaves_03: 'litter',
   stony_dirt_path: 'path', aerial_rocks_02: 'cliff',
   rough_wood: 'timber', bamboo_wall_02: 'weave', hessian_380: 'cloth',
 };

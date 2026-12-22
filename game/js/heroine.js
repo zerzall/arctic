@@ -1,7 +1,8 @@
 // Tamsin Vale. Her walk, run, jump and idle are worked out from how far she has
 // actually moved, so her feet keep pace with the ground.
 import * as THREE from 'three';
-import { SUN, patch, time, wind } from './shading.js';
+import { drape, trueColour } from './cloth.js';
+import { NOISE_GLSL, SUN, patch, time, wind } from './shading.js';
 import { clamp, mix, smooth } from './world.js';
 
 const RAD = Math.PI / 180, TAU = Math.PI * 2;
@@ -38,7 +39,9 @@ export function paleHair(k) {
   sheen.value = 0.5 + 0.5 * k;
 }
 
-function dressUp(root, sway) {
+const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
+
+function dressUp(root, sway, stride) {
   root.traverse(o => {
     if (!o.isMesh) return;
     o.frustumCulled = false;
@@ -53,24 +56,34 @@ function dressUp(root, sway) {
         shader.uniforms.uRim = rim;
         shader.uniforms.uSheen = sheen;
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform vec3 uSway; uniform float uTime; uniform vec2 uWind;')
+          .replace('#include <common>', '#include <common>\nvarying vec3 vLock; uniform vec3 uSway; uniform float uTime; uniform vec2 uWind;')
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             float loose = smoothstep(1.53, 1.34, position.y); loose *= loose;
             float flutter = sin(uTime * 2.3 + position.x * 14. + position.y * 9.) * .5 + sin(uTime * 4.1 + position.z * 21.) * .25;
-            transformed += loose * (uSway + vec3(.006, .002, .006) * flutter);`);
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uSheen;').replace('#include <emissivemap_fragment>', `
+            transformed += loose * (uSway + vec3(.006, .002, .006) * flutter);
+            vLock = position;`);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock; uniform vec3 uRim; uniform float uSheen; ${NOISE_GLSL}`).replace('#include <emissivemap_fragment>', `
             vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sun}, 0.)).xyz);
             float rim = pow(1. - abs(dot(normalize(vNormal), toEye)), 2.5);
             totalEmissiveRadiance += diffuseColor.rgb * uRim * (rim * .55 + .2) * (.5 + .5 * max(dot(-toEye, sunDir), 0.));
+            // Seen from afar her hair parts into locks; up close (uSheen at 1) it is left as it is.
+            float round_ = atan(vLock.x, -vLock.z - .02), lock = vnoise(vec2(round_ * 9. + vLock.y * 3., vLock.y * 2.)) * .6 + vnoise(vec2(round_ * 23., vLock.y * 5.)) * .4;
+            float parted = (1. - uSheen) * 2.;
+            diffuseColor.rgb *= mix(1., (.62 + .62 * lock) * mix(.8, 1.04, smoothstep(1.37, 1.5, vLock.y)), parted * .8);
             // Sleek hair shines in a band across the strands, which hang almost straight down.
             vec3 n = normalize(vNormal), down = normalize((viewMatrix * vec4(0., -1., 0., 0.)).xyz);
-            vec3 strand = normalize(down - n * dot(down, n) + vec3(1e-4)), half_ = normalize(toEye + normalize(vec3(-.25, .75, .6)));
+            vec3 strand = normalize(down - n * dot(down, n) + vec3(1e-4)), half_ = normalize(toEye + normalize(vec3(-.25, .75, .6))) + n * (lock - .5) * .35 * parted;
             float along = dot(strand, half_), shine = pow(max(1. - along * along, 0.), 26.), lum = dot(diffuseColor.rgb, vec3(.33));
             totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, .95, .84) * shine * (.12 + 1.5 * lum * lum) * uSheen;`);
       });
     } else if (m.name === 'skin' || m.name === 'face') {
       m.envMapIntensity = 1.7;
       patch(m, 'skin', shader => {
+        shader.uniforms.uSheen = sheen;
+        trueColour(shader, 0.35, '1.05, 1., .97');
+        // Outdoors her skin stays as fair as it is up close.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSheen;')
+          .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.86, .78, .75)) * vec3(.99, 1., 1.), (1. - uSheen) * 2.);');
         // Light that has wandered through skin comes back warm, most of all at the edges.
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
             vec3 toEye = normalize(vViewPosition);
@@ -79,7 +92,14 @@ function dressUp(root, sway) {
       });
     } else if (m.name === 'dress' || m.name === 'pearl' || m.name === 'seam') {
       m.envMapIntensity = 1.25;
-      if (m.name === 'dress') m.emissive.setRGB(0.05, 0.042, 0.034);
+      if (m.name !== 'pearl') {
+        m.roughness = 0.52;
+        if (m.name === 'dress') { m.emissive.setRGB(0.05, 0.046, 0.043); m.color.setRGB(1, 1.02, 1.08); } // whiter than the thread
+        patch(m, m.name, shader => {
+          drape(shader, { ...GOWN, stride, sway });
+          trueColour(shader, 0.25, '1., 1., .985');
+        });
+      }
       if (m.name === 'pearl') {
         patch(m, 'pearl', shader => {
           // Each pearl holds one small warm light and glows a little at its rim.
@@ -107,7 +127,7 @@ function dressUp(root, sway) {
 
 /** `dress` sets up the materials; `stride` scales the length of a step to longer or shorter legs. */
 export function createHeroine(gltf, { dress = dressUp, stride = 1, seed = 0 } = {}) {
-  const group = new THREE.Group(), model = gltf.scene, bone = {}, sway = { value: new THREE.Vector3() };
+  const group = new THREE.Group(), model = gltf.scene, bone = {}, sway = { value: new THREE.Vector3() }, stride_ = { value: 0 };
   group.add(model);
   const lids = [];
   model.traverse(o => {
@@ -115,7 +135,7 @@ export function createHeroine(gltf, { dress = dressUp, stride = 1, seed = 0 } = 
     if (o.morphTargetInfluences) lids.push(o);
   });
   let nextBlink = 1.5 + seed % 3, blinking = 0;
-  dress(model, sway);
+  dress(model, sway, stride_);
 
   const hipsRest = bone.hips.position.clone();
   const rest = {};
@@ -198,6 +218,7 @@ export function createHeroine(gltf, { dress = dressUp, stride = 1, seed = 0 } = 
       }
     }
 
+    stride_.value = bone.thighR.rotation.x - bone.thighL.rotation.x;
     const wave = Math.sin(st.phase * TAU), twist = Math.cos(st.phase * TAU);
     spin('hips', (2 + run * 7) * m - 5 * sit + bow * 0.4, twist * mix(5, 8, run) * m, wave * mix(2.4, 2, run) * m + shift * 2.2 * idle);
     spin('spine', (0.5 + run * 2) * m - 6 * air + 7 * sit + bow * 0.3, -twist * mix(3, 5, run) * m, -wave * 1.6 * m - shift * 1.6 * idle);

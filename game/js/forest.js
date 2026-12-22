@@ -1,19 +1,22 @@
-// Lanternwoods: colossal pale trees with buttress roots and glowing seed pods.
+// Lanternwoods: colossal pale trees with buttress roots, hanging vines and glowing seed pods.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, PLACES, addSolid, fbm, heightAt, mix, noise, pathAt, random, riverAt, slopeAt, smooth, solidsNear } from './world.js';
-import { TREES, crowdsTown } from './decks.js';
+import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, slopeAt, smooth, solidsNear } from './world.js';
+import { TREES, TRUNK, crowdsTown } from './decks.js';
 import { NOISE_GLSL, SUN, SWAY_GLSL, patch, time } from './shading.js';
+import { barkShade, leafShade } from './light.js';
 import { scatter } from './scatter.js';
 
 const TAU = Math.PI * 2;
+const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const BARK = 3.4; // metres to one repeat of the bark
 
 /** A tube with bark coordinates measured in metres. */
 function limb(points, radii, sides) {
   const position = [], uv = [], index = [], n = points.length;
   const axis = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), p = new THREE.Vector3();
   const helper = new THREE.Vector3(0.13, 0.2, 0.97).normalize();
-  const around = Math.max(1, Math.round(radii[0] * TAU / 3));
+  const around = Math.max(1, Math.round(radii[0] * TAU / BARK));
   let along = 0;
   for (let i = 0; i < n; i++) {
     axis.subVectors(points[Math.min(n - 1, i + 1)], points[Math.max(0, i - 1)]).normalize();
@@ -24,7 +27,7 @@ function limb(points, radii, sides) {
       const a = k / sides * TAU;
       p.copy(points[i]).addScaledVector(u, Math.cos(a) * radii[i]).addScaledVector(w, Math.sin(a) * radii[i]);
       position.push(p.x, p.y, p.z);
-      uv.push(k / sides * around, along / 3);
+      uv.push(k / sides * around, along / BARK);
     }
   }
   for (let i = 0; i < n - 1; i++) {
@@ -41,25 +44,38 @@ function limb(points, radii, sides) {
   return g;
 }
 
-/** One tree: trunk of base radius r with flared roots, boughs, and where its foliage sits. */
-function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: spread = 1, straight = false, cut = 1, detail = true }) {
-  const rnd = random(seed), parts = [], clumps = [];
-  const lobes = 5 + Math.floor(rnd() * 3), turn = rnd() * TAU, lean = straight ? 0 : (rnd() - 0.5) * 0.05, bend = rnd() * TAU, wander = straight ? 0.12 : 0.5;
-  const spine = t => new THREE.Vector3(
-    Math.sin(t * 3 + bend) * r * wander * t + lean * height * t, t * height, Math.cos(t * 2.4 + bend) * r * wander * t);
-  const girth = t => r * (0.34 + 0.66 * Math.pow(1 - t, 1.15));
+/**
+ * One tree. The trunk has buttresses that run out into roots; boughs carry side
+ * branches, and those carry plates of leaves with vines hanging from them.
+ * All heights and reaches are in metres for a tree of scale 1.
+ */
+function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: spread = 1, straight = false, cut = 1, detail = 2, roots = 2.6, ivy = 6 }) {
+  const rnd = random(seed), parts = [], clumps = [], drapes = [], climbers = [];
+  const lean = straight ? 0 : (rnd() - 0.5) * 0.05, bend = rnd() * TAU, wander = straight ? 0.12 : 0.6;
+  const spine = t => vec(Math.sin(t * 3 + bend) * r * wander * t + lean * height * t, t * height, Math.cos(t * 2.4 + bend) * r * wander * t);
+  const girth = t => r * (0.34 + 0.66 * Math.pow(1 - Math.min(t, 1), 1.15));
+  const fins = Array.from({ length: 5 + Math.floor(rnd() * 3) }, (_, k, l) => ({ a: 0, out: 0.6 + rnd() * 0.75, wide: 0.2 + rnd() * 0.13, high: 0.8 + rnd() * 0.9 }));
+  fins.forEach((f, k) => { f.a = (k + (rnd() - 0.5) * 0.55) / fins.length * TAU + seed; });
+  /** How far the bark is from the middle, at an angle and a height. */
+  const skin = (a, y) => {
+    let out = 0;
+    for (const f of fins) {
+      const d = Math.atan2(Math.sin(a - f.a - y * 0.006), Math.cos(a - f.a - y * 0.006)), w = f.wide * (1 + 0.9 * smooth(0, r * 5, y));
+      const fin = Math.exp(-(d * d) / (w * w));
+      out += fin * f.out * (flare * Math.exp(-Math.max(y, 0) / (r * 0.8 * f.high)) + (straight ? 0.2 : 0.3) * Math.exp(-Math.max(y, 0) / (r * (straight ? 2.6 : 4) * f.high)) + 0.05);
+    }
+    const grain = noise(Math.cos(a) * 3 + seed, Math.sin(a) * 3 + y * 0.1) - 0.5, ridge = noise(Math.cos(a) * 9 + seed, Math.sin(a) * 9 + y * 0.05) - 0.5;
+    return girth(y / height) * (1 + out + grain * 0.2 + ridge * 0.1);
+  };
+  const on = (a, y, lift = 0) => { const c = spine(clamp(y / height)), q = skin(a, y) + lift; return vec(c.x + Math.cos(a) * q, y, c.z + Math.sin(a) * q); };
 
-  const position = [], uv = [], index = [], around = Math.max(1, Math.round(r * TAU / 3));
+  const position = [], uv = [], index = [], around = Math.max(1, Math.round(r * TAU / BARK));
   for (let i = 0; i <= rings; i++) {
-    const t = Math.pow(i / rings, 1.9) * cut, y = t * height, c = spine(t);
-    const foot = Math.exp(-y / (r * 0.95)), rib = Math.exp(-y / (r * 5));
+    const y = Math.pow(i / rings, 2.0) * cut * height;
     for (let k = 0; k <= sides; k++) {
-      const a = k / sides * TAU, twist = a + turn + y * 0.02;
-      const lobe = Math.pow(Math.abs(Math.cos(twist * lobes / 2)), 2.4) * (0.75 + 0.5 * noise(Math.cos(a) * 2 + seed, Math.sin(a) * 2));
-      const grain = noise(Math.cos(a) * 3 + seed, Math.sin(a) * 3 + y * 0.15) - 0.5;
-      const rad = girth(t) * (1 + foot * lobe * flare + rib * lobe * 0.28 + grain * 0.22);
-      position.push(c.x + Math.cos(a) * rad, y - (i ? 0 : 1.6), c.z + Math.sin(a) * rad);
-      uv.push(k / sides * around, y / 3);
+      const p = on(k / sides * TAU, y);
+      position.push(p.x, y - (i ? 0 : 2.2), p.z);
+      uv.push(k / sides * around, y / BARK);
     }
   }
   for (let i = 0; i < rings; i++) {
@@ -75,36 +91,132 @@ function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: 
   trunk.computeVertexNormals();
   parts.push(trunk);
 
-  for (let b = 0; b < boughs; b++) {
-    const t0 = crown + (0.97 - crown) * (b + rnd() * 0.6) / boughs;
-    const a = b * 2.4 + rnd() * 0.8, start = spine(t0), reach = height * spread * (0.2 + rnd() * 0.12) * (1.25 - t0 * 0.6);
-    const points = [], radii = [], n = 5;
-    for (let i = 0; i <= n; i++) {
-      const s = i / n;
-      points.push(new THREE.Vector3(start.x + Math.cos(a + s * 0.35) * reach * s, start.y + reach * (0.5 * s - 0.12 * s * s),
-        start.z + Math.sin(a + s * 0.35) * reach * s));
-      radii.push(girth(t0) * 0.5 * (1 - s * 0.8));
-    }
-    parts.push(limb(points, radii, Math.max(5, sides >> 2)));
-    for (const [s, off, big] of [[0.42, 0.13, 0.7], [0.58, -0.16, 0.85], [0.74, 0.14, 1], [0.88, -0.12, 0.95], [1, 0.02, 1.05]]) {
-      const at = points[Math.min(n, Math.round(s * n))].clone(), side = a + s * 0.35 + Math.PI / 2, d = off * reach * (0.7 + rnd() * 0.6);
-      const tip = at.clone().add(new THREE.Vector3(Math.cos(side) * d, reach * (0.02 + rnd() * 0.07), Math.sin(side) * d));
-      if (detail && Math.abs(off) > 0.1) parts.push(limb([at, at.clone().lerp(tip, 0.6).setY(at.y + reach * 0.01), tip], [girth(t0) * 0.13, girth(t0) * 0.09, girth(t0) * 0.04], 5));
-      clumps.push({ at: tip, size: reach * big * (0.24 + rnd() * 0.1) });
+  // Roots run on from the buttresses, snake over the ground and dive into it.
+  if (roots) for (const f of fins) {
+    for (let fork = 0; fork < (detail > 1 ? 2 : 1); fork++) {
+      const from = r * (1 + flare * f.out * 0.62), to = r * (roots + rnd() * roots * 0.55), points = [], radii = [], n = 7, wave = rnd() * TAU, way = (fork ? -1 : 1) * (0.1 + rnd() * 0.3);
+      for (let i = 0; i <= n; i++) {
+        const s = i / n, d = mix(from, to, s), a = f.a + way * s + Math.sin(wave + s * 5) * 0.09 * s;
+        points.push(vec(Math.cos(a) * d, r * 0.3 * (1 - s) ** 2 + r * 0.05 * Math.sin(s * 9 + wave) - 0.1 - s ** 3 * r * 0.22, Math.sin(a) * d));
+        radii.push(r * mix(0.17, 0.045, s ** 0.8) * f.out);
+      }
+      parts.push(limb(points, radii, detail > 1 ? 8 : 5));
     }
   }
-  if (cut === 1) clumps.push({ at: spine(1), size: height * 0.11 });
-  return { trunk: mergeGeometries(parts), clumps };
+  // Ivy: strips of leaves that cling to the bark, climbing from the ground.
+  for (let k = 0; k < ivy; k++) climbers.push({ a: rnd() * TAU, y: rnd() < 0.7 ? -0.3 : r * (1 + rnd() * 3), wide: (0.75 + rnd() * 0.5) / Math.sqrt(r), tall: r * (1.5 + rnd() * 2.4) });
+
+  // Broken stubs of old boughs, low on the trunk.
+  if (detail > 1 && cut === 1) for (let k = 0; k < 3; k++) {
+    const y = height * (0.16 + k * 0.07 + rnd() * 0.05), a = rnd() * TAU, foot = on(a, y, -0.4), long = r * (0.8 + rnd() * 1.3), g = girth(y / height) * 0.17;
+    const tip = foot.clone().add(vec(Math.cos(a) * long, long * (0.1 + rnd() * 0.35), Math.sin(a) * long));
+    parts.push(limb([foot, foot.clone().lerp(tip, 0.55).setY(foot.y + long * 0.05), tip], [g * 1.5, g, g * 0.55], 7));
+    if (rnd() < 0.8) drapes.push({ at: tip.clone().lerp(foot, 0.25), long: r * (1.2 + rnd() * 1.6), wide: r * 0.7 });
+  }
+
+  for (let b = 0; b < boughs; b++) {
+    const t0 = crown + (0.95 - crown) * (b + rnd() * 0.6) / boughs, a = b * 2.4 + rnd() * 0.8, turn = (rnd() - 0.5) * 0.9;
+    const start = spine(t0), reach = height * spread * (0.17 + rnd() * 0.1) * (1.3 - t0 * 0.75), rise = 0.34 + 0.5 * t0 + rnd() * 0.12, n = 6;
+    const points = [], radii = [], along = s => a + s * turn;
+    for (let i = 0; i <= n; i++) {
+      const s = i / n;
+      points.push(vec(start.x + Math.cos(along(s)) * reach * s, start.y + reach * (rise * s - (rise * 0.72) * s * s) + Math.sin(s * 7 + b) * reach * 0.012, start.z + Math.sin(along(s)) * reach * s));
+      radii.push(girth(t0) * 0.46 * Math.pow(1 - s * 0.9, 0.9) * (i ? 1 : 1.5));
+    }
+    const curve = new THREE.CatmullRomCurve3(points), at = s => curve.getPoint(s);
+    parts.push(limb(points, radii, Math.max(5, sides >> 2)));
+    if (detail) for (let k = 0; k < 2; k++) drapes.push({ at: at(0.25 + rnd() * 0.6), long: reach * (0.2 + rnd() * 0.35), wide: reach * (0.1 + rnd() * 0.08) });
+    const forks = detail ? 7 : 4;
+    for (let k = 0; k < forks; k++) {
+      const s = mix(0.3, 0.98, (k + rnd() * 0.5) / forks), way = k % 2 ? 1 : -1, from = at(s), heading = along(s) + way * (0.95 - s * 0.45 + rnd() * 0.25);
+      const long = reach * (0.42 - 0.26 * s + rnd() * 0.1), up = 0.05 + rnd() * 0.28, dir = vec(Math.cos(heading), 0, Math.sin(heading));
+      const tip = from.clone().addScaledVector(dir, long).add(vec(0, long * up, 0)), mid = from.clone().lerp(tip, 0.55).add(vec(0, long * 0.07, 0)), thick = girth(t0) * 0.15 * (1.15 - s);
+      if (detail) parts.push(limb([from, mid, tip], [thick, thick * 0.6, thick * 0.25], detail > 1 ? 5 : 4));
+      clumps.push({ at: mid, size: long * (0.44 + rnd() * 0.14), dir }, { at: tip, size: long * (0.5 + rnd() * 0.2), dir });
+      if (detail > 1 && rnd() < 0.35) drapes.push({ at: mid, long: reach * (0.12 + rnd() * 0.3), wide: reach * (0.07 + rnd() * 0.07) });
+    }
+    const end = points[n].clone().sub(points[n - 1]).setY(0).normalize();
+    clumps.push({ at: points[n], size: reach * (0.17 + rnd() * 0.05), dir: end });
+  }
+  if (cut === 1) for (let k = 0; k < 5; k++) { const a = k * 2.4; clumps.push({ at: spine(0.98).add(vec(Math.cos(a) * height * 0.035, height * (0.02 * (k % 2) - 0.02), Math.sin(a) * height * 0.035)), size: height * 0.052, dir: vec(Math.cos(a), 0, Math.sin(a)) }); }
+  return { trunk: mergeGeometries(parts), clumps, drapes, climbers, on, top: height, middle: spine((crown + 1) / 2) };
+}
+
+/** Collects leaf cards. kind: 0 broad leaves, 1 fronds, 2 a whole branch, 3 hanging or climbing vines. */
+class Leaves {
+  constructor() { this.position = []; this.normal = []; this.uv = []; this.leaf = []; this.index = []; }
+  get count() { return this.position.length / 3; }
+  point(p, n, kind, sx, sy, bend, light) {
+    this.position.push(p.x, p.y, p.z);
+    this.normal.push(n.x, n.y, n.z);
+    this.uv.push(((kind & 1) + 0.004 + sx * 0.992) / 2, (kind > 1 ? 0 : 0.5) + (0.004 + sy * 0.992) / 2);
+    this.leaf.push(bend, light); // how far it sways, how much light reaches it
+  }
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('leaf', new THREE.Float32BufferAttribute(this.leaf, 2));
+    g.setIndex(this.index);
+    return g;
+  }
+}
+
+/** Everything green on a great tree: plates of branches, vines that hang from them, ivy on the trunk. */
+function crownOf(tree, cards, seed, { ivy = true, kind = 2, deep = 1 } = {}) {
+  const rnd = random(seed), out = new Leaves(), up = vec(0, 1, 0);
+  const u = vec(), w = vec(), p = vec(), n = vec(), o = vec(), side = vec();
+  for (const { at, size, dir } of tree.clumps) {
+    side.crossVectors(up, dir);
+    for (let c = 0; c < cards; c++) {
+      // Along the branch and to both sides of it, in a layer thinner than it is wide.
+      const a = (rnd() - 0.5) * 2.5 + (rnd() < 0.18 ? Math.PI : 0), far = Math.sqrt(rnd()), lift = (rnd() - 0.42) * 0.55 * deep;
+      o.copy(dir).multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a));
+      w.copy(o).addScaledVector(up, (rnd() - (deep > 1 ? 0.62 : 0.42)) * 1.1 * deep).normalize();
+      u.crossVectors(w, up).normalize().applyAxisAngle(w, (rnd() - 0.5) * 1.7 + (rnd() < 0.3 ? 1.2 : 0));
+      const long = size * (0.95 + rnd() * 0.65), half = long * (0.42 + rnd() * 0.1), flip = rnd() < 0.5 ? 1 : 0, base = out.count;
+      p.copy(at).addScaledVector(o, size * far * 0.55).addScaledVector(up, size * lift);
+      const high = clamp(0.5 + lift * 1.3), foot = p.clone();
+      for (const [sx, sy] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+        p.copy(foot).addScaledVector(u, (sx - 0.5) * 2 * half).addScaledVector(w, sy * long);
+        n.copy(p).sub(at).multiplyScalar(0.8 / size).addScaledVector(up, 0.75).normalize();
+        out.point(p, n, kind, flip ? 1 - sx : sx, sy, 0.3 + sy * 0.6, mix(0.42, 1, high) * (0.55 + 0.45 * sy));
+      }
+      out.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  for (const { at, long, wide } of tree.drapes) {
+    const a = rnd() * Math.PI;
+    for (const turn of [a, a + 1.4]) {
+      const base = out.count, sx0 = rnd() < 0.5 ? 0 : 1;
+      u.set(Math.cos(turn), 0, Math.sin(turn));
+      for (let j = 0; j <= 2; j++) for (const s of [0, 1]) {
+        p.copy(at).addScaledVector(u, (s - 0.5) * wide).addScaledVector(up, 0.2 - long * j / 2);
+        out.point(p, n.set(-u.z * 0.5, 0.8, u.x * 0.5).normalize(), 3, s ? 1 - sx0 : sx0, j / 2, j * 0.9, 0.75);
+      }
+      for (let j = 0; j < 2; j++) out.index.push(base + j * 2, base + j * 2 + 2, base + j * 2 + 1, base + j * 2 + 1, base + j * 2 + 2, base + j * 2 + 3);
+    }
+  }
+  if (ivy) for (const { a, y, wide, tall } of tree.climbers) {
+    const base = out.count, across = 4, high = 7;
+    for (let j = 0; j <= high; j++) for (let i = 0; i <= across; i++) {
+      const s = i / across, b = a + (s - 0.5) * wide * 2 * (1 - 0.2 * j / high), q = tree.on(b, y + tall * j / high, 0.1 + 0.05 * (i % 2));
+      n.set(Math.cos(b), 0.35, Math.sin(b)).normalize();
+      out.point(q, n, 3, s, j / high, 0.02, 0.85);
+    }
+    for (let j = 0; j < high; j++) for (let i = 0; i < across; i++) { const k = base + j * (across + 1) + i, m = k + across + 1; out.index.push(k, k + 1, m, k + 1, m + 1, m); }
+  }
+  return out.geometry();
 }
 
 /**
  * Leaf sprays on cards that grow outward from the middle of each clump, shaded
- * as if the clump were a soft ball: dark within, bright at the tips.
- * kind 0 is broad leaves, kind 1 fine fronds.
+ * as if the clump were a soft ball: dark within, bright at the tips. For shrubs,
+ * planters and other greenery near the eye.
  */
 export function foliage(clumps, cards, seed, kind = 0) {
-  const rnd = random(seed), position = [], normal = [], uv = [], index = [], leaf = [];
-  const o = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), p = new THREE.Vector3(), out = new THREE.Vector3();
+  const rnd = random(seed), all = new Leaves(), o = vec(), u = vec(), w = vec(), p = vec(), out = vec();
   for (const { at, size, cards: own } of clumps) {
     const count = own || cards;
     for (let c = 0; c < count; c++) {
@@ -112,54 +224,55 @@ export function foliage(clumps, cards, seed, kind = 0) {
       o.set(Math.cos(a) * q, z * 0.62, Math.sin(a) * q);
       w.set(rnd() - 0.5, rnd() - 0.75, rnd() - 0.5).multiplyScalar(0.7).add(o).normalize();
       u.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(w).normalize();
-      const start = rnd() * 0.5, long = 0.62 + rnd() * 0.3, half = long * (0.46 + rnd() * 0.1), flip = rnd() < 0.5 ? 1 : -1;
-      const base = position.length / 3;
-      for (const [sx, sy] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
-        p.copy(o).multiplyScalar(start).addScaledVector(u, sx * half).addScaledVector(w, sy * long);
+      const start = rnd() * 0.5, long = 0.62 + rnd() * 0.3, half = long * (0.46 + rnd() * 0.1), flip = rnd() < 0.5, base = all.count;
+      for (const [sx, sy] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+        p.copy(o).multiplyScalar(start).addScaledVector(u, (sx - 0.5) * 2 * half).addScaledVector(w, sy * long);
         out.set(p.x, p.y / 0.62 + 0.4, p.z).normalize();
-        const far = Math.min(1, Math.hypot(p.x, p.y / 0.62, p.z));
-        normal.push(out.x, out.y, out.z);
-        leaf.push(0.2 + far * 0.65, (0.34 + 0.66 * far * far) * (0.72 + 0.28 * smooth(-0.5, 0.6, p.y)));
+        const far = Math.min(1, Math.hypot(p.x, p.y / 0.62, p.z)), light = (0.34 + 0.66 * far * far) * (0.72 + 0.28 * smooth(-0.5, 0.6, p.y));
         p.multiplyScalar(size).add(at);
-        position.push(p.x, p.y, p.z);
-        uv.push((kind + (sx * flip + 1) / 2) / 2, sy);
+        all.point(p, out, kind, flip ? 1 - sx : sx, sy, 0.2 + far * 0.65, light);
       }
-      index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      all.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('leaf', new THREE.Float32BufferAttribute(leaf, 2)); // how far it bends, how much light reaches it
-  g.setIndex(index);
-  return g;
+  return all.geometry();
 }
 
 export function barkMaterial(tex) {
-  return patch(new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.bark_n, normalScale: new THREE.Vector2(2, 2), roughness: 0.9 }),
+  return patch(new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.bark_n, normalScale: new THREE.Vector2(1.7, 1.7), roughness: 0.92 }),
     'bark', shader => {
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying float vLow;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vLow = position.y;
           #ifdef USE_INSTANCING
-            vAt = (instanceMatrix * vec4(position, 1.)).xyz; vLow *= length(instanceMatrix[1].xyz);
+            vAt = (instanceMatrix * vec4(position, 1.)).xyz; vLow *= length(instanceMatrix[1].xyz); vOut = mat3(instanceMatrix) * normal;
           #else
-            vAt = (modelMatrix * vec4(position, 1.)).xyz;
+            vAt = (modelMatrix * vec4(position, 1.)).xyz; vOut = mat3(modelMatrix) * normal;
           #endif`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow;\n${NOISE_GLSL}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut; float relief;\n${NOISE_GLSL}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
-          float furrow = texture2D(map, vMapUv * vec2(.5, .23) + .37).g;
-          diffuseColor.rgb *= .45 + furrow * 1.15;
+          vec3 facing = normalize(vOut);
+          // Broad ridges and hollows, taller than they are wide, so a trunk is never plain from afar.
+          vec2 grain = vec2(vMapUv.x * 1.9 + vnoise(vMapUv * vec2(1.3, .35)) * .8, vMapUv.y * .3);
+          relief = vnoise(grain * 1.7) * .6 + vnoise(grain * vec2(4.1, 3.)) * .4;
+          vec3 broad = texture2D(map, vMapUv * vec2(.27, .19) + .37).rgb;
+          diffuseColor.rgb *= .42 + broad * 1.5;
           float lum = dot(diffuseColor.rgb, vec3(.3,.59,.11));
-          diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, .45) * vec3(1.02,1.,.93);
-          float blot = fbm2(vec2(vAt.x + vAt.z, vAt.y * .5) * .8);
-          float up = normalize(vNormal * mat3(viewMatrix)).y;
-          float moss = smoothstep(.44, .72, blot + smoothstep(9., 0., vLow) * .28 + max(up, 0.) * .6 + (furrow - .5) * -.35 - .08);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.11,.19,.075) * (.55 + lum * 1.6), moss * .85);
-          diffuseColor.rgb *= .5 + .5 * smoothstep(-.4, 2.2, vLow);`);
+          float deep = smoothstep(.62, .3, relief);
+          diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, .7) * mix(vec3(1.32,1.16,.98), vec3(.62,.54,.47), deep);
+          float blot = fbm2(vec2(vAt.x * .8 + vAt.z, vAt.y * .4) * .55), speck = vnoise(vMapUv * vec2(9., 7.));
+          float pale = smoothstep(.56, .7, fbm2(vMapUv * vec2(1.6, 1.1) + 9.)) * smoothstep(.35, .7, speck);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36,.4,.33) * (.35 + lum * 2.2), pale * .4 * (1. - deep));
+          // Moss sits on top of things, low down, and on the side away from the sun.
+          float moss = smoothstep(.5, .74, blot * .62 + smoothstep(16., 0., vLow) * .24 + max(facing.y, 0.) * .5 + dot(facing.xz, vec2(.34, .54)) * .16 + speck * .13 + .06);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.045,.085,.02), vec3(.15,.21,.045), speck * .55 + relief * .5) * (.5 + lum * 1.8), moss * .88);
+          diffuseColor.rgb *= .42 + .58 * smoothstep(-.4, 3., vLow);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
+            vec3 slope = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * .55;
+            normal = normalize(abs(det) * normal - slope * smoothstep(120., 30., length(vViewPosition))); }`);
     });
 }
 
@@ -173,7 +286,7 @@ function leafMaterial(map) {
         vLight = leaf.y;
         #ifdef USE_INSTANCING
           vBall = mat3(instanceMatrix) * normal;
-          transformed.xz += sway(instanceMatrix[3].xz + position.xz, leaf.x * .55);
+          transformed.xz += sway(instanceMatrix[3].xz + position.xz, leaf.x * .5);
         #else
           vBall = normal;
           transformed.xz += sway(position.xz, leaf.x * .3);
@@ -182,14 +295,15 @@ function leafMaterial(map) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vBall; varying float vLight;')
       // Far off, small leaves would melt away between pixels; keep their weight.
       .replace('#include <alphatest_fragment>', `
-        vec2 texel = vMapUv * vec2(2048., 1024.), ddx = dFdx(texel), ddy = dFdy(texel);
+        vec2 texel = vMapUv * vec2(2048.), ddx = dFdx(texel), ddy = dFdy(texel);
         diffuseColor.a *= smoothstep(1.3, 3., length(vViewPosition)); // never across the lens
         diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(ddx, ddx), dot(ddy, ddy)))) * .28;
         #include <alphatest_fragment>
         diffuseColor.rgb *= vLight;`)
       // Cards face both ways; keep the clump's own soft normal.
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-        normal = normalize((viewMatrix * vec4(normalize(vBall), 0.)).xyz);`)
+        normal = normalize((viewMatrix * vec4(normalize(vBall + vec3(0., 1e-3, 0.)), 0.)).xyz);`)
+      .replace('#include <opaque_fragment>', 'outgoingLight = clamp(outgoingLight, vec3(0.), vec3(2.2)); // no stray sparks\n#include <opaque_fragment>')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         vec3 toEye = normalize(vViewPosition);
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
@@ -202,9 +316,9 @@ function leafMaterial(map) {
 }
 
 function podGeometry() {
-  const profile = [[0, -0.62], [0.12, -0.56], [0.25, -0.36], [0.29, -0.12], [0.22, 0.12], [0.09, 0.28], [0.03, 0.4], [0.0, 0.42]];
-  const pod = new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(...p)), 9);
-  return mergeVertices(pod);
+  const profile = new THREE.SplineCurve([[0, -0.62], [0.12, -0.56], [0.25, -0.36], [0.29, -0.12], [0.22, 0.12], [0.09, 0.28], [0.03, 0.4], [0.0, 0.42]].map(p => new THREE.Vector2(...p))).getPoints(20);
+  profile[0].x = profile[20].x = 0;
+  return mergeVertices(new THREE.LatheGeometry(profile, 20));
 }
 
 export function glowTexture() {
@@ -222,24 +336,24 @@ export function glowTexture() {
 export const lamps = []; // glowing spots that the roaming lights visit
 
 export function addForest(scene, tex, quality) {
-  const rnd = random(2024), bark = barkMaterial(tex), leaves = leafMaterial(tex.leaves);
-  const cards = quality.cards;
-  const giants = [11, 23, 37].map(s => growTree(s, { r: 2.1, height: 52, sides: quality.sides, rings: 20, boughs: 8, crown: 0.42, flare: 1.25 }));
-  const slim = [5, 9].map(s => growTree(s, { r: 0.36, height: 15, sides: 12, rings: 9, boughs: 6, crown: 0.4, flare: 0.8 }));
-  const elder = growTree(77, { r: 5.4, height: 74, sides: 72, rings: 26, boughs: 11, crown: 0.36, flare: 1.35 });
-  const tall = { r: 4.2, height: 84, sides: quality.sides + 14, rings: 30, crown: 0.44, flare: 0.85, reach: 0.62, straight: true };
-  const homes = [71, 19].map(s => growTree(s, { ...tall, boughs: 10 }));
+  const rnd = random(2024), bark = barkMaterial(tex), leaves = leafMaterial(tex.leaves), shade = leafShade(tex.leaves), dark = { big: true, shade: barkShade() };
+  const { cards, sides } = quality, fineness = sides > 40 ? 2 : 1, rings = Math.round(sides * 0.75);
+  const giants = [11, 23, 37].map(s => growTree(s, { r: 3.0, height: 108, sides, rings, boughs: 9, crown: 0.4, flare: 1.2, detail: fineness }));
+  const slim = [5, 9].map((s, i) => growTree(s, { r: 0.42, height: 24, sides: 12, rings: 10, boughs: i ? 9 : 12, crown: i ? 0.42 : 0.26, reach: i ? 0.95 : 0.72, flare: 0.8, detail: 1, roots: 1.8, ivy: 1 }));
+  const elder = growTree(77, { r: 7, height: 134, sides: Math.round(sides * 1.6), rings: rings + 8, boughs: 12, crown: 0.34, flare: 0.8, roots: 2.1, ivy: 9, detail: fineness });
+  const tall = { r: TRUNK.r, height: TRUNK.height, sides: sides + 14, rings: rings + 8, crown: 0.42, flare: 0.6, reach: 0.72, straight: true, roots: 1.75, ivy: 8, detail: fineness };
+  const homes = [71, 19].map(s => growTree(s, { ...tall, boughs: 11 }));
   const stump = growTree(45, { ...tall, boughs: 0, cut: TREES.pad.y / tall.height });
-  const far = growTree(13, { r: 2.4, height: 50, sides: 9, rings: 6, boughs: 5, crown: 0.45, flare: 0.7, detail: false });
+  const far = growTree(13, { r: 3.4, height: 108, sides: 9, rings: 6, boughs: 7, crown: 0.42, flare: 0.7, detail: 0, roots: 0, ivy: 0 });
 
-  // Keep two windows in the canopy, so the ringed giant shows from the glade and the falls,
-  // and sunlight reaches the glade.
-  const windows = [ // from x, z; towards x, z; starting how far off; how wide
-    [TREES.pad.x, TREES.pad.z, 0.03, -1, 0, 13],
-    [PLACES.landing.x, PLACES.landing.z, 0.03, -1, 14, 17], [38, -100, 0.03, -1, 8, 17], [PLACES.landing.x, PLACES.landing.z, -0.537, -0.844, 10, 9]];
-  const blocksSky = (x, z) => windows.some(([wx, wz, tx, tz, from, wide]) => {
+  // Keep windows in the canopy, so the ringed giant and the falls show from the town, the glade and the pool.
+  const windows = [ // from x, z; towards x, z; starting how far off; how wide; widening; how long
+    [TREES.pad.x, TREES.pad.z, -0.03, -1, 0, 13, 0.075, 420],
+    [PLACES.landing.x, PLACES.landing.z, 0.03, -1, 14, 17, 0.08, 150], [FALLS[0].x, -100, 0.03, -1, 8, 20, 0.1, 150],
+    [FALLS[1].x, FALLS[1].z, 1, 0, -30, 10, 0, 80]];
+  const blocksSky = (x, z, wider = 0) => windows.some(([wx, wz, tx, tz, from, wide, more, until]) => {
     const dx = x - wx, dz = z - wz, along = dx * tx + dz * tz, side = Math.abs(dx * tz - dz * tx);
-    return along > from && along < 130 && side < wide + along * 0.08;
+    return along > from && along < until && side < wide + along * more + wider;
   });
   const placed = [];
   const clearOf = (x, z, gap) => placed.every(t => Math.hypot(t.x - x, t.z - z) > gap + t.gap);
@@ -247,11 +361,11 @@ export function addForest(scene, tex, quality) {
   const sets = { giants: giants.map(() => []), slim: slim.map(() => []) };
 
   const e = PLACES.elder;
-  const elderAt = { x: e.x, y: heightAt(e.x, e.z) - 0.4, z: e.z, ry: 1.1, s: 1 };
-  placed.push({ x: e.x, z: e.z, gap: 9 });
-  addSolid(e.x, e.z, 7.6);
+  const elderAt = { x: e.x, y: heightAt(e.x, e.z) - 0.6, z: e.z, ry: 1.1, s: 1 };
+  placed.push({ x: e.x, z: e.z, gap: 14 });
+  addSolid(e.x, e.z, 9.4);
 
-  const tint = () => new THREE.Color().setHSL(0.17 + rnd() * 0.2, 0.3, 0.74 + rnd() * 0.16);
+  const tint = () => new THREE.Color().setHSL(0.15 + rnd() * 0.2, 0.26 + rnd() * 0.16, 0.7 + rnd() * 0.2);
   // The five great trees of the town, then giants that frame the paths, then the rest of the wood.
   const town = homes.map(() => []);
   let stumpAt;
@@ -260,52 +374,55 @@ export function addForest(scene, tex, quality) {
     if (t.stump) stumpAt = { ...at, sy: (t.y - at.y - 0.12) / t.y, colour: undefined };
     else town[i % 2].push(at);
     placed.push({ x: t.x, z: t.z, gap: 12 });
-    addSolid(t.x, t.z, 6.2, -Infinity, 7);
-    addSolid(t.x, t.z, 4.45, 7, t.stump ? t.y - 1 : Infinity);
+    addSolid(t.x, t.z, 6.6, -Infinity, 9);
+    addSolid(t.x, t.z, 4.45, 9, t.stump ? t.y - 1 : Infinity);
   });
-  const chosen = [[74, 62, 0.9], [-22, 22, 0.9], [8, -4, 0.8]];
+  const chosen = [[78, 58, 0.95], [-26, 20, 0.9], [14, -8, 0.8], [20, 62, 0.72]];
   const plant = (x, z, s) => {
     const kind = Math.floor(rnd() * giants.length);
-    placed.push({ x, z, gap: 2.4 * s + 2 });
-    sets.giants[kind].push({ x, y: heightAt(x, z) - 0.3, z, ry: rnd() * TAU, s, sy: s * (0.9 + rnd() * 0.25), colour: tint() });
-    addSolid(x, z, 3.0 * s);
+    placed.push({ x, z, gap: 4 * s + 2 });
+    sets.giants[kind].push({ x, y: heightAt(x, z) - 0.5, z, ry: rnd() * TAU, s, sy: s * (0.92 + rnd() * 0.25), colour: tint(), kind });
+    addSolid(x, z, 4.4 * s);
   };
   chosen.forEach(([x, z, s]) => plant(x, z, s));
-  for (let tries = 0; tries < 2600 && placed.length < quality.giants; tries++) {
-    const x = (rnd() - 0.5) * 372, z = (rnd() - 0.5) * 372, s = 0.55 + rnd() * 0.75;
-    if (riverAt(x, z).d < 7 + s * 4 || pathAt(x, z) < 3.4 + s * 3 || inClearing(x, z, 2 + s * 2)) continue;
-    if (slopeAt(x, z) > 0.8 || !clearOf(x, z, 7 + s * 5) || blocksSky(x, z) || crowdsTown(x, z, 11 + s * 6, true)) continue;
+  for (let tries = 0; tries < 3600 && placed.length < quality.giants; tries++) {
+    const x = (rnd() - 0.5) * 376, z = (rnd() - 0.5) * 376, s = 0.62 + rnd() ** 1.4 * 0.72;
+    if (riverAt(x, z).d < 6 + s * 5 || pathAt(x, z) < 3.6 + s * 4.6 || inClearing(x, z, 1 + s * 4)) continue;
+    if (slopeAt(x, z) > 0.8 || !clearOf(x, z, 7 + s * 6) || blocksSky(x, z, s * 4) || crowdsTown(x, z, 10 + s * 8, true)) continue;
     plant(x, z, s);
   }
   const trunks = placed.length;
   for (let tries = 0; tries < 5000 && placed.length < trunks + quality.slim; tries++) {
-    const x = (rnd() - 0.5) * 366, z = (rnd() - 0.5) * 366, s = 0.6 + rnd() * 0.8;
-    if (riverAt(x, z).d < 5.5 || pathAt(x, z) < 2.4 || inClearing(x, z, 0) || slopeAt(x, z) > 0.8 || !clearOf(x, z, 1.5) || crowdsTown(x, z, 7)) continue;
-    placed.push({ x, z, gap: 1.2 });
-    sets.slim[Math.floor(rnd() * slim.length)].push({ x, y: heightAt(x, z) - 0.1, z, ry: rnd() * TAU, s, tilt: (rnd() - 0.5) * 0.12, colour: tint() });
-    addSolid(x, z, 0.5 * s);
+    const x = (rnd() - 0.5) * 366, z = (rnd() - 0.5) * 366, s = 0.5 + rnd() * 0.75;
+    if (riverAt(x, z).d < 5.5 || pathAt(x, z) < 2.6 || inClearing(x, z, 0) || slopeAt(x, z) > 0.8 || !clearOf(x, z, 1.6) || crowdsTown(x, z, 6)) continue;
+    placed.push({ x, z, gap: 1.4 });
+    sets.slim[Math.floor(rnd() * slim.length)].push({ x, y: heightAt(x, z) - 0.15, z, ry: rnd() * TAU, s, tilt: (rnd() - 0.5) * 0.14, colour: tint() });
+    addSolid(x, z, 0.55 * s);
   }
 
+  const bare = list => list.map(({ colour, ...t }) => t), big = { big: true };
   giants.forEach((tree, i) => {
-    scatter(scene, tree.trunk, bark, sets.giants[i].map(({ colour, ...t }) => t), { cast: true, cell: 100 });
-    scatter(scene, foliage(tree.clumps, cards, 31 + i), leaves, sets.giants[i], { cast: true, cell: 100 });
+    scatter(scene, tree.trunk, bark, bare(sets.giants[i]), { ...dark, cell: 100 });
+    scatter(scene, crownOf(tree, cards, 31 + i), leaves, sets.giants[i], { ...big, shade, cell: 100 });
   });
   slim.forEach((tree, i) => {
-    scatter(scene, tree.trunk, bark, sets.slim[i].map(({ colour, ...t }) => t), { cast: true, far: 130 });
-    scatter(scene, foliage(tree.clumps, Math.ceil(cards * 0.6), 51 + i, 1), leaves, sets.slim[i], { cast: true, far: 170 });
+    scatter(scene, tree.trunk, bark, bare(sets.slim[i]), { ...big, far: 150 });
+    scatter(scene, crownOf(tree, Math.ceil(cards * 0.8), 51 + i, { kind: i ? 1 : 0, deep: 1.7 }), leaves, sets.slim[i], { ...big, shade, far: 190 });
   });
   homes.forEach((tree, i) => {
-    scatter(scene, tree.trunk, bark, town[i].map(({ colour, ...t }) => t), { cast: true, cell: 60 });
-    scatter(scene, foliage(tree.clumps, Math.ceil(cards * 1.3), 81 + i), leaves, town[i], { cast: true, cell: 60 });
+    scatter(scene, tree.trunk, bark, bare(town[i]), { ...dark, cell: 60 });
+    scatter(scene, crownOf(tree, Math.ceil(cards * 1.25), 81 + i), leaves, town[i], { ...big, shade, cell: 60 });
   });
-  scatter(scene, stump.trunk, bark, [stumpAt], { cast: true });
-  scatter(scene, elder.trunk, bark, [elderAt], { cast: true });
-  scatter(scene, foliage(elder.clumps, cards * 2, 99), leaves, [{ ...elderAt, colour: new THREE.Color(1.1, 1.0, 0.72) }], { cast: true });
+  for (const [tree, at, n] of [[stump, stumpAt, 1], [elder, elderAt, Math.ceil(cards * 1.4)]]) {
+    scatter(scene, tree.trunk, bark, [at], dark);
+    scatter(scene, crownOf(tree, n, 99), leaves, [{ ...at, colour: at === elderAt ? new THREE.Color(1.1, 0.98, 0.66) : tint() }], { ...big, shade });
+  }
+  addShelves(scene, rnd, [...sets.giants.flat().filter(t => pathAt(t.x, t.z) < 26).map(t => [giants[t.kind], t]), [elder, elderAt], ...town.flatMap((l, i) => l.map(t => [homes[i], t]))]);
 
   // Undergrowth: leafy mounds that fill the ground between the trunks, some in autumn and plum colours.
   const mounds = [3, 8, 15, 27].map((seed, k) => {
     const r = random(seed), clumps = [];
-    for (let i = 0; i < 4 + k % 2; i++) { const a = i * 2.4 + r(), d = i ? 0.45 + r() * 0.4 : 0; clumps.push({ at: new THREE.Vector3(Math.cos(a) * d, 0.2 + r() * 0.3 + (i ? 0 : 0.35), Math.sin(a) * d), size: 0.62 + r() * 0.35 }); }
+    for (let i = 0; i < 4 + k % 2; i++) { const a = i * 2.4 + r(), d = i ? 0.45 + r() * 0.4 : 0; clumps.push({ at: vec(Math.cos(a) * d, 0.2 + r() * 0.3 + (i ? 0 : 0.35), Math.sin(a) * d), size: 0.62 + r() * 0.35 }); }
     return foliage(clumps, 8, 140 + seed, k % 2);
   });
   const beds = mounds.map(() => []);
@@ -322,28 +439,79 @@ export function addForest(scene, tex, quality) {
   }
   mounds.forEach((g, i) => scatter(scene, g, leaves, beds[i], { cast: quality.plantShadows, far: 190, cell: 80 }));
 
+  // Vines over the edges of the valley's cliffs.
+  const veil = new Leaves(), hung = [], tufts = [];
+  for (let k = 0; k < 5; k++) {
+    const x = (k - 2) * 1.5 + rnd(), z = 0.35 + rnd() * 0.5, long = 3.5 + rnd() * 7, wide = 1.4 + rnd() * 1.6, top = (rnd() - 0.6) * 2.4, base = veil.count;
+    tufts.push({ at: vec(x, top - 0.1, z), size: wide * (0.42 + rnd() * 0.2), dir: vec(0, -0.2, 1) }, { at: vec(x + rnd() - 0.5, top - 0.7 - rnd(), z), size: wide * 0.36, dir: vec(rnd() - 0.5, -0.4, 1).normalize() });
+    for (let j = 0; j <= 4; j++) for (const u of [0, 1]) veil.point(vec(x + (u - 0.5) * wide, top - long * j / 4, z + Math.sin(j) * 0.25 + (u - 0.5) * 0.3), vec(0, 0.35, 0.94), 3, u, j / 4, j * 0.06, 0.95 - 0.08 * j);
+    for (let j = 0; j < 4; j++) veil.index.push(base + j * 2, base + j * 2 + 2, base + j * 2 + 1, base + j * 2 + 1, base + j * 2 + 2, base + j * 2 + 3);
+  }
+  for (let tries = 0; tries < 6000 && hung.length < quality.mounds * 0.28; tries++) {
+    const x = (rnd() - 0.5) * 392, z = (rnd() - 0.5) * 392, dx = heightAt(x + 1.5, z) - heightAt(x - 1.5, z), dz = heightAt(x, z + 1.5) - heightAt(x, z - 1.5), steep = Math.hypot(dx, dz) / 3;
+    if (steep < 1.5 || FALLS.some(f => Math.abs((x - f.x) * f.dz - (z - f.z) * f.dx) < f.width * 0.62 && Math.hypot(x - f.x, z - f.z) < 30)) continue;
+    const s = 0.7 + rnd() * 0.7;
+    hung.push({ x: x - dx / (steep * 3) * 0.9, y: heightAt(x, z) + 1.2, z: z - dz / (steep * 3) * 0.9, ry: Math.atan2(-dx, -dz), tilt: -Math.min(0.5, 1 / steep), s, colour: new THREE.Color().setHSL(0.2 + rnd() * 0.12, 0.35, 0.6 + rnd() * 0.25) });
+  }
+  const over = mergeGeometries([veil.geometry(), crownOf({ clumps: tufts, drapes: [] }, 6, 17, { ivy: false })]);
+  scatter(scene, over, leaves, hung, { far: 200, cell: 80 });
+
   // Beyond the valley walls: a ring of giants fading into the haze.
   const ring = [];
-  for (let i = 0; i < 120; i++) {
-    const a = i / 120 * TAU + rnd() * 0.04, d = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
-    const reach = (190 + rnd() * 44) * d;
+  for (let i = 0; i < 130; i++) {
+    const a = i / 130 * TAU + rnd() * 0.04, d = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+    const reach = (192 + rnd() * 60) * d;
     const x = Math.cos(a) * reach, z = Math.sin(a) * reach;
     if (blocksSky(x, z)) continue;
     const inside = Math.max(Math.abs(x), Math.abs(z)) < HALF;
-    ring.push({ x, y: inside ? heightAt(x, z) - 1 : x < -170 && z > 100 && z < 220 ? -1.6 : 9 + rnd() * 5, z, ry: rnd() * TAU, s: 0.8 + rnd() * 0.7, colour: tint() });
+    ring.push({ x, y: inside ? heightAt(x, z) - 1 : x < -170 && z > 100 && z < 220 ? -1.6 : 18 + rnd() * 8, z, ry: rnd() * TAU, s: 0.75 + rnd() * 0.6, colour: tint() });
   }
-  scatter(scene, far.trunk, bark, ring.map(({ colour, ...t }) => t), { cell: 130, receive: false });
-  scatter(scene, foliage(far.clumps, Math.ceil(cards * 0.5), 61), leaves, ring, { cell: 130, receive: false });
+  scatter(scene, far.trunk, bark, bare(ring), { cell: 130, receive: false });
+  scatter(scene, crownOf(far, Math.ceil(cards * 0.6), 61, { ivy: false }), leaves, ring, { cell: 130, receive: false });
 
   hangLanterns(scene, rnd, sets.giants.flat(), elderAt, inClearing);
   return { bark, leaves, giants: sets.giants.flat(), elder: elderAt };
+}
+
+/** Shelf fungi: cream and amber half-moons stepping up the trunks near the paths. */
+function addShelves(scene, rnd, trees) {
+  const g = new THREE.SphereGeometry(1, 18, 9), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), out = Math.hypot(x, z);
+    p.setXYZ(i, x * (1 + 0.06 * Math.sin(Math.atan2(z, x) * 5)), (y > 0 ? y * 0.2 : y * 0.09) - out * out * 0.05, Math.max(z, -0.25));
+  }
+  g.computeVertexNormals();
+  const spots = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = vec(0, 1, 0), at = vec();
+  for (const [tree, t] of trees) {
+    m.compose(vec(t.x, t.y, t.z), q.setFromAxisAngle(up, t.ry), vec(t.s, t.sy || t.s, t.s));
+    for (let k = 0; k < 2; k++) {
+      let a = rnd() * TAU, y = 1.4 + rnd() * 7, size = 0.35 + rnd() * 0.5;
+      const warm = rnd();
+      for (let i = 0; i < 4 + rnd() * 5; i++) {
+        at.copy(tree.on(a, y, -0.05)).applyMatrix4(m);
+        const colour = new THREE.Color().setHSL(0.09 + warm * 0.03, 0.35 + warm * 0.3, 0.42 + rnd() * 0.25);
+        spots.push({ x: at.x, y: at.y, z: at.z, ry: Math.atan2(at.x - t.x, at.z - t.z) + (rnd() - 0.5) * 0.3, s: size, colour });
+        a += (rnd() - 0.5) * 0.22;
+        y += size * (0.5 + rnd() * 0.6);
+        size *= 0.8 + rnd() * 0.12;
+      }
+    }
+  }
+  const material = patch(new THREE.MeshStandardMaterial({ roughness: 0.7 }), 'shelf', shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float r = length(vP.xz); diffuseColor.rgb *= mix(.45, 1.25, smoothstep(.2, 1., r)) * (.86 + .14 * sin(r * 26.));
+        if (vP.y < -.03) diffuseColor.rgb = vec3(.62,.55,.42);`);
+  });
+  scatter(scene, g, material, spots, { far: 60, cast: true, cell: 60 });
 }
 
 /** Seed lanterns: amber pods on long stems. They light the paths. */
 function hangLanterns(scene, rnd, giants, elder) {
   const pods = [], stems = [];
   const hang = (x, y, z, size) => {
-    const top = heightAt(x, z) + 26;
+    const top = heightAt(x, z) + 44;
     pods.push({ x, y, z, ry: rnd() * TAU, s: size });
     stems.push({ x, y: y + size * 0.4, z, s: 1, sy: top - y });
     lamps.push(new THREE.Vector3(x, y, z));
@@ -351,13 +519,13 @@ function hangLanterns(scene, rnd, giants, elder) {
   for (const t of giants) {
     const wanted = pathAt(t.x, t.z) < 22 ? 4 : 1;
     for (let i = 0; i < wanted; i++) {
-      const a = rnd() * TAU, d = t.s * (4.2 + rnd() * 4.5), x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
+      const a = rnd() * TAU, d = t.s * (5.6 + rnd() * 6), x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
       if (Math.max(Math.abs(x), Math.abs(z)) > 185) continue;
       hang(x, heightAt(x, z) + 3.4 + rnd() * 6.5, z, 0.7 + rnd() * 0.7);
     }
   }
   for (let i = 0; i < 26; i++) {
-    const a = i * 2.4, d = 9.5 + rnd() * 11, x = elder.x + Math.cos(a) * d, z = elder.z + Math.sin(a) * d;
+    const a = i * 2.4, d = 11.5 + rnd() * 12, x = elder.x + Math.cos(a) * d, z = elder.z + Math.sin(a) * d;
     hang(x, heightAt(x, z) + 3 + rnd() * 11, z, 0.7 + rnd() * 0.9);
   }
   const swing = shader => {

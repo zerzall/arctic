@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { heightAt, mix, pathAt, random, smooth, addSolid } from './world.js';
 import { NOISE_GLSL, patch, time, SWAY_GLSL } from './shading.js';
-import { BRIDGE, BRIDGES, DECK, RAMP, TREES, bridgeHeight, rampHeight } from './decks.js';
+import { BRIDGE, BRIDGES, DECK, RAMP, TREES, bridgeHeight, rampHeight, trunkRadius } from './decks.js';
 import { foliage, glowTexture, lamps } from './forest.js';
 import { scatter } from './scatter.js';
 import { Kit, vec } from './kit.js';
@@ -18,7 +18,6 @@ const LAMP = [0.985, 0.985]; // the lamp-coloured corner of the glow picture
 const shaded = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const polar = (t, a, r, y) => vec(t.x + Math.cos(a) * r, y, t.z + Math.sin(a) * r);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-export const trunkRadius = y => 4.2 * (0.34 + 0.66 * Math.pow(1 - Math.min(1, y / 84), 1.15)) * 1.06;
 
 // -- materials ---------------------------------------------------------------------------------
 
@@ -426,7 +425,7 @@ function ramp(yard) {
     }
   }
   yard.gate(at(0.12, mid), vec(-Math.sin(RAMP.from), 0, Math.cos(RAMP.from)), (RAMP.out - RAMP.in) / 2 + 0.15, 3.1);
-  for (const a of [1.1, 2.1, 3.1, 4.1]) {
+  for (let a = 1.1; a < RAMP.sweep - 0.6; a += 1.03) {
     const foot = at(a, RAMP.out - 0.02), inward = vec(t.x - foot.x, 0, t.z - foot.z).normalize();
     timber.pole([foot, foot.clone().add(vec(0, 1.7, 0)), foot.clone().addScaledVector(inward, 0.4).add(vec(0, 2.25, 0))], 0.04, 5, POST);
     yard.lantern(foot.clone().addScaledVector(inward, 0.4).add(vec(0, 2.25, 0)), 0.15, 0.12);
@@ -642,7 +641,7 @@ function finishYards(scene, yards, mats, models, forest) {
 /** Homes no path leads to: on giants all through the wood, so the lights go on into the haze. */
 function farHomes(scene, mats, forest, fine) {
   const rnd = random(515), items = [];
-  const y = new Yard(31, Math.min(fine, 0.75)), trunk = 2.0;
+  const y = new Yard(31, Math.min(fine, 0.75)), trunk = 1.9;
   y.halos.length = 0;
   const lampCount = lamps.length;
   // One treehouse, built once: a small deck, two homes, a few lanterns.
@@ -664,14 +663,14 @@ function farHomes(scene, mats, forest, fine) {
   const near = [...forest.giants].sort((a, b) => pathAt(a.x, a.z) - pathAt(b.x, b.z));
   for (const g of near) {
     if (items.length > 34) break;
-    if (g.s < 0.78 || rnd() < 0.3) continue;
-    const h = Math.min(20, 11 + rnd() * 7) * Math.min(1.1, g.s), turn = rnd() * TAU, s = g.s * 1.05;
+    if (g.s < 0.74 || rnd() < 0.25) continue;
+    const h = (19 + rnd() * 13) * Math.min(1.15, g.s), turn = rnd() * TAU, s = g.s * 1.36;
     items.push({ x: g.x, y: g.y + h, z: g.z, ry: turn, s });
-    if (rnd() < 0.4 && g.s > 0.95) items.push({ x: g.x, y: g.y + h + 6.2, z: g.z, ry: turn + 2.2, s: s * 0.86 });
+    if (rnd() < 0.5) items.push({ x: g.x, y: g.y + h + 8.4 * g.s, z: g.z, ry: turn + 2.2, s: s * 0.86 });
   }
   // The Elder Tree wears a crown of them.
   const e = forest.elder;
-  for (let k = 0; k < 5; k++) { const a = k * 1.32 + 0.6, r = 5.3; items.push({ x: e.x + Math.cos(a) * r, y: e.y + 13 + k * 2.6, z: e.z + Math.sin(a) * r, ry: a, s: 0.82 }); }
+  for (let k = 0; k < 5; k++) { const a = k * 1.32 + 0.6, r = 7.4; items.push({ x: e.x + Math.cos(a) * r, y: e.y + 19 + k * 4.4, z: e.z + Math.sin(a) * r, ry: a, s: 1.05 }); }
   for (const k of ['timber', 'weave', 'glow']) scatter(scene, y[k].geometry(), mats[k], items, { cell: 90, cast: k !== 'glow' && fine > 0.8 });
   const m = new THREE.Matrix4(), q = new THREE.Quaternion();
   farYards.push({ halos: items.flatMap(i => y.halos.map(h => h.clone().applyMatrix4(m.compose(vec(i.x, i.y, i.z), q.setFromAxisAngle(vec(0, 1, 0), i.ry), vec(i.s, i.s, i.s))))) });

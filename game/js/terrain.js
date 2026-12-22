@@ -93,9 +93,9 @@ export function addTerrain(scene, tex) {
         vec2 a = at * .31, b = mat2(.8,.6,-.6,.8) * at * .11;
         vec3 moss = mix(texture2D(t_moss, a).rgb, texture2D(t_moss, b).rgb, .45);
         moss *= mix(vec3(.62,.86,.5), vec3(.5,.84,.66), smoothstep(.3,.65,broad)) * 1.02;
-        vec3 litter = mix(texture2D(t_litter, a * 1.2).rgb, texture2D(t_litter, b * 1.7).rgb, .35) * vec3(1.3,1.12,.95);
-        vec3 trail = mix(texture2D(t_path, a).rgb, texture2D(t_path, b * 1.6).rgb, .35) * vec3(1.45,1.3,1.12);
-        float wLitter = smoothstep(.44, .62, fbm2(at * .09 + 31.) + (fine - .5) * .22 + (1. - g.b) * .4);
+        vec3 litter = mix(texture2D(t_litter, a * 1.2).rgb, texture2D(t_litter, b * 1.7).rgb, .35) * vec3(1.12,1.08,.86);
+        vec3 trail = mix(texture2D(t_path, a).rgb, texture2D(t_path, b * 1.6).rgb, .35) * vec3(1.22,1.2,1.08);
+        float wLitter = smoothstep(.36, .72, fbm2(at * .09 + 31.) + (fine - .5) * .34 + (1. - g.b) * .4) * .85;
         float wTrail = smoothstep(.28, .62, g.r + (fine - .5) * .35);
         float wShore = smoothstep(.35, .8, g.g + (fine - .5) * .3);
         float wCliff = smoothstep(.22, .4, 1. - up.y + (fine - .5) * .1);

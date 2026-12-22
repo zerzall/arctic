@@ -8,7 +8,7 @@ const CELL = 50;
  * Place many copies of a geometry.
  * items: { x, y, z, ry, s, sy?, tilt?, colour? }
  */
-export function scatter(scene, geometry, material, items, { far = 1e9, cast = false, receive = true, cell = CELL } = {}) {
+export function scatter(scene, geometry, material, items, { far = 1e9, cast = false, receive = true, cell = CELL, big = false, shade } = {}) {
   const cells = new Map();
   for (const item of items) {
     const key = `${Math.floor(item.x / cell)},${Math.floor(item.z / cell)}`;
@@ -30,6 +30,8 @@ export function scatter(scene, geometry, material, items, { far = 1e9, cast = fa
     });
     mesh.computeBoundingSphere();
     mesh.castShadow = cast;
+    mesh.userData.big = big; // casts its shade over the whole valley, once
+    if (shade) mesh.customDepthMaterial = shade;
     mesh.receiveShadow = receive;
     mesh.matrixAutoUpdate = false;
     scene.add(mesh);

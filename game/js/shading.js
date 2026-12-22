@@ -5,7 +5,7 @@ import * as THREE from 'three';
 export const SUN = new THREE.Vector3(-0.42, 0.62, -0.66).normalize(); // low and ahead: everything is rim-lit
 export const time = { value: 0 };
 export const wind = { value: new THREE.Vector2(0.8, 0.45) };
-export const HAZE = new THREE.Color(0.36, 0.5, 0.49);
+export const HAZE = new THREE.Color(0.2, 0.33, 0.35);
 export const GLOW = new THREE.Color(1.0, 0.74, 0.46);
 
 export const NOISE_GLSL = /* glsl */`
@@ -20,13 +20,13 @@ const d = `vec3(${SUN.x.toFixed(5)}, ${SUN.y.toFixed(5)}, ${SUN.z.toFixed(5)})`;
 
 export const HAZE_GLSL = /* glsl */`
 vec3 hazeColour(vec3 dir){
-  float s = max(dot(dir, ${d}), 0.);
-  return ${v(HAZE)} * (.62 + .3 * smoothstep(-.1, .6, dir.y)) + ${v(GLOW)} * (pow(s, 5.) * .34 + pow(s, 24.) * .5);
+  float s = max(dot(dir, ${d}), 0.), flat2 = max(dot(normalize(dir.xz + 1e-5), vec2(${(SUN.x / Math.hypot(SUN.x, SUN.z)).toFixed(4)}, ${(SUN.z / Math.hypot(SUN.x, SUN.z)).toFixed(4)})), 0.);
+  return ${v(HAZE)} * (.62 + .5 * smoothstep(-.35, .6, dir.y)) + ${v(GLOW)} * (pow(flat2, 3.) * .1 * smoothstep(-.7, .1, dir.y) + pow(s, 4.) * .22 + pow(s, 24.) * .4);
 }
 float hazeAmount(vec3 from, vec3 to){
   float dist = length(to - from);
-  float low = exp(-max(min(from.y, to.y) - 1., 0.) * .045);
-  return 1. - exp(-pow(dist * .0058, 1.4) * (.55 + .75 * low));
+  float low = exp(-max((from.y + to.y) * .5 - 1., 0.) * .05);
+  return 1. - exp(-pow(dist * .0052, 1.35) * (.62 + .7 * low));
 }`;
 
 export function installHaze() {

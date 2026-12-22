@@ -10,7 +10,7 @@ export const PLACES = {
   bridge: { x: -8, z: 9, r: 9, name: 'Lantern bridge' },
   stones: { x: -98, z: -48, r: 18, name: 'The Listening Stones' },
   falls: { x: 36, z: -122, r: 24, name: 'Silverveil Falls' },
-  elder: { x: 104, z: 18, r: 20, name: 'The Elder Tree' },
+  elder: { x: 104, z: 18, r: 22, name: 'The Elder Tree' },
 };
 
 // -- repeatable randomness ----------------------------------------------------
@@ -77,12 +77,24 @@ function curve(points, step = 2.5) {
   return out;
 }
 
-export const RIVER = curve([[38, -141], [31, -112], [10, -82], [22, -46], [2, -10], [-18, 28], [-50, 52],
+const RIVER = curve([[38, -141], [31, -112], [10, -82], [22, -46], [2, -10], [-18, 28], [-50, 52],
   [-62, 92], [-110, 118], [-152, 148], [-215, 168]]);
+// Two more rivers run below the town: one leaves the first and winds south between the great
+// trees, the other drops off the eastern wall and joins it under the glade.
+const STREAMS = [
+  curve([[17, -38], [27, -18], [33, 6], [37, 28], [46, 50], [57, 72], [60, 94], [56, 114], [45, 129], [28, 141],
+    [4, 150], [-26, 148], [-54, 134], [-84, 126], [-108, 118]]),
+  curve([[165, 102], [142, 108], [118, 104], [100, 110], [84, 114], [68, 113], [57, 113]]),
+];
+const NARROW = 0.2; // how much slimmer these are on each side
+export const FALLS = [ // where water comes over the valley's wall: the way it runs, how wide, how high
+  { x: 38, z: -141, dx: 0, dz: 1, width: 13, high: 39 },
+  { x: 163, z: 102, dx: -1, dz: 0, width: 6.5, high: 33 },
+];
 export const PATHS = [
   curve([[45, 112], [32, 82], [28, 48], [10, 18], [-8, 9], [-26, 0], [-62, -24], [-98, -48]]),
-  curve([[28, 48], [46, 8], [56, -44], [60, -88], [52, -113]]),
-  curve([[46, 8], [72, 16], [92, 18]]),
+  curve([[28, 48], [43, 36], [54, 8], [58, -44], [60, -88], [52, -113]]),
+  curve([[54, 8], [74, 16], [91, 18]]),
   curve([[36.5, 93], [31, 95.5], [25.5, 94]]), // to the foot of the town's ramp
 ];
 
@@ -102,7 +114,17 @@ function toCurve(line, x, z) {
   return { d: best, dx, dz };
 }
 
-export const riverAt = (x, z) => toCurve(RIVER, x, z);
+/** The nearest water: d from its middle (as if every river were as wide as the first), and which way it runs. */
+export function riverAt(x, z) {
+  let best = toCurve(RIVER, x, z);
+  for (const line of STREAMS) {
+    const r = toCurve(line, x, z);
+    r.d += NARROW;
+    r.side = true;
+    if (r.d < best.d) best = r;
+  }
+  return best;
+}
 export const pathDistance = (x, z) => Math.min(...PATHS.map(p => toCurve(p, x, z).d));
 
 const near = (place, x, z) => Math.hypot(x - place.x, z - place.z);
@@ -124,16 +146,25 @@ function shape(x, z, river, path) {
   const crag = fbm(x * 0.09, z * 0.09, 4) * 6;
   const outflow = 1 - smooth(8, 26, river.d);
   const exit = x < -120 ? outflow : 0;
-  h += wall * (13 + crag) * (1 - exit * 0.95);
-  const terrace = smooth(-141, -148, z + (fbm(x * 0.12, 3, 2) - 0.5) * 7) * (1 - smooth(34, 62, Math.abs(x - 38)));
-  h = Math.max(h, terrace * (17 + crag * 0.4));
+  h += wall * (27 + crag * 1.6) * (1 - exit * 0.95);
+  for (const f of FALLS) {
+    const back = -((x - f.x) * f.dx + (z - f.z) * f.dz), side = Math.abs((x - f.x) * f.dz - (z - f.z) * f.dx);
+    const ledge = fbm((x + z) * 0.12, 3 + f.x, 2) - 0.5;
+    const chute = 1 - smooth(f.width * 0.55, f.width * 1.1, side); // where the water runs, the rock is cut back sheer
+    const cliff = mix(smooth(0, 7, back - ledge * 7) * 0.72 + smooth(4, 13, back + ledge * 9) * 0.28, smooth(1.5, 4.5, back), chute); // elsewhere it has a broken top
+    h = mix(h, Math.min(h, 1.9), smooth(1.5, -1, back) * smooth(-34, -12, back) * (1 - smooth(f.width * 0.7, f.width * 1.9, side + ledge * 5))); // a gorge below it
+    const shoulder = smooth(f.width * 0.5, f.width * 0.95, side) * (1 - smooth(f.width * 1.5, f.width * 3.4, side)) * (7 + ledge * 9); // the water has worn its way down between two crags
+    h = Math.max(h, cliff * (1 - smooth(f.width * 2.6, f.width * 4.8, side)) * (f.high + crag * 0.5 + shoulder));
+  }
 
   // The river bed, widening into a pool below the falls and a slow bend.
   const pool = near(PLACES.falls, x, z);
   const width = 3.1 + (fbm(x * 0.05, z * 0.05 + 50, 2) - 0.5) * 2.4;
   let bed = smooth(width + 6.5, width - 0.6, river.d);
-  if (z < -139) bed = 0;
-  h = mix(h, -1.05, bed);
+  if (z < -139 || x > 161) bed = 0;
+  // Shallow where a path wades through, and where the two streams meet in the glade.
+  const wade = river.side ? Math.max(1 - smooth(2.2, 5, path), 1 - smooth(15, 21, near(PLACES.landing, x, z))) : 0;
+  h = mix(h, mix(-1.05, -0.34, wade), bed);
   h = mix(h, -1.7, smooth(19, 9, pool + (fbm(x * 0.11, z * 0.11, 2) - 0.5) * 8) * (z > -146 ? 1 : 0));
   return h;
 }

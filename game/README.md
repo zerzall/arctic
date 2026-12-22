@@ -33,6 +33,8 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
   describes from planks, poles and cloth, using the shapes in `kit.js`.
 - `people.js`: the townspeople, their clothes, routes, poses and lines. `birds.js`: the flocks.
 - `heroine.js`: her walk, run, jump, idle, blink and hair, worked out from how she moves. The townspeople move by the same code.
+- `light.js`: the great trees' shade over the whole valley, drawn once, and the gaps in the canopy that let the sun in.
+- `cloth.js`: folds for Tamsin's dress and the townspeople's clothes.
 - `shading.js`: the shared sunlight and haze. `post.js`: contact shadows, bloom, sun shafts, colour, portrait lens.
 - `controls.js`, `audio.js`: input, and sound made entirely in code.
 - `main.js`: loading, movement, camera and the frame loop.

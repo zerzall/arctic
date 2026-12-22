@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createHeroine } from './heroine.js';
 import { BRIDGES, STEP, TREES, deckAt } from './decks.js';
+import { drape, trueColour } from './cloth.js';
 import { SUN, patch, time } from './shading.js';
 import { mix, smooth } from './world.js';
 
@@ -99,11 +100,50 @@ function cast() {
 // The photographs behind the skins were not all lit alike.
 const TONE = { maren: 1.12, osk: 0.76, ilva: 1.2, dorrin: 0.8, sefa: 0.72, teo: 1.2 };
 
+// How each one's clothes were cut: belt, hem and shoulder heights, for the folds.
+const cutFor = (belt, hem, top) => ({ waist: belt + 0.05, hip: belt - 0.05, hem: hem + 0.01, chest: top - 0.12, deep: 0.02 + (belt - hem) * 0.02 });
+const CUT = { maren: cutFor(0.847, 0.161, 1.24), osk: cutFor(0.983, 0.61, 1.401), ilva: cutFor(0.991, 0.442, 1.436), dorrin: cutFor(0.934, 0.421, 1.35), sefa: cutFor(0.81, 0.274, 1.199), teo: cutFor(1.044, 0.726, 1.486) };
+
 const sunward = `vec3(${SUN.toArray().map(v => v.toFixed(4)).join(',')})`;
 
+/** The hems were drawn a little ragged; bring each back to a level line, with the embroidery measured from it. */
+function levelHems(root) {
+  for (const part of ['tunic', 'cape']) {
+    const cloth = root.getObjectByName(part), edge = root.getObjectByName(`${part}-trim-0`);
+    if (!cloth?.geometry?.attributes.color || cloth.geometry.userData.level) continue;
+    const at = cloth.geometry.attributes.position, ink = cloth.geometry.attributes.color, rim = [];
+    const round = (a, i) => Math.atan2(a.getX(i), a.getZ(i) - 0.035);
+    for (let i = 0; i < at.count; i++) if (ink.getW(i) < 0.01) rim.push([round(at, i), at.getY(i)]);
+    if (rim.length < 8) continue;
+    rim.sort((a, b) => a[0] - b[0]);
+    const mean = rim.reduce((s, r) => s + r[1], 0) / rim.length, n = rim.length;
+    const old = a => {
+      let k = rim.findIndex(r => r[0] >= a);
+      if (k < 0) k = 0;
+      const [a0, y0] = rim[(k + n - 1) % n], [a1, y1] = rim[k], span = (a1 - a0 + Math.PI * 2) % (Math.PI * 2) || 1;
+      return y0 + (y1 - y0) * Math.min(1, ((a - a0 + Math.PI * 2) % (Math.PI * 2)) / span);
+    };
+    const line = a => mean + 0.006 * Math.sin(2 * a + 1);
+    const heights = new Float32Array(at.count * 4).fill(1);
+    for (let i = 0; i < at.count; i++) {
+      const a = round(at, i);
+      if (ink.getW(i) < 0.01) at.setY(i, line(a));
+      for (let k = 0; k < 3; k++) heights[i * 4 + k] = ink.getComponent(i, k);
+      heights[i * 4 + 3] = Math.min(6, (at.getY(i) - line(a)) / 0.2);
+    }
+    cloth.geometry.setAttribute('color', new THREE.BufferAttribute(heights, 4));
+    if (edge) {
+      const p = edge.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) { const a = round(p, i); p.setY(i, p.getY(i) + line(a) - old(a)); }
+    }
+    cloth.geometry.userData.level = true;
+  }
+}
+
 /** Joins the many small pieces of a person into a few, and gives them their colours. */
-function outfit(root, colours, tone, tex) {
+function outfit(root, colours, tone, tex, cut, sway, stride) {
   const byKind = new Map(), linear = new THREE.Color();
+  levelHems(root);
   root.traverse(o => {
     if (!o.isSkinnedMesh) return;
     const kind = FABRICS.includes(o.material.name) ? 'fabric' : o.material.name;
@@ -138,8 +178,10 @@ function outfit(root, colours, tone, tex) {
       first.geometry = g;
       first.material = new THREE.MeshStandardMaterial({ name: 'fabric', map: tex.cloth, normalMap: tex.cloth_n, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.94, vertexColors: true, side: THREE.DoubleSide });
       const trim = { value: colours[5] };
-      patch(first.material, 'fabric', shader => {
+      patch(first.material, `fabric${cut.hem}`, shader => {
         shader.uniforms.uTrim = trim;
+        drape(shader, { ...cut, sway, stride, sleeves: true, swing: 0.3 });
+        trueColour(shader, 0.6, '1.05, .99, .92');
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTrim;')
           .replace('#include <map_fragment>', `
             #include <map_fragment>
@@ -195,7 +237,7 @@ export function addPeople(scene, tex, bodies, quality) {
   here.forEach((who, i) => {
     const model = models[i];
     const height = { maren: 1.58, osk: 1.76, ilva: 1.81, dorrin: 1.69, sefa: 1.6, teo: 1.86 }[who.body];
-    const puppet = createHeroine({ scene: model }, { dress: root => outfit(root, CLOTHES[who.look || who.body], TONE[who.body], tex), stride: height / 1.72, seed: i * 7.3 + 2 });
+    const puppet = createHeroine({ scene: model }, { dress: (root, sway, stride) => outfit(root, CLOTHES[who.look || who.body], TONE[who.body], tex, CUT[who.body], sway, stride), stride: height / 1.72, seed: i * 7.3 + 2 });
     scene.add(puppet.group);
     const p = { ...who, puppet, height, i, at: new THREE.Vector3(who.x, who.y, who.z), v: new THREE.Vector3(), yaw: who.yaw || 0, home: who.yaw || 0, r: 0.3,
       line: 0, near: false, hello: 0, talk: 0, beat: i, leg: 1, step: 1, wait: 1 + i, speed: 0, act: { L: [0, 0, 0, 0], R: [0, 0, 0, 0], sit: 0, bow: 0 }, owed: 0 };

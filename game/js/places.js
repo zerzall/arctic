@@ -354,36 +354,6 @@ function addShip(scene) {
   lamps.push(new THREE.Vector3(px + 1.5, ship.position.y - 0.5, pz + 2.5));
 }
 
-// -- light through the leaves ----------------------------------------------------------------
-
-function addShafts(scene, count) {
-  const rnd = random(61), spots = [];
-  for (const [x, z] of [[45, 104], [38, 96], [54, 116], [30, 100], [60, 104], [-98, -48], [-94, -55], [98, 30], [116, 26], [-6, 14], [2, 2]]) spots.push([x, z]);
-  for (let i = 0; i < 900 && spots.length < count; i++) {
-    const x = (rnd() - 0.5) * 330, z = (rnd() - 0.5) * 330;
-    if (pathAt(x, z) < 12 && spots.every(s => Math.hypot(s[0] - x, s[1] - z) > 9)) spots.push([x, z]);
-  }
-  const g = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-  const material = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime: time, uSun: { value: SUN } },
-    vertexShader: /* glsl */`varying vec2 vUv; varying float vFade; varying float vK; uniform vec3 uSun;
-      void main(){ vUv = uv; vec3 base = instanceMatrix[3].xyz; float wide = instanceMatrix[0].x, tall = instanceMatrix[1].y; vK = base.x + base.z;
-        vec3 toEye = normalize(cameraPosition - base), side = normalize(cross(uSun, toEye));
-        vec3 p = base + uSun * (position.y * tall - 1.) + side * position.x * wide * (1. - position.y * .35);
-        float d = length(cameraPosition.xz - base.xz); vFade = smoothstep(3., 11., d) * smoothstep(95., 45., d) * (1. - .7 * abs(dot(toEye, uSun)));
-        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-    fragmentShader: /* glsl */`varying vec2 vUv; varying float vFade; varying float vK; uniform float uTime; ${NOISE_GLSL}
-      void main(){ float x = abs(vUv.x - .5) * 2.; float a = smoothstep(1., .1, x) * smoothstep(.02, .3, vUv.y) * smoothstep(1., .45, vUv.y);
-        float n = vnoise(vec2(vUv.x * 7. + vK, uTime * .12)) * .6 + vnoise(vec2(vUv.x * 17. - vK, uTime * .2 + 3.)) * .4;
-        gl_FragColor = vec4(vec3(1., .8, .52), a * n * vFade * .2); }`,
-  });
-  const mesh = new THREE.InstancedMesh(g, material, spots.length), m = new THREE.Matrix4();
-  spots.forEach(([x, z], i) => mesh.setMatrixAt(i, m.makeScale(2.6 + rnd() * 3.2, 24 + rnd() * 8, 1).setPosition(x, heightAt(x, z), z)));
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 6;
-  scene.add(mesh);
-}
-
 // -- lights that keep the player company ----------------------------------------------------------
 
 function roamingLights(scene, count) {
@@ -423,7 +393,6 @@ export function addPlaces(scene, tex, quality) {
   addBridge(scene, tex);
   const stones = addStones(scene, tex);
   addShip(scene);
-  addShafts(scene, quality.shafts);
   const lights = roamingLights(scene, quality.lights);
   const found = new Set();
   return (dt, player, onFind) => {

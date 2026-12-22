@@ -1,14 +1,15 @@
 // Starbough: a small valley on a ringed world. This file loads it, runs it and draws it.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { PLACES, buildLand, clamp, heightAt, mix, riverAt, slopeAt, smooth, solidsNear } from './world.js';
+import { FALLS, PLACES, buildLand, clamp, heightAt, mix, riverAt, slopeAt, smooth, solidsNear } from './world.js';
 import { SUN, installHaze, time } from './shading.js';
+import { bakeShade, farSun, installSun, layOpenings, townShade } from './light.js';
 import { addSky } from './sky.js';
 import { addForest } from './forest.js';
 import { addTerrain, paintGround } from './terrain.js';
 import { addGrass, addPlants, addSpores, eye, feet } from './plants.js';
 import { cullScatter } from './scatter.js';
-import { addWater } from './water.js';
+import { addWater, pictureMirrors, turnMirrors } from './water.js';
 import { addPlaces, crossesRail, footing, layDeck } from './places.js';
 import { DECK, RAIL, STEP, TREES, deckAt, layRamp } from './decks.js';
 import { addTown } from './town.js';
@@ -22,8 +23,8 @@ import { createPost } from './post.js';
 const $ = id => document.getElementById(id);
 const phone = matchMedia('(pointer: coarse)').matches;
 const QUALITY = phone
-  ? { mounds: 640, town: 0.7, people: 7, crowd: 46, cards: 10, sides: 26, giants: 125, slim: 70, grass: 20000, grassReach: 17, plants: 0.5, plantShadows: false, shadow: 1024, spread: 30, samples: 2, ratio: 1.5, lights: 2, spores: 220, shafts: 26 }
-  : { mounds: 1900, town: 1, people: 9, crowd: 85, cards: 17, sides: 44, giants: 150, slim: 110, grass: 62000, grassReach: 27, plants: 1, plantShadows: true, shadow: 2048, spread: 36, samples: 4, ratio: 1.75, lights: 4, spores: 500, shafts: 40 };
+  ? { mounds: 640, town: 0.7, people: 7, crowd: 46, cards: 5, sides: 28, giants: 105, shade: 2048, steps: 16, slim: 70, grass: 20000, grassReach: 17, meadow: 14000, meadowReach: 52, plants: 0.5, plantShadows: false, shadow: 1024, spread: 30, samples: 2, ratio: 1.5, lights: 2, spores: 220 }
+  : { mounds: 1900, town: 1, people: 9, crowd: 85, cards: 8, sides: 56, giants: 130, shade: 4096, steps: 28, slim: 110, grass: 62000, grassReach: 27, meadow: 60000, meadowReach: 85, plants: 1, plantShadows: true, shadow: 2048, spread: 36, samples: 4, ratio: 1.75, lights: 4, spores: 500 };
 const TEXTURES = ['bark', 'moss', 'litter', 'path', 'cliff', 'timber', 'weave', 'cloth'];
 const MODELS = ['fern_02', 'calathea_orbifolia_01', 'anthurium_botany_01', 'shrub_sorrel_01', 'weed_plant_02', 'shrub_04', 'rock_moss_set_01', 'dead_tree_trunk',
   'wicker_basket_01', 'wooden_crate_02', 'wooden_bucket_02', 'ceramic_vase_01', 'wooden_stool_01', 'round_wooden_table_01'];
@@ -80,12 +81,14 @@ async function start() {
   const stage = async (label, width) => { $('status').textContent = label; $('bar').style.width = `${width}%`; await breathe(); };
 
   installHaze();
+  installSun();
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xffffff, 1, 100); // switches on the shared haze
   await stage('Raising the valley', 88);
   buildLand();
   layDeck();
   layRamp();
+  layOpenings();
   addSky(scene, renderer);
   await stage('Growing the trees', 91);
   const forest = addForest(scene, tex, QUALITY);
@@ -95,12 +98,13 @@ async function start() {
   const visit = addPlaces(scene, tex, QUALITY);
   addPlants(scene, models, QUALITY);
   paintGround((x, z) => {
-    const l = PLACES.landing, s = PLACES.stones;
-    return Math.min(clamp((Math.hypot(x - l.x - 6, z - l.z - 3) - 5) / 3), clamp((Math.hypot(x - s.x, z - s.z) - 2) / 3));
+    const s = PLACES.stones;
+    return clamp((Math.hypot(x - s.x, z - s.z) - 2) / 3);
   });
   await stage('Filling the river', 96);
   addTerrain(scene, tex);
-  const grass = addGrass(scene, QUALITY);
+  const grass = addGrass(scene, { count: QUALITY.grass, reach: QUALITY.grassReach });
+  const meadow = addGrass(scene, { count: QUALITY.meadow, reach: QUALITY.meadowReach, blades: 4, from: QUALITY.grassReach * 0.72, broad: 3.4 });
   addWater(scene);
   addSpores(scene, QUALITY.spores);
   addBirds(scene);
@@ -111,11 +115,12 @@ async function start() {
   sun.shadow.bias = -0.0009;
   sun.shadow.normalBias = 0.05;
   sun.shadow.radius = 2.2;
-  Object.assign(sun.shadow.camera, { left: -QUALITY.spread, right: QUALITY.spread, top: QUALITY.spread, bottom: -QUALITY.spread, near: 1, far: 190 });
+  Object.assign(sun.shadow.camera, { left: -QUALITY.spread, right: QUALITY.spread, top: QUALITY.spread, bottom: -QUALITY.spread, near: 1, far: 150 });
+  const deep = farSun(QUALITY.shade); // the great trees' shade, drawn once below
   const fill = new THREE.HemisphereLight(0x9fd0cc, 0x3d4a2a, 0.55);
   const coolBack = new THREE.Color(0.78, 1, 0.98), coolFill = new THREE.Color(0.9, 0.86, 0.82);
   const key = new THREE.SpotLight(0xffeee8, 0, 6, 0.7, 1, 1.2); // a soft light for portraits
-  scene.add(sun, sun.target, fill, key, key.target);
+  scene.add(sun, sun.target, deep, deep.target, fill, key, key.target); // the sun first: its light is the one the shader keeps
 
   // How she is lit for a close portrait: a cool light behind, a soft warm one in front.
   const day = { sun: sun.color.clone(), sunPower: sun.intensity, fill: fill.color.clone(), fillPower: fill.intensity };
@@ -138,13 +143,19 @@ async function start() {
     air: scene.environmentIntensity,
   };
 
+  await stage('Letting the light in', 97);
+  deep.updateMatrixWorld();
+  sun.shadow.camera.updateProjectionMatrix();
+  bakeShade(renderer, scene, deep, [sun, deep, fill, key], townShade());
+  pictureMirrors(renderer, scene, phone ? 128 : 256, cullScatter);
+
   const crowd = addPeople(scene, tex, bodies, QUALITY), her = createHeroine(heroine);
   scene.add(her.group);
   her.group.traverse(o => o.layers.set(1));
-  for (const l of [sun, fill, key]) l.layers.enable(1);
+  for (const l of [sun, deep, fill, key]) l.layers.enable(1);
   scene.traverse(o => { if (o.isPointLight) { o.layers.enable(1); mood.lamps.push(o); } });
 
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.08, 900), post = createPost(renderer, { samples: QUALITY.samples, shafts: true });
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.08, 900), post = createPost(renderer, { samples: QUALITY.samples, steps: QUALITY.steps, sun: deep });
   camera.layers.enableAll();
   const audio = createAudio(), read = createControls(canvas, $('stick'), $('jump'));
 
@@ -185,6 +196,7 @@ async function start() {
     fine = on;
     post.nooks(on);
     grass.geometry.instanceCount = Math.round(QUALITY.grass * (on ? 1 : 0.4));
+    meadow.geometry.instanceCount = Math.round(QUALITY.meadow * (on ? 1 : 0.5));
     QUALITY.ratio = on ? (phone ? 2 : 1.75) : (phone ? 1.25 : 1);
     scale = 1;
     pace.hold = 3;
@@ -354,7 +366,7 @@ async function start() {
     target.multiplyScalar(blend * QUALITY.spread * 0.55).add(player.at);
     const a = Math.round(target.dot(sx) / texel) * texel, b = Math.round(target.dot(sy) / texel) * texel, c = target.dot(SUN);
     sun.target.position.set(0, 0, 0).addScaledVector(sx, a).addScaledVector(sy, b).addScaledVector(SUN, c);
-    sun.position.copy(sun.target.position).addScaledVector(SUN, 110);
+    sun.position.copy(sun.target.position).addScaledVector(SUN, 90);
   }
 
   // -- on-screen words and buttons
@@ -435,13 +447,14 @@ async function start() {
     eye.value.set(player.at.x, player.at.z);
     followSun();
     cullScatter(camera.position, fine ? 1 : 0.75);
-    grass.visible = player.at.y - heightAt(player.at.x, player.at.z) < 9;
+    turnMirrors(dt, player.at);
+    grass.visible = meadow.visible = player.at.y - heightAt(player.at.x, player.at.z) < 9;
     her.head(head);
     crowd.update(dt, player.at, head, camera, playing && !closeUp ? speak : () => {});
     if (playing) visit(dt, player.at, onFind);
     audio.update({
       river: Math.hypot(riverAt(player.at.x, player.at.z).d, Math.max(0, player.at.y - 3) * 1.5),
-      falls: Math.hypot(player.at.x - 38, player.at.z + 141),
+      falls: Math.min(...FALLS.map((f, i) => Math.hypot(player.at.x - f.x, player.at.z - f.z) * (i ? 1.5 : 1))),
       fire: Math.min(...town.fires.map(f => f.distanceTo(player.at))),
       height: player.at.y,
     });
@@ -460,7 +473,7 @@ async function start() {
     watchPace(ms);
   }
 
-  await stage('Letting the light in', 98);
+  await stage('Nearly there', 98);
   advance(0.016);
   await renderer.compileAsync(scene, camera).catch(() => {});
   $('bar').style.width = '100%';
