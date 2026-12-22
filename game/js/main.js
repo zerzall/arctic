@@ -41,7 +41,7 @@ const TEXTURES = ['bark', 'moss', 'litter', 'path', 'cliff', 'timber', 'weave', 
 const MODELS = ['fern_02', 'calathea_orbifolia_01', 'anthurium_botany_01', 'shrub_sorrel_01', 'weed_plant_02', 'shrub_04', 'rock_moss_set_01', 'dead_tree_trunk',
   'wicker_basket_01', 'wooden_crate_02', 'wooden_bucket_02', 'ceramic_vase_01', 'wooden_stool_01', 'round_wooden_table_01'];
 
-const HOUSEHOLD = ['tea_set_01', 'brass_pot_01', 'brass_vase_03', 'jug_01', 'wooden_bowl_02', 'wine_barrel_01', 'wooden_lantern_01', 'Ukulele_01', 'Rockingchair_01', 'painted_wooden_cabinet',
+const HOUSEHOLD = ['flower_gazania', 'flower_ursinia', 'flower_empodium', 'periwinkle_plant', 'tea_set_01', 'brass_pot_01', 'brass_vase_03', 'jug_01', 'wooden_bowl_02', 'wine_barrel_01', 'wooden_lantern_01', 'Ukulele_01', 'Rockingchair_01', 'painted_wooden_cabinet',
   'painted_wooden_chair_02', 'spinning_wheel_01', 'treasure_chest', 'chess_set', 'watering_can_metal_01', 'carved_wooden_elephant', 'throw_pillows_01', 'croissant', 'potted_plant_04', 'wooden_axe_02', 'vintage_suitcase']; // these come once the game is open
 
 // -- loading ------------------------------------------------------------------------

@@ -192,7 +192,8 @@ export function addFallen(scene, { count, reach }) {
 const clamp = v => Math.min(HALF - 1, Math.max(1 - HALF, v));
 
 /** Split a model file into its separate pieces, each centred on its own foot. */
-function pieces(gltf) {
+export const isFlower = name => /^(flower_|periwinkle)/.test(name);
+export function pieces(gltf) {
   const out = [];
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse(node => {
@@ -208,7 +209,7 @@ function pieces(gltf) {
   return out;
 }
 
-function leafy(material, key, stiffness) {
+export function leafy(material, key, stiffness) {
   const m = new THREE.MeshStandardMaterial({ map: material.map || null, normalMap: material.normalMap || null, roughness: 0.62, side: THREE.DoubleSide });
   return patch(m, key, shader => {
     shader.uniforms.uFeet = feet;

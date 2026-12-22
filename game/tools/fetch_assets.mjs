@@ -27,6 +27,7 @@ const MODELS = {
   shrub_sorrel_01: [1, 512], weed_plant_02: [0.4, 512], shrub_04: [0.25, 512],
   rock_moss_set_01: [0.12, 1024], dead_tree_trunk: [0.05, 1024, 0.05],
   wicker_basket_01: [0.12, 512, 0.05], ceramic_vase_01: [0.25, 512], wooden_bucket_02: [0.4, 512, 0.03],
+  flower_gazania: [0.22, 512, 0.03], flower_ursinia: [0.14, 512, 0.03], flower_empodium: [0.7, 512, 0.03], periwinkle_plant: [0.12, 512, 0.03],
   wooden_crate_02: [1, 512], wooden_stool_01: [0.3, 512, 0.03], round_wooden_table_01: [0.4, 512, 0.03],
   // household things, fetched by the game once it is running
   tea_set_01: [0.08, 512, 0.03], brass_pot_01: [0.4, 256, 0.03], brass_vase_03: [0.5, 256, 0.03],

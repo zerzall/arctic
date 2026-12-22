@@ -14,6 +14,8 @@ import { HOLY, addMosque, mosqueMaterials, turned } from './mosque.js';
 import { furnish, lintel, openRoom } from './rooms.js';
 import { addTownHall } from './townhall.js';
 import { cafe, cafeTable, posts } from './cafes.js';
+import { addGarden } from './gardens.js';
+import { isFlower, leafy, pieces } from './plants.js';
 import { dressLedges } from './mountain.js';
 import { mapBoard, shopSign, signpost } from './signs.js';
 
@@ -866,14 +868,9 @@ export function addTown(scene, tex, models, forest, quality) {
     const t = TREES.mosque, y = onTree.mosque = yard(13);
     deck(y, t, t.y, { R: rim(t), inner: 6, struts: 12, stout: 2.1, girth: mastRadius, framed: true });
     deckRail(y, t, t.y, gapsFor(t), rim(t));
-    const { tub, doorways } = addMosque(y, t, addPool);
+    const { tub, court, doorways } = addMosque(y, t, addPool);
     holyDoors = doorways;
-    for (const [x, z] of [[4.4, 12.4], [-4.4, 12.4], [4.4, 16], [-4.4, 16], [10.5, 12.5], [-10.5, 12.5], [15.5, 7], [-15.5, 7], [18, -2], [-18, -2], [16, -11], [-16, -11]]) {
-      const c = tub(x, z);
-      turned(y.timber, vec(c.x, t.y, c.z), [[0.42, 0], [0.56, 0.5], [0.6, 0.56], [0.5, 0.56], [0.3, 0.5]], 12, OAK, { tile: 0.8 });
-      for (const [h, s] of [[0.85, 0.62], [1.45, 0.5], [1.95, 0.34]]) y.bush(vec(c.x, t.y + h, c.z), s, 9, 0);
-      addSolid(c.x, c.z, 0.55, t.y - 0.5, t.y + 1.6);
-    }
+    addGarden(scene, y, court, tub, quality);
   }
 
   // -- upstairs
@@ -947,6 +944,12 @@ const farYards = [], later = {};
 export function setOut(scene, name, gltf) {
   const holder = new THREE.Group();
   if (!later[name]) return null;
+  if (isFlower(name)) { // these come as several plants in one file: each takes its turn
+    const kinds = pieces(gltf), list = later[name], material = leafy(kinds[0].material, name, 1);
+    material.alphaTest = 0.5;
+    kinds.forEach((k, i) => scatter(holder, k.geometry, material, list.filter((_, n) => n % kinds.length === i), { far: 42, cast: false }));
+    return [holder, scene];
+  }
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse(node => { if (node.isMesh) scatter(holder, node.geometry.clone().applyMatrix4(node.matrixWorld), patch(node.material.clone(), 'prop', () => {}), later[name], { far: 45, cast: true }); });
   return [holder, scene];

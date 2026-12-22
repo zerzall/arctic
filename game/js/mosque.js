@@ -711,5 +711,5 @@ export function addMosque(yard, t, pool) {
   yard.place(none);
   litHall.value.set(hall.elements[12], hall.elements[13], hall.elements[14], Math.cos(way));
   hallTurn.value = Math.sin(way);
-  return { tub: (x, z) => vec(x, 0, z).applyMatrix4(court), doorways: [{ frame: court.clone().multiply(shift(0, 0.035, GZ + 0.12)), w: GA, spring: GS }, { frame: hall.clone().multiply(shift(0, 0.02, A - 0.21)), w: 2.6, spring: 2.6 }] };
+  return { court, tub: (x, z) => vec(x, 0, z).applyMatrix4(court), doorways: [{ frame: court.clone().multiply(shift(0, 0.035, GZ + 0.12)), w: GA, spring: GS }, { frame: hall.clone().multiply(shift(0, 0.02, A - 0.21)), w: 2.6, spring: 2.6 }] };
 }
