@@ -161,6 +161,30 @@ export function dressLedges(yard) {
   for (const s of [-0.8, 0.8]) yard.timber.beam(vec(L.x + s - 1.6, UP, L.z + 1.75), vec(L.x + s - 1.6, UP + 0.4, L.z + 1.75), 0.3, 0.1, DARK);
 }
 
+/** What hangs behind the singer: evening over the great trees, painted on cloth. */
+function scenery() {
+  const c = document.createElement('canvas'), W = c.width = 1024, H = c.height = 512, g = c.getContext('2d'), rnd = random(88);
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  for (const [t, k] of [[0, '#2a1645'], [0.45, '#6d2350'], [0.72, '#c24a34'], [0.9, '#f0a13c']]) sky.addColorStop(t, k);
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 130; i++) { const x = rnd() * W, y = rnd() * H * 0.6, r = 1.5 + rnd() ** 3 * 5; g.fillStyle = `rgba(255,236,190,${0.5 + rnd() * 0.5})`; g.beginPath(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, q = k % 2 ? r * 0.35 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.fill(); }
+  const ring = front => { g.save(); g.translate(512, 195); g.rotate(-0.3); for (const [r, w, k] of [[205, 20, '#f6dca0'], [178, 9, '#d99a55'], [232, 5, '#ffeec2']]) { g.strokeStyle = k; g.lineWidth = w; g.beginPath(); g.ellipse(0, 0, r, r * 0.24, 0, front ? 0 : Math.PI, front ? Math.PI : TAU); g.stroke(); } g.restore(); };
+  ring(false);
+  g.save(); g.beginPath(); g.arc(512, 195, 122, 0, TAU); g.clip();
+  for (let y = 60; y < 330; y += 6) { const k = noise(y * 0.045, 3); g.fillStyle = k > 0.62 ? '#ffd27a' : k > 0.5 ? '#f3a548' : k > 0.36 ? '#e07f35' : '#c55a2c'; g.beginPath(); for (let x = 380; x <= 640; x += 10) g.lineTo(x, y + Math.sin(x * 0.04 + y) * 4); g.lineTo(640, y + 14); g.lineTo(380, y + 14); g.fill(); }
+  const side = g.createRadialGradient(470, 150, 40, 512, 195, 130); side.addColorStop(0, 'rgba(255,240,200,.35)'); side.addColorStop(1, 'rgba(70,10,40,.55)'); g.fillStyle = side; g.fillRect(380, 60, 270, 270);
+  g.restore(); ring(true);
+  for (const [n, low, high, k] of [[26, 400, 130, '#7c2f3c'], [18, 440, 190, '#43203f'], [11, 500, 250, '#1f1730']]) for (let i = 0; i <= n; i++) { // three rows of trees, each darker than the last
+    const x = (i + rnd() * 0.6) / n * W, h = high * (0.65 + rnd() * 0.5), w = h * 0.055, side_ = Math.abs(x - 512) / 512; g.fillStyle = k;
+    const top = low - h * (0.35 + side_ * 0.95); g.fillRect(x - w / 2, top, w, H - top);
+    for (let q = 0; q < 6; q++) { g.beginPath(); g.ellipse(x + (rnd() - 0.5) * h * 0.2, top + q * h * 0.07, h * (0.09 + q * 0.018), h * 0.045, 0, 0, TAU); g.fill(); }
+    g.fillRect(0, low + 40, W, H);
+  }
+  g.strokeStyle = '#d99a3a'; g.lineWidth = 12; g.strokeRect(9, 9, W - 18, H - 18); g.lineWidth = 3; g.strokeRect(24, 24, W - 48, H - 48);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; map.flipY = false;
+  return map;
+}
+
 export function addMountain(scene, tex, forest, quality) {
   const fine = quality.town, big = fine >= 1, rnd = random(404);
 
@@ -202,7 +226,7 @@ export function addMountain(scene, tex, forest, quality) {
   }
 
   // -- inside: everything shares the light of the same lamps
-  const hall = new Nook(909, fine), ways = new Nook(910, fine), rock = new Kit(6), tubes = new Kit(7), props = {};
+  const hall = new Nook(909, fine), ways = new Nook(910, fine), rock = new Kit(6), tubes = new Kit(7), backdrop = new Kit(8), props = {};
   ways.lamps = hall.lamps;
   for (const n of [hall, ways]) { n.prop = (name, at, size = 1, spin = rnd() * TAU) => (props[name] ||= []).push({ x: at.x, y: at.y, z: at.z, ry: spin, s: size }); n.rock = rock; }
   const { timber, cloth, stone, brass, glow } = hall, lampAt = (p, power = 1, reach = true) => { if (reach) addPool(p, power); return p; };
@@ -334,7 +358,7 @@ export function addMountain(scene, tex, forest, quality) {
   for (const [x, h] of [[from, K], [from - 0.34, F + rise / 2]]) { timber.beam(vec(X + x + 0.02, h - 0.09, Z - half), vec(X + x + 0.02, h - 0.09, Z + half), 0.05, 0.19, DARK); if (h < K) timber.plank(vec(X + from, h, Z + half), vec(X + from, h, Z - half), vec(X + x, h, Z - half), vec(X + x, h, Z + half), 0.05, OAK); }
   for (const s of [-1, 1]) timber.beam(vec(X + from, K - 0.17, Z + s * half), vec(X + reachAt(s * half), K - 0.17, Z + s * half), 0.06, 0.34, DARK);
   { // four carved posts and a beam with the name, where one steps up
-    for (const z of [-7.4, -2.6, 2.6, 7.4]) { timber.pole([vec(X + from + 0.2, F, Z + z), vec(X + from + 0.2, F + 4.1, Z + z)], [0.2, 0.15], 10, POST); for (const h of [0.7, 3.5]) turn(brass, vec(X + from + 0.2, F + h, Z + z), [[0.18, -0.05], [0.225, 0], [0.18, 0.05]], 12, BRASS); addSolid(X + from + 0.2, Z + z, 0.24, F - 1, F + 4); hang(vec(X + from - 0.15, F + 3.9, Z + z), 0.2, 0.35, 1.6); }
+    for (const z of [-7.4, -2.6, 2.6, 7.4]) { timber.pole([vec(X + from + 0.2, F, Z + z), vec(X + from + 0.2, F + 4.1, Z + z)], [0.2, 0.15], 10, POST); for (const h of [0.7, 3.5]) turn(brass, vec(X + from + 0.2, F + h, Z + z), [[0.2, -0.05], [0.25, 0], [0.2, 0.05]], 20, BRASS); addSolid(X + from + 0.2, Z + z, 0.24, F - 1, F + 4); hang(vec(X + from - 0.15, F + 3.9, Z + z), 0.2, 0.35, 1.6); }
     timber.beam(vec(X + from + 0.2, F + 4.2, Z - 7.9), vec(X + from + 0.2, F + 4.2, Z + 7.9), 0.24, 0.24, OAK);
     shopSign(hall, vec(X + from + 0.1, F + 3.95, Z), vec(0, 0, 1), 'The Singing Stone', { high: 0.36, back: 'Emberdeep Market' });
     for (const [a, b] of [[-7.4, -2.6], [2.6, 7.4]]) cloth.sheet((u, v) => vec(X + from + 0.2 + 0.03 * Math.sin(u * 30), F + 4.08 - v * (0.35 + 0.42 * (2 * u - 1) ** 2), Z + mix(a, b, u)), 40, 5, RUST, { trim: (u, v) => (v > 0.86 ? OCHRE : null) });
@@ -348,7 +372,7 @@ export function addMountain(scene, tex, forest, quality) {
     const wide = 3.7, bx = X + reachAt(3.4) - 0.9;
     for (const s of [-1, 1]) { timber.pole([vec(bx, S, Z + s * (wide + 0.25)), vec(bx, S + 3.9, Z + s * (wide + 0.25))], [0.13, 0.1], 9, POST); addSolid(bx, Z + s * (wide + 0.25), 0.18, F - 1, F + 5); cloth.sheet((u, v) => vec(bx - 0.12 + 0.07 * Math.sin(u * 26), S + 3.75 - v * 3.7, Z + s * (wide + 0.1 - u * mix(1.1, v < 0.6 ? 0.5 : 0.75, smooth(0, 0.6, v)))), 22, 8, RUST, { trim: (u, v) => (v > 0.95 || u > 0.94 ? OCHRE : null) }); }
     timber.pole([vec(bx, S + 3.8, Z - wide - 0.5), vec(bx, S + 3.8, Z + wide + 0.5)], 0.07, 7, OAK);
-    cloth.sheet((u, v) => vec(bx + 0.12 + 0.03 * Math.sin(u * 20), S + 3.75 - v * 3.7, Z + (u - 0.5) * 2 * wide), big ? 170 : 110, big ? 90 : 60, PLUM, { trim: (u, v) => { const x = (u - 0.5) * 7.4, y = (0.42 - v) * 3.7, r = Math.hypot(x, y), ring = Math.hypot(x * 0.95 + y * 0.3, (y - x * 0.3) * 3.6); return r < 0.75 ? [0.95, 0.5 + 0.14 * Math.sin(y * 18), 0.2] : ring > 1.15 && ring < 1.5 ? [0.95, 0.8, 0.5] : noise(u * 90, v * 60) > 0.9 ? CREAM : v > 0.86 ? dim(TEAL, 1.6) : null; } });
+    backdrop.sheet((u, v) => vec(bx + 0.12 + 0.03 * Math.sin(u * 20), S + 3.75 - v * 3.7, Z + (u - 0.5) * 2 * wide), 60, 4, [1, 1, 1], { uv: [1, 1], tile: 1 });
     for (const z of [-2.2, 0, 2.2]) hang(vec(x0 + 1.0, S + 4.6, Z + z), 0.22, 0.5, 2.2, [1, 0.7, 0.42], 1.0);
     hall.shine(vec(x0 + 1.4, S + 2.5, Z), 1.6, [1, 0.62, 0.4], false);
   }
@@ -388,7 +412,7 @@ export function addMountain(scene, tex, forest, quality) {
       timber.pole([p(1.13, 0.12), p(1.36, 0.26), p(1.32, 0.5), p(1.42, 0.74), p(1.56, 0.96), p(1.52, 1.08)], [0.05, 0.055, 0.05, 0.05, 0.055, 0.03], 9, [1.5, 0.75, 0.4]);
       for (let k = 0; k < 15; k++) { const q = (k + 0.5) / 15; brass.pole([p(mix(0.28, 1.08, 1 - q) , mix(0.2, 0.14, 1 - q) + 0.05 * q), p(mix(1.3, 1.5, q), mix(0.24, 0.92, q))], 0.0035, 4, k % 7 ? CREAM : RUST); }
     } else {
-      const keep = timber.at.clone(), m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, 0, 0.3)).setPosition(-0.1, 0.83, 0.23); for (const k of [timber, brass]) k.at.multiply(m);
+      const keep = timber.at.clone(), m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, 0, 0.3)).setPosition(-0.08, 0.84, 0.21); for (const k of [timber, brass]) k.at.multiply(m);
       timber.add(new THREE.SphereGeometry(1, 20, 14), new THREE.Matrix4().makeScale(0.25, 0.185, 0.1), [1.6, 0.85, 0.45], 0.4);
       timber.add(new THREE.CylinderGeometry(0.05, 0.05, 0.004, 18), new THREE.Matrix4().makeRotationX(TAU / 4).setPosition(0.03, 0, 0.1), [0.12, 0.08, 0.05], 0.4);
       timber.beam(vec(0.2, 0, 0.055), vec(0.68, 0, 0.06), 0.03, 0.05, DARK); timber.beam(vec(0.67, 0, 0.06), vec(0.82, 0, 0.0), 0.02, 0.075, OAK);
@@ -472,6 +496,7 @@ export function addMountain(scene, tex, forest, quality) {
   const materials = nookMaterials(tex), inner = new THREE.Group(), near = new THREE.Group();
   const walls = new THREE.Mesh(hall.bake(rock, shade), own('cave', opening([piece(WAYS.door, 4, 2), piece(WAYS.passage, 0, 0, 1)]))), pipes = new THREE.Mesh(hall.bake(tubes, shade), own('tube', opening([piece(WAYS.crawl, 0), piece(WAYS.crawl, 1)])));
   delete hall.rock; delete ways.rock;
+  { const m = ownMaterial(new THREE.MeshStandardMaterial({ map: scenery(), side: THREE.DoubleSide, roughness: 1 }), 'scenery'), o = new THREE.Mesh(hall.bake(backdrop, shade), m); o.matrixAutoUpdate = false; inner.add(o); }
   hall.build(materials, shade, inner); ways.build(materials, shade, near);
   for (const [o, g] of [[walls, inner], [pipes, near]]) { o.matrixAutoUpdate = false; g.add(o); }
 
@@ -497,9 +522,9 @@ export function addMountain(scene, tex, forest, quality) {
     inner.add(pool, beam, sky);
   }
   scene.add(inner, near);
-  guests.push({ group: inner, wants: props, dress(geometry, material, list) {
+  guests.push({ group: inner, wants: props, dress(geometry, material, list, name) {
     const mesh = new THREE.InstancedMesh(geometry, ownMaterial(material, 'prop'), list.length), lit = new Float32Array(list.length * 4);
-    material.color.multiplyScalar(1.7);
+    if (/table/.test(name)) { material.map = tex.timber; material.color.setRGB(1.5, 0.95, 0.6); material.metalness = 0; material.metalnessMap = null; } else material.color.multiplyScalar(1.5);
     list.forEach((it, i) => lit.set([...hall.lightAt(it.x, it.y + 0.4, it.z), shade(it.x, it.y, it.z, 1)], i * 4));
     geometry.setAttribute('lit', new THREE.InstancedBufferAttribute(lit, 4));
     return mesh;

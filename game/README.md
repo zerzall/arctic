@@ -7,7 +7,9 @@ to you. The town has second and third floors and seventeen furnished houses to w
 Library fills the thickest tree of all: aisles, two galleries, a balcony and a secret. Down in the
 valley, winding paths lead through hollow trees, a fallen giant, a wood of glowing mushrooms and a
 field of paper lanterns. High in the town, a hole in a trunk draws you in and lifts you through the tree,
-past a hidden room, to a nest above the clouds. There are nineteen places to find. It is evening when you arrive; the sun and moon button turns it to day and back.
+past a hidden room, to a nest above the clouds. A long bridge leads to
+Emberdeep, a town inside the mountain, with a market, coffee and a cantina where a band plays. Signposts show the way. There are
+twenty-four places to find. It is evening when you arrive; the sun and moon button turns it to day and back.
 
 It is an original world with its own name, characters, places, look and music. It is
 separate from the PDF editor in the rest of this repository and shares no code with it.
@@ -45,6 +47,10 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `lift.js`: the lift from the loft up above the clouds, and the glass bridge between two walls of water to the mosque's gate.
 - `gates.js`: the mosque's carved doors, which open as she walks up.
 - `mosque.js`: the mosque on its own tree: gate, court, terrace, arcade, hall with its ring of columns and minarets, its carved wood (drawn in code), and the writing on it (real verses: read the note at the top before changing it).
+- `gardens.js`: the garden round the mosque, and its butterflies.
+- `townhall.js`, `cafes.js`: the town hall and the coffee shops. `signs.js`: signposts, shop names and painted maps.
+- `deep.js`: the mountain, its cave and the ways through it as plain numbers. `mountain.js` builds them. `song.js`: the tune the band plays,
+  which the sound, the players' hands and the singer's lips all follow.
 - `light.js`: the great trees' shade over the whole valley, drawn once, and the gaps in the canopy that let the sun in; and the map of where lanterns shine.
 - `cloth.js`: folds for Tamsin's running clothes and the townspeople's clothes.
 - `shading.js`: the shared sunlight and haze. `post.js`: contact shadows, bloom, sun shafts, colour, portrait lens.

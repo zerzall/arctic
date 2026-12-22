@@ -467,7 +467,7 @@ export function placeModel(name, gltf) {
     if (!list) continue;
     const holder = new THREE.Group();
     for (const [geometry, material] of pieces) {
-      const mesh = r.dress ? r.dress(geometry.clone(), material.clone(), list) : new THREE.InstancedMesh(geometry, roomLit(material.clone(), 'prop', r.lamp), list.length);
+      const mesh = r.dress ? r.dress(geometry.clone(), material.clone(), list, name) : new THREE.InstancedMesh(geometry, roomLit(material.clone(), 'prop', r.lamp), list.length);
       list.forEach((it, i) => mesh.setMatrixAt(i, m.compose(vec(it.x, it.y, it.z), q.setFromAxisAngle(up, it.ry), vec(it.s, it.s, it.s))));
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;

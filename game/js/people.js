@@ -79,7 +79,7 @@ function route(...stops) {
   return points;
 }
 
-const REST = { stand: {}, sit: { sit: 1, L: [30, 9, 46, 1], R: [26, 11, 50, 1] }, rail: { bow: 17, L: [56, 14, 34, 1], R: [52, 16, 40, 1] }, tend: { bow: 25 }, read: { sit: 1, floor: 1, bow: 13, L: [27, 5, 52, 1], R: [27, 5, 52, 1] }, watch: { sit: 1, L: [26, 7, 44, 1], R: [24, 9, 46, 1] }, harp: { sit: 1, L: [62, 6, 40, 1], R: [58, -14, 52, 1] }, drums: { sit: 1, bow: 6, L: [34, 12, 62, 1], R: [34, 12, 62, 1] }, lute: { sit: 1, L: [44, 34, 74, 1], R: [16, 24, 92, 1] }, sing: { L: [20, 14, 50, 1], R: [24, 14, 60, 1] }, serve: { L: [22, 10, 62, 1], R: [20, 12, 66, 1] } };
+const REST = { stand: {}, sit: { sit: 1, L: [30, 9, 46, 1], R: [26, 11, 50, 1] }, rail: { bow: 17, L: [56, 14, 34, 1], R: [52, 16, 40, 1] }, tend: { bow: 25 }, read: { sit: 1, floor: 1, bow: 13, L: [27, 5, 52, 1], R: [27, 5, 52, 1] }, watch: { sit: 1, L: [26, 7, 44, 1], R: [24, 9, 46, 1] }, harp: { sit: 1, L: [62, 6, 40, 1], R: [58, -14, 52, 1] }, drums: { sit: 1, bow: 6, L: [34, 12, 62, 1], R: [34, 12, 62, 1] }, lute: { sit: 1, L: [70, 26, 66, 1], R: [10, 18, 98, 1] }, sing: { L: [20, 14, 50, 1], R: [24, 14, 60, 1] }, serve: { L: [22, 10, 62, 1], R: [20, 12, 66, 1] } };
 
 /** Those who sit and read in the mosque. Only one looks up to greet whoever comes in. */
 const readers = () => [['Yusuf', 'osk', 'yusuf'], ['Karim', 'dorrin', 'karim', ['Peace be upon you. Come in, there is always room.', 'Listen a while, if you like. The words carry well under the dome.', 'The Lantern Gate is never shut. That was the first thing we agreed on.']], ['Idris', 'teo', 'idris'], ['Amina', 'maren', 'amina']]
