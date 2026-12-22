@@ -6,7 +6,7 @@ import { OLD } from './old.js';
 import { CLOSE_GLSL, NOISE_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 import { fields, scatter } from './scatter.js';
-import { barkNear } from './forest.js';
+import { allBarks, barkNear } from './forest.js';
 
 const TAU = Math.PI * 2;
 export const eye = { value: new THREE.Vector2() };
@@ -248,8 +248,8 @@ export function addPlants(scene, models, quality) {
   const damp = (x, z) => riverAt(x, z).d < 16;
   const soil = (x, z, path, gap) => heightAt(x, z) > 0.32 && pathAt(x, z) > path && slopeAt(x, z) < 0.7 && kept(x, z) && free(x, z, gap);
 
-  const grow = (file, spots, { size, far, tint, stiffness = 1, cast = false }) => {
-    const kinds = pieces(models[file]), material = leafy(kinds[0].material, file, stiffness), sets = kinds.map(() => []);
+  const grow = (file, spots, { size, far, tint, stiffness = 1, cast = false, light = false }) => {
+    const all = pieces(models[file]), kinds = light ? all.filter(k => k.geometry.index.count < 2700) : all, material = leafy(kinds[0].material, file, stiffness), sets = kinds.map(() => []);
     for (const s of spots) {
       const k = Math.floor(rnd() * kinds.length), scale = size[0] + rnd() * (size[1] - size[0]);
       sets[k].push({ ...s, y: heightAt(s.x, s.z) - 0.03, ry: rnd() * TAU, s: scale, tilt: (rnd() - 0.5) * 0.16, colour: tint() });
@@ -270,6 +270,21 @@ export function addPlants(scene, models, quality) {
     { size: [1.0, 2.0], far: 42, tint: () => hsl(0.22 + rnd() * 0.1, 0.45, 0.68) });
   grow('shrub_04', place(170 * q, (x, z) => soil(x, z, 3, 0.4)),
     { size: [1.1, 2.4], far: 85, tint: () => hsl(0.3 + rnd() * 0.14, 0.35, 0.62), cast: true, stiffness: 0.5 });
+
+  // At the feet of the great trees, where the grass gives up: ferns and low leaves close against the bark and between the roots.
+  const feet = [[], [], []];
+  for (const t of [...allBarks(), ...Object.values(OLD)]) {
+    if (!t.skin) continue;
+    const floor = heightAt(t.x, t.z), n = Math.round(t.r * 17 * q);
+    for (let i = 0; i < n; i++) {
+      const a = (i + rnd()) / n * TAU, out = rnd() ** 2 * 2.8, d = t.skin(a, floor + 0.4) + 0.2 + out, x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
+      if (fbm(x * 0.21 + 14, z * 0.21, 2) < 0.42 || heightAt(x, z) < 0.3 || pathAt(x, z) < 1.4 || slopeAt(x, z) > 0.9 || !kept(x, z)) continue;
+      feet[rnd() < 0.42 ? 0 : rnd() < 0.6 ? 1 : 2].push({ x, z });
+    }
+  }
+  grow('fern_02', feet[0], { size: [0.8, 1.9], light: true, far: q >= 1 ? 48 : 30, tint: () => hsl(0.25 + rnd() * 0.1, 0.48, 0.62 + rnd() * 0.16) });
+  grow('shrub_sorrel_01', feet[1], { size: [1.4, 2.6], far: 32, light: true, tint: () => hsl(0.27 + rnd() * 0.13, 0.42, 0.72) });
+  grow('weed_plant_02', feet[2], { size: [0.9, 1.7], far: 36, light: true, tint: () => hsl(0.22 + rnd() * 0.1, 0.45, 0.68) });
 
   // The banks: ferns and broad leaves crowd down to the water, with reeds standing at its edge.
   const bank = (x, z, a, b) => { const r = riverAt(x, z); return r.d > a && r.d < b && pathAt(x, z) > 1.8 && heightAt(x, z) > 0.12 && slopeAt(x, z) < 1 && kept(x, z) && free(x, z, -0.2); };

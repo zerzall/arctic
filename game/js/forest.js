@@ -7,7 +7,7 @@ import { LEDGE, ROCK } from './deep.js';
 import { HOUSES, LIFT, MAST, TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
 import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, byHour, patch, time } from './shading.js';
 import { barkShade, leafShade } from './light.js';
-import { scatter, scatterTrees } from './scatter.js';
+import { scatter, scatterTrees, watch } from './scatter.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 
 const TAU = Math.PI * 2;
@@ -132,7 +132,7 @@ function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: 
         points.push(vec(Math.cos(a) * d, r * 0.3 * (1 - s) ** 2 + r * 0.05 * Math.sin(s * 9 + wave) - 0.1 - s ** 3 * r * 0.22, Math.sin(a) * d));
         radii.push(r * mix(0.17, 0.045, s ** 0.8) * f.out);
       }
-      parts.push(limb(points, radii, detail > 1 ? 8 : 5));
+      if (r < 4) parts.push(limb(points, radii, detail > 1 ? 8 : 5)); // those of the great trees follow the ground: see addRoots
     }
   }
   // Ivy: strips of leaves that cling to the bark, climbing from the ground.
@@ -235,9 +235,9 @@ function crownOf(tree, cards, seed, { ivy = true, kind = 2, deep = 1, lite = fal
     }
   }
   if (ivy && !lite) for (const { a, y, wide, tall } of tree.climbers) {
-    const base = out.count, across = 4, high = 7;
+    const base = out.count, across = 6, high = 8, ragged = [0, 1].map(() => Array.from({ length: across + 1 }, () => rnd())), bow = rnd() * TAU; // no two strands start or end together
     for (let j = 0; j <= high; j++) for (let i = 0; i <= across; i++) {
-      const s = i / across, b = a + (s - 0.5) * wide * 2 * (1 - 0.2 * j / high), q = tree.on(b, y + tall * j / high, 0.1 + 0.05 * (i % 2));
+      const s = i / across, f = j / high, b = a + (s - 0.5) * wide * 2 * (1.1 - 0.45 * f) + Math.sin(bow + f * 3.4) * wide * 0.4 * f, q = tree.on(b, y + (y > 0 ? (1 - f) * (ragged[0][i] - 0.5) * tall * 0.7 : 0) + tall * f * (0.62 + 0.62 * ragged[1][i]), 0.1 + 0.05 * (i % 2));
       n.set(Math.cos(b), 0.35, Math.sin(b)).normalize();
       out.point(q, n, 3, s, j / high, 0.02, 0.85);
     }
@@ -581,6 +581,13 @@ export function addForest(scene, tex, quality) {
     if (s > 1.1) addSolid(x, z, s * 0.5, -Infinity, heightAt(x, z) + s * 1.6);
     n++;
   }
+  // More of it, lower, gathers where the great trunks go into the ground.
+  { const r = random(929);
+    for (const t of [...barks, ...Object.values(OLD)]) for (let i = 0, n = Math.round(t.r * (sides > 40 ? 5 : 2.5)); i < n; i++) {
+      const a = (i + r()) / n * TAU, s = 0.42 + r() ** 2 * 0.6, d = t.skin(a, heightAt(t.x, t.z) + 0.4) + s * (0.25 + r() ** 2 * 1.8), x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
+      if (fbm(x * 0.17 + 31, z * 0.17, 2) < 0.4 || heightAt(x, z) < 0.35 || pathAt(x, z) < 1.7 + s || slopeAt(x, z) > 1.2 || Object.values(PLACES).some(p => Math.hypot(p.x - x, p.z - z) < p.r * 0.7)) continue;
+      beds[Math.floor(r() * beds.length)].push({ x, y: heightAt(x, z) - 0.16 * s, z, ry: r() * TAU, s, sy: s * (0.7 + r() * 0.5), colour: r() < 0.08 ? new THREE.Color(1.5, 0.72, 0.34) : new THREE.Color().setHSL(0.21 + r() * 0.2, 0.42, 0.6 + r() * 0.24) });
+    } }
   mounds.forEach((g, i) => scatter(scene, g, leaves, beds[i], { cast: quality.plantShadows, far: 190, cell: 80 }));
 
   // Vines over the edges of the valley's cliffs.
@@ -635,8 +642,46 @@ export function addForest(scene, tex, quality) {
   scatter(scene, far.trunk, bark, bare(ring), { cell: 130, receive: false });
   scatter(scene, crownOf(far, Math.ceil(cards * 0.6), 61, { ivy: false }), leaves, ring, { cell: 130, receive: false });
 
+  addRoots(scene, bark, sides > 40);
   hangLanterns(scene, rnd, sets.giants.flat().map(t => [giants[t.kind], t]), [elder, elderAt]);
   return { bark, leaves, giants: sets.giants.flat(), elder: elderAt };
+}
+
+/** Roots of the great trees: they leave the foot at its fins, snake over the ground as it lies, fork, and dive under it; under the paths too. */
+function addRoots(scene, bark, fine) {
+  const rnd = random(515), cells = new Map();
+  for (const t of [...barks, ...Object.values(OLD).map(o => ({ x: o.x, z: o.z, r: o.r, skin: o.skin }))]) {
+    const floor = heightAt(t.x, t.z), n = 60, out = Array.from({ length: n }, (_, i) => t.skin(i / n * TAU, floor + 0.9)), key = `${Math.floor(t.x / 60)},${Math.floor(t.z / 60)}`;
+    if (!cells.has(key)) cells.set(key, []);
+    const starts = [];
+    for (let i = 0; i < n; i++) {
+      const fin = [1, 2, 3].every(k => out[i] >= out[(i + k) % n] && out[i] > out[(i + n - k) % n]);
+      if (fin) starts.push([i, 1]); else if (rnd() < 1.1 / t.r * (fine ? 1 : 0.5)) starts.push([i, 0.55]);
+    }
+    for (const [i, big] of starts) for (let fork = 0; fork < (big === 1 && fine ? 3 : 1); fork++) {
+      const steps = fine ? 11 : 6, a0 = (i + (fork ? (rnd() - 0.5) * 3 : 0)) / n * TAU, girth = big * (0.3 + 0.045 * t.r) * (fork ? 0.5 + rnd() * 0.25 : 0.85 + rnd() * 0.3), long = (3.2 + rnd() * 3.4 + t.r * 0.35) * (0.55 + 0.45 * big) * (fork ? 0.8 : 1);
+      let a = a0 + (fork ? (fork === 1 ? 0.4 : -0.4) : 0) + (rnd() - 0.5) * 0.4, d = t.skin(a0, floor + 0.9) - girth * 1.3, x = t.x + Math.cos(a0) * d, z = t.z + Math.sin(a0) * d;
+      const bend = rnd() * TAU, points = [], radii = [];
+      for (let k = 0; k <= steps; k++) {
+        const s = k / steps, thick = girth * mix(1, 0.2, s ** 0.75), under = smooth(2.7, 1.5, pathAt(x, z)) * (0.5 + girth);
+        points.push(vec(x, heightAt(x, z) + thick * (0.45 - 1.6 * s ** 4 + 0.35 * Math.sin(bend + s * 11) * s) + girth * 0.9 * (1 - s) ** 4 - under, z));
+        radii.push(thick);
+        if (k && thick > 0.4 && under < 0.01) addSolid(x, z, thick * 0.7, -Infinity, heightAt(x, z) + 1.2); // round them, or over them with a jump
+        a += Math.sin(bend + s * 8) * 0.3;
+        x += Math.cos(a) * long / steps; z += Math.sin(a) * long / steps;
+      }
+      cells.get(key).push(limb(points, radii, fine ? 8 : 5));
+    }
+  }
+  for (const list of cells.values()) {
+    if (!list.length) continue;
+    const mesh = new THREE.Mesh(mergeGeometries(list), bark);
+    mesh.castShadow = fine;
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    scene.add(mesh);
+    watch(mesh, fine ? 110 : 70);
+  }
 }
 
 /** Shelf fungi: cream and amber half-moons stepping up the trunks near the paths. */

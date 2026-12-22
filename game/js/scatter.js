@@ -38,6 +38,12 @@ export function scatter(scene, geometry, material, items, { far = 1e9, cast = fa
     if (far < 1e8) groups.push({ mesh, far, centre: box.getCenter(new THREE.Vector3()), radius: box.getSize(new THREE.Vector3()).length() / 2 });
   }
 }
+/** Leave a mesh out of the picture when it is further than `far` metres. */
+export function watch(mesh, far) {
+  mesh.geometry.computeBoundingSphere();
+  const { center, radius } = mesh.geometry.boundingSphere;
+  groups.push({ mesh, far, centre: center.clone(), radius });
+}
 const white = new THREE.Color(1, 1, 1);
 
 /** Fields of grass, asked before each picture which of their squares to draw. */
