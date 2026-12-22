@@ -3,7 +3,7 @@
 import { heightAt, mix } from './world.js';
 
 const TAU = Math.PI * 2;
-export const WIDER = 2.4;        // everything on the decks was laid out for thinner trunks; this moves it outward
+export const WIDER = 5.4;        // everything on the decks was laid out for thinner trunks; this moves it outward
 export const DECK = 10.4 + WIDER; // corner to middle of a deck, metres
 export const WALK = DECK - 0.5;         // how far out feet may go
 export const RAIL = 0.32;        // how far inside an edge the railing stops you
@@ -12,14 +12,14 @@ export const BRIDGE = 1.15;      // half a bridge's width
 
 // Five great trees in a ring round the glade. The southern one is a stump: ships land on it.
 export const TREES = {
-  pad: { x: 46, z: 152, y: 34, stump: true },
-  garden: { x: 82, z: 136, y: 35.4 },
-  loft: { x: 82, z: 92, y: 38.4 },
-  stair: { x: 15, z: 88, y: 37.4 },
-  hearth: { x: 8, z: 128, y: 35.8 },
+  pad: { x: 46, z: 154, y: 34, stump: true },
+  garden: { x: 88, z: 139, y: 35.4 },
+  loft: { x: 88, z: 88, y: 38.4 },
+  stair: { x: 10, z: 84, y: 37.4 },
+  hearth: { x: 1, z: 130, y: 35.8 },
 };
 /** The town's trees: how thick at the foot, how tall, and the trunk's radius at a height. */
-export const TRUNK = { r: 7.1, height: 212 };
+export const TRUNK = { r: 10, height: 290 };
 export const trunkRadius = y => TRUNK.r * (0.34 + 0.66 * Math.pow(1 - Math.min(1, y / TRUNK.height), 1.15)) * 1.06;
 export const BRIDGES = [['pad', 'garden', 1.9], ['garden', 'loft', 2.2], ['loft', 'stair', 3.4], ['stair', 'hearth', 1.9], ['hearth', 'pad', 2.3]]
   .map(([a, b, sag]) => {

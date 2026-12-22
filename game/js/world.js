@@ -94,8 +94,8 @@ export const FALLS = [ // where water comes over the valley's wall: the way it r
 export const PATHS = [
   curve([[45, 112], [32, 82], [28, 48], [10, 18], [-8, 9], [-26, 0], [-62, -24], [-98, -48]]),
   curve([[28, 48], [43, 36], [54, 8], [58, -44], [60, -88], [52, -113]]),
-  curve([[54, 8], [74, 16], [91, 18]]),
-  curve([[36.5, 93], [31, 95.5], [25.5, 94]]), // to the foot of the town's ramp
+  curve([[54, 8], [70, 15], [83, 16]]),
+  curve([[36.5, 93], [31, 90.5], [26.6, 88.4], [25.6, 90.4]]), // to the foot of the town's ramp
 ];
 
 function toCurve(line, x, z) {
@@ -137,6 +137,7 @@ function shape(x, z, river, path) {
   h = mix(h, 5.6 + (h - 3) * 0.1, 1 - smooth(9, 34, near(PLACES.stones, x, z)));
   h = mix(h, 2.7 + (h - 3) * 0.08, 1 - smooth(12, 30, near(PLACES.landing, x, z)));
   h = mix(h, 3.6 + (h - 3) * 0.2, 1 - smooth(10, 28, near(PLACES.elder, x, z)));
+  h = mix(h, 3 + (h - 3) * 0.1, 1 - smooth(6, 16, Math.hypot(x - 25.5, z - 92))); // where the town's ramp comes down
   h -= (1 - smooth(0.4, 2.2, path)) * 0.12;
 
   // Valley walls close the edges; the falls spill over the northern one.

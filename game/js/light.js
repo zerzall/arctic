@@ -89,14 +89,14 @@ export function installSun() {
 export function farSun(size) {
   const l = new THREE.DirectionalLight(0x000000, 1), c = l.shadow.camera;
   l.castShadow = true;
-  l.position.copy(SUN).multiplyScalar(420);
+  l.position.copy(SUN).multiplyScalar(520);
   l.shadow.mapSize.set(size, Math.round(size * 0.72));
   l.shadow.autoUpdate = false;
   l.shadow.bias = -0.0011;
   l.shadow.normalBias = 0.25;
   l.shadow.radius = 1.6;
   const wide = HALF * (Math.abs(SUN.x) + Math.abs(SUN.z)) / Math.hypot(SUN.x, SUN.z) + 4;
-  Object.assign(c, { left: -wide, right: wide, bottom: -wide * SUN.y - 4, top: wide * SUN.y + 52, near: 60, far: 800 });
+  Object.assign(c, { left: -wide, right: wide, bottom: -wide * SUN.y - 4, top: wide * SUN.y + 52, near: 60, far: 900 });
   c.updateProjectionMatrix();
   c.layers.enableAll();
   return l;

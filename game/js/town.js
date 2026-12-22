@@ -643,19 +643,19 @@ function finishYards(scene, yards, mats, models, forest) {
 /** Homes no path leads to: on giants all through the wood, so the lights go on into the haze. */
 function farHomes(scene, mats, forest, fine) {
   const rnd = random(515), items = [];
-  const y = new Yard(31, Math.min(fine, 0.75)), trunk = 2.8;
+  const y = new Yard(31, Math.min(fine, 0.75)), trunk = 3.8;
   y.halos.length = 0;
   const lampCount = lamps.length;
   // One treehouse, built once: a small deck, two homes, a few lanterns.
-  const R = 5.9;
+  const R = 7;
   y.timber.lathe([[trunk * 0.6, -0.12], [R, -0.14], [R, 0], [trunk * 0.6, 0.0]], 18, OAK, { tile: 1.4 });
-  for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; y.timber.pole([vec(Math.cos(a) * 2.4, -3, Math.sin(a) * 2.4), vec(Math.cos(a) * (R - 0.4), -0.1, Math.sin(a) * (R - 0.4))], 0.13, 4, POST); }
+  for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; y.timber.pole([vec(Math.cos(a) * 3.3, -3, Math.sin(a) * 3.3), vec(Math.cos(a) * (R - 0.4), -0.1, Math.sin(a) * (R - 0.4))], 0.13, 4, POST); }
   const loop = (h, r) => y.timber.pole(Array.from({ length: 18 }, (_, k) => vec(Math.cos(k / 18 * TAU) * (R - 0.08), h, Math.sin(k / 18 * TAU) * (R - 0.08))), r, 4, OAK, { closed: true });
   loop(1, 0.05);
   loop(0.55, 0.025);
   for (let k = 0; k < 18; k++) { const a = k / 18 * TAU; y.timber.pole([vec(Math.cos(a) * (R - 0.08), 0, Math.sin(a) * (R - 0.08)), vec(Math.cos(a) * (R - 0.08), 1.04, Math.sin(a) * (R - 0.08))], 0.045, 4, POST); }
   for (const [a, r, f] of [[0.4, 1.55, 0], [2.7, 1.3, 1.4]]) {
-    y.place(new THREE.Matrix4().makeRotationY(-a - Math.PI / 2).setPosition(Math.cos(a) * 4.9, f, Math.sin(a) * 4.9));
+    y.place(new THREE.Matrix4().makeRotationY(-a - Math.PI / 2).setPosition(Math.cos(a) * 5.9, f, Math.sin(a) * 5.9));
     home(y, r, { simple: true, windows: [1.3, -1.3, 2.4, -2.4, 3.14] });
   }
   y.place(new THREE.Matrix4());
@@ -672,7 +672,7 @@ function farHomes(scene, mats, forest, fine) {
   }
   // The Elder Tree wears a crown of them.
   const e = forest.elder;
-  for (let k = 0; k < 5; k++) { const a = k * 1.32 + 0.6, r = 10; items.push({ x: e.x + Math.cos(a) * r, y: e.y + 19 + k * 4.4, z: e.z + Math.sin(a) * r, ry: a, s: 1.05 }); }
+  for (let k = 0; k < 5; k++) { const a = k * 1.32 + 0.6, r = 13; items.push({ x: e.x + Math.cos(a) * r, y: e.y + 19 + k * 4.4, z: e.z + Math.sin(a) * r, ry: a, s: 1.05 }); }
   for (const k of ['timber', 'weave', 'glow']) scatter(scene, y[k].geometry(), mats[k], items, { cell: 90, cast: k !== 'glow' && fine > 0.8 });
   const m = new THREE.Matrix4(), q = new THREE.Quaternion();
   farYards.push({ halos: items.flatMap(i => y.halos.map(h => h.clone().applyMatrix4(m.compose(vec(i.x, i.y, i.z), q.setFromAxisAngle(vec(0, 1, 0), i.ry), vec(i.s, i.s, i.s))))) });
