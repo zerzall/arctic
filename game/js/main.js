@@ -7,12 +7,14 @@ import { bakeShade, farSun, installSun, layOpenings, paintLamps, townShade } fro
 import { addSky } from './sky.js';
 import { addForest, lamps } from './forest.js';
 import { addTerrain, paintGround } from './terrain.js';
-import { addGrass, addPlants, addSpores, eye, feet } from './plants.js';
+import { addFallen, addGrass, addPlants, addSpores, eye, feet } from './plants.js';
 import { cullScatter } from './scatter.js';
-import { addWater, pictureMirrors, turnMirrors } from './water.js';
+import { addFalling, addMist } from './air.js';
+import { addWater, pictureMirrors, seen, turnMirrors } from './water.js';
 import { addPlaces, crossesRail, footing, layDeck } from './places.js';
-import { DECK, RAIL, STEP, TREES, deckAt, houseAt, keepOut, layRamp, walled } from './decks.js';
+import { DECK, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled } from './decks.js';
 import { boxed, inWood, keepHollow, keepOffBoxes } from './hollows.js';
+import { RISE, hollowGap } from './old.js';
 import { addAncients } from './ancients.js';
 import { addHalos } from './nook.js';
 import { addRise, createRide } from './rise.js';
@@ -124,8 +126,11 @@ async function start() {
   addTerrain(scene, tex);
   const grass = addGrass(scene, { count: QUALITY.grass, reach: QUALITY.grassReach });
   const meadow = addGrass(scene, { count: QUALITY.meadow, reach: QUALITY.meadowReach, blades: 4, from: QUALITY.grassReach * 0.72, broad: 3.4 });
-  addWater(scene);
+  const fallen = addFallen(scene, phone ? { count: 6000, reach: 11 } : { count: 26000, reach: 18 });
+  addWater(scene, phone ? 13 : 26);
   addSpores(scene, QUALITY.spores);
+  addMist(scene, phone ? 45 : 90, seen);
+  const falling = addFalling(scene, phone ? 60 : 170);
   addBirds(scene);
 
   const sun = new THREE.DirectionalLight(new THREE.Color(1, 0.82, 0.58), 5.6);
@@ -156,6 +161,7 @@ async function start() {
       sun.color.copy(day.sun).lerp(coolBack, k);
       sun.intensity = mix(day.sunPower, 5.2, k);
       paleHair(k);
+      sun.shadow.intensity = deep.shadow.intensity = 1 - k; // no tree stands between her and the light in a portrait: she looks the same wherever it is taken
       fill.color.copy(day.fill).lerp(coolFill, k);
       fill.intensity = mix(day.fillPower, 0.5, k);
       fill.groundColor.copy(day.ground).lerp(STUDIO.ground, k);
@@ -194,7 +200,7 @@ async function start() {
   for (const l of [sun, deep, fill, key]) l.layers.enable(1);
   scene.traverse(o => { if (o.isPointLight) { o.layers.enable(1); mood.lamps.push(o); } });
 
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.08, 900), post = createPost(renderer, { samples: QUALITY.samples, steps: QUALITY.steps, sun: deep });
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.08, 900), post = createPost(renderer, { samples: QUALITY.samples, steps: QUALITY.steps, sun: deep, seen, high: phone ? 20 : 70 });
   camera.layers.enableAll();
   const audio = createAudio(), read = createControls(canvas, $('stick'), $('jump'));
 
@@ -456,7 +462,7 @@ async function start() {
     if (on) speak(null);
     look.offset = 0;
     press('face', on);
-    if (on) player.yaw = awayFromSun + 0.25;
+    if (on) player.yaw = player.face = awayFromSun + 0.25;
   }
   $('face').addEventListener('click', () => setCloseUp(!closeUp));
   $('sound').addEventListener('click', () => {
@@ -520,7 +526,8 @@ async function start() {
     library.update(dt, player.at, playing ? audio.creak : null);
     ancients.update(dt, player.at);
     rise.update(dt, player.at, ride.on, playing ? audio.song : null);
-    grass.visible = meadow.visible = player.at.y - heightAt(player.at.x, player.at.z) < 9;
+    { const { x, y, z } = player.at; falling(dt, y > 300 || !!houseAt(x, z, y, 0) || (y > 20 && inHall(x, z)) || (y < 60 && hollowGap(x, z) < 0) || Math.hypot(x - RISE.x, z - RISE.z) < 7); }
+    grass.visible = meadow.visible = fallen.visible = player.at.y - heightAt(player.at.x, player.at.z) < 9;
     her.head(head);
     crowd.update(dt, player.at, head, camera, playing && !closeUp ? speak : () => {});
     if (playing) visit(dt, player.at, onFind);

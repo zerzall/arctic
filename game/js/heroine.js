@@ -80,12 +80,14 @@ function dressUp(root, sway, stride) {
       m.envMapIntensity = tee ? 1.2 : 1;
       if (tee) m.emissive.setRGB(0.02, 0.02, 0.02);
       patch(m, m.name, shader => {
+        shader.uniforms.uRim = rim;
+        shader.uniforms.uSheen = sheen;
         drape(shader, { ...(tee ? TEE : TIGHTS), stride, sway, sleeves: true, swing: tee ? 0.08 : 0 });
         trueColour(shader, 0.3, '1., 1., .99');
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vEdge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = uv;');
         // Seams, trim and knit are drawn from how far each spot is from an edge, so they stay crisp at any size.
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-            varying vec2 vEdge;
+            varying vec2 vEdge; uniform vec3 uRim; uniform float uSheen;
             float line(float at, float where, float half_){ float w = fwidth(at) + 1e-6; return clamp((half_ - abs(at - where)) / w + .5, 0., 1.) * min(1., half_ * 2. / w); }`)
           .replace('#include <color_fragment>', tee ? `#include <color_fragment>
             { float round_ = atan(vCut.x, vCut.z), collar = 1. - smoothstep(-fwidth(vEdge.y), fwidth(vEdge.y), vEdge.y - .017);
@@ -99,9 +101,12 @@ function dressUp(root, sway, stride) {
             { float middle = .134 + (vCut.y < .472 ? (.472 - vCut.y) * .067 : (.472 - vCut.y) * .115), outer = step(middle, abs(vCut.x));
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .66, .7), outer * line(vEdge.y, 0., .0042));
               diffuseColor.rgb *= 1. - .4 * (line(vEdge.x, .016, .0007) + outer * line(abs(vEdge.y), .0085, .0006)); }`)
-          .replace('#include <emissivemap_fragment>', tee ? '' : `
+          .replace('#include <emissivemap_fragment>', `
+            { // Out of doors the low light catches her outline.
+              vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sun}, 0.)).xyz); float turned = 1. - max(dot(normalize(vNormal) * faceDirection, toEye), 0.);
+              totalEmissiveRadiance += (diffuseColor.rgb * .8 + .03) * uRim * pow(turned, 2.6) * (.25 + .75 * max(dot(-toEye, sunDir), 0.)) * smoothstep(-.35, .35, dot(normalize(vNormal) * faceDirection, sunDir)) * clamp((1. - uSheen) * 2., 0., 1.) * 1.5; }` + (tee ? '' : `
             { float edge = 1. - max(dot(normalize(vNormal) * faceDirection, normalize(vViewPosition)), 0.); // the soft shine of stretched knit
-              totalEmissiveRadiance += vec3(.016, .02, .028) * edge * edge * 1.6; }`);
+              totalEmissiveRadiance += vec3(.016, .02, .028) * edge * edge * 1.6; }`));
       });
     } else if (m.name === 'shoe' || m.name === 'foam') {
       patch(m, m.name, shader => trueColour(shader, 0.4, '1., 1., .99'));

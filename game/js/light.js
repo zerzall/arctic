@@ -73,7 +73,7 @@ export const slack = (material, metres) => { material.defines = { ...material.de
 export function installSun() {
   const C = THREE.ShaderChunk, at = C.lights_fragment_begin.indexOf('#if ( NUM_DIR_LIGHTS > 0 )');
   let head = C.lights_fragment_begin.slice(0, at), body = C.lights_fragment_begin.slice(at);
-  const call = k => `getShadow( directionalShadowMap[ ${k} ], directionalLightShadows[ ${k} ].shadowMapSize, 1., directionalLightShadows[ ${k} ].shadowBias, directionalLightShadows[ ${k} ].shadowRadius, vDirectionalShadowCoord[ ${k} ] )`;
+  const call = k => `getShadow( directionalShadowMap[ ${k} ], directionalLightShadows[ ${k} ].shadowMapSize, directionalLightShadows[ ${k} ].shadowIntensity, directionalLightShadows[ ${k} ].shadowBias, directionalLightShadows[ ${k} ].shadowRadius, vDirectionalShadowCoord[ ${k} ] )`;
   body = body.replace('#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )', `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 0
       if ( receiveShadow ) {
         vec2 rim = abs( vDirectionalShadowCoord[ 0 ].xy - .5 ) * 2.;

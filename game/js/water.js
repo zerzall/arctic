@@ -7,6 +7,8 @@ import { HEIGHT_GLSL, ground } from './terrain.js';
 /** What the water mirrors: the wood as seen from a few spots along the rivers, pictured once. */
 const mirror = { a: { value: null }, b: { value: null }, mix: { value: 0 } }, kept = [];
 let spots = [], shown = 0, next = 0;
+/** And what the camera itself saw a moment ago: colour, and in the fourth channel how far off it was. */
+export const seen = { uLast: { value: null }, uLastEye: { value: new THREE.Matrix4() }, uLastOn: { value: 0 } };
 export function pictureMirrors(renderer, scene, size, cull) {
   spots = kept[dusk.value] ||= takePictures(renderer, scene, size, cull);
   shown = next = Math.min(shown, spots.length - 1);
@@ -46,22 +48,45 @@ export function turnMirrors(dt, at) {
 
 const feet = FALLS.map(f => new THREE.Vector2(f.x, f.z)); // where each fall strikes its pool
 
-export function addWater(scene) {
+export function addWater(scene, steps = 26) {
   const geometry = new THREE.PlaneGeometry(SIZE, SIZE, 40, 40).rotateX(-Math.PI / 2);
   const material = patch(new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.13, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 0,
   }), 'river', shader => {
-    Object.assign(shader.uniforms, { uHeights: ground.heights, uFlow: ground.flow, uMirrorA: mirror.a, uMirrorB: mirror.b, uMirror: mirror.mix, uFoot: { value: feet } });
+    Object.assign(shader.uniforms, { uHeights: ground.heights, uFlow: ground.flow, uMirrorA: mirror.a, uMirrorB: mirror.b, uMirror: mirror.mix, uFoot: { value: feet } }, seen);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vAt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position.xz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec2 vAt; uniform float uTime, uMirror; uniform vec2 uFoot[${FALLS.length}]; uniform sampler2D uFlow; uniform samplerCube uMirrorA, uMirrorB;
+        varying vec2 vAt; uniform float uTime, uMirror; uniform vec2 uFoot[${FALLS.length}]; uniform sampler2D uFlow; uniform samplerCube uMirrorA, uMirrorB; uniform sampler2D uLast; uniform mat4 uLastEye; uniform float uLastOn;
+        const int REACH = ${steps};
         ${NOISE_GLSL} ${HEIGHT_GLSL}
         vec3 ripple; float foam, deepness, calm;
         float swell(vec2 p){ return vnoise(p) * .55 + vnoise(p * 2.3 + 4.) * .3 + vnoise(p * 5.3 + 9.) * .15; }
         vec3 slope(vec2 p){ float e = .11, a = swell(p); return vec3(a - swell(p + vec2(e, 0.)), a - swell(p + vec2(0., e)), a); }
+        float lastFar(vec2 uv){ return texelFetch(uLast, ivec2(uv * vec2(textureSize(uLast, 0))), 0).a; }
+        /** Follow the mirrored line of sight through the last picture until it goes behind something. Fourth: how sure. */
+        vec4 mirrored(vec3 from, vec3 way, float away){
+          float t = .12 + away * .012, before = 0., grow = pow(170. / t, 1. / float(REACH));
+          for (int i = 0; i < REACH; i++) {
+            vec4 q = uLastEye * vec4(from + way * t, 1.);
+            if (q.w < .1) break;
+            vec2 uv = q.xy / q.w * .5 + .5;
+            if (uv != clamp(uv, .002, .998)) break;
+            float gap = q.w - lastFar(uv);
+            if (gap > 0. && gap < (t - before) * 1.3 + .35) {
+              float lo = before, hi = t;
+              for (int k = 0; k < 5; k++) { float m = (lo + hi) * .5; q = uLastEye * vec4(from + way * m, 1.); vec2 at = q.xy / q.w * .5 + .5; if (q.w > lastFar(at)) { hi = m; uv = at; } else lo = m; }
+              vec2 rim = smoothstep(vec2(0.), vec2(.1, .16), min(uv, 1. - uv));
+              return vec4(textureLod(uLast, uv, 0.).rgb, rim.x * rim.y);
+            }
+            before = t; t *= grow;
+          }
+          vec4 q = uLastEye * vec4(way, 0.); vec2 uv = q.xy / q.w * .5 + .5; // open sky
+          if (q.w > 0. && uv == clamp(uv, .002, .998) && lastFar(uv) > 400.) { vec2 rim = smoothstep(vec2(0.), vec2(.1, .16), min(uv, 1. - uv)); return vec4(textureLod(uLast, uv, 0.).rgb, rim.x * rim.y); }
+          return vec4(0.);
+        }
         float web(vec2 p){ p += (vec2(vnoise(p * .9 + 3.), vnoise(p * .9 + 17.)) - .5) * 1.1; float a = 1. - abs(2. * vnoise(p) - 1.), b = 1. - abs(2. * vnoise(p * 2.1 + 8.) - 1.); return a * a * .62 + b * b * .38; } // threads, as foam leaves them
         float streaks(vec2 p, vec2 way){ float q = 0.; for (int k = 0; k < 5; k++) q += vnoise((p + way * (float(k) - 2.) * .3) * 3.4); return clamp((q / 5. - .5) * 1.9 + .5, 0., 1.); } // smeared along the current`)
       .replace('#include <map_fragment>', `
@@ -80,7 +105,7 @@ export function addWater(scene) {
         // Small quick wavelets where one stands close enough to see them.
         float near = smoothstep(26., 3., away);
         if (near > 0.) s.xy += mix(slope(vAt * 4.3 - drift * (p0 - .5) * 5.5 + vec2(uTime * .35, 0.)).xy, slope(vAt * 3.4 - drift * (p1 - .5) * 4.4 - vec2(0., uTime * .42) + 11.).xy, w) * .55 * near;
-        calm = 1. / (1. + away * .018);
+        calm = 1. / (1. + away * .03);
         ripple = vec3(s.x, 0., s.y) * (.95 + churn * 2.8) * smoothstep(-.02, .3, depth);
         float edge = 1. - smoothstep(.0, .2 + .16 * s.z, depth + .02);
         float threads = mix(web(vAt * 1.9 - drift * (p0 - .5) * 2.5), web(vAt * 1.9 + 23. - drift * (p1 - .5) * 2.5), w), lace = smoothstep(.5, .95, threads + edge * .28 - .1);
@@ -100,7 +125,8 @@ export function addWater(scene) {
         float glance = .035 + .965 * pow(1. - max(dot(look, upright), 0.), 5.);
         vec3 back = reflect(-look, upright) * mat3(viewMatrix); back.y = abs(back.y) + .02;
         vec3 seen = mix(textureLod(uMirrorA, vec3(-back.x, back.yz), 1.2 * (1. - calm)).rgb, textureLod(uMirrorB, vec3(-back.x, back.yz), 1.2 * (1. - calm)).rgb, uMirror);
-        float shine = clamp(glance * 1.15 + .075, 0., 1.) * (1. - foam);
+        if (uLastOn > 0. && foam < .8) { vec4 m = mirrored(vec3(vAt.x, .02, vAt.y), normalize(back), away); seen = mix(seen, m.rgb, m.a * uLastOn); }
+        float shine = clamp(glance * 1.3 + .09, 0., 1.) * (1. - foam);
         outgoingLight = outgoingLight * (1. - shine) + min(seen, vec3(3.)) * shine;
         diffuseColor.a = max(diffuseColor.a, shine * smoothstep(-.03, .1, depth));
         #include <opaque_fragment>`);
@@ -192,7 +218,9 @@ function addFalls(scene) {
         float torn = smoothstep(.3, .72, mix(threads, plume, smoothstep(.0, .5, deep) * .6));
         diffuseColor.rgb = mix(vec3(.17,.33,.33), vec3(.86,.94,.93), torn);
         float gaps = smoothstep(.1 + deep * .24, .46 + deep * .1, mix(threads, plume, .45) + .1);
-        diffuseColor.a = edge * gaps * mix(.55, 1., torn) * ${strength.toFixed(2)} * smoothstep(8.2, 9.5, vFall.y + (threads - .5) * 1.2) * mix(1., .1, smoothstep(.86, .985, deep + (plume - .5) * .1));`)
+        float brink = smoothstep(.075, .012, deep); gaps = max(gaps, brink); torn = mix(torn, .5 + .5 * smoothstep(.4, .75, threads), brink); // it rolls over the edge thick and glassy
+        diffuseColor.rgb = mix(vec3(.17,.33,.33), vec3(.86,.94,.93), torn);
+        diffuseColor.a = edge * gaps * mix(.55, 1., torn) * ${strength.toFixed(2)} * smoothstep(8.2, 9.5, vFall.y + (threads - .5) * 1.2) * mix(1., .1, smoothstep(.86, .985, deep + (plume - .5) * .1)); diffuseColor.a = mix(diffuseColor.a, 1., brink * edge);`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(.2,.21,.19), vec3(.07,.075,.12), uDusk) * torn;');
   });
   const foot = [];

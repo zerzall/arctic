@@ -127,6 +127,10 @@ export function addTerrain(scene, tex) {
           vec3 rock = texture2D(t_cliff, sx).rgb * w.x + texture2D(t_cliff, sy).rgb * w.y + texture2D(t_cliff, sz).rgb * w.z;
           rock = mix(rock, texture2D(t_cliff, sx * .31 + .4).rgb * w.x + texture2D(t_cliff, sz * .31 + .4).rgb * w.z + rock * w.y, .5) * 1.5;
           rock = mix(rock, vec3(.09,.15,.06) * (.6 + rock.g * 3.), smoothstep(.45, .7, fbm2(vec2(vLand.x + vLand.z, vLand.y * .35) * .35)) * .6);
+          // Ledges, clefts and dark seams give a wall its build; water has run down it in streaks.
+          vec2 face = vec2(vLand.x * .8 + vLand.z * .7, vLand.y);
+          float ledge = vnoise(vec2(face.x * .09, face.y * .34 + vnoise(face * .11) * 2.2)), cleft = abs(vnoise(face * vec2(.23, .05) + 4.) - .5) * 2., wet = smoothstep(.56, .75, vnoise(vec2(face.x * .42, face.y * .025 + 8.)));
+          rock *= mix(.5, 1.42, smoothstep(.25, .75, ledge)) * mix(.32, 1., smoothstep(0., .22, cleft)) * mix(1., .55, wet);
           vec3 nx = texture2D(n_cliff, sx).xyz * 2. - 1., nz = texture2D(n_cliff, sz).xyz * 2. - 1.;
           col = mix(col, rock * vec3(.82,.92,.88), wCliff);
           bump = mix(bump, vec3(0., nx.y, nx.x) * w.x + vec3(nz.x, nz.y, 0.) * w.z, wCliff);

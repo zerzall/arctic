@@ -16,7 +16,7 @@ export const feet = { value: new THREE.Vector3() };
  * `from`: nothing grows nearer than this; a second, plainer patch takes over there and reaches much further.
  */
 export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 }) {
-  const rnd = random(8), position = [], normal = [], tip = [], index = [], lite = [], plain = blades < 7;
+  const rnd = random(8), position = [], normal = [], tip = [], ear = [], edge = [], index = [], lite = [], plain = blades < 7;
   for (let b = 0; b < blades; b++) {
     const a = b / blades * TAU + rnd() * 0.6, d = (0.04 + rnd() * 0.22) * (plain ? 2.2 : 1), x = Math.cos(a) * d, z = Math.sin(a) * d;
     const face = rnd() * TAU, wide = (0.011 + rnd() * 0.008) * broad, tall = 0.26 + rnd() * 0.32, lean = 0.1 + rnd() * 0.2;
@@ -26,14 +26,26 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
       const ox = x + lx * s * s, oz = z + lz * s * s, y = tall * s * (1 - 0.12 * s);
       for (const side of w ? [-1, 1] : [0]) {
         position.push(ox + sx * w * side, y, oz + sz * w * side);
-        normal.push(lx * 0.8, 1, lz * 0.8);
+        normal.push(lx * 0.8 + sx / wide * side * 0.55, 1, lz * 0.8 + sz / wide * side * 0.55); // each blade a little hollow, so its two halves catch the light differently
         tip.push(s);
+        ear.push(0);
+        edge.push(0);
       }
     }
     if (plain) index.push(base, base + 1, base + 2);
     else { index.push(base, base + 1, base + 3, base, base + 3, base + 2, base + 2, base + 3, base + 4); lite.push(base, base + 1, base + 4); }
   }
-  const shared = { position: new THREE.Float32BufferAttribute(position, 3), normal: new THREE.Float32BufferAttribute(normal, 3), tip: new THREE.Float32BufferAttribute(tip, 1) };
+  // One stalk in seed, which only some tufts bring up.
+  if (!plain) for (const turn of [0, 1.57]) {
+    const base = position.length / 3, cx = Math.cos(turn), cz = Math.sin(turn);
+    for (const [y, w] of [[0, 0.004], [0.6, 0.003], [0.68, 0.016], [0.88, 0.008]]) for (const side of [-1, 1]) {
+      const bow = 0.16 * (y / 0.86) ** 2.2;
+      edge.push(side);
+      position.push(bow + cx * w * side, y, bow * 0.5 + cz * w * side); normal.push(cx * side * 0.4, 1, cz * side * 0.4); tip.push(y / 0.86); ear.push(y > 0.6 ? 2 : 1);
+    }
+    for (let k = 0; k < 3; k++) { const b = base + k * 2; index.push(b, b + 1, b + 3, b, b + 3, b + 2); if (!turn) lite.push(b, b + 1, b + 3, b, b + 3, b + 2); }
+  }
+  const shared = { edge: new THREE.Float32BufferAttribute(edge, 1), ear: new THREE.Float32BufferAttribute(ear, 1), position: new THREE.Float32BufferAttribute(position, 3), normal: new THREE.Float32BufferAttribute(normal, 3), tip: new THREE.Float32BufferAttribute(tip, 1) };
   const shapes = [index, plain ? index : lite].map(list => new THREE.Uint16BufferAttribute(list, 1));
 
   const width = reach * 2;
@@ -41,8 +53,9 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
     Object.assign(shader.uniforms, { uHeights: ground.heights, uGround: ground.map, uEye: eye, uFeet: feet });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute float tip; attribute vec4 spot; uniform vec2 uEye; uniform vec3 uFeet; uniform sampler2D uGround;
+        attribute float tip, ear, edge; varying vec2 vEar; attribute vec4 spot; uniform vec2 uEye; uniform vec3 uFeet; uniform sampler2D uGround;
         varying float vTip; varying vec3 vTone;
+        float drift2(vec2 p){ return .5 + .25 * (sin(p.x * .21 + 2.1 * sin(p.y * .13)) + sin(p.y * .27 + 1.7 * sin(p.x * .17 + 1.))); }
         ${HEIGHT_GLSL} ${SWAY_GLSL}`)
       .replace('#include <begin_vertex>', `
         const float W = ${width.toFixed(1)};
@@ -52,6 +65,11 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
         float grow = smoothstep(spot.z * .8, spot.z * .8 + .25, g.a) * far * (.55 + spot.w * .75) * step(max(abs(at.x), abs(at.y)), 198.) * smoothstep(9., 4., uFeet.y - landHeight(uEye)); // not from up in the trees
         float turn = spot.z * 6.283; mat2 r = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
         vec3 transformed = position * vec3(1. + (1. - far) * 1.5, 1., 1. + (1. - far) * 1.5);
+        // Lush in one place, cropped in the next; some of it dry, some in seed.
+        float lush = drift2(at), dry = drift2(at.yx * 1.7 + 40.), odd = fract(spot.z * 37.7 + spot.w * 11.3);
+        grow *= mix(.62, 1.3, smoothstep(.2, .85, lush)) * (.8 + .4 * odd);
+        float seeded = step(.5, ear) * step(odd, .1 + .34 * smoothstep(.5, .8, dry));
+        transformed *= ear > .5 ? seeded * 1.15 : 1.;
         transformed.xz = r * transformed.xz; transformed *= grow;
         transformed.xz += sway(at, tip * tip * .22 * grow);
         vec2 away = at + transformed.xz - uFeet.xz; float close = smoothstep(.75, .1, length(away)) * tip;
@@ -59,11 +77,17 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
         transformed += vec3(at.x, landHeight(at) - .02, at.y);
         if (grow < .03) transformed = vec3(0., -1e4, 0.);
         transformed.y = mix(transformed.y, min(transformed.y, cameraPosition.y - .34), smoothstep(2.4, 1.4, distance(cameraPosition.xz, transformed.xz))); // it bows below the lens, never across it
-        vTip = tip;
-        vTone = mix(vec3(.105,.18,.04), vec3(.10,.19,.09), spot.w) * (.6 + .4 * g.b);`);
+        vTip = tip; vEar = vec2(edge, ear > 1.5 ? position.y : 0.);
+        vTone = mix(vec3(.105,.18,.04), vec3(.085,.18,.085), spot.w) * (.6 + .4 * g.b);
+        vTone = mix(vTone, vec3(.2, .185, .06), smoothstep(.45, .95, dry) * (.25 + .5 * odd) * (.35 + .65 * tip));
+        vTone = mix(vTone, vec3(.055, .15, .06), smoothstep(.55, .95, lush) * .55);
+        if (odd > .93) vTone = mix(vTone, vec3(.26, .2, .09), .7);
+        if (ear > 1.5) vTone = mix(vec3(.25, .2, .1), vec3(.22, .16, .13), spot.w);
+        // The wind can be seen running over it.
+        vTone *= 1. + .3 * tip * smoothstep(.55, 1., sin(at.x * .16 + at.y * .1 - uTime * 1.25 + 1.6 * sin(at.y * .07 + uTime * .2)) * .5 + .5);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uDusk; varying float vTip; varying vec3 vTone;')
-      .replace('#include <map_fragment>', 'diffuseColor.rgb = vTone * mix(.35, 1.45, vTip) + vec3(.05,.045,.0) * vTip * vTip;')
+      .replace('#include <common>', '#include <common>\nuniform float uDusk; varying vec2 vEar; varying float vTip; varying vec3 vTone;')
+      .replace('#include <map_fragment>', 'if (vEar.y > .6) { float up = (vEar.y - .6) / .28, bristle = fract(vEar.y * 46. - abs(vEar.x) * 1.5); if (abs(vEar.x) > (.22 + .78 * bristle) * (1. - .75 * up * up)) discard; }\ndiffuseColor.rgb = vTone * mix(.35, 1.45, vTip) + vec3(.05,.045,.0) * vTip * vTip;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <emissivemap_fragment>', `
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
@@ -118,6 +142,52 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
     }
   };
   return field;
+}
+/** Leaves that have come down from the great trees, and the small things that sprout between them: a carpet that follows the player, lying where the grass does not. */
+export function addFallen(scene, { count, reach }) {
+  const rnd = random(61), position = [], normal = [], edge = [], index = [], outline = [[0, 0.3], [0.5, 0.3], [1, 0.3]];
+  for (const [s, w] of outline) for (const side of [-1, 0, 1]) { position.push((s - 0.5) * 0.125, Math.abs(side) * w * 0.05 + Math.sin(s * 3.1) * 0.016, side * w * 0.125); normal.push(0, 1, -side * 0.7); edge.push(side, s); }
+  for (let k = 0; k < outline.length - 1; k++) for (const j of [0, 1]) { const a = k * 3 + j, b = a + 3; index.push(a, a + 1, b + 1, a, b + 1, b); }
+  const g = new THREE.InstancedBufferGeometry(), spot = new Float32Array(count * 4), width = reach * 2;
+  for (let i = 0; i < count * 4; i++) spot[i] = rnd();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('edge', new THREE.Float32BufferAttribute(edge, 2));
+  g.setAttribute('spot', new THREE.InstancedBufferAttribute(spot, 4));
+  g.setIndex(index);
+  g.instanceCount = count;
+  const material = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.72, envMapIntensity: 0.8 }), 'fallen', shader => {
+    Object.assign(shader.uniforms, { uHeights: ground.heights, uGround: ground.map, uEye: eye, uFeet: feet });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec2 edge; attribute vec4 spot; uniform vec2 uEye; uniform vec3 uFeet; uniform sampler2D uGround; varying vec2 vEdge; varying vec3 vTone; ${HEIGHT_GLSL}
+        mat3 lie; vec2 at; vec4 g; float grow;`)
+      .replace('#include <beginnormal_vertex>', `
+        at = mod(spot.xy * ${width.toFixed(1)} - uEye, ${width.toFixed(1)}) - ${reach.toFixed(1)} + uEye;
+        g = texture2D(uGround, (at + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)});
+        float drift = .5 + .25 * (sin(at.x * .63 + 1.9 * sin(at.y * .41)) + sin(at.y * .77 + 1.6 * sin(at.x * .5 + 2.)));
+        grow = smoothstep(${reach.toFixed(1)}, ${(reach * 0.72).toFixed(1)}, length(at - uEye)) * step(spot.z, mix(.2, 1., smoothstep(.3, .8, drift)) * (1. - .55 * g.a)) * step(max(abs(at.x), abs(at.y)), 197.) * smoothstep(9., 4., uFeet.y - landHeight(uEye));
+        float here = landHeight(at), hx = landHeight(at + vec2(.25, 0.)) - here, hz = landHeight(at + vec2(0., .25)) - here;
+        grow *= step(.09, here) * step(length(vec2(hx, hz)), .22);
+        float turn = spot.w * 40., tip = (fract(spot.w * 91.) - .5) * .55; vec3 u = normalize(vec3(-hx * 4., 1., -hz * 4.) + vec3(sin(turn * 3.), 0., cos(turn * 5.)) * tip), f = normalize(cross(u, vec3(cos(turn), 0., sin(turn))));
+        lie = mat3(cross(f, u), u, f);
+        vec3 objectNormal = lie * normal;`)
+      .replace('#include <begin_vertex>', `
+        float odd = fract(spot.z * 57.3 + spot.w * 13.1), size = (.4 + .75 * fract(spot.w * 23.7)) * grow;
+        vec3 transformed = grow < .03 ? vec3(0., -1e4, 0.) : vec3(at.x, here + .028, at.y) + lie * position * size;
+        vEdge = edge;
+        vTone = odd < .34 ? vec3(.46, .17, .035) : odd < .6 ? vec3(.5, .3, .06) : odd < .76 ? vec3(.22, .125, .065) : odd < .93 ? vec3(.2, .26, .06) : vec3(.42, .06, .035);
+        vTone *= (.55 + .7 * fract(spot.w * 61.)) * (.5 + .5 * g.b);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vEdge; varying vec3 vTone;')
+      .replace('#include <map_fragment>', 'float s_ = vEdge.y, half_ = s_ < .1 ? .1 : .16 + .84 * sin(3.1416 * pow((s_ - .1) / .9, .72)) * (.9 + .1 * abs(sin(s_ * 34.))); if (abs(vEdge.x) > half_) discard; float rib = smoothstep(.1, .0, abs(vEdge.x)) + .4 * smoothstep(.25, .0, abs(fract(vEdge.y * 6. - abs(vEdge.x) * 1.3) - .5)); diffuseColor.rgb = vTone * (.82 + .5 * rib) * (1. - .35 * smoothstep(.6, 1., abs(vEdge.x) / half_));');
+  });
+  const mesh = new THREE.Mesh(g, material);
+  mesh.frustumCulled = mesh.matrixAutoUpdate = false;
+  mesh.receiveShadow = true;
+  mesh.userData.unmirrored = true;
+  scene.add(mesh);
+  return mesh;
 }
 const clamp = v => Math.min(HALF - 1, Math.max(1 - HALF, v));
 
