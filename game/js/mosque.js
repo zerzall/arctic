@@ -134,7 +134,7 @@ export function mosqueMaterials() {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt; uniform float uDusk;\n${NOISE_GLSL}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-          diffuseColor.rgb *= mix(vec3(1.2, 1.04, 1.03), vec3(1.), uDusk); // the light under the leaves is green: lime wash stays white in it
+          diffuseColor.rgb *= mix(vec3(1.31, 1.05, 1.07), vec3(1.), uDusk); // the light under the leaves is green: lime wash stays white in it
           vec3 facing = abs(cross(dFdx(vAt), dFdy(vAt)));
           vec2 flat_ = facing.y > max(facing.x, facing.z) ? vAt.xz : facing.x > facing.z ? vAt.zy : vAt.xy; // laid flat on each wall, so it never draws out into stripes
           float worn = fbm2(flat_ * 1.3), grain = vnoise(flat_ * 23.);
@@ -142,7 +142,14 @@ export function mosqueMaterials() {
     }),
     tile: patch(standard({ map: starTiles(), roughness: 0.3 }), 'tile', () => {}),
     glaze: patch(standard({ map: glazedBricks(), roughness: 0.27, envMapIntensity: 1.25 }), 'glaze', () => {}),
-    gold: patch(standard({ metalness: 1, roughness: 0.3, envMapIntensity: 1.7, emissive: 0x3a1f06, emissiveIntensity: 0.35 }), 'gold', () => {}),
+    gold: patch(standard({ metalness: 1, roughness: 0.24, envMapIntensity: 1.5, emissive: 0x3a1f06, emissiveIntensity: 0.22 }), 'gold', shader => {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt; uniform float uDusk;\n${NOISE_GLSL}`)
+        // Leaf laid by hand: a little uneven, darker where it turns away, and not green under green leaves.
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.22, .86, .62), vec3(1.), uDusk);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor += (vnoise(vAt.xy * 5. + vAt.z * 4.) - .5) * .2;')
+        .replace('#include <opaque_fragment>', 'outgoingLight *= mix(.42, 1.35, smoothstep(.02, .55, dot(outgoingLight, vec3(.33))));\n#include <opaque_fragment>');
+    }),
     screen: new THREE.MeshStandardMaterial({ color: 0x120a05, emissive: 0xffffff, emissiveMap: screen(), emissiveIntensity: 1.2, roughness: 0.6, side: THREE.DoubleSide }),
     script: (map => patch(new THREE.MeshStandardMaterial({ vertexColors: true, map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.55 }), 'script', () => {}))(script()),
     carpet: patch(standard({ map: carpet(), roughness: 1 }), 'carpet', () => {}),
