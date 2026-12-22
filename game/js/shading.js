@@ -14,7 +14,7 @@ export const lampMap = { value: null }, lampPower = { value: 0 };
 /** Where lamps burn by day as well: inside the mosque. The middle of its floor. */
 export const litHall = { value: new THREE.Vector4(0, 1e6, 0, 1) }, hallTurn = { value: 0 }; // w and hallTurn: cosine and sine of the way it faces
 export const wind = { value: new THREE.Vector2(0.8, 0.45) };
-export const HAZE = new THREE.Color(0.2, 0.33, 0.35);
+export const HAZE = new THREE.Color(0.21, 0.355, 0.41);
 export const GLOW = new THREE.Color(1.0, 0.74, 0.46);
 
 export const NOISE_GLSL = /* glsl */`

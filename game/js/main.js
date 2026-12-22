@@ -109,7 +109,7 @@ async function start() {
   addSpores(scene, QUALITY.spores);
   addBirds(scene);
 
-  const sun = new THREE.DirectionalLight(new THREE.Color(1, 0.8, 0.57), 4.6);
+  const sun = new THREE.DirectionalLight(new THREE.Color(1, 0.82, 0.58), 5.6);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(QUALITY.shadow);
   sun.shadow.bias = -0.0009;
@@ -117,7 +117,7 @@ async function start() {
   sun.shadow.radius = 2.2;
   Object.assign(sun.shadow.camera, { left: -QUALITY.spread, right: QUALITY.spread, top: QUALITY.spread, bottom: -QUALITY.spread, near: 1, far: 150 });
   const deep = farSun(QUALITY.shade); // the great trees' shade, drawn once below
-  const fill = new THREE.HemisphereLight(0xa9cdd0, 0x4a4a30, 0.75);
+  const fill = new THREE.HemisphereLight(0xa9cdd0, 0x5a5a34, 0.95);
   const coolBack = new THREE.Color(0.78, 1, 0.98), coolFill = new THREE.Color(0.9, 0.86, 0.82);
   const key = new THREE.SpotLight(0xffeee8, 0, 6, 0.7, 1, 1.2); // a soft light for portraits
   scene.add(sun, sun.target, deep, deep.target, fill, key, key.target); // the sun first: its light is the one the shader keeps
@@ -126,19 +126,20 @@ async function start() {
   const HOURS = [ // by day, and when the sun has just gone
     { sun: sun.color.clone(), sunPower: sun.intensity, fill: fill.color.clone(), ground: fill.groundColor.clone(), fillPower: fill.intensity, lamps: 0 },
     { sun: new THREE.Color(1, 0.52, 0.23), sunPower: 3, fill: new THREE.Color(0x86a6d0), ground: new THREE.Color(0x4a3f38), fillPower: 0.95, lamps: 38 }];
+  const STUDIO = { sun: new THREE.Color(1, 0.8, 0.57), sunPower: 4.6, fill: fill.color.clone(), ground: new THREE.Color(0x4a4a30), fillPower: 0.75, lamps: 0 }; // the title picture, the same at any hour
   let evening = 0;
   const mood = {
     amount: 0,
     head: new THREE.Vector3(),
     /** k: how close the portrait is. own: how far she is still posing, as on the title page, where the hour must not colour her. */
     light(k, own = 0) {
-      const day = own > 0.5 ? HOURS[0] : HOURS[evening];
+      const day = own > 0.5 ? STUDIO : HOURS[evening];
       sun.color.copy(day.sun).lerp(coolBack, k);
       sun.intensity = mix(day.sunPower, 5.2, k);
       paleHair(k);
       fill.color.copy(day.fill).lerp(coolFill, k);
       fill.intensity = mix(day.fillPower, 0.5, k);
-      fill.groundColor.copy(day.ground).lerp(HOURS[0].ground, k);
+      fill.groundColor.copy(day.ground).lerp(STUDIO.ground, k);
       lampPower.value = day.lamps * (1 - k);
       if (evening) scene.environment = Math.max(k, own) > 0.5 ? air.day : air.evening; // portraits look the same at any hour
       scene.environmentIntensity = mix(1, 0.42, k) * mood.air;

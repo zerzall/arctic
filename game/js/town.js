@@ -169,20 +169,27 @@ class Yard {
     for (let k = 0; k < Math.round(n * Math.max(0.6, this.fine)); k++) {
       const a = rnd() * TAU, h = 0.15 + rnd() * 0.85, w = Math.sqrt(1 - h * h), out = vec(Math.cos(a) * w, h, Math.sin(a) * w), c = at.clone().addScaledVector(out, r * (0.85 + rnd() * 0.3));
       const side = vec(-Math.sin(a), 0, Math.cos(a)), up = vec().crossVectors(out, side), size = 0.05 + rnd() * 0.028, turn = rnd() * TAU, i = kit.count, tone = shaded(colour, 0.8 + rnd() * 0.35);
-      kit.vertex(c, out, 0, 0, [1.3, 0.85, 0.12]);
-      for (let q = 0; q < 15; q++) { // five round petals
-        const b = turn + q / 15 * TAU, l = size * (q % 3 ? 1 : 0.55);
-        kit.vertex(c.clone().addScaledVector(side, Math.cos(b) * l).addScaledVector(up, Math.sin(b) * l).addScaledVector(out, l * 0.3), out, 0, 0, tone);
+      const put = (b, l, lift, colour) => kit.vertex(c.clone().addScaledVector(side, Math.cos(b) * l).addScaledVector(up, Math.sin(b) * l).addScaledVector(out, lift), out, 0, 0, colour);
+      put(0, 0, size * 0.16, [0.95, 0.5, 0.05]);
+      for (let q = 0; q < 5; q++) put(turn + q / 5 * TAU, size * 0.24, size * 0.08, [1.1, 0.68, 0.08]); // a yellow heart
+      for (let q = 0; q < 5; q++) kit.index.push(i, i + 1 + q, i + 1 + (q + 1) % 5);
+      const deep = shaded(tone, 0.5), pale = shaded(tone, 1.08), petal = kit.count;
+      for (let q = 0; q < 5; q++) { // five round petals, darker towards the heart, each a little cupped
+        const b = turn + q / 5 * TAU;
+        put(b, size * 0.12, 0, deep);
+        for (const [d, l, lift, colour] of [[-0.42, 0.55, 0.1, tone], [-0.5, 0.86, 0.3, pale], [-0.2, 1.05, 0.26, pale], [0.2, 1.05, 0.26, pale], [0.5, 0.86, 0.3, pale], [0.42, 0.55, 0.1, tone]]) put(b + d, size * l, size * lift, colour);
+        for (let e = 1; e < 6; e++) kit.index.push(petal + q * 7, petal + q * 7 + e, petal + q * 7 + e + 1);
       }
-      for (let q = 0; q < 15; q++) kit.index.push(i, i + 1 + q, i + 1 + (q + 1) % 15);
     }
   }
   /** A clay pot with something in flower. */
   pot(at, size, colour) {
-    turned(this.stone, at, [[0.13, 0], [0.2, 0.3], [0.235, 0.31], [0.235, 0.38], [0.2, 0.38], [0.17, 0.33], [0.01, 0.33]].map(([r, y]) => [r * size, y * size]), 14, shaded(CLAY, 0.85 + this.rnd() * 0.35));
+    turned(this.stone, at, [[0.13, 0], [0.2, 0.3], [0.235, 0.31], [0.235, 0.38], [0.2, 0.38], [0.19, 0.33]].map(([r, y]) => [r * size, y * size]), 14, shaded(CLAY, 0.85 + this.rnd() * 0.35));
     const top = at.clone().add(vec(0, 0.52 * size, 0));
-    this.bush(top, 0.36 * size, 7, 0);
-    this.flowers(top, 0.25 * size, 13, colour);
+    turned(this.stone, at, [[0.2, 0.335], [0.12, 0.36], [0.005, 0.37]].map(([r, y]) => [r * size, y * size]), 14, [0.075, 0.05, 0.034]); // dark earth
+    this.bush(top, 0.36 * size, 9, 0);
+    this.bush(at.clone().add(vec(0, 0.42 * size, 0)), 0.3 * size, 7, 0);
+    this.flowers(top, 0.25 * size, 18, colour);
   }
 
   /** A washing line from a to b with the week's clothes on it. */

@@ -189,9 +189,9 @@ export function addPlants(scene, models, quality) {
   grow('shrub_sorrel_01', place(1900 * q, (x, z) => clump(x + 90, z, 0.08, 0.45) && soil(x, z, 1.1, -0.3)),
     { size: [1.3, 2.4], far: 34, tint: () => hsl(0.3 + rnd() * 0.12, 0.4, 0.7) });
   grow('calathea_orbifolia_01', place(420 * q, (x, z) => (damp(x, z) || clump(x, z + 40, 0.05, 0.6)) && soil(x, z, 2.2, 0)),
-    { size: [1.3, 2.6], far: 60, tint: () => hsl(0.42 + rnd() * 0.08, 0.35, 0.7), cast: quality.plantShadows });
+    { size: [1.3, 2.6], far: 60, tint: () => hsl(0.35 + rnd() * 0.08, 0.3, 0.74).multiplyScalar(2.3), cast: quality.plantShadows });
   grow('anthurium_botany_01', place(380 * q, (x, z) => (damp(x, z) || clump(x - 50, z, 0.05, 0.58)) && soil(x, z, 2.2, 0)),
-    { size: [1.2, 2.4], far: 60, tint: () => hsl(0.33 + rnd() * 0.1, 0.4, 0.66), cast: quality.plantShadows });
+    { size: [1.2, 2.4], far: 60, tint: () => hsl(0.29 + rnd() * 0.1, 0.35, 0.7).multiplyScalar(1.7), cast: quality.plantShadows });
   grow('weed_plant_02', place(700 * q, (x, z) => clump(x, z - 70, 0.07, 0.5) && soil(x, z, 1.4, -0.2)),
     { size: [1.0, 2.0], far: 42, tint: () => hsl(0.22 + rnd() * 0.1, 0.45, 0.68) });
   grow('shrub_04', place(170 * q, (x, z) => soil(x, z, 3, 0.4)),
@@ -202,7 +202,7 @@ export function addPlants(scene, models, quality) {
   grow('fern_02', place(620 * q, (x, z) => bank(x, z, 1.5, 11) && fbm(x * 0.11, z * 0.11 + 30, 2) > 0.42),
     { size: [1.1, 2.6], far: 75, tint: () => hsl(0.27 + rnd() * 0.1, 0.45, 0.62 + rnd() * 0.15), cast: quality.plantShadows });
   grow('calathea_orbifolia_01', place(230 * q, (x, z) => bank(x, z, 1.5, 9) && fbm(x * 0.09 + 50, z * 0.09, 2) > 0.48),
-    { size: [1.5, 3], far: 70, tint: () => hsl(0.4 + rnd() * 0.1, 0.35, 0.68), cast: quality.plantShadows });
+    { size: [1.5, 3], far: 70, tint: () => hsl(0.34 + rnd() * 0.1, 0.3, 0.72).multiplyScalar(2.3), cast: quality.plantShadows });
   addReeds(scene, rnd, place(900 * q, (x, z) => { const h = heightAt(x, z); return h > -0.3 && h < 0.42 && riverAt(x, z).d < 9 && pathAt(x, z) > 2.4 && z > -136 && fbm(x * 0.13 + 9, z * 0.13, 2) > 0.5; }));
   addPebbles(scene, rnd, place(2600 * q, (x, z) => { const h = heightAt(x, z); return h > -0.35 && h < 0.5 && riverAt(x, z).d < 14 && fbm(x * 0.2, z * 0.2 + 5, 2) > 0.4; }));
 

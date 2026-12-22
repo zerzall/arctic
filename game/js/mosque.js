@@ -131,8 +131,9 @@ export function mosqueMaterials() {
   return {
     stone: patch(standard({ roughness: 0.82 }), 'plaster', shader => {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt;\n${NOISE_GLSL}`)
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt; uniform float uDusk;\n${NOISE_GLSL}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
+          diffuseColor.rgb *= mix(vec3(1.2, 1.04, 1.03), vec3(1.), uDusk); // the light under the leaves is green: lime wash stays white in it
           float worn = fbm2(vAt.xy * 1.3 + vAt.z * 1.1), grain = vnoise((vAt.xz + vAt.y) * 23.);
           diffuseColor.rgb *= .78 + .34 * worn + .07 * grain;`);
     }),
