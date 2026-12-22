@@ -28,6 +28,7 @@ import { FACES, addPeople, addScarf } from './people.js';
 import { addBirds } from './birds.js';
 import { createLift } from './lift.js';
 import { addBoats } from './boats.js';
+import { addAnimals, loadAnimals } from './animals.js';
 import { createHeroine, paleHair } from './heroine.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
@@ -99,6 +100,8 @@ async function start() {
   });
 
   const { heroine, tex, models, body, thing } = await loadAll(p => { $('bar').style.width = `${clamp(p) * 86}%`; });
+  const herd = loadAnimals(); // they too come when they are ready
+  herd.catch(() => {});
   const faces = FACES.map(name => [name, body(name)]); // the neighbours are fetched while the valley is made, and join when they come
   const stage = async (label, width) => { $('status').textContent = label; $('bar').style.width = `${width}%`; await breathe(); };
 
@@ -260,6 +263,7 @@ async function start() {
   }
 
   // -- walking about
+  let animals = null;
   const wish = new THREE.Vector3(), step = new THREE.Vector3();
   /** How far inside the edge of a deck this spot is, up to the width the railing takes. */
   const room = (x, z, y, floor) => {
@@ -277,7 +281,7 @@ async function start() {
     if (atRock(x, y, z)) return true;
     if (deckAt(x, z, y + 1.8) > y + STEP) return true; // a deck at head or waist height
     if (f.wood) return false;
-    if (f.y < -0.72) return true;
+    if (f.y < -0.72) return f.y <= here.y; // out of the deep she can always wade
     if (Math.max(Math.abs(x), Math.abs(z)) > 176) return true;
     if (f.y > 9 && f.y > player.at.y) return true; // the valley's walls are for looking at
     return f.y > player.at.y + 0.02 && slopeAt(x, z) > 1.05;
@@ -345,7 +349,7 @@ async function start() {
       if (beside) [p.at.x, p.at.z] = beside;
       const washed = keepWashroom(p.at.x, p.at.z, p.at.y, 0.24, { x: x0, z: z0 });
       if (washed) [p.at.x, p.at.z] = washed;
-      for (const s of crowd.people) {
+      for (const s of animals ? [...crowd.people, ...animals.bodies] : crowd.people) {
         const ox = p.at.x - s.at.x, oz = p.at.z - s.at.z, d = Math.hypot(ox, oz) || 1e-3, r = s.r + 0.24;
         if (d >= r || Math.abs(p.at.y - s.at.y) > 1.5) continue;
         const x = s.at.x + ox / d * r, z = s.at.z + oz / d * r;
@@ -545,6 +549,7 @@ async function start() {
     turnMirrors(dt, player.at);
     { const m = TREES.mosque, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); scarf.update(dt, player.at.y > m.y - 7 && d < (scarf.worn ? 46 : 42)); }
     boating.update(dt, player);
+    animals?.update(dt, player, camera, playing && !closeUp ? { say, call: audio.call } : {});
     town.lift.update(dt, camera.position);
     town.washing.update(dt, player, stepped, playing ? say : null);
     town.gates.update(dt, player.at, playing ? audio.creak : null);
@@ -612,7 +617,15 @@ async function start() {
   };
   if (hot?.ready) hot.ready(resume); else if (hot?.data) resume(hot.data);
 
-  const met = (async () => { for (const [name, coming] of faces) { const g = await coming; if (g) await crowd.join(name, g, group => post.prepare(group, camera, scene)); }
+  const met = (async () => {
+    const kinds = await herd.catch(() => null);
+    if (kinds) { // made ready out of sight, so that nothing stutters
+      const yard = new THREE.Group(), coming = addAnimals(yard, kinds, QUALITY, { pad: { x: TREES.pad.x - 8.5, y: TREES.pad.y, z: TREES.pad.z - 9 } });
+      await post.prepare(yard, camera, scene);
+      scene.add(yard);
+      animals = coming;
+    }
+    for (const [name, coming] of faces) { const g = await coming; if (g) await crowd.join(name, g, group => post.prepare(group, camera, scene)); }
     for (const name of HOUSEHOLD) { // then what they own, a thing at a time
       const g = await thing(name);
       if (!g) continue;
@@ -620,7 +633,7 @@ async function start() {
     }
   })();
   if (window.starboughTest) await met;
-  if (window.starboughTest) window.starboughTest({ THREE, rise, boating, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
+  if (window.starboughTest) window.starboughTest({ THREE, rise, boating, get animals() { return animals; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 

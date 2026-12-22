@@ -268,6 +268,18 @@ export function createAudio() {
       s.start(now, rnd() * 2.5, length + 0.02);
     },
     /** One of a row of soft bells, for being lifted or let down. */
+    /** A small, pleased trill. */
+    call(size = 1) {
+      if (!ctx || quiet) return;
+      const t = ctx.currentTime;
+      for (let k = 0; k < 2; k++) {
+        const o = ctx.createOscillator(), g = ctx.createGain(), at = t + k * 0.13, f = (620 + 90 * k) / size;
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(f, at); o.frequency.exponentialRampToValueAtTime(f * 1.55, at + 0.06); o.frequency.exponentialRampToValueAtTime(f * 1.15, at + 0.13);
+        g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.09, at + 0.02); g.gain.exponentialRampToValueAtTime(0.001, at + 0.15);
+        o.connect(g).connect(bells); o.start(at); o.stop(at + 0.17);
+      }
+    },
     lift(k, up) {
       if (!ctx || quiet) return;
       const row = [50, 57, 62, 64, 69, 74, 76, 81, 86, 88, 93], n = row[up > 0 ? Math.min(k >> 1, 5) + (k * 3) % 6 : Math.max(0, 5 - (k >> 1)) + (k * 3) % 6];

@@ -5,7 +5,7 @@ import { Kit, vec } from './kit.js';
 import { RIVER_LINE, addSolid, clamp, heightAt, mix, random, smooth, solidsNear } from './world.js';
 import { HULL, PIERS, beamAt, boats, fromBoat, inBoat, pierAt } from './moor.js';
 import { byHour, patch, time } from './shading.js';
-import { glowTexture, lamps } from './forest.js';
+import { barkNear, glowTexture, inBark, lamps } from './forest.js';
 import { addPool } from './light.js';
 import { wakes } from './water.js';
 
@@ -16,7 +16,7 @@ const H = HULL.half, sheer = t => 0.52 + 0.3 * Math.abs(t) ** 2.4 + (t > 0 ? 0.1
 // -- how one is made -----------------------------------------------------------------------------------
 
 /** A leaf blade: root and tip, how wide, which way is up, with a curl. Both sides are seen. */
-function blade(kit, root, tip, wide, up, { sag = 0, cup = 0.18, colour = LEAF, across = 8, along = 14, waves = 0 } = {}) {
+export function blade(kit, root, tip, wide, up, { sag = 0, cup = 0.18, colour = LEAF, across = 8, along = 14, waves = 0 } = {}) {
   const way = vec().subVectors(tip, root), long = way.length(), side = vec().crossVectors(up, way).normalize(), out = vec().crossVectors(way, side).normalize();
   kit.sheet((u, v) => {
     const s = u * 2 - 1, w = wide * Math.pow(Math.sin(Math.PI * Math.pow(clamp(v, 0.004, 0.996), 0.72)), 0.85);
@@ -95,7 +95,7 @@ function pod(fine) {
 }
 
 /** A paper lantern of our own shape: a bud with a cap and four ribs. */
-function lantern(wood, glow, c, size, fine) {
+export function lantern(wood, glow, c, size, fine) {
   const profile = [[0.18, -1.25], [0.62, -1], [0.96, -0.45], [1, 0.1], [0.78, 0.7], [0.4, 1.08]].map(([r, y]) => [r * size, y * size]), put = (kit, draw) => { const keep = kit.at.clone(); kit.at.multiply(new THREE.Matrix4().makeTranslation(c.x, c.y, c.z)); draw(); kit.at.copy(keep); };
   put(glow, () => glow.lathe(profile, fine ? 14 : 8, WARM, { shade: y => 1.15 - 0.5 * Math.abs(y / size) }));
   put(wood, () => {
@@ -175,7 +175,9 @@ export function addBoats(scene, tex, quality) {
   const S = extra => new THREE.MeshStandardMaterial({ vertexColors: true, ...extra });
   const wood = patch(S({ map: tex.timber, normalMap: tex.timber_n, roughness: 0.55 }), 'boat-wood', () => {});
   const leafy = patch(S({ side: THREE.DoubleSide, roughness: 0.5 }), 'boat-leaf', shader => { // sunlight comes through
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        float before = length(vViewPosition); // right before the lens a leaf thins away, so that it never hides her
+        if (before < 2.6 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(1.5, 2.6, before)) discard;`).replace('#include <color_fragment>', `#include <color_fragment>
         float leaf = step(0., vUv.y), across = abs(vUv.x * 2. - 1.), rib = fract(vUv.y * 9. - across * 1.7), wide = fwidth(vUv.x) * 2.;
         float vein = max(smoothstep(.035 + wide, .01, across), smoothstep(.13, .03, abs(rib - .5)) * (.55 - .4 * across));
         float cell = sin(vUv.x * 90.) * sin(vUv.y * 120.);
@@ -213,6 +215,7 @@ export function addBoats(scene, tex, quality) {
   const m = new THREE.Matrix4(), m2 = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion(), one = vec(1, 1, 1), place = vec(), p = vec();
   /** Push a boat off banks, posts, piers and other boats. */
   function keepAfloat(b) {
+    const barks = b === mine ? barkNear(b.x, b.z, 5) : [];
     let hit = 0;
     for (const [o, l, r] of [[0, H * 0.94, 0.3], [0, 1.7, 0.75], [0, 0, 0.95], [0, -1.7, 0.75], [0, -H * 0.94, 0.3]]) {
       const [x, z] = fromBoat(b, o, l);
@@ -222,6 +225,7 @@ export function addBoats(scene, tex, quality) {
         if (over > 0) { const d = Math.min(over * 0.7, 0.3); px -= Math.cos(a) * d * 0.5; pz -= Math.sin(a) * d * 0.5; }
       }
       for (const s of solidsNear(x, z, 0.3)) { const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz) || 1e-3, over = s.r + r - d; if (over > 0) { px += dx / d * over; pz += dz / d * over; } }
+      for (const s of barks) { const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz) || 1e-3, over = d < s.r * 2.6 + 1 ? Math.min(0.5, s.skin(Math.atan2(dz, dx), 0.5) + r - d) : 0; if (over > 0) { px += dx / d * over; pz += dz / d * over; } }
       if (b !== mine || !b.docked) for (const c of PIERS) if (c.long) {
         const s = (x - c.x) * c.dx + (z - c.z) * c.dz, w = -(x - c.x) * c.dz + (z - c.z) * c.dx, ds = c.long + r - s, dw = c.end + r - Math.abs(w);
         if (ds > 0 && dw > 0) { if (ds < dw) { px += c.dx * ds; pz += c.dz * ds; } else { const k = Math.sign(w) * dw; px -= c.dz * k; pz += c.dx * k; } }
@@ -342,12 +346,14 @@ export function addBoats(scene, tex, quality) {
   }
   /** The nearest spot to step out onto, rather the way she is heading. */
   function ashore(b, way) {
+    const barks = barkNear(b.x, b.z, 6);
     let best = null, least = 1e9;
     for (let k = 0; k < 36; k++) for (let r = 1.2; r < 4.6; r += 0.3) {
       const a = k / 36 * TAU, [cx, cz] = fromBoat(b, 0, STAND), x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r, [o, l] = inBoat(b, x, z);
       if (Math.abs(l) < H + 0.3 && Math.abs(o) < beamAt(l) + 0.35) continue;
       const pier = pierAt(x, z, -0.25), land = heightAt(x, z), y = pier ?? land;
       if (pier === null && (land < -0.12 || land > 2 || pierAt(x, z, 0.3) !== null)) continue;
+      if (pier === null && ([0, 1, 2, 3, 4, 5].some(w => heightAt(x + Math.cos(w * 1.05) * 0.5, z + Math.sin(w * 1.05) * 0.5) < -0.5) || inBark(barks, x, y + 0.5, z, 0.45))) continue;
       if (solidsNear(x, z, y + 0.6).some(s => Math.hypot(s.x - x, s.z - z) < s.r + 0.4)) continue;
       const cost = r + (pier !== null ? -0.8 : land < 0.1 ? 0.8 : 0) + (way === null ? 0 : (1 - Math.cos(a - way)) * 1.2);
       if (cost < least) { least = cost; best = vec(x, y, z); }

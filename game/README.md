@@ -44,6 +44,8 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `heroine.js`: her body, arms, jump, idle, blink and hair, worked out from how she moves. The townspeople move by the same code.
 - `motion.js`: the legs: real recorded strides, blended by speed, with each foot planted on the ground until it lifts.
   `gait.js` holds the strides (made by `tools/build_gait.py`).
+- `moor.js`: the piers and where feet stand in a boat. `boats.js`: the leafboats, how they are grown, float, and carry her. `animals.js`: the lanterntails,
+  mossbacks, reedstags and pufflets, their fur and what they do. `tools/animals.mjs` makes their bodies (`assets/animals.glb`): `node tools/animals.mjs`.
 - `lift.js`: the lift from the loft up above the clouds, and the glass bridge between two walls of water to the mosque's gate.
 - `gates.js`: the mosque's carved doors, which open as she walks up.
 - `mosque.js`: the mosque on its own tree: gate, court, terrace, arcade, hall with its ring of columns and minarets, its carved wood (drawn in code), and the writing on it (real verses: read the note at the top before changing it).

@@ -2,6 +2,7 @@
 // rope bridges, a ramp from the forest floor, and lit homes far off among the giants.
 import * as THREE from 'three';
 import { heightAt, mix, pathAt, random, smooth, addSolid } from './world.js';
+import { PIERS } from './moor.js';
 import { CLOSE_GLSL, NOISE_GLSL, byHour, closeNormals, dusk, patch, time, SWAY_GLSL } from './shading.js';
 import { BRIDGE, BRIDGES, DECK, RAMP, TREES, FLOORS, HOUSE, HOUSES, UPPER, bridgeHeight, rampHeight, rim, treadHeight, WIDER, mastRadius, trunkRadius } from './decks.js';
 import { barkAt, foliage, glowTexture, lamps, rooted } from './forest.js';
@@ -936,8 +937,9 @@ function waymarks(y) {
   mapBoard(y, polar(pad, -1.22, 13.4, pad.y), -1.22 + Math.PI, 1.5);
   // Down in the valley.
   const down = (x, z, ways) => signpost(y, vec(x, heightAt(x, z), z), ways.map(([text, X, Z]) => [text, Math.atan2(Z - z, X - x)]));
-  down(33.9, 91.2, [['Highbough', 32.7, 96], ['Silverveil Falls', 31, 77], ['The Rootwell', 36.2, 99], ['Listening Stones', 31, 77]]);
+  down(33.9, 91.2, [['Highbough', 32.7, 96], ['Leafboats', 55, 98], ['Silverveil Falls', 31, 77], ['The Rootwell', 36.2, 99], ['Listening Stones', 31, 77]]);
   down(25.6, 46.4, [['Highbough', 31, 77], ['Silverveil Falls', 43, 36], ['Elder Tree', 43, 36], ['Listening Stones', 10, 18], ['The Rootwell', 21, 57]]);
+  for (const p of PIERS) if (p.long) down(p.x - p.dz * 1.7 + p.dx * 0.2, p.z + p.dx * 1.7 + p.dz * 0.2, [['Leafboats', p.tip.x, p.tip.z]]);
   down(56.6, 10.6, [['Elder Tree', 70, 15], ['Silverveil Falls', 58, -44], ['Highbough', 43, 36]]);
   down(60.2, -29.6, [['Winding Tree', 79, -34], ['Silverveil Falls', 60, -88], ['Highbough', 54, 8]]);
   down(62.3, -97.6, [['Silverveil Falls', 52, -113], ['Gloamcap Hollow', 73, -98], ['Highbough', 58, -44]]);
