@@ -101,7 +101,7 @@ function cast() {
 const TONE = { maren: 1.12, osk: 0.76, ilva: 1.2, dorrin: 0.8, sefa: 0.72, teo: 1.2 };
 
 // How each one's clothes were cut: belt, hem and shoulder heights, for the folds.
-const cutFor = (belt, hem, top) => ({ waist: belt + 0.05, hip: belt - 0.05, hem: hem + 0.01, chest: top - 0.12, deep: 0.02 + (belt - hem) * 0.02 });
+const cutFor = (belt, hem, top) => ({ waist: belt + 0.05, hip: belt - 0.05, hem: hem + 0.01, chest: top - 0.12, deep: 0.007 }); // the large folds are in the cloth itself
 const CUT = { maren: cutFor(0.847, 0.161, 1.24), osk: cutFor(0.983, 0.61, 1.401), ilva: cutFor(0.991, 0.442, 1.436), dorrin: cutFor(0.934, 0.421, 1.35), sefa: cutFor(0.81, 0.274, 1.199), teo: cutFor(1.044, 0.726, 1.486) };
 
 const sunward = `vec3(${SUN.toArray().map(v => v.toFixed(4)).join(',')})`;
@@ -233,7 +233,12 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
             totalEmissiveRadiance += diffuseColor.rgb * (vec3(.14, .105, .085) + vec3(.26, .15, .1) * rim);`);
       });
     }
-    if (kind === 'eyes') m.envMapIntensity = 0.5;
+    if (kind === 'eyes') { // never lost in the shade of the brow
+      m.envMapIntensity = 0.7;
+      Object.assign(m, { emissive: new THREE.Color(1, 0.95, 0.9), emissiveMap: m.map, emissiveIntensity: 0.08 });
+      mesh.receiveShadow = false;
+    }
+    if (kind === 'teeth') { m.envMapIntensity = 0.25; m.roughness = 0.8; m.color.multiply(new THREE.Color(0.5, 0.42, 0.35)); } // in the shade of the lips, not bright with sky
     if (kind === 'lashes' || kind === 'brows') { m.depthWrite = false; mesh.receiveShadow = false; }
   }
 }
@@ -251,10 +256,20 @@ export function addPeople(scene, tex, bodies, quality) {
     const puppet = createHeroine({ scene: model }, { dress: (root, sway, stride) => outfit(root, CLOTHES[who.look || who.body], TONE[who.body], tex, CUT[who.body], sway, stride), style: { ...MANNER[who.body], step: who.path ? 0.76 : 1 }, seed: i * 7.3 + 2 });
     scene.add(puppet.group);
     const p = { ...who, puppet, height, i, at: new THREE.Vector3(who.x, who.y, who.z), v: new THREE.Vector3(), yaw: who.yaw || 0, home: who.yaw || 0, r: 0.3,
-      line: 0, near: false, hello: 0, talk: 0, beat: i, leg: 1, step: 1, wait: 1 + i, speed: 0, act: { L: [0, 0, 0, 0], R: [0, 0, 0, 0], sit: 0, bow: 0 }, owed: 0 };
+      line: 0, near: false, hello: 0, talk: 0, beat: i, leg: 1, step: 1, wait: 1 + i, speed: 0, act: { L: [0, 0, 0, 0], R: [0, 0, 0, 0], sit: 0, bow: 0 }, owed: 0, look: [0, 0, 0, 0], words: 0 };
     if (p.path) { p.at.set(p.path[0].x, 0, p.path[0].z); p.at.y = deckAt(p.at.x, p.at.z); p.yaw = facing(p.path[0], p.path[1]); }
     people.push(p);
   });
+
+  /** Lips that follow the words for as long as the line takes to say, a smile for company, brows that join in. */
+  function express(p, dt, talking, attentive) {
+    p.words = talking ? Math.max(0, p.words - dt) : 0;
+    const t = time.value + p.i * 3.7, says = p.words > 0, pause = smooth(-0.75, -0.45, Math.sin(t * 1.9) + 0.25 * Math.sin(t * 5.3));
+    const beat = says ? pause * Math.max(0, Math.sin(t * 15 + 2 * Math.sin(t * 3.1))) * (0.65 + 0.35 * Math.sin(t * 2.3)) : 0;
+    const want = [beat * 0.32, attentive ? (says ? 0.12 : 0.4) : 0.08, says ? pause * 0.45 * Math.max(0, Math.sin(t * 6.1 + 1)) : 0,
+      says ? 0.5 * smooth(0.2, 1, Math.sin(t * 1.3) * Math.sin(t * 0.7 + 1)) : attentive ? 0.18 : 0];
+    for (let n = 0; n < 4; n++) p.look[n] += (want[n] - p.look[n]) * (1 - Math.exp(-(n === 0 || n === 2 ? 26 : 4) * dt));
+  }
 
   function pose(p, dt, talking) {
     const t = time.value + p.i * 5.1, rest = REST[p.does] || REST.stand, k = 1 - Math.exp(-5 * dt), a = p.act;
@@ -329,14 +344,17 @@ export function addPeople(scene, tex, bodies, quality) {
       pose(p, step, talking);
       p.puppet.group.position.copy(p.at);
       const attentive = gap < 6 && (p.waves || gap < 4.2 || talking);
-      p.puppet.update(step, { speed: p.speed, velocity: p.path ? p.v : still, yaw: p.yaw, turn, grounded: true, rise: 0, ground: p.path ? floorAt(p) : null, act: p.act,
+      express(p, step, talking, attentive);
+      p.puppet.update(step, { look: p.look, speed: p.speed, velocity: p.path ? p.v : still, yaw: p.yaw, turn, grounded: true, rise: 0, ground: p.path ? floorAt(p) : null, act: p.act,
         gaze: attentive ? v.copy(head).setY(head.y + 1.5 - p.height * (REST[p.does]?.sit ? 0.7 : 0.93)) : null });
       if (p.waves && gap < 7 && !p.waved) { p.waved = true; p.hello = 2.4; }
     }
     if (closest !== speaking) {
       speaking = closest;
       if (closest) {
-        say(closest.name, closest.lines[closest.line % closest.lines.length]);
+        const line = closest.lines[closest.line % closest.lines.length];
+        closest.words = 0.6 + line.length / 15;
+        say(closest.name, line);
         closest.line++;
       } else say(null);
     }

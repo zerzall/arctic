@@ -148,6 +148,7 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
   });
   let nextBlink = 1.5 + seed % 3, blinking = 0;
   dress(model, sway, stride_);
+  model.traverse(o => { if (o.isMesh) o.material.defines = { ...o.material.defines, OWN_LIGHT: '' }; });
 
   const { width = 0.6, step = 1, hips = 1.12, arms = 1 } = style;
   const legs = createLegs(bone, { width, step }), IS = legs.is;
@@ -235,8 +236,9 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
    * ground: optional, the height of the ground at x, z. gaze: optional world point to look at.
    * portrait: 0 to 1, how far she tilts her head for a close-up.
    * act: for the townspeople. sit: 0 to 1; bow: degrees; L and R: where an arm goes, [forward, out, elbow, how much].
+   * look: optional [mouth open, smile, lips rounded, brows raised], each 0 to 1.
    */
-  function update(dt, { speed, velocity, yaw, turn, grounded, rise, ground, gaze, portrait = 0, act = null }) {
+  function update(dt, { speed, velocity, yaw, turn, grounded, rise, ground, gaze, portrait = 0, act = null, look = null }) {
     const t = time.value + seed, sit = act?.sit || 0, bow = act?.bow || 0, st = state, ease = k => 1 - Math.exp(-k * dt);
     st.air += ((grounded ? 0 : 1) - st.air) * ease(grounded ? 13 : 8);
     st.lean += (clamp(turn * speed * 0.03, -0.15, 0.15) - st.lean) * ease(5);
@@ -313,7 +315,10 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     }
     blinking = Math.max(0, blinking - dt);
     const shut = Math.sin(Math.min(1, blinking / 0.2) * Math.PI);
-    for (const o of lids) o.morphTargetInfluences[0] = shut;
+    for (const o of lids) {
+      o.morphTargetInfluences[0] = shut;
+      if (look) for (let n = 0; n < 4; n++) o.morphTargetInfluences[n + 1] = look[n];
+    }
 
     // Hair trails behind changes in speed, like a soft spring.
     v.copy(velocity).sub(lastV).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 30);

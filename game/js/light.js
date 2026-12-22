@@ -23,13 +23,14 @@ export function layOpenings() {
   const hole = (x, y, z, r) => holes.push([...groundSpot(x, y, z), r]);
   Object.values(TREES).forEach(t => { for (let k = 0; k < 5; k++) { const a = k * 2.4 + 0.4; hole(t.x + Math.cos(a) * DECK * 0.62, t.y + 1, t.z + Math.sin(a) * DECK * 0.62, t.stump ? 8 : 4.6); } });
   for (const b of BRIDGES) for (const s of [0.3, 0.52, 0.72]) hole(b.p.x + (b.q.x - b.p.x) * s, b.p.y, b.p.z + (b.q.z - b.p.z) * s, 4.2);
+  hole(TREES.stair.x + 20, 3, TREES.stair.z + 9, 8); // the foot of the ramp
   for (const [p, r] of [[PLACES.landing, 9], [PLACES.stones, 10], [PLACES.bridge, 9], [PLACES.elder, 6]]) hole(p.x + 3, heightAt(p.x, p.z), p.z - 2, r);
   for (const f of FALLS) for (const [y, r] of [[0, f.width * 1.5], [f.high * 0.5, f.width * 1.2], [f.high, f.width]]) hole(f.x + f.dx * 6, y, f.z + f.dz * 6, r);
   for (const line of PATHS) for (let i = 3; i < line.length; i += 6) if (rnd() < 0.8) hole(line[i][0] + (rnd() - 0.5) * 7, heightAt(...line[i]) + 1, line[i][1] + (rnd() - 0.5) * 7, 2 + rnd() * 3);
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
       const x = ((i + 0.5) / N - 0.5) * SIZE, z = ((j + 0.5) / N - 0.5) * SIZE;
-      let v = smooth(0.525, 0.6, fbm(x * 0.075 + 31, z * 0.075 + 7, 3)); // chance gaps, a few steps wide
+      let v = smooth(0.5, 0.57, fbm(x * 0.075 + 31, z * 0.075 + 7, 3)); // chance gaps, a few steps wide
       v = Math.max(v, smooth(6.5, 2.5, riverAt(x, z).d) * smooth(0.4, 0.55, fbm(x * 0.05 + 3, z * 0.05 + 17, 2)));
       for (const [hx, hz, r] of holes) {
         const d = Math.hypot(hx - x, hz - z);
@@ -83,6 +84,11 @@ export function installSun() {
       RE_Direct( directLight`)
     .replace('material, reflectedLight );', 'material, reflectedLight );\n\t\t#endif');
   C.lights_fragment_begin = head + body;
+  // Light bounces about between moss, water and trunks near the ground, so shade is softer there. People are lit apart.
+  C.lights_fragment_end += /* glsl */`
+    #ifndef OWN_LIGHT
+      reflectedLight.indirectDiffuse *= 1. + vec3(.95, .85, .6) * smoothstep(24., 5., cameraPosition.y - dot(viewMatrix[1].xyz, vViewPosition));
+    #endif`;
 }
 
 /** The second picture's light: it adds no light of its own, only the great trees' shade. */

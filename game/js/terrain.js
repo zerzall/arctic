@@ -128,7 +128,7 @@ export function addTerrain(scene, tex) {
         col *= .78 + .44 * broad;
         float tufts = vnoise(at * .9) * .62 + vnoise(at * 2.9 + 11.) * .38; // seen from the town, the moss is not a lawn
         col = mix(col, col * vec3(.5, .6, .46), smoothstep(.46, .72, tufts) * .62 * (1. - max(wTrail, wCliff)));
-        col *= .35 + .65 * g.b;
+        col *= .48 + .52 * g.b;
         diffuseColor.rgb = col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.93, .42, damp);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * bump);');

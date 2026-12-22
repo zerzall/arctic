@@ -14,13 +14,17 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 import build_heroine as h
 from meshops import hull, nearest, ray_to_hull, split_by_uv, tube, vertex_normals
+from drape_cloth import settle
 from mhdata import fetch
 
 OUT = Path(__file__).resolve().parents[1] / "assets" / "people"
 COLUMNS = 48
+FINE = 96  # columns round a tunic
 
 
 def frame(sex, races, age, weight=0.0, muscle="average", tall=0.0, extra=None):
@@ -35,31 +39,36 @@ def frame(sex, races, age, weight=0.0, muscle="average", tall=0.0, extra=None):
         shape[f"{body}-averageweight"] = k * (1 - abs(weight))
         shape[f"{body}-{heavy}"] = k * abs(weight)
         shape[f"macrodetails/height/{sex}-{years}-averagemuscle-averageweight-{'maxheight' if tall > 0 else 'minheight'}"] = k * abs(tall)
-    shape["expression/units/caucasian/mouth-corner-puller"] = 0.42
+    # At rest everyone looks friendly: a slight smile, the brow open.
+    unit = "expression/units/caucasian/"
+    shape |= {unit + "mouth-corner-puller": 0.5, "mouth/mouth-angles-up": 0.35, unit + "eyebrows-$-up": 0.3, unit + "eyebrows-$-inner-up": 0.35}
     return {k: v for k, v in (shape | (extra or {})).items() if abs(v) > 1e-4}
 
+
+# For faces whose brows slant down to the nose.
+OPEN_BROW = {"expression/units/caucasian/eyebrows-$-inner-up": 1.0, "expression/units/caucasian/eyebrows-$-up": 0.5}
 
 # hem: 0 at the knee, 1 at the ankle, below 0 up the thigh.
 PEOPLE = {
     "maren": dict(shape=frame("female", {"caucasian": 0.4, "african": 0.6}, 0.6, 0.15, tall=-0.15), skin="middleage_african_female",
                   hair="hair_rehmanpolanski_hair_bun_brown", eyes="brown", hem=0.75, cape=0.16),
-    "osk": dict(shape=frame("male", {"caucasian": 0.45, "asian": 0.55}, 0.3, 0.12, "max", 0.12, {"head/head-square": 0.4}), skin="middleage_asian_male",
-                hair="hair_short04", eyes="darkbrown", hem=-0.35, cape=0, beard=0.6),
+    "osk": dict(shape=frame("male", {"caucasian": 0.45, "asian": 0.55}, 0.3, 0.12, "max", 0.12, {"head/head-square": 0.4} | OPEN_BROW), skin="middleage_asian_male",
+                hair="hair_short04", eyes="brownlight", iris=(0.72, 0.55, 0.45), hem=-0.35, cape=0, beard=0.42),
     "ilva": dict(shape=frame("female", {"african": 0.85, "caucasian": 0.15}, 0.12, -0.15, tall=0.2, extra={"head/head-oval": 0.5}), skin="young_african_female",
-                 hair="hair_afro01", eyes="brown", hem=0.05, cape=0.1),
+                 hair="hair_afro01", eyes="brown", hem=0.05, cape=0.115),
     "dorrin": dict(shape=frame("male", {"caucasian": 1.0}, 0.66, 0.45, tall=-0.1, extra={"nose/nose-hump-incr": 0.3}), skin="old_caucasian_male",
                    hair="hair_short02", eyes="grey", hem=0.1, cape=0.15, beard=0.72, whiskers=(150, 142, 132)),
-    "sefa": dict(shape=frame("female", {"asian": 0.8, "caucasian": 0.2}, 0.28, 0.1, extra={"head/head-round": 0.4}), skin="middleage_asian_female",
-                 hair="hair_braid01", eyes="darkbrown", hem=0.35, cape=0),
+    "sefa": dict(shape=frame("female", {"asian": 0.8, "caucasian": 0.2}, 0.28, 0.1, extra={"head/head-round": 0.4} | OPEN_BROW), skin="middleage_asian_female",
+                 hair="hair_braid01", eyes="brownlight", iris=(0.72, 0.55, 0.45), hem=0.35, cape=0),
     "teo": dict(shape=frame("male", {"african": 0.55, "caucasian": 0.45}, 0.06, -0.25, tall=0.1), skin="young_african_male",
-                hair="hair_short01", eyes="brownlight", hem=-0.5, cape=0.09),
+                hair="hair_short01", eyes="brownlight", hem=-0.5, cape=0.115),
 }
 
 
 YOKE = 0.105  # how far down the chest a tunic's own shoulders reach, for those who wear no cape
 
 
-def cloth_from_skin(hero, name, chosen, off, material, rounds=6):
+def cloth_from_skin(hero, name, chosen, off, material, rounds=6, held=None):
     """Lift part of the skin off as fabric: smoothed, then held clear of the body."""
     b = hero.body
     faces = np.flatnonzero(chosen[b.faces].all(axis=1))
@@ -76,6 +85,8 @@ def cloth_from_skin(hero, name, chosen, off, material, rounds=6):
     lift = ((points - b.pos) * b.normals).sum(axis=1)
     off = np.broadcast_to(off, len(points))
     points = points + b.normals * (np.maximum(lift, off) - lift)[:, None]
+    if held is not None:
+        points = settle(points, quads, b.pos, b.faces, held, 0.075)
     tris = np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]])
     normals = vertex_normals(points, tris)
     vertex, coords, triangles = split_by_uv(quads, b.face_uvs[faces], b.uvs)
@@ -170,8 +181,8 @@ def tunic(hero, hem, cape_at, material, trim, belt):
     top = joint["upperArm.L"][1] - 0.035
     body = b.used & (b.share("hips", "spine", "chest", "upperChest", "thigh", "shin") > 0.55)
     cloud, owner = b.pos[body], b.weights[body]
-    theta = np.linspace(0, 2 * np.pi, COLUMNS, endpoint=False)
-    heights = np.linspace(hem, top, 34)
+    theta = np.linspace(0, 2 * np.pi, FINE, endpoint=False)
+    heights = np.linspace(hem, top, max(34, int((top - hem) / 0.0145)))
     radius, middle, direction = rings_round(cloud, heights, theta)
     waist = joint["spine"][1] + 0.03
     # Below the hips it falls straight and widens a little, in soft folds.
@@ -185,11 +196,20 @@ def tunic(hero, hem, cape_at, material, trim, belt):
     radius = radius + ease[:, None]
     for _ in range(2):
         radius = radius * 0.6 + (np.roll(radius, 1, axis=1) + np.roll(radius, -1, axis=1)) * 0.2
-    grid = np.stack([radius * direction[:, 0], np.repeat(heights[:, None], COLUMNS, axis=1),
+    grid = np.stack([radius * direction[:, 0], np.repeat(heights[:, None], FINE, axis=1),
                      radius * direction[:, 1] + middle[:, 1:]], axis=2)
     grid[0, :, 1] -= 0.05 * leaf_cut(theta)
     # The armholes: the top edge dips under each arm and rises to front and back.
     grid[-1, :, 1] += 0.03 * np.cos(theta) ** 2
+
+    # Sewn fast under the belt and at the shoulders; everywhere else it falls as it will.
+    up = np.repeat(heights, FINE)
+    held = np.maximum(1 - h.smooth(np.abs(up - waist), 0.03, 0.055), h.smooth(up, top - 0.06, top - 0.03))
+    ring = np.arange(FINE)
+    faces = np.concatenate([np.stack([r * FINE + ring, r * FINE + (ring + 1) % FINE, (r + 1) * FINE + (ring + 1) % FINE, (r + 1) * FINE + ring], axis=1)
+                            for r in range(len(heights) - 1)])
+    figure = b.used & (b.share("hand", "finger", "foreArm", "upperArm") < 0.5)  # arms hang in its way as the figure is modelled
+    grid = settle(grid.reshape(-1, 3), faces, b.pos, b.faces[figure[b.faces].all(axis=1)], held).reshape(grid.shape)
 
     points = grid.reshape(-1, 3)
     weights = owner[nearest(points, cloud)].copy()
@@ -204,8 +224,8 @@ def tunic(hero, hem, cape_at, material, trim, belt):
         skirt[:, index[f"thigh.{side}"]] = swing * share * (1 - bent)
         skirt[:, index[f"shin.{side}"]] = swing * share * bent
     weights = weights * (1 - loose[:, None]) + skirt * loose[:, None]
-    grid_weights = weights.reshape(len(heights), COLUMNS, -1)
-    shade = np.ones((len(heights), COLUMNS))
+    grid_weights = weights.reshape(len(heights), FINE, -1)
+    shade = np.ones((len(heights), FINE))
     shade *= 1 - 0.14 * (np.sin(theta * 9 + 0.7) < -0.3) * h.smooth(hips - heights, 0, 0.3)[:, None]
     garment(hero, "tunic", grid, grid_weights, material, shade)
     for row, size, mat in ((0, 0.0075, trim), (len(heights) - 1, 0.008, trim))[:1]:
@@ -217,11 +237,11 @@ def tunic(hero, hem, cape_at, material, trim, belt):
                      for y, k in ((-0.034, 0), (-0.03, 0.03), (0.03, 0.03), (0.034, 0))])
     band[..., 1] += heights[row] - grid[row, 0, 1]
     garment(hero, "belt", band, np.repeat(grid_weights[row][None], 4, axis=0), belt)
-    front = grid[row, 2] + [0.0, 0, 0.012]
+    front = grid[row, FINE // 24] + [0.0, 0, 0.012]
     tail = np.array([front + [0.012 * t, -0.3 * t, 0.012 + 0.01 * t] for t in np.linspace(0, 1, 6)])
     pos, nrm, tri, src = tube(tail, 0.0125)
     pos = pos * [1, 1, 1]
-    hero.add("belt-end", pos, nrm, np.zeros((len(pos), 2)), np.repeat(grid_weights[max(0, row - 3), 2][None], len(pos), axis=0), tri, belt)
+    hero.add("belt-end", pos, nrm, np.zeros((len(pos), 2)), np.repeat(grid_weights[max(0, row - 6), FINE // 24][None], len(pos), axis=0), tri, belt)
 
 
 def edges_of(tris):
@@ -283,6 +303,10 @@ def mantle(hero, long, material, trim, border):
     for k in (-2, -1):
         polygons, data = h.cut(polygons, data, data[:, k])
     tris = np.array([(q[0], q[k], q[k + 1]) for q in polygons for k in range(1, len(q) - 1)])
+    # Only the cloth itself: a scrap can be left on a throat that juts out.
+    links = coo_matrix((np.ones(len(tris) * 2), (np.r_[tris[:, 0], tris[:, 1]], np.r_[tris[:, 1], tris[:, 2]])), shape=(len(data),) * 2)
+    piece = connected_components(links, directed=False)[1][tris[:, 0]]
+    tris = tris[piece == np.bincount(piece).argmax()]
     used, tris = np.unique(tris, return_inverse=True)
     data, tris = data[used], tris.reshape(-1, 3)
     joints = len(b.names)
@@ -347,8 +371,6 @@ def build(assets, name, spec):
     trunk = b.share("spine", "chest", "upperChest", "hips")
     leg = b.share("thigh", "shin", "hips")
     collar = joint["neck"][1] + 0.012
-    shirt = b.used & (arm + trunk > 0.55) & (wrist < 0.35) & (y < collar) & (y > joint["hips"][1] - 0.02)
-    shirt &= ~((b.share("clavicle", "upperArm", "foreArm") < 0.08) & (y < joint["upperArm.L"][1] - 0.03))  # never seen under the tunic, so it cannot show through
     hem = hem_height(joint, spec["hem"])
     trousers = b.used & (leg > 0.5) & (y > boot_top - 0.13) & (y < min(hem + 0.2, joint["spine"][1] + 0.05))
     hidden = (b.used & (arm + trunk > 0.62) & (wrist < 0.12) & (y < collar - 0.03)) | (leg + b.share("foot", "toe") > 0.6)
@@ -374,15 +396,28 @@ def build(assets, name, spec):
         hero.add(part_name, b.pos[vertex], b.normals[vertex], coords, b.weights[vertex], tris, looks[part_name],
                  moves={face_: m[vertex] for face_, m in b.moves.items()} if part_name != "body" else None)
 
-    sleeve = 0.0055 + 0.008 * h.smooth(b.share("foreArm"), 0.3, 0.9) * h.smooth(0.3 - wrist, 0, 0.25)
-    cloth_from_skin(hero, "shirt", shirt, sleeve, cloth["shirt"])
     loose = 0.009 + 0.013 * h.smooth(joint["thigh.L"][1] - y, 0.1, 0.4) * h.smooth(y, boot_top - 0.02, boot_top + 0.16)
     cloth_from_skin(hero, "trousers", trousers, loose, cloth["trousers"], 10)
-    hero.body = fine  # clothes are fitted to the smoother surface
+    hero.body = b = fine  # clothes are fitted to the smoother surface
+    y, wrist, arm = b.pos[:, 1], b.share("hand", "finger"), b.share("clavicle", "upperArm", "foreArm")
+    trunk = b.share("spine", "chest", "upperChest", "hips")
+    shirt = b.used & (arm + trunk > 0.55) & (wrist < 0.35) & (y < collar) & (y > joint["hips"][1] - 0.02)
+    shirt &= ~((arm < 0.08) & (y < joint["upperArm.L"][1] - 0.03))  # never seen under the tunic, so it cannot show through
+    loose = b.share("upperArm", "foreArm")
+    # Sewn to the cuff and held at the shoulder.
+    along = np.zeros(len(b.pos))
+    for side in "LR":
+        shoulder, elbow, hand = (joint[f"{k}.{side}"] for k in ("upperArm", "foreArm", "hand"))
+        mine = b.pos[:, 0] * hand[0] > 0
+        reach = hand - shoulder
+        along[mine] = ((b.pos[mine] - shoulder) @ reach) / (reach @ reach)
+    held = np.maximum(1 - h.smooth(along, 0.1, 0.25), h.smooth(along, 0.8, 0.85))
+    sleeve = 0.004 + 0.011 * h.smooth(loose, 0.4, 1.0) * (1 - h.smooth(along, 0.78, 0.85))
+    cloth_from_skin(hero, "shirt", shirt, sleeve, cloth["shirt"], held=held)
     tunic(hero, hem, joint["upperArm.L"][1] - (spec["cape"] or YOKE), cloth["tunic"], cloth["trim"], cloth["belt"])
     for side in "LR":
         elbow, hand = joint[f"foreArm.{side}"], joint[f"hand.{side}"]
-        ring_band(hero, f"cuff.{side}", hand + (elbow - hand) * 0.17, hand - elbow, fine.used & (fine.share("foreArm", "hand") > 0.6) & (fine.pos[:, 0] * hand[0] > 0), 0.034, 0.006, cloth["trim"])
+        ring_band(hero, f"cuff.{side}", hand + (elbow - hand) * 0.17, hand - elbow, fine.used & (fine.share("foreArm", "hand") > 0.6) & (fine.pos[:, 0] * hand[0] > 0), 0.034, 0.0075, cloth["trim"])
     if not spec["cape"]:
         ring_band(hero, "collar", joint["neck"] + [0, -0.004, -0.002], np.array([0, 1.0, 0.3]), fine.used & (fine.share("neck", "upperChest", "clavicle", "head") > 0.6) & (np.abs(fine.pos[:, 0]) < 0.085), 0.025, 0.0085, cloth["trim"])
     mantle(hero, spec["cape"] or YOKE, cloth["cape" if spec["cape"] else "tunic"], cloth["trim"], bool(spec["cape"]))
@@ -392,8 +427,13 @@ def build(assets, name, spec):
     eyes = hero.proxy("proxies/eyes_low-poly.pack")
     iris = hero.source(f"eyes_{spec['eyes']}.png").convert("RGBA")
     iris.thumbnail((256, 256), Image.LANCZOS)
+    if spec.get("iris"):  # a deeper colour that still shows the iris; the darkest pictures look like holes
+        data = np.asarray(iris, dtype=np.float32) / 255
+        k = h.smooth(np.ptp(data[..., :3], axis=-1) / np.maximum(data[..., :3].max(axis=-1), 0.01), 0.15, 0.35)[..., None]
+        data = np.dstack([data[..., :3] * (1 - k + k * np.array(spec["iris"])), data[..., 3]])
+        iris = Image.fromarray((np.clip(data, 0, 1) * 255).astype("u1"), "RGBA")
     hero.add_proxy("eyes", eyes, glb.material("eyes", hero.texture(iris, "PNG", "eyes"), roughness=0.15, alpha="MASK", cutoff=0.5))
-    for part, pack, sheet in (("lashes", "proxies/eyelashes_eyelashes01.pack", "eyelashes_eyelashes01.png"), ("brows", "proxies/eyebrows_eyebrow003.pack", "eyebrows_eyebrow003.png")):
+    for part, pack, sheet in (("lashes", "proxies/eyelashes_eyelashes01.pack", "eyelashes_eyelashes01.png"), ("brows", "proxies/eyebrows_eyebrow008.pack", "eyebrows_eyebrow008.png")):
         image = h.tinted(hero.source(sheet), (54, 42, 36) if part == "lashes" else (255, 255, 255), 0.95)
         image.thumbnail((256, 256), Image.LANCZOS)
         hero.add_proxy(part, hero.proxy(pack), glb.material(part, hero.texture(image, "PNG", part), alpha="BLEND", roughness=0.9, double=True))
