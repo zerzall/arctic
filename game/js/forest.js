@@ -275,22 +275,24 @@ export function foliage(clumps, cards, seed, kind = 0) {
 }
 
 /** GLSL: is this spot inside one of a tree's openings? `cuts` are openings as in old.js, `foot` the height they count from. */
-export function cutting(cuts, cores) {
+export function cutting(cuts, cores, bark) {
   const n = cuts.length;
   return {
-    uniforms: { uCutA: { value: cuts.map(o => new THREE.Vector4(Math.cos(o.a), Math.sin(o.a), o.half, o.spring)) }, uCutB: { value: cuts.map(o => new THREE.Vector2(o.foot, o.tall)) }, uCutAt: { value: new THREE.Vector2(cuts[0].x, cuts[0].z) } },
-    glsl: `uniform vec4 uCutA[${n}]; uniform vec2 uCutB[${n}], uCutAt;
+    uniforms: { uCutA: { value: cuts.map(o => new THREE.Vector4(Math.cos(o.a), Math.sin(o.a), o.half, o.spring)) }, uCutB: { value: cuts.map(o => new THREE.Vector4(o.foot, o.tall, ...(bark && o.rim || [-1, -1]))) }, uCutAt: { value: new THREE.Vector2(cuts[0].x, cuts[0].z) } },
+    glsl: `uniform vec4 uCutA[${n}]; uniform vec4 uCutB[${n}]; uniform vec2 uCutAt;
       bool cutAway(vec3 at){ vec2 p = at.xz - uCutAt;${(cores || []).map(([r, low, high]) => ` if (at.y > ${low.toFixed(1)} && at.y < ${high.toFixed(1)} && dot(p, p) < ${(r * r).toFixed(2)}) return true;`).join('')}
-        for (int i = 0; i < ${n}; i++) { vec4 o = uCutA[i]; float on = dot(p, o.xy), side = abs(p.y * o.x - p.x * o.y) / o.z, up = at.y - uCutB[i].x;
-          if (on > 0. && side < 1. && up > -3. && up < o.w + sqrt(1. - side * side) * (uCutB[i].y - o.w) && (up > -.02 || uCutB[i].x < 8.)) return true; }
+        for (int i = 0; i < ${n}; i++) { vec4 o = uCutA[i]; float on = dot(p, o.xy), off = p.y * o.x - p.x * o.y, more = on < (off < 0. ? uCutB[i].z : uCutB[i].w) ? .55 : 0., side = abs(off) / (o.z + more), up = at.y - uCutB[i].x; // folds of the bark must not stand in the passage behind the opening
+          if (on > 0. && side < 1. && up > -3. && up < o.w + sqrt(1. - side * side) * (uCutB[i].y - o.w + more) && (up > -.02 || uCutB[i].x < 8.)) return true; }
         return false; }`,
   };
 }
 /** Every opening of an old tree, those of the library included. */
-export const cutsOf = t => [...t.doors, ...(t === OLD.library ? [...LIBRARY.doors, ...LIBRARY.windows] : [])].map(o => ({ ...o, x: t.x, z: t.z, foot: t.level + o.up }));
+export const cutsOf = t => [...t.doors, ...(t === OLD.library ? [...LIBRARY.doors, ...LIBRARY.windows] : [])].map(o => ({ ...o, x: t.x, z: t.z, foot: t.level + o.up, rim: t.skin ? rimOf(t, o) : null }));
+/** How far out the passage of an opening is wood, on its one side and on its other. */
+const rimOf = (t, o) => [-1, 1].map(q => Math.min(...[0.5, o.spring].flatMap(h => [0.6, 1].map(k => { const s = q * o.half * k; let on = t.skin(o.a, t.level + o.up + h); for (let i = 0; i < 4; i++) on = Math.sqrt(Math.max(1, t.skin(o.a + Math.atan2(s, on), t.level + o.up + h) ** 2 - s * s)); return on; }))) - 0.1);
 
 export function barkMaterial(tex, deep = true, cuts, cores) {
-  const cut = cuts && cutting(cuts, cores);
+  const cut = cuts && cutting(cuts, cores, true);
   return patch(new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.bark_n, normalScale: new THREE.Vector2(1.7, 1.7), roughness: 0.92 }),
     cut ? `bark-cut-${cuts.length}${cores ? '-core' : ''}` : 'bark', shader => {
       shader.uniforms.uHeights = ground.heights;

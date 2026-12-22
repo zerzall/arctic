@@ -279,7 +279,7 @@ export function addPlants(scene, models, quality) {
   addPebbles(scene, rnd, place(2600 * q, (x, z) => { const h = heightAt(x, z); return h > -0.35 && h < 0.5 && riverAt(x, z).d < 14 && fbm(x * 0.2, z * 0.2 + 5, 2) > 0.4; }));
 
   // Tree ferns stand in the damp hollows and lean over the streams.
-  const crowns = [treeFern(3, 15), treeFern(8, 12)], stand = crowns.map(() => []);
+  const crowns = [treeFern(3, 15, q >= 1), treeFern(8, 12, q >= 1)], stand = crowns.map(() => []);
   place(150 * q, (x, z) => soil(x, z, 2.8, 0.9) && kept(x, z) && (riverAt(x, z).d < 13 ? riverAt(x, z).d > 2.5 && fbm(x * 0.07, z * 0.07 + 80, 2) > 0.42 : fbm(x * 0.045 + 20, z * 0.045, 2) > 0.6)
     && Object.values(PLACES).every(p => Math.hypot(p.x - x, p.z - z) > p.r + 1)).forEach(p => {
     const s = 0.6 + rnd() * 0.75;
@@ -293,9 +293,15 @@ export function addPlants(scene, models, quality) {
   // Wildflowers in drifts through the open grass, each kind keeping to its own patches.
   const blooms = leafy({}, 'blooms', 0.55);
   blooms.vertexColors = true;
-  [[[0.95, 0.9, 0.82], 0], [[0.95, 0.62, 0.06], 40], [[0.42, 0.3, 0.95], 90], [[0.92, 0.2, 0.34], 150]].forEach(([colour, off], k) => {
+  const GOLDEN = [0.85, 0.46, 0.04];
+  [ // moon daisies, buttercups, star-bells and field poppies
+    [[0.92, 0.89, 0.82], 0, { petals: 12, wide: 0.17, cup: 0.12, tip: 1.1, heart: 0.26, eye: GOLDEN, throat: [0.62, 0.66, 0.42], size: 1.25 }],
+    [[0.92, 0.6, 0.05], 40, { petals: 5, wide: 0.52, cup: 0.62, tip: 1.04, heart: 0.2, eye: [0.7, 0.5, 0.05], throat: [0.72, 0.3, 0.02], size: 0.95 }],
+    [[0.4, 0.29, 0.9], 90, { petals: 6, wide: 0.3, cup: 0.38, tip: 1.32, heart: 0.14, eye: GOLDEN, throat: [0.82, 0.78, 0.95], size: 1.1 }],
+    [[0.85, 0.13, 0.16], 150, { petals: 5, wide: 0.66, cup: 0.8, tip: 1.02, heart: 0.2, eye: [0.05, 0.05, 0.035], throat: [0.09, 0.015, 0.03], size: 1.2 }],
+  ].forEach(([colour, off, kind], k) => {
     const spots = place(1500 * q, (x, z) => fbm(x * 0.055 + off, z * 0.055 - off, 2) > 0.555 && soil(x, z, 1.2, -0.2) && slopeAt(x, z) < 0.8 && free(x, z, 0.4));
-    scatter(scene, flowerClump(60 + k, colour), blooms, spots.map(p => ({ ...p, y: heightAt(p.x, p.z) - 0.03, ry: rnd() * TAU, s: 1.05 + rnd() * 0.75 })), { far: 55, cell: 25 });
+    scatter(scene, flowerClump(60 + k, colour, kind, q >= 1), blooms, spots.map(p => ({ ...p, y: heightAt(p.x, p.z) - 0.03, ry: rnd() * TAU, s: 1.05 + rnd() * 0.75 })), { far: 55, cell: 25 });
   });
 
   // Mossy rocks: river stones, hillside boulders, and a scatter along the paths.
@@ -358,10 +364,10 @@ function mossy(material) {
 }
 
 /** A handful of wildflowers on thin stems, with a few blades at the foot. */
-function flowerClump(seed, colour) {
+function flowerClump(seed, colour, kind, fine) {
   const rnd = random(seed), position = [], normal = [], tone = [], index = [];
   const point = (x, y, z, n, c) => { position.push(x, y, z); normal.push(...n); tone.push(...c); return position.length / 3 - 1; };
-  const shade = (c, k) => c.map(v => v * k), up = [0, 1, 0];
+  const shade = (c, k) => c.map(v => v * k), mixed = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), up = [0, 1, 0];
   for (let f = 0; f < 6; f++) {
     const a = rnd() * TAU, d = 0.05 + rnd() * 0.2, x = Math.cos(a) * d, z = Math.sin(a) * d, tall = 0.34 + rnd() * 0.26, lx = Math.cos(a) * 0.09, lz = Math.sin(a) * 0.09, w = 0.006, green = [0.07, 0.13, 0.03];
     const s = point(x - lz / 0.09 * w, 0, z + lx / 0.09 * w, up, shade(green, 0.5)), e = point(x + lz / 0.09 * w, 0, z - lx / 0.09 * w, up, shade(green, 0.5)), t = point(x + lx, tall, z + lz, up, green);
@@ -369,15 +375,23 @@ function flowerClump(seed, colour) {
     const tx = x + lx * 0.6, tz = z + lz * 0.6, b = rnd() * TAU, l1 = point(tx, tall * 0.45, tz, up, shade(green, 0.8)), l2 = point(tx + Math.cos(b) * 0.07 - Math.sin(b) * 0.014, tall * 0.62, tz + Math.sin(b) * 0.07 + Math.cos(b) * 0.014, up, green), l3 = point(tx + Math.cos(b) * 0.13, tall * 0.6, tz + Math.sin(b) * 0.13, up, shade(green, 1.4));
     index.push(l1, l2, l3);
     // The head looks up and a little outward.
-    const n = new THREE.Vector3(lx * 5, 1, lz * 5).normalize(), side = new THREE.Vector3(1, 0, 0).cross(n).normalize(), over = new THREE.Vector3().crossVectors(n, side), size = 0.036 + rnd() * 0.02, turn = rnd() * TAU, lit = 0.85 + rnd() * 0.3;
-    const put = (g, r, lift, c) => { const p = new THREE.Vector3(x + lx, tall, z + lz).addScaledVector(side, Math.cos(g) * r).addScaledVector(over, Math.sin(g) * r).addScaledVector(n, lift); return point(p.x, p.y, p.z, [n.x, n.y, n.z], c); };
-    for (let k = 0; k < 5; k++) {
-      const g = turn + k / 5 * TAU, foot = put(g, size * 0.1, 0, shade(colour, 0.45 * lit));
-      const p = [[-0.5, 0.8, 0.28], [-0.2, 1.05, 0.22], [0.2, 1.05, 0.22], [0.5, 0.8, 0.28]].map(([o, r, h]) => put(g + o, size * r, size * h, shade(colour, lit)));
-      index.push(foot, p[0], p[1], foot, p[1], p[2], foot, p[2], p[3]);
+    const n = new THREE.Vector3(lx * 5, 1, lz * 5).normalize(), side = new THREE.Vector3(1, 0, 0).cross(n).normalize(), over = new THREE.Vector3().crossVectors(n, side), size = (0.034 + rnd() * 0.016) * kind.size, turn = rnd() * TAU, lit = 0.85 + rnd() * 0.3;
+    const put = (g, r, lift, c, lean = 0) => { const cx = Math.cos(g), cy = Math.sin(g), p = new THREE.Vector3(x + lx, tall, z + lz).addScaledVector(side, cx * r).addScaledVector(over, cy * r).addScaledVector(n, lift), m = n.clone().addScaledVector(side, -cx * lean).addScaledVector(over, -cy * lean).normalize(); return point(p.x, p.y, p.z, [m.x, m.y, m.z], c); };
+    for (let k = 0; k < kind.petals; k++) {
+      // One petal: a curved blade, hollow along the middle, rising from the heart and turning over at its tip.
+      const g = turn + (k + (rnd() - 0.5) * 0.16) / kind.petals * TAU, own = lit * (0.9 + rnd() * 0.2), cup = kind.cup * (0.8 + rnd() * 0.4), long = 0.92 + rnd() * 0.16, layer = (k % 2) * 0.05;
+      let last = null;
+      for (const [r, wide, deep] of fine ? [[0.12, 0.34, 0.42], [0.42, 0.8, 0.86], [0.76, 1, 1.02], [0.98, 0.62, 1.12]] : [[0.12, 0.34, 0.42], [0.7, 1, 1], [0.98, 0.62, 1.12]]) {
+        const w = kind.wide * wide, out = r * long * size, rise = size * (cup * (r - 0.55 * r * r * r) + layer), at = Math.hypot(out, w * size), swing = Math.atan2(w * size, out), c = mixed(kind.throat, colour, Math.min(1, r * 1.9)).map(v => v * deep * own);
+        const row = [put(g - swing, at, rise + size * 0.09 * wide, c, 0.5), put(g, out, rise - size * 0.02, c.map(v => v * 0.86), 0.35), put(g + swing, at, rise + size * 0.09 * wide, c, 0.5)];
+        if (last) for (const q of [0, 1]) index.push(last[q], row[q], last[q + 1], last[q + 1], row[q], row[q + 1]);
+        last = row;
+      }
+      const tip = put(g, size * long * kind.tip, size * (cup * 0.42 + layer), shade(colour, 1.18 * own), 0.2);
+      index.push(last[0], tip, last[1], last[1], tip, last[2]);
     }
-    const heart = [0, 1, 2, 3].map(k => put(k / 4 * TAU, size * 0.24, size * 0.14, [0.75, 0.42, 0.04]));
-    index.push(heart[0], heart[1], heart[2], heart[0], heart[2], heart[3]);
+    const sides = fine ? 7 : 5, rim = Array.from({ length: sides }, (_, k) => put(k / sides * TAU, size * kind.heart, size * 0.1, shade(kind.eye, 0.55), -0.8)), crown = Array.from({ length: sides }, (_, k) => put((k + 0.5) / sides * TAU, size * kind.heart * 0.62, size * (0.1 + kind.heart * 0.62), kind.eye, -0.4)), top = put(0, 0, size * (0.1 + kind.heart * 0.78), shade(kind.eye, 1.15));
+    for (let k = 0; k < sides; k++) { const q = (k + 1) % sides; index.push(rim[k], rim[q], crown[k], rim[q], crown[q], crown[k], crown[k], crown[q], top); }
   }
   const g = new THREE.BufferGeometry().setIndex(index);
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
@@ -387,7 +401,7 @@ function flowerClump(seed, colour) {
 }
 
 /** A slender trunk under a wheel of arching fronds, each with its own leaflets. */
-function treeFern(seed, fronds) {
+function treeFern(seed, fronds, fine) {
   const rnd = random(seed), position = [], normal = [], tone = [], index = [], at = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3(), n = new THREE.Vector3(), last = new THREE.Vector3();
   const point = (x, y, z, nx, ny, nz, r, g, b) => { position.push(x, y, z); normal.push(nx, ny, nz); tone.push(r, g, b); return position.length / 3 - 1; };
   const tall = 4.4, bow = 0.35 + rnd() * 0.3, rings = 9, girth = t => 0.15 - 0.05 * t + 0.1 * Math.exp(-t * 9);
@@ -404,7 +418,7 @@ function treeFern(seed, fronds) {
   }
   for (let f = 0; f < fronds + 6; f++) {
     const dead = f >= fronds; // brown ones that hang on below the crown
-    const young = !dead && f >= fronds - 3, a = f * 2.39996 + rnd() * 0.3, long = (dead ? 1.1 : young ? 1.5 : 2.5) + rnd() * 0.7, lift = dead ? -0.5 - rnd() * 0.3 : young ? 1.25 : 0.55 + rnd() * 0.45, droop = dead ? 0.6 : young ? 0.9 : 1.5 + rnd() * 0.5, pairs = dead ? 9 : 17, green = dead ? [0.13, 0.085, 0.04] : [0.085, 0.17, 0.04];
+    const young = !dead && f >= fronds - 3, a = f * 2.39996 + rnd() * 0.3, long = (dead ? 1.1 : young ? 1.5 : 2.5) + rnd() * 0.7, lift = dead ? -0.5 - rnd() * 0.3 : young ? 1.25 : 0.55 + rnd() * 0.45, droop = dead ? 0.6 : young ? 0.9 : 1.5 + rnd() * 0.5, pairs = dead ? 9 : fine ? 30 : 17, green = dead ? [0.13, 0.085, 0.04] : [0.085, 0.17, 0.04];
     const curve = s => { // out and up, then over
       const turn = lift - droop * s, reach = long * s;
       return at.set(bow + Math.cos(a) * reach * Math.cos(turn * 0.7) * (1 - 0.12 * s), tall - 0.12 + reach * Math.sin(lift) * (1 - s * 0.55) - 0.32 * long * droop * s * s * s, Math.sin(a) * reach * Math.cos(turn * 0.7) * (1 - 0.12 * s));
@@ -419,12 +433,18 @@ function treeFern(seed, fronds) {
       way.subVectors(at, last).normalize();
       n.crossVectors(side, way).normalize();
       if (n.y < 0) n.negate();
-      const wide = 0.52 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.1 + s * 0.88)), 0.75) * (young ? 0.55 : 1), half = long / pairs * 0.46, g = shade * (0.55 + 0.6 * s);
+      const wide = 0.52 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.1 + s * 0.88)), 0.75) * (young ? 0.55 : 1), half = long / pairs * (fine ? 0.5 : 0.46), g = shade * (0.55 + 0.6 * s);
       for (const q of [-1, 1]) {
         const c = (x, back) => [at.x + side.x * q * x * wide + way.x * (x * 0.17 + back), at.y + way.y * (x * 0.17 + back) - x * x * wide * 0.3, at.z + side.z * q * x * wide + way.z * (x * 0.17 + back)];
         const m = [n.x + side.x * q * 0.3, n.y, n.z + side.z * q * 0.3], col = k => green.map(v => v * g * k);
-        const foot = point(...c(0, 0), ...m, ...col(0.6)), low = point(...c(0.45, -half), ...m, ...col(0.95)), high = point(...c(0.45, half), ...m, ...col(0.95)), tip = point(...c(1, 0), ...m, ...col(1.25));
-        index.push(foot, low, high, low, tip, high);
+        const long_ = 0.93 + rnd() * 0.14, up_ = n.y * wide * 0.05, sag = (x, back, k) => { const v = c(x * long_, back); v[1] += up_ * k; return v; };
+        if (fine) { // a slim blade folded along its middle, its edges lifted
+          const foot = point(...c(0, 0), ...m, ...col(0.5)), spine = point(...sag(0.42, 0, -1), ...m, ...col(0.72)), low = point(...sag(0.3, -half * 0.8, 1), ...m, ...col(0.95)), high = point(...sag(0.3, half * 0.8, 1), ...m, ...col(1)), low2 = point(...sag(0.66, -half * 0.55, 0.6), ...m, ...col(1.08)), high2 = point(...sag(0.66, half * 0.55, 0.6), ...m, ...col(1.12)), tip = point(...sag(1, 0, -2), ...m, ...col(1.3));
+          index.push(foot, low, spine, foot, spine, high, low, low2, spine, spine, high2, high, low2, tip, spine, spine, tip, high2);
+        } else {
+          const foot = point(...c(0, 0), ...m, ...col(0.6)), low = point(...c(0.45, -half), ...m, ...col(0.95)), high = point(...c(0.45, half), ...m, ...col(0.95)), tip = point(...c(1, 0), ...m, ...col(1.25));
+          index.push(foot, low, high, low, tip, high);
+        }
       }
       const l = point(at.x - side.x * 0.014, at.y, at.z - side.z * 0.014, n.x, n.y, n.z, 0.09, 0.075, 0.03), r = point(at.x + side.x * 0.014, at.y, at.z + side.z * 0.014, n.x, n.y, n.z, 0.09, 0.075, 0.03);
       if (stem >= 0) index.push(stem, stem + 1, l, stem + 1, r, l);

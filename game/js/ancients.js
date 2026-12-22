@@ -79,7 +79,7 @@ export function addAncients(scene, tex, forest, quality) {
   const daylight = t => (x, y, z, ny) => { const d = Math.hypot(x - t.x, z - t.z), f = smooth(t.room * 0.9, t.r * 1.3, d); return mix(0.13, 0.95, f * f) * (ny < -0.4 ? 0.6 : 1); };
 
   for (const [key, t] of Object.entries(OLD)) {
-    const nook = new Nook(t.seed, fine), bark = new Kit(t.seed), materials = nookMaterials(tex, cutsOf(t)), foot = t.level;
+    const nook = new Nook(t.seed, fine), bark = new Kit(t.seed), materials = nookMaterials(tex, cutsOf(t), t), foot = t.level;
     const runs = t.doors.map(o => passage(nook, t, o, t.room * 1.0, { bark, sill: o.up > 0, lip: o.up ? 0.24 : 0.42 }));
     hollow(nook, t, t.room, foot - 0.5, foot + t.dome, { sides: Math.round(t.room * 9), rows: Math.round(t.dome * 1.5) });
     t.doors.forEach((o, i) => {

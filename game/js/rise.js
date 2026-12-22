@@ -116,7 +116,7 @@ export function addRise(scene, tex, forest, quality) {
   for (let k = 0; k < 900 * Math.max(0.6, fine); k++) { const y = mix(158, TIP - 6, rnd() ** 0.8), p = wall(rnd() * TAU, y, 0.1 + rnd() * 0.25); specks.push([p, hue(y), 0.4 + rnd()]); }
 
   paintedRoom(nook, runes);
-  const inside = nook.build(nookMaterials(tex, cutsOf(t)), (x, y, z, ny) => { const d = Math.hypot(x - X, z - Z), f = y < FOOT + 5 ? smooth(RISE.room, 9.5, d) : 0; return mix(0.12, 0.9, f * f) + 0.8 * smooth(TIP - 22, TIP, y); });
+  const inside = nook.build(nookMaterials(tex, cutsOf(t), t), (x, y, z, ny) => { const d = Math.hypot(x - X, z - Z), f = y < FOOT + 5 ? smooth(RISE.room, 9.5, d) : 0; return mix(0.12, 0.9, f * f) + 0.8 * smooth(TIP - 22, TIP, y); });
   scene.add(inside);
   const lip = new THREE.Mesh(bark.geometry(), forest.bark);
   lip.receiveShadow = true;

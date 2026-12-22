@@ -115,7 +115,7 @@ function bay(nook, put, wide, tall, { side = true, back = true } = {}) {
 export function addLibrary(scene, tex, forest, quality) {
   const t = OLD.library, fine = quality.town, nook = new Nook(640, fine), quiet = new Nook(641, fine), bark = new Kit(6), door = new Nook(642, fine), M = new THREE.Matrix4().makeRotationY(PI / 2 - L.door).setPosition(t.x, L.y, t.z);
   const { timber, books, cloth, stone, brass, glow, art, rnd } = nook, S = L.stair, Q = L.secret, stopQ = Q.from + Q.sweep + Q.end;
-  const [spines, relief] = bookPictures(fine < 1 ? 0.5 : 1), picture = signPicture(fine < 1 ? 0.5 : 1), cuts = cutsOf(t), base = nookMaterials(tex, cuts);
+  const [spines, relief] = bookPictures(fine < 1 ? 0.5 : 1), picture = signPicture(fine < 1 ? 0.5 : 1), cuts = cutsOf(t), base = nookMaterials(tex, cuts, t);
   const materials = { ...base, books: ownMaterial(new THREE.MeshStandardMaterial({ map: spines, normalMap: relief, vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }), 'books'), art: ownMaterial(new THREE.MeshStandardMaterial({ map: picture, vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), 'art') };
   const past = (a, from) => ((a - from) % TAU + TAU) % TAU, inPit = a => past(a, Q.from) < Q.sweep + Q.end, inWell = (a, k) => L.stairs.some(([from, f]) => f === k - 1 && past(a, from) < S.sweep);
   const world = p => p.clone().applyMatrix4(M), solid = (p, r, low, high) => { const w = world(p); addSolid(w.x, w.z, r, L.y + low, L.y + high); };

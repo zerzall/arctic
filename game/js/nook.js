@@ -2,7 +2,7 @@
 // lamplight. Light from every lamp is worked out once, corner by corner, and kept in the shapes.
 import * as THREE from 'three';
 import { mix, noise, random, smooth } from './world.js';
-import { NOISE_GLSL, byHour, dusk, patch, time } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, byHour, dusk, patch, time } from './shading.js';
 import { cutting, glowTexture } from './forest.js';
 import { Kit, vec } from './kit.js';
 
@@ -10,16 +10,37 @@ const TAU = Math.PI * 2;
 export const GOLD = [1, 0.62, 0.3], CYAN = [0.25, 0.95, 0.9], VIOLET = [0.62, 0.42, 1];
 
 /** Lamplight baked into the corners, and a share of the light from outside. */
-export function ownMaterial(material, key, cuts) {
+/** GLSL: the inside of a great tree, cut by hand. Rings about the middle of the tree, upright grain, a few cracks, and the hollows the adze left. */
+const HEARTWOOD = /* glsl */`uniform vec2 uCore; float carved;
+float fibresAt(float s, float y){ return vnoise(vec2(s * 34., y * 1.7)) * .55 + vnoise(vec2(s * 83. + 7., y * 4.1)) * .45; }
+vec2 adzeAt(vec2 p){ p *= vec2(4.6, 2.7); vec2 i = floor(p), f = fract(p) - .5; float near = 9., tone = 0.; // the nearest stroke and its shade
+  for (int a = -1; a < 2; a++) for (int b = -1; b < 2; b++) { vec2 o = vec2(float(a), float(b)), h = vec2(hash21(i + o), hash21(i + o + 31.7)), d = o - f + (h - .5) * .8; float l = dot(d * vec2(1., .72), d * vec2(1., .72)); if (l < near) { near = l; tone = h.x; } }
+  return vec2(near, tone); }
+vec3 heartwood(vec3 p, out float height){
+  vec3 face = normalize(cross(dFdx(p), dFdy(p))), w = abs(face); w /= w.x + w.y + w.z;
+  vec2 away = p.xz - uCore; float bent = fbm2(vec2(away.x * .7 + p.y * .05, away.y * .7 - p.y * .11)) * 1.3 + vnoise(vec2(p.y * .4, away.x + away.y)) * .2;
+  float ring = (length(away) + bent) * 6.5, year = floor(ring), within = fract(ring), late = smoothstep(.25, .8, within) * (1. - smoothstep(.8, 1., within)) * (.35 + .65 * hash21(vec2(year, 3.))) * smoothstep(.7, .2, fwidth(ring));
+  float close = nearness(14.), fibre = mix(.5, mix(fibresAt(p.x, p.y), fibresAt(p.z, p.y), smoothstep(.35, .65, w.x / max(w.x + w.z, 1e-3))) * (1. - w.y * .6) + .3 * w.y, close);
+  vec2 stroke = mix(adzeAt(p.xy), adzeAt(p.zy), step(w.z, w.x)); if (w.y > .55) stroke = adzeAt(p.xz);
+  float c = mix(vnoise(vec2(p.x * 4.3, p.y * .38)), vnoise(vec2(p.z * 4.3 + 5., p.y * .38)), step(w.z, w.x)), thin = max(fwidth(c) * 2.4, .024), crack = (1. - smoothstep(0., thin, abs(c - .5))) * min(1., .03 / thin) * smoothstep(.52, .66, vnoise(vec2(p.y * .5 + 9., (p.x + p.z) * .7))) * (1. - w.y);
+  float broad = fbm2(vec2((p.x - p.z) * .45, p.y * .28));
+  height = stroke.x * .9 + fibre * .18 * close;
+  vec3 wood = mix(vec3(.265, .172, .1), vec3(.135, .072, .036), late * .9);
+  wood = mix(wood, wood * vec3(1.18, 1.08, .92), smoothstep(.45, .7, broad)) * mix(.72, 1.12, smoothstep(.25, .6, broad));
+  return wood * (.72 + .56 * fibre) * (.91 + .18 * stroke.y) * (1. - .28 * smoothstep(.18, .5, stroke.x)) * (1. - .8 * crack);
+}`;
+export function ownMaterial(material, key, cuts, core) {
+  const wooden = key === 'heart' || key === 'rind';
   const cut = cuts && (cuts.glsl ? cuts : cutting(cuts));
   material.onBeforeCompile = shader => {
     shader.uniforms.uTime = time;
     shader.uniforms.uDusk = dusk;
+    if (wooden) shader.uniforms.uCore = { value: new THREE.Vector2(core?.x || 0, core?.z || 0) };
     if (cut) Object.assign(shader.uniforms, cut.uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lit; varying vec4 vLit; varying vec3 vSpot;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit; vSpot = position;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vLit; varying vec3 vSpot; uniform float uTime, uDusk;\n${cut ? cut.glsl : ''}`)
-      .replace('#include <map_fragment>', `${cut ? 'if (cutAway(vSpot)) discard;' : ''}\n#include <map_fragment>${key === 'cloth' ? '\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.4,.4,.2))) * 1.5;' : ''}`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vLit; varying vec3 vSpot; uniform float uTime, uDusk;\n${cut ? cut.glsl : ''}${wooden ? NOISE_GLSL + CLOSE_GLSL + HEARTWOOD : ''}`)
+      .replace('#include <map_fragment>', `${cut ? 'if (cutAway(vSpot)) discard;' : ''}\n${wooden ? 'diffuseColor.rgb = heartwood(vSpot, carved);' : '#include <map_fragment>'}${key === 'cloth' ? '\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.4,.4,.2))) * 1.5;' : ''}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.indirectDiffuse *= vLit.a * mix(vec3(1.), vec3(.85, .8, .8), uDusk);
         reflectedLight.indirectSpecular *= vLit.a * ${key === 'brass' ? '1.6' : '.5'};
@@ -30,16 +51,19 @@ export function ownMaterial(material, key, cuts) {
           reflectedLight.directSpecular += min(vLit.rgb, 1.5) * material.specularColor * (.16 + .5 * smoothstep(-.1, .95, back.y) + 1.5 * pow(max(dot(back, vec3(.45, .62, .64)), 0.), 14.) + .5 * pow(max(dot(back, vec3(-.7, .3, .64)), 0.), 20.)); }`
     : 'reflectedLight.directSpecular += vLit.rgb * material.specularColor * .12;'}`);
   };
+  if (wooden) { const before = material.onBeforeCompile; material.onBeforeCompile = shader => { before(shader); shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
+    { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
+      normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dFdx(carved) * r1 + dFdy(carved) * r2) * .055 * nearness(26.)); }`); }; }
   material.customProgramCacheKey = () => `own-${key}-${cuts ? cuts.length : 0}`;
   return material;
 }
 
 /** Materials for such a place; `cuts` are openings that the bark-like walls leave out. */
-export function nookMaterials(tex, cuts) {
+export function nookMaterials(tex, cuts, core) {
   const S = o => new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, ...o });
   return {
-    heart: ownMaterial(S({ map: tex.bark, normalMap: tex.bark_n, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.9 }), 'heart', cuts),
-    rind: ownMaterial(S({ map: tex.bark, normalMap: tex.bark_n, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.9 }), 'rind'),
+    heart: ownMaterial(S({ roughness: 0.78 }), 'heart', cuts, core),
+    rind: ownMaterial(S({ roughness: 0.78 }), 'rind', null, core),
     timber: ownMaterial(S({ map: tex.timber, normalMap: tex.timber_n, roughness: 0.72 }), 'timber'),
     cloth: ownMaterial(S({ map: tex.cloth, normalMap: tex.cloth_n, roughness: 0.95 }), 'cloth'),
     stone: ownMaterial(S({ roughness: 0.7 }), 'stone'),

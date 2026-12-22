@@ -61,14 +61,14 @@ export function addFalling(scene, count) {
       .replace('#include <begin_vertex>', `
         vec3 box = vec3(44., 17., 44.), at = seed.xyz * box + vec3(uTime * .35 + cos(t) * .55, -uTime * (.55 + .35 * seed.w), uTime * .2 + sin(t * .8) * .5);
         at = mod(at - uAt, box) - box * vec3(.5, .15, .5) + uAt;
-        float k = uOut * smoothstep(22., 15., length(at.xz - uAt.xz)) * smoothstep(1.6, 3., distance(at, cameraPosition));
+        float k = uOut * smoothstep(22., 15., length(at.xz - uAt.xz)) * smoothstep(2., 4.5, distance(at, cameraPosition));
         vec3 transformed = k < .02 ? vec3(0., -1e4, 0.) : at + spin * position * (.14 + .11 * seed.w) * k;
         vLeaf = vec2(position.z / .3, position.x + .5);
         vTone = seed.z < .4 ? vec3(.5, .2, .04) : seed.z < .7 ? vec3(.52, .34, .07) : vec3(.27, .34, .08);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vLeaf; varying vec3 vTone;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vLeaf; varying vec3 vTone; uniform float uDusk;')
       .replace('#include <map_fragment>', 'if (abs(vLeaf.x) > .08 + .9 * sin(3.1416 * pow(vLeaf.y, .75))) discard; diffuseColor.rgb = vTone * (.85 + .5 * smoothstep(.12, 0., abs(vLeaf.x)));')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * .1;'); // the light comes through them
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * mix(.34, .1, uDusk);'); // the light comes through them
   }));
   mesh.frustumCulled = mesh.matrixAutoUpdate = false;
   mesh.userData.unmirrored = true;
