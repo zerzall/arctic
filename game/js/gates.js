@@ -79,7 +79,9 @@ function halfArch(w, spring, n = 12) {
 /** Hangs doors in each doorway: { frame, w, spring }, where frame stands on the sill, facing out. */
 export function addGates(scene, gold, doorways) {
   const [map, bumpMap, emissiveMap] = carve();
-  const wood = patch(new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 4, emissiveMap, emissive: 0xffffff, roughness: 0.52, envMapIntensity: 0.9 }), 'gates', () => {});
+  const wood = patch(new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 4, emissiveMap, emissive: 0xffffff, roughness: 0.52, envMapIntensity: 0.9 }), 'gates', shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDusk;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(2.6, 1.75, 1.35), vec3(1.15), uDusk); // not green, nor black, by day');
+  });
   byHour(k => { wood.emissiveIntensity = 0.35 + 1.1 * k; });
   const gates = doorways.map(({ frame, w, spring }) => {
     const half = w / 2, line = halfArch(w, spring), tall = line.at(-2)[1], root = new THREE.Group();

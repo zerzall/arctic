@@ -8,13 +8,13 @@ import { addSolid, clamp, mix, random, smooth } from './world.js';
 import { Kit, vec } from './kit.js';
 import { turned } from './mosque.js';
 
-const TAU = Math.PI * 2, PALE = [0.88, 0.79, 0.65], GOLD = [1, 0.72, 0.3], WHITE = [1, 1, 1], TURQUOISE = [0.07, 0.72, 0.7], ROOT = [0.92, 0.7, 0.5];
+const TAU = Math.PI * 2, PALE = [0.88, 0.79, 0.65], GOLD = [1, 0.72, 0.3], WHITE = [1, 1, 1], ROOT = [0.92, 0.7, 0.5], OAKEN = [2.5, 1.55, 0.95];
 const TANK = { from: 4.95, to: 12.35, half: 4.3, lane: 2.06, top: 3.2, floor: -2.5, under: -0.34 }; // along the bridge from the middle of the lift, to each side, up and down from the deck; the lane one walks in, and how far below it the water begins
 const span = BRIDGES.at(-1), way = Math.atan2(span.dz, span.dx);
 
 /** Everything about it that stands still goes into the yard; what moves is added to the scene. */
 export function addLift(scene, yard, pool, quality) {
-  const { stone, tile, gold, timber, glaze } = yard, rnd = random(909), { low, top, r: R, ring } = LIFT;
+  const { stone, tile, gold, timber } = yard, rnd = random(909), { low, top, r: R, ring } = LIFT;
   const frame = new THREE.Matrix4().makeBasis(vec(span.dx, 0, span.dz), vec(0, 1, 0), vec(-span.dz, 0, span.dx)).setPosition(LIFT.x, top, LIFT.z); // x along the bridge, z to its right
   const world = p => p.clone().applyMatrix4(frame), shine = (p, power) => pool(world(p), power);
   yard.place(frame);
@@ -78,7 +78,7 @@ export function addLift(scene, yard, pool, quality) {
       stone.pole([x0, x1].map(x => vec(x, high(x) + 0.92, s * (half + 0.2))), 0.075, 6, PALE);
       gold.pole([x0, x1].map(x => vec(x, high(x) + 1.0, s * (half + 0.2))), 0.025, 5, GOLD);
     }
-    glaze.pole(along.map(x => vec(x, high(x) - 0.08, s * (half + 0.35))), 0.045, 5, TURQUOISE);
+    yard.cedar.pole(along.map(x => vec(x, high(x) - 0.08, s * (half + 0.35))), 0.045, 5, [0.42, 0.33, 0.29]);
     torch(a1 - 0.75, s * (half + 0.75), high(a1 - 0.75) - 0.1);
     for (let x = a0; x < a1 + 0.3; x += 0.42) { const q = world(vec(x, 0, s * (half + 0.3))); addSolid(q.x, q.z, 0.2, top - 0.6, top + 1.5); }
   }
@@ -105,8 +105,10 @@ export function addLift(scene, yard, pool, quality) {
       gold.beam(vec(x, 0, s * C), vec(x, T, s * C), 0.1, 0.1, GOLD);
     }
     for (const x of [from, mix(from, to, 1 / 3), mix(from, to, 2 / 3), to]) gold.beam(vec(x, F, s * W), vec(x, T, s * W), 0.09, 0.09, GOLD);
-    timber.pole([vec(1.6, -9, s * 1.6), vec(from - 0.6, F - 1.9, s * 2.4), vec(mix(from, to, 0.5), F - 0.7, s * 2.7), vec(to + 1, F - 1.9, s * 2.4), vec(LIFT.over - mastRadius(top - 10) + 0.4, -10, s * 1.8)], [0.34, 0.3, 0.26, 0.3, 0.36], 8, ROOT);
-    for (const x of [from + 0.6, to - 0.6]) timber.pole([vec(x, F - 1.75, s * 2.4), vec(x, F - 0.3, s * 2.8)], 0.17, 6, ROOT);
+    timber.pole([vec(1.95, -9.2, s * 1.75), vec(from - 0.6, F - 1.9, s * 2.4), vec(mix(from, to, 0.5), F - 0.7, s * 2.7), vec(to + 1, F - 1.9, s * 2.4), vec(LIFT.over - mastRadius(top - 10) + 0.4, -10, s * 1.8)], [0.4, 0.42, 0.4, 0.44, 0.5], 8, OAKEN);
+    timber.beam(vec(from - 0.5, F - 0.66, s * 2.7), vec(LIFT.over - mastRadius(top - 5) + 0.3, F - 0.66, s * 2.7), 0.4, 0.56, OAKEN); // two long beams that run on into the great trunk
+    for (const x of [from + 0.6, to - 0.6]) timber.pole([vec(x, F - 1.75, s * 2.4), vec(x, F - 0.3, s * 2.8)], 0.17, 6, OAKEN);
+  for (const [y, r] of [[-8.9, 0.3], [-9.5, 0.3]]) timber.pole(Array.from({ length: 28 }, (_, i) => vec(Math.cos(i / 28 * TAU) * 2.62, y, Math.sin(i / 28 * TAU) * 2.62)), r, 8, OAKEN, { closed: true }); // the collar they start from
   }
   for (let k = 0; k < 4; k++) { // pointed arches of gold over the lane, two with a lantern
     const x = mix(from, to, k / 3), R = C * 1.45, c = R - C, end = Math.acos(c / R), curve = Array.from({ length: 13 }, (_, i) => { const a = end * i / 12; return [c - Math.cos(a) * R, T + Math.sin(a) * R]; });

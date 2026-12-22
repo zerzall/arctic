@@ -462,8 +462,54 @@ function home(yard, R, { simple = false, door = true, windows = [1.5, -1.5, 2.55
   }
 }
 
+/**
+ * What carries a building of stone: a truss as deep as a house under every corner of the deck, seated in a
+ * collar on the trunk; ring beams from one to the next, joists between them, and bronze at every joint.
+ */
+function framing(yard, t, y, { R, girth, sides }) {
+  const { timber, gold } = yard, OAKEN = [2.7, 1.65, 1.0], HEART = [2.1, 1.2, 0.7], BRONZE = [0.5, 0.29, 0.14], half = Math.PI / sides, foot = -12.5;
+  const seat = girth(y + foot) - 0.5, tip = R - 0.55, at = (a, r, h) => vec(t.x + Math.cos(a) * r, y + h, t.z + Math.sin(a) * r), TOP = -0.95;
+  const low = r => mix(foot, -2.5, (r - seat) / (tip - seat)); // the line of the raking timbers
+  const nodes = [8.4, 12, 15.4, 18.6];
+  /** Timber set beside its line: s metres to the side. */
+  const set = (a, r0, h0, r1, h1, w, d, colour, s = 0) => { const o = vec(-Math.sin(a) * s, 0, Math.cos(a) * s); timber.beam(at(a, r0, h0).add(o), at(a, r1, h1).add(o), w, d, yard.tone(colour, 0.2)); };
+  for (let k = 0; k < sides; k++) {
+    const a = k / sides * TAU, next = (k + 1) / sides * TAU;
+    for (const s of [-0.34, 0.34]) { // top and raking timbers go in pairs, with the web between them
+      set(a, girth(y) - 0.6, TOP, tip + 0.3, TOP, 0.3, 0.85, OAKEN, s);
+      set(a, seat, foot, tip, low(tip), 0.34, 0.95, OAKEN, s);
+    }
+    set(a, tip - 0.1, TOP - 0.2, tip - 0.1, low(tip) - 0.45, 0.4, 0.5, HEART);
+    nodes.forEach((r, i) => {
+      set(a, r, TOP, r, low(r), 0.36, 0.5, HEART);
+      const r1 = nodes[i + 1] ?? tip - 0.3;
+      set(a, r, low(r), r1, TOP - 0.1, 0.34, 0.46, HEART); // each leans out from the foot of one post to the head of the next
+      for (const h of [TOP, low(r)]) gold.beam(at(a, r - 0.48, h - (h === TOP ? 0 : 0.2)), at(a, r + 0.48, h + (h === TOP ? 0 : 0.2)), 1.04, h === TOP ? 0.5 : 0.6, BRONZE);
+      for (const h of [TOP, low(r)]) for (const d of [-0.28, 0.28]) { const o = vec(-Math.sin(a), 0, Math.cos(a)); gold.beam(at(a, r + d, h).addScaledVector(o, -0.6), at(a, r + d, h).addScaledVector(o, 0.6), 0.13, 0.13, [0.9, 0.6, 0.3]); }
+    });
+    gold.beam(at(a, tip - 0.7, low(tip) - 0.2), at(a, tip + 0.15, low(tip) + 0.1), 1.08, 1.05, BRONZE);
+    gold.beam(at(a, seat + 0.5, foot + 0.25), at(a, seat + 1.7, foot + 0.9), 1.1, 1.05, BRONZE);
+    set(a, seat - 0.2, foot - 2.6, seat + 1.6, foot - 0.1, 0.9, 0.8, HEART); // the corbel under each foot
+    set(a, girth(y - 6) - 0.4, foot + 5.2, nodes[0], TOP - 0.4, 0.42, 0.55, OAKEN); // and a brace high on the trunk
+    // from this truss to the next
+    for (const [r, w, d, h] of [[nodes[0], 0.4, 0.8, TOP - 0.1], [nodes[1], 0.4, 0.8, TOP - 0.1], [nodes[2], 0.4, 0.8, TOP - 0.1], [nodes[3], 0.4, 0.8, TOP - 0.1], [tip + 0.2, 0.42, 1.05, -0.82], [nodes[1], 0.4, 0.5, low(nodes[1])], [nodes[3], 0.36, 0.46, low(nodes[3])]]) timber.beam(at(a, r, h), at(next, r, h), w, d, yard.tone(OAKEN, 0.2));
+    for (const r of [nodes[1], nodes[3]]) for (const [p, q] of [[a, next], [next, a]]) timber.beam(at(p, r, low(r) + 0.2), at(q, r, TOP - 0.4), 0.24, 0.32, yard.tone(HEART, 0.2)); // crossed, so nothing can sway
+    const flat = R * Math.cos(half);
+    for (let j = 1; j < 8; j++) { // joists, as long as there is room for them
+      const s = (j / 8 - 0.5) * 2 * flat * Math.tan(half), from = Math.max(nodes[0] * Math.cos(half), Math.abs(s) / Math.tan(half) + 0.4), m = a + half, c = Math.cos(m), q = Math.sin(m), on = r => vec(t.x + c * r - q * s, y - 0.33, t.z + q * r + c * s);
+      if (flat - from > 1) timber.beam(on(from), on(flat - 0.1), 0.2, 0.42, yard.tone(HEART, 0.25));
+    }
+  }
+  for (const [h, tall, thick] of [[foot - 0.6, 0.95, 0.34], [foot + 5.1, 0.6, 0.26]]) { // collars round the trunk
+    const r = girth(y + h) * 1.05 + thick / 2;
+    for (let k = 0; k < 24; k++) timber.beam(at((k - 0.03) / 24 * TAU, r, h), at((k + 1.03) / 24 * TAU, r, h), thick, tall, yard.tone(OAKEN, 0.2));
+    for (const d of [-0.3, 0.3]) gold.pole(Array.from({ length: 48 }, (_, k) => at(k / 48 * TAU, r + thick / 2, h + d * tall)), 0.06, 5, BRONZE, { closed: true });
+  }
+  for (let k = 0; k < sides; k += 2) { const p = at(k / sides * TAU + half, 13.6, -1.4); yard.lantern(p, 0.42, 1.1, false); addPool(p.clone().add(vec(0, -2.4, 0)), 3.4); yard.haloAt(p.clone().add(vec(0, -1.7, 0))); }
+}
+
 /** Boards round a trunk (or over a stump), with the frame that carries them. */
-function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stout = 1, cut, girth = trunkRadius } = {}) {
+function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stout = 1, cut, girth = trunkRadius, framed = false } = {}) {
   const { timber, rnd, fine } = yard, sides = 12, half = Math.PI / sides, board = 0.27 / Math.max(0.75, fine), full = R * Math.cos(half);
   const gone = k => cut !== undefined && (k - cut + sides) % sides < 2, split = k => cut !== undefined && k === (cut + 1) % sides; // where a stair comes up
   for (let k = 0; k < sides; k++) {
@@ -478,26 +524,27 @@ function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stou
     const tip = split(k) ? far : R;
     timber.beam(at(inner, 0.018), at(tip - 0.02, 0.018), 0.2, 0.05, yard.tone(PALE)); // a cover strip over each mitre
     timber.beam(at(inner - 0.4, -0.22), at(tip + (split(k) ? 0 : 0.25), -0.22), 0.17, 0.26, yard.tone(DARK)); // and a joist below it
-    if (k % (sides / struts) === 0 && !split(k)) {
+    if (k % (sides / struts) === 0 && !split(k) && !framed) {
       const root = girth(y - drop) - 0.25;
       timber.pole([at(root, -drop), at(mix(root, R, 0.45), -drop * 0.62), at(R - 1.1, -0.34)], [0.24 * stout, 0.19 * stout, 0.14 * stout], 7, yard.tone(POST, 0.3));
       timber.pole([at(R - 2.6, -0.3), at(mix(root, R, 0.42), -drop * 0.63)], 0.08 * stout, 5, yard.tone(POST));
       timber.pole([at(mix(root, R, 0.2), -0.3), at(mix(root, R, 0.4), -drop * 0.65)], 0.08 * stout, 5, yard.tone(POST));
     }
   }
+  if (framed) framing(yard, t, y, { R, girth, sides });
   // Rings of heavy timber carry the boards between the spokes, and lanterns hang below them for the people in the valley.
   const trunk = girth(y - 0.5);
-  for (const [k, wide, deep] of [[0.36, 0.2, 0.3], [0.7, 0.18, 0.26]]) {
+  if (!framed) for (const [k, wide, deep] of [[0.36, 0.2, 0.3], [0.7, 0.18, 0.26]]) {
     const r = mix(trunk, R, k), at = a => vec(t.x + Math.cos(a) * r, y - 0.36 * stout, t.z + Math.sin(a) * r);
     for (let i = 0; i < sides; i++) if (k < 0.5 || !gone(i)) timber.beam(at(i / sides * TAU), at((i + 1) / sides * TAU), wide * stout, deep * stout, yard.tone(DARK));
   }
-  if (struts === sides || cut !== undefined) for (let i = 0; i < sides; i += 2) {
+  if (!framed && (struts === sides || cut !== undefined)) for (let i = 0; i < sides; i += 2) {
     if (gone(i)) continue;
     const a = (i + 0.5) / sides * TAU, r = mix(trunk, R, 0.7) * Math.cos(half);
     yard.lantern(vec(t.x + Math.cos(a) * r, y - 0.4 * stout, t.z + Math.sin(a) * r), 0.26 * Math.sqrt(stout), 0.9 * stout, false);
     addPool(vec(t.x + Math.cos(a) * r, y - 2.2 * stout, t.z + Math.sin(a) * r), 2.2 * stout);
   }
-  for (const h of [-drop - 0.1, -drop + 0.16, -0.5]) { // rope collars
+  if (!framed) for (const h of [-drop - 0.1, -drop + 0.16, -0.5]) { // rope collars
     const r = girth(y + h) + 0.13;
     timber.pole(Array.from({ length: 28 }, (_, k) => vec(t.x + Math.cos(k / 28 * TAU) * r, y + h, t.z + Math.sin(k / 28 * TAU) * r)), 0.09, 5, ROPE, { closed: true });
   }
@@ -790,7 +837,7 @@ export function addTown(scene, tex, models, forest, quality) {
   lift.dress(mats);
   {
     const t = TREES.mosque, y = yard(13);
-    deck(y, t, t.y, { R: rim(t), inner: 6, struts: 12, drop: 15, stout: 2.1, girth: mastRadius });
+    deck(y, t, t.y, { R: rim(t), inner: 6, struts: 12, stout: 2.1, girth: mastRadius, framed: true });
     deckRail(y, t, t.y, gapsFor(t), rim(t));
     const { tub, doorways } = addMosque(y, t, addPool);
     holyDoors = doorways;
