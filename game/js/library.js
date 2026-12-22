@@ -167,10 +167,7 @@ export function addLibrary(scene, tex, forest, quality) {
     timber.pole([[0, 0.34], [0.25, 0.34], [0.32, 0.25], [3.6, 0.2], [4.2, 0.27], [4.5, 0.32]].map(([y]) => at(a, 10.55, y)), [0.34, 0.34, 0.25, 0.2, 0.26, 0.34], 10, OAK);
     timber.pole([4.65, 5, 8.2, 8.8, 9.1].map(y => at(a, 10.55, y)), [0.25, 0.19, 0.17, 0.22, 0.3], 9, OAK);
     timber.pole([[10.55, 9.25], [10.55, 12.4], [10.2, 14.1], [8.4, 15.9], [5, 17.1], [0.8, 17.5]].map(([r, y]) => at(a, r, y)), [0.22, 0.18, 0.18, 0.17, 0.15, 0.12], 8, OAK);
-    for (const y of [0.55, 3.4]) brass.lathe([[0.27, y - 0.05], [0.29, y], [0.27, y + 0.05]].map(([r, h]) => [r, h]), 12, [0.7, 0.46, 0.18]);
-    const i0 = brass.count; for (let q = i0 - 78; q < i0; q++) { // set round the pillar rather than the middle of the hall
-      const p = world(vec(0, 0, 0)), o = world(at(a, 10.55, 0)); brass.position[q * 3] += o.x - p.x; brass.position[q * 3 + 2] += o.z - p.z;
-    }
+    for (const [y, r] of [[0.42, 0.26], [3.45, 0.215]]) brass.pole(Array.from({ length: 14 }, (_, k) => at(a, 10.55, y).add(at(k / 14 * TAU, r))), 0.024, 5, [0.34, 0.22, 0.09], { closed: true });
     solid(at(a, 10.55), 0.3, -0.5, 4.4);
     for (const [y, k] of [[3.1, 1], [7.4, 1], [12.1, 0.8]]) if (y < 5 || i % 2 === (y > 10 ? 1 : 0)) { const b = at(a, 9.75, y + 0.05); timber.pole([at(a, 10.4, y - 0.45), at(a, 10.1, y - 0.05), b], 0.035, 5, DARK); const p = nook.lantern(b, 0.17, 0.12, k); if (y < 5) lamp(p); else lamps.push(p); }
   });
@@ -220,7 +217,7 @@ export function addLibrary(scene, tex, forest, quality) {
     for (let i = 0; i < n; i++) for (const f of [1, -1]) { const c = sx * (x0 + (i + 0.5) * w); bay(nook, (s, h, d) => vec(c + s * f, h, z + f * (0.3 + d)), w, tall, { back: false }); }
     const a = Math.min(sx * x0, sx * x1), b = Math.max(sx * x0, sx * x1);
     timber.plank(vec(a - 0.06, tall + 0.05, z - 0.4), vec(a - 0.06, tall + 0.05, z + 0.4), vec(b + 0.06, tall + 0.05, z + 0.4), vec(b + 0.06, tall + 0.05, z - 0.4), 0.09, OAK);
-    for (const e of [a, b]) { timber.beam(vec(e, 0, z), vec(e, tall, z), 0.07, 0.66, OAK); for (const h of [0.35, 1.5]) timber.beam(vec(e + Math.sign(e) * (e === sx * x0 ? -0.05 : 0.05), h, z), vec(e + Math.sign(e) * (e === sx * x0 ? -0.05 : 0.05), h + 0.95, z), 0.03, 0.46, DARK); }
+    for (const e of [a, b]) { timber.beam(vec(e, 0, z), vec(e, tall, z), 0.66, 0.07, OAK); for (const h of [0.35, 1.5]) timber.beam(vec(e + Math.sign(e) * (e === sx * x0 ? -0.05 : 0.05), h, z), vec(e + Math.sign(e) * (e === sx * x0 ? -0.05 : 0.05), h + 0.95, z), 0.46, 0.03, DARK); }
     { const e = sx * (x0 - 0.06), uv = labelAt(label++ % 12), q = (s, h) => vec(e - sx * 0.03, h, z + s * sx); art.quad(q(-0.31, 2.52), q(0.31, 2.52), q(0.31, 2.76), q(-0.31, 2.76), uv, [1.2, 1.2, 1.2]); }
     box((a + b) / 2, z, (b - a) / 2 + 0.04, 0.37, 0, -0.5, tall + 0.6);
     lamps.push(nook.lantern(vec(sx * (x0 + 0.55), 4.1, z + 1.3 * Math.sign(z) * (Math.abs(z) > 9 ? 0 : 1)), 0.12, 0.25, 0.65));
