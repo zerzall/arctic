@@ -323,7 +323,7 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
           vec2 along = dFdx(barkUv), down = dFdy(barkUv);
           float closeBy = nearness(7.);
           ${deep ? `{ // Cracks have depth: follow the line of sight down into them.
-            float how = nearness(16.) * smoothstep(.55, .95, dot(normalize(cameraPosition - vAt), facing)); // not along the trunk, where it would smear
+            float how = nearness(16.) * smoothstep(.55, .95, dot(normalize(cameraPosition - vAt), facing)) * smoothstep(.9, 2.6, distance(cameraPosition, vAt)); // not along the trunk or with the eye against it, where it would smear
             if (how > 0.) {
               vec3 dx = dFdx(vAt), dy = dFdy(vAt), r1 = cross(dy, facing), r2 = cross(facing, dx), eye = normalize(cameraPosition - vAt);
               float det = dot(dx, r1), lean = max(dot(eye, facing), .3);
