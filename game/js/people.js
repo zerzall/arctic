@@ -168,12 +168,16 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
             data[n][(p + i) * size + k] = n === 'color' && k < 3 ? v * tint[k] : v;
           }
         }
-        for (let i = 0; i < g.index.count; i++) index[c + i] = g.index.getX(i) + p;
+        // Leggings high under a long skirt are never seen, except where a stride would push them through it: leave them out.
+        const covered = m.material.name === 'trousers' && cut.hem < 0.35 ? cut.hem + 0.08 : Infinity, y = g.attributes.position, at = g.index;
+        for (let i = 0; i < at.count; i += 3) {
+          if (Math.min(y.getY(at.getX(i)), y.getY(at.getX(i + 1)), y.getY(at.getX(i + 2))) > covered) continue;
+          for (let k = 0; k < 3; k++) index[c++] = at.getX(i + k) + p;
+        }
         p += count;
-        c += g.index.count;
         if (m !== first) m.removeFromParent();
       }
-      const g = new THREE.BufferGeometry().setIndex(new THREE.BufferAttribute(index, 1));
+      const g = new THREE.BufferGeometry().setIndex(new THREE.BufferAttribute(index.slice(0, c), 1));
       for (const [n, size] of Object.entries(shape)) g.setAttribute(n, new THREE.BufferAttribute(data[n], size));
       first.geometry = g;
       first.material = new THREE.MeshStandardMaterial({ name: 'fabric', map: tex.cloth, normalMap: tex.cloth_n, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.94, vertexColors: true, side: THREE.DoubleSide });
@@ -230,6 +234,9 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
   }
 }
 
+// How each of them walks: how wide the steps are, and how much the hips and arms move.
+const MANNER = { maren: { width: 0.7, hips: 0.9 }, osk: { width: 0.95, hips: 0.55 }, ilva: { width: 0.6 }, dorrin: { width: 1, hips: 0.6, arms: 0.85 }, sefa: { width: 0.7, hips: 0.95 }, teo: { width: 0.9, hips: 0.6, arms: 0.9 } };
+
 export function addPeople(scene, tex, bodies, quality) {
   const people = [], v = new THREE.Vector3(), still = new THREE.Vector3();
   const here = cast().slice(0, quality.people).filter(who => bodies[who.body]);
@@ -237,7 +244,7 @@ export function addPeople(scene, tex, bodies, quality) {
   here.forEach((who, i) => {
     const model = models[i];
     const height = { maren: 1.58, osk: 1.76, ilva: 1.81, dorrin: 1.69, sefa: 1.6, teo: 1.86 }[who.body];
-    const puppet = createHeroine({ scene: model }, { dress: (root, sway, stride) => outfit(root, CLOTHES[who.look || who.body], TONE[who.body], tex, CUT[who.body], sway, stride), stride: height / 1.72, seed: i * 7.3 + 2 });
+    const puppet = createHeroine({ scene: model }, { dress: (root, sway, stride) => outfit(root, CLOTHES[who.look || who.body], TONE[who.body], tex, CUT[who.body], sway, stride), style: { ...MANNER[who.body], step: who.path ? 0.76 : 1 }, seed: i * 7.3 + 2 });
     scene.add(puppet.group);
     const p = { ...who, puppet, height, i, at: new THREE.Vector3(who.x, who.y, who.z), v: new THREE.Vector3(), yaw: who.yaw || 0, home: who.yaw || 0, r: 0.3,
       line: 0, near: false, hello: 0, talk: 0, beat: i, leg: 1, step: 1, wait: 1 + i, speed: 0, act: { L: [0, 0, 0, 0], R: [0, 0, 0, 0], sit: 0, bow: 0 }, owed: 0 };
@@ -271,7 +278,7 @@ export function addPeople(scene, tex, bodies, quality) {
     const goal = p.path[p.leg], dx = goal.x - p.at.x, dz = goal.z - p.at.z, d = Math.hypot(dx, dz);
     const ahead = gap < 2.3 && (player.x - p.at.x) * Math.sin(p.yaw) + (player.z - p.at.z) * Math.cos(p.yaw) > -0.5;
     p.wait -= dt;
-    let want = p.wait > 0 || ahead ? 0 : 1.12;
+    let want = p.wait > 0 || ahead ? 0 : p.height * 0.62; // short steps, in a long skirt
     if (ahead) p.wait = Math.max(p.wait, 0.7);
     if (d < 0.35) {
       p.leg += p.step;
@@ -289,6 +296,8 @@ export function addPeople(scene, tex, bodies, quality) {
     p.v.set(Math.sin(p.yaw) * p.speed, 0, Math.cos(p.yaw) * p.speed);
     return turn / Math.max(dt, 1e-3);
   }
+
+  const floorAt = p => p.floor ||= (x, z) => { const y = deckAt(x, z, p.at.y + STEP); return y > -100 ? y : p.at.y; };
 
   let speaking = null;
   /** Moves everyone near enough to be seen. `head` is where to look for Tamsin's eyes; `say(name, line)` shows words, or clears them. */
@@ -316,7 +325,7 @@ export function addPeople(scene, tex, bodies, quality) {
       pose(p, step, talking);
       p.puppet.group.position.copy(p.at);
       const attentive = gap < 6 && (p.waves || gap < 4.2 || talking);
-      p.puppet.update(step, { speed: p.speed, velocity: p.path ? p.v : still, yaw: p.yaw, turn, grounded: true, rise: 0, act: p.act,
+      p.puppet.update(step, { speed: p.speed, velocity: p.path ? p.v : still, yaw: p.yaw, turn, grounded: true, rise: 0, ground: p.path ? floorAt(p) : null, act: p.act,
         gaze: attentive ? v.copy(head).setY(head.y + 1.5 - p.height * (REST[p.does]?.sit ? 0.7 : 0.93)) : null });
       if (p.waves && gap < 7 && !p.waved) { p.waved = true; p.hello = 2.4; }
     }

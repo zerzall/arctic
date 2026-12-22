@@ -161,7 +161,7 @@ async function start() {
 
   // -- state
   const awayFromSun = Math.atan2(-SUN.x, -SUN.z);
-  const player = { at: new THREE.Vector3(TREES.pad.x - 4.6, TREES.pad.y, TREES.pad.z - 6), v: new THREE.Vector3(), yaw: awayFromSun, turn: 0, rise: 0, grounded: true, coyote: 0 };
+  const player = { at: new THREE.Vector3(TREES.pad.x - 4.6, TREES.pad.y, TREES.pad.z - 6), v: new THREE.Vector3(), yaw: awayFromSun, spin: 0, turn: 0, rise: 0, grounded: true, coyote: 0 };
   const look = { yaw: awayFromSun + Math.PI + 0.2, pitch: 0.1, far: 3.1, reach: 3.1 };
   let playing = false, closeUp = false, aside = 0.12, blend = 0, orbit = 0, scale = 1, fine = !phone;
   post.nooks(fine);
@@ -228,10 +228,12 @@ async function start() {
     const p = player, forward = look.yaw;
     wish.set(Math.sin(forward) * input.y - Math.cos(forward) * input.x, 0, Math.cos(forward) * input.y + Math.sin(forward) * input.x);
     const push = Math.min(1, wish.length()), depth = Math.max(0, -heightAt(p.at.x, p.at.z)), wade = footing(p.at.x, p.at.z, p.at.y).wood ? 1 : 1 - clamp(depth / 0.9) * 0.6;
-    const pace = (input.run ? 5.3 : mix(1.0, 1.75, push) + (input.touch ? 0.9 * push : 0)) * wade;
+    // On a phone the stick goes from a stroll through a jog to a run; keys walk, or run with Shift.
+    const thumb = input.touch && push > 0.68 ? mix(1.5, 4.7, smooth(0.68, 0.96, push)) : mix(0.8, 1.5, clamp(push / 0.68));
+    const pace = (input.run ? 4.7 : input.touch ? thumb : 1.45) * wade;
     if (push > 0.05) wish.normalize().multiplyScalar(pace);
     else wish.set(0, 0, 0);
-    const grip = 1 - Math.exp(-(p.grounded ? (push > 0.05 ? 7 : 10) : 1.6) * dt);
+    const grip = 1 - Math.exp(-(p.grounded ? (push > 0.05 ? 5 : 8) : 1.6) * dt);
     p.v.x += (wish.x - p.v.x) * grip;
     p.v.z += (wish.z - p.v.z) * grip;
 
@@ -240,10 +242,13 @@ async function start() {
     if (push > 0.05) {
       let d = Math.atan2(wish.x, wish.z) - p.yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      turned = d * (1 - Math.exp(-(input.run ? 7 : 9) * dt));
+      // She gathers speed into a turn, and nobody spins faster than their feet can follow.
+      p.spin += (clamp(d * 9, -7, 7) - p.spin) * (1 - Math.exp(-16 * dt));
+      turned = Math.abs(p.spin * dt) > Math.abs(d) && p.spin * d > 0 ? d : p.spin * dt;
       p.yaw += turned;
     }
-    else if (p.face !== undefined) { // turn to the path as the game begins
+    else p.spin *= Math.exp(-14 * dt);
+    if (push <= 0.05 && p.face !== undefined) { // turn to the path as the game begins
       const d = Math.atan2(Math.sin(p.face - p.yaw), Math.cos(p.face - p.yaw));
       p.yaw += d * (1 - Math.exp(-2.4 * dt));
       if (Math.abs(d) < 0.02) p.face = undefined;
@@ -251,6 +256,7 @@ async function start() {
     if (push > 0.05) p.face = undefined;
     p.turn += (turned / Math.max(dt, 1e-3) - p.turn) * (1 - Math.exp(-8 * dt));
 
+    const x0 = p.at.x, z0 = p.at.z;
     // Small steps, so nothing is passed through at speed.
     const parts = Math.max(1, Math.ceil(speed * dt / 0.12));
     for (let i = 0; i < parts; i++) {
@@ -300,8 +306,9 @@ async function start() {
         audio.step(surfaceAt(p.at), true);
       }
     }
-    return Math.hypot(p.v.x, p.v.z);
+    return Math.min(Math.hypot(p.v.x, p.v.z), Math.hypot(p.at.x - x0, p.at.z - z0) / Math.max(dt, 1e-3)); // held up by a rail, she slows with it
   }
+  const under = (x, z) => footing(x, z, player.at.y).y; // the ground beneath each foot
   const surfaceAt = at => footing(at.x, at.z, at.y).wood ? (at.y > 9 && Object.values(TREES).every(q => Math.hypot(at.x - q.x, at.z - q.z) > DECK) ? 'bridge' : 'wood') : heightAt(at.x, at.z) < 0.02 ? 'water' : 'moss';
 
   const underDeck = (x, y, z) => deckAt(x, z, y + 0.5) > y - 0.2;
@@ -438,7 +445,7 @@ async function start() {
     const speed = walk(dt, input);
     her.group.position.copy(player.at);
     const stepped = her.update(dt, {
-      speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise,
+      speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise, ground: under,
       gaze: blend < 0.5 ? camera.position : null, portrait: mood.amount * (1 - blend),
     });
     if (stepped) audio.step(surfaceAt(player.at), speed > 3);

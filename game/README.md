@@ -32,24 +32,29 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `decks.js`: the town as plain numbers, and what is underfoot at any height. `town.js` builds what it
   describes from planks, poles and cloth, using the shapes in `kit.js`.
 - `people.js`: the townspeople, their clothes, routes, poses and lines. `birds.js`: the flocks.
-- `heroine.js`: her walk, run, jump, idle, blink and hair, worked out from how she moves. The townspeople move by the same code.
+- `heroine.js`: her body, arms, jump, idle, blink and hair, worked out from how she moves. The townspeople move by the same code.
+- `motion.js`: the legs: real recorded strides, blended by speed, with each foot planted on the ground until it lifts.
+  `gait.js` holds the strides (made by `tools/build_gait.py`).
 - `light.js`: the great trees' shade over the whole valley, drawn once, and the gaps in the canopy that let the sun in.
 - `cloth.js`: folds for Tamsin's dress and the townspeople's clothes.
 - `shading.js`: the shared sunlight and haze. `post.js`: contact shadows, bloom, sun shafts, colour, portrait lens.
 - `controls.js`, `audio.js`: input, and sound made entirely in code.
 - `main.js`: loading, movement, camera and the frame loop.
 
-These tools rebuild the files in `assets/`:
+These tools rebuild the files in `assets/`, and `js/gait.js`:
 
     python3 tools/build_heroine.py          # needs numpy and Pillow
     python3 tools/build_people.py           # the same
     python3 tools/build_leaves.py           # also needs scipy
+    python3 tools/build_gait.py             # also needs scipy and h5py; writes js/gait.js, downloads 480 MB of recordings
     cd tools && npm install && node fetch_assets.mjs && node shrink_people.mjs
 
 ## Credits
 
 - Tamsin's base body, eyes, lashes and shoes: [MakeHuman](http://www.makehumancommunity.org/) data, CC0, read from the
-  npm package `ara3d-data`. Her hair, dress, pearls, boots and movement are made here.
+  npm package `ara3d-data`. Her hair, dress, pearls and boots are made here.
+- The walks and runs: averaged from recordings in the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/),
+  created with funding from NSF EIA-0196217 and free to use, in the form fitted by Google DeepMind for `dm_control`.
 - Her face: `tools/face/shape.json` (proportions) and `tools/face/skin.webp` (painted skin) were measured and
   painted from the owner's AI-made reference pictures. The pictures themselves are not in this repository.
 - The townspeople's bodies, faces, hair and eyes: the same MakeHuman data, CC0. Their clothes are made here.

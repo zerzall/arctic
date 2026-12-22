@@ -272,7 +272,7 @@ export function barkMaterial(tex) {
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
             vec3 slope = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * .55;
-            normal = normalize(abs(det) * normal - slope * smoothstep(120., 30., length(vViewPosition))); }`);
+            normal = normalize(max(abs(det), 1e-9) * normal - slope * smoothstep(120., 30., length(vViewPosition))); } // never nothing to normalise, even at the picture's very edge`);
     });
 }
 

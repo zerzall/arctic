@@ -21,7 +21,7 @@ export function createPost(renderer, { samples, steps, sun }) {
   scene.add(plate);
 
   const shrink = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float first;
-    vec3 s(vec2 o){ vec3 c = min(texture2D(t, vUv + o * px).rgb, vec3(24.));
+    vec3 s(vec2 o){ vec3 c = texture2D(t, vUv + o * px).rgb; c = all(lessThan(c, vec3(1e3))) ? min(c, vec3(24.)) : vec3(0.); // one broken dot must not become a flash
       if (first > .5) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(.75, 2.2, l) ; } return c; }
     void main(){ gl_FragColor = vec4(s(vec2(0.)) * .25 + (s(vec2(1.,1.)) + s(vec2(-1.,1.)) + s(vec2(1.,-1.)) + s(vec2(-1.,-1.))) * .125
       + (s(vec2(2.,0.)) + s(vec2(-2.,0.)) + s(vec2(0.,2.)) + s(vec2(0.,-2.))) * .0625, 1.); }`,
@@ -90,11 +90,11 @@ export function createPost(renderer, { samples, steps, sun }) {
 
   // Portraits: the world behind her melts into discs of light, as through a fast lens.
   const lens = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform float aspect, wide;
-    void main(){ vec3 sum = vec3(0.); float all = 0., spin = fract(sin(dot(gl_FragCoord.xy, vec2(12.9, 78.2))) * 43758.5) * .5;
+    void main(){ vec3 sum = vec3(0.); float total = 0., spin = fract(sin(dot(gl_FragCoord.xy, vec2(12.9, 78.2))) * 43758.5) * .5;
       for (int i = 0; i < 56; i++) { float r = sqrt((float(i) + .5) / 56.), a = float(i) * 2.39996 + spin;
-        vec3 c = min(texture2D(t, vUv + vec2(cos(a) / aspect, sin(a)) * r * .026 * wide).rgb, vec3(9.));
-        float w = .25 + pow(max(c.r, max(c.g, c.b)), 2.) * 1.5; sum += c * w; all += w; }
-      gl_FragColor = vec4(sum / all, 1.); }`, { t: { value: null }, aspect: { value: 1 }, wide: { value: 1 } });
+        vec3 c = texture2D(t, vUv + vec2(cos(a) / aspect, sin(a)) * r * .026 * wide).rgb; c = all(lessThan(c, vec3(1e3))) ? min(c, vec3(9.)) : vec3(0.); // one broken dot must not become a disc
+        float w = .25 + pow(max(c.r, max(c.g, c.b)), 2.) * 1.5; sum += c * w; total += w; }
+      gl_FragColor = vec4(sum / total, 1.); }`, { t: { value: null }, aspect: { value: 1 }, wide: { value: 1 } });
   // For a close portrait the valley sinks into teal mist, lit from behind her, with a few warm lamps far off.
   const mist = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform float aspect, mood; uniform vec2 head;
     float lamp(vec2 at, float r){ float d = length((vUv - at) * vec2(aspect, 1.)); return smoothstep(r, r * .72, d) * (.75 + .25 * smoothstep(r * .4, r * .9, d)); }

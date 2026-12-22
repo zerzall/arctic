@@ -1,33 +1,13 @@
-// Tamsin Vale. Her walk, run, jump and idle are worked out from how far she has
-// actually moved, so her feet keep pace with the ground.
+// Tamsin Vale. She walks and runs as a recorded person did (gait.js), with her feet planted by
+// motion.js; standing, jumping, looking and gestures are worked out here.
 import * as THREE from 'three';
 import { drape, trueColour } from './cloth.js';
+import { along, createLegs, turnBy } from './motion.js';
 import { NOISE_GLSL, SUN, patch, time, wind } from './shading.js';
 import { clamp, mix, smooth } from './world.js';
 
 const RAD = Math.PI / 180, TAU = Math.PI * 2;
-const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
-
-// Joint angles in degrees through one stride, starting as the heel lands.
-const GAIT = {
-  walk: {
-    hip: [23, 18, 10, 2, -6, -11, -7, 8, 21, 25],
-    knee: [5, 14, 13, 8, 6, 12, 34, 54, 38, 10],
-    ankle: [2, -5, 2, 6, 9, 0, -16, -6, 3, 4],
-  },
-  run: {
-    hip: [32, 26, 13, -2, -15, -19, -6, 18, 36, 39],
-    knee: [18, 36, 37, 26, 19, 32, 74, 98, 76, 32],
-    ankle: [5, 13, 18, 11, -8, -24, -18, -4, 4, 6],
-  },
-};
-const WALK_CYCLE = 1.32, RUN_CYCLE = 2.75; // metres per full stride
-
-function curve(keys, p) {
-  const n = keys.length, x = ((p % 1) + 1) % 1 * n, i = Math.floor(x), t = x - i;
-  const a = keys[(i + n - 1) % n], b = keys[i], c = keys[(i + 1) % n], d = keys[(i + 2) % n];
-  return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
-}
+const Y = new THREE.Vector3(0, 1, 0);
 
 const sun = `vec3(${SUN.toArray().map(v => v.toFixed(4)).join(',')})`;
 
@@ -125,8 +105,8 @@ function dressUp(root, sway, stride) {
   });
 }
 
-/** `dress` sets up the materials; `stride` scales the length of a step to longer or shorter legs. */
-export function createHeroine(gltf, { dress = dressUp, stride = 1, seed = 0 } = {}) {
+/** `dress` sets up the materials; `style`: how wide and long the steps are, and how much the hips and arms move. */
+export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = {}) {
   const group = new THREE.Group(), model = gltf.scene, bone = {}, sway = { value: new THREE.Vector3() }, stride_ = { value: 0 };
   group.add(model);
   const lids = [];
@@ -137,14 +117,14 @@ export function createHeroine(gltf, { dress = dressUp, stride = 1, seed = 0 } = 
   let nextBlink = 1.5 + seed % 3, blinking = 0;
   dress(model, sway, stride_);
 
+  const { width = 0.6, step = 1, hips = 1.12, arms = 1 } = style;
+  const legs = createLegs(bone, { width, step }), IS = legs.is;
   const hipsRest = bone.hips.position.clone();
   const rest = {};
   for (const s of 'LR') {
-    rest[s] = {
-      upper: bone[`foreArm${s}`].position.clone().normalize(),
-      fore: bone[`hand${s}`].position.clone().normalize(),
-      fingers: [],
-    };
+    const upper = bone[`foreArm${s}`].position.clone().normalize(), fore = bone[`hand${s}`].position.clone().normalize();
+    const hinge = new THREE.Vector3().crossVectors(upper, fore).normalize();
+    rest[s] = { upper, fore, hinge, bent: upper.angleTo(fore), hang: along(upper, hinge, new THREE.Quaternion()).invert(), fingers: [] };
     const middle = bone[`finger3-2${s}`].position.clone().normalize();
     for (let f = 1; f <= 5; f++) {
       for (let k = 1; k <= 3; k++) {
@@ -159,10 +139,11 @@ export function createHeroine(gltf, { dress = dressUp, stride = 1, seed = 0 } = 
     }
   }
 
-  const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3();
-  const state = { phase: 0, moving: 0, run: 0, air: 0, lean: 0, crouch: 0, lift: 0, yaw: 0, look: new THREE.Vector2(), sway: new THREE.Vector3(), swayV: new THREE.Vector3() };
+  const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3(), place = new THREE.Vector3(), tilt = new THREE.Euler(0, 0, 0, 'YXZ');
+  const state = { air: 0, lean: 0, crouch: 0, look: new THREE.Vector2(), sway: new THREE.Vector3(), swayV: new THREE.Vector3(), lag: { L: 0, R: 0 } };
   const lastV = new THREE.Vector3();
   const spin = (name, x = 0, y = 0, z = 0) => bone[name].rotation.set(x * RAD, y * RAD, z * RAD, 'YXZ');
+  const turned = (x, y, z, out) => out.setFromEuler(tilt.set(x * RAD, y * RAD, z * RAD));
 
   function arm(side, forward, out, elbow) {
     const s = side === 'L' ? 1 : -1, r = rest[side];
@@ -176,67 +157,122 @@ export function createHeroine(gltf, { dress = dressUp, stride = 1, seed = 0 } = 
     bone[`hand${side}`].quaternion.setFromAxisAngle(r.fore, s * 22 * RAD); // palms towards her sides
   }
 
+  // Which way each part of her trunk faces, seen from the way she is going; a bone turns by the difference from its parent.
+  const facing = { hips: new THREE.Quaternion(), spine: new THREE.Quaternion(), chest: new THREE.Quaternion(), upperChest: new THREE.Quaternion(), neck: new THREE.Quaternion(), head: new THREE.Quaternion() };
+  const TRUNK = [['hips', 'pelvis'], ['spine', 'spine'], ['chest', 'chest'], ['upperChest', 'upper']];
+  const parent = { spine: 'hips', chest: 'spine', upperChest: 'chest', neck: 'upperChest', head: 'neck' };
+
+  /** Her body as it was in the recording, mixed over how she stands by `m`. */
+  function walkingTrunk(m, lean, run) {
+    const c = legs.state.centre, g = legs.gait, big = mix(0.35, 1, clamp(g.reach));
+    for (const [name, part] of TRUNK) {
+      const wide = name === 'hips' ? hips : 1, along_ = { hips: 0.25, spine: 0.5, chest: 0.8, upperChest: 1 }[name];
+      // She holds herself straighter than the runner did.
+      const forward = mix(4.5, g.lean.upper * 0.7, run) * along_ + (name === 'hips' ? 3 : 0);
+      turnBy(c[IS[part + 'x']] * big + forward, c[IS[part + 'y']] * big, c[IS[part + 'z']] * big * wide - lean / RAD * mix(0.55, 1, along_), facing[name]);
+    }
+    const lookX = state.look.y, lookY = state.look.x;
+    turned(c[IS.headx] * 0.5 + lookX, c[IS.heady] * 0.5 + lookY, c[IS.headz] * 0.5 - lean / RAD * 0.3, facing.head);
+    facing.neck.slerpQuaternions(facing.upperChest, facing.head, 0.45);
+    bone.hips.quaternion.slerp(facing.hips, m);
+    for (const name in parent) bone[name].quaternion.slerp(q.copy(facing[parent[name]]).invert().multiply(facing[name]), m);
+  }
+
+  const reach = new THREE.Vector3(), axis = new THREE.Vector3();
+  function walkingArm(side, m, run, dt) {
+    const s = side === 'L' ? 1 : -1, r = rest[side], p = legs.sides[side].pose, big = mix(0.3, 1, clamp(legs.gait.reach)) * arms;
+    const upper = bone[`upperArm${side}`], fore = bone[`foreArm${side}`], hand = bone[`hand${side}`];
+    turnBy(p[IS.armx] * mix(big, 1, run), p[IS.army] * mix(0.6, 1, run), p[IS.armz] * mix(0.8, 0.8, run), q);
+    reach.set(0, -1, 0).applyQuaternion(q);
+    axis.set(-1, 0, 0).applyQuaternion(q);
+    along(reach, axis, q2).multiply(r.hang);
+    q.copy(facing.upperChest).multiply(bone[`clavicle${side}`].quaternion).invert().multiply(q2);
+    upper.quaternion.slerp(q, m);
+    const bent = p[IS.elbow] * mix(0.85, 0.92, run);
+    fore.quaternion.slerp(q.setFromAxisAngle(r.hinge, bent * RAD - r.bent), m);
+    // A loose wrist follows a little behind the arm.
+    const lag = state.lag, swing = Math.atan2(reach.z, -reach.y), rate = clamp((swing - (lag[side + 'was'] ?? swing)) / Math.max(dt, 1e-3), -4, 4);
+    lag[side + 'was'] = swing;
+    lag[side] += (rate - lag[side]) * (1 - Math.exp(-10 * dt));
+    hand.quaternion.multiply(q.setFromAxisAngle(r.hinge, (-lag[side] * 5 + 4) * RAD * m * (1 - run * 0.5)));
+    return s;
+  }
+
   /**
    * speed: metres a second along the ground; velocity: world velocity; yaw: facing.
-   * gaze: optional world point to look at.
+   * ground: optional, the height of the ground at x, z. gaze: optional world point to look at.
    * portrait: 0 to 1, how far she tilts her head for a close-up.
    * act: for the townspeople. sit: 0 to 1; bow: degrees; L and R: where an arm goes, [forward, out, elbow, how much].
    */
-  function update(dt, { speed, velocity, yaw, turn, grounded, rise, gaze, portrait = 0, act = null }) {
+  function update(dt, { speed, velocity, yaw, turn, grounded, rise, ground, gaze, portrait = 0, act = null }) {
     const t = time.value + seed, sit = act?.sit || 0, bow = act?.bow || 0, st = state, ease = k => 1 - Math.exp(-k * dt);
-    st.moving += (smooth(0.15, 1.1, speed) - st.moving) * ease(9);
-    st.run += (smooth(2.3, 4.2, speed) - st.run) * ease(7);
-    st.air += ((grounded ? 0 : 1) - st.air) * ease(grounded ? 14 : 10);
-    st.lean += (clamp(turn * speed * 0.035, -0.16, 0.16) - st.lean) * ease(6);
-    const cycle = mix(WALK_CYCLE, RUN_CYCLE, st.run) * stride, before = st.phase;
-    st.phase += grounded ? speed * dt / cycle : dt * 0.25;
-    const steps = Math.floor(st.phase * 2) !== Math.floor(before * 2) && grounded && speed > 0.5;
+    st.air += ((grounded ? 0 : 1) - st.air) * ease(grounded ? 13 : 8);
+    st.lean += (clamp(turn * speed * 0.03, -0.15, 0.15) - st.lean) * ease(5);
+    const steps = legs.step(dt, { at: group.position, yaw, speed, grounded, ground: sit > 0.5 ? null : ground }) && speed > 0.3;
 
-    const m = st.moving * (1 - st.air), idle = (1 - st.moving) * (1 - st.air), run = st.run, air = st.air;
-    const breath = Math.sin(t * 1.55), shift = Math.sin(t * 0.33);
-    const blend = (part, p) => mix(curve(GAIT.walk[part], p), curve(GAIT.run[part], p), run);
+    const free = (1 - st.air) * (1 - sit), m = legs.state.moving * free, idle = 1 - m - st.air * (1 - m), air = st.air;
+    const run = smooth(1.75, 2.6, legs.state.pace) * legs.state.moving, breath = Math.sin(t * 1.55), shift = Math.sin(t * 0.33);
 
-    for (const side of 'LR') {
-      const s = side === 'L' ? 1 : -1, p = st.phase + (side === 'L' ? 0 : 0.5);
-      const rest = side === 'L' ? 1 : 0; // the relaxed leg when she stands
-      const hip = blend('hip', p) * m + rest * 7 * idle + (side === 'L' ? 42 : -4) * air;
-      const knee = blend('knee', p) * m + (rest * 15 + 1) * idle + (side === 'L' ? 62 : 30) * air;
-      const ankle = blend('ankle', p) * m + rest * 8 * idle - 22 * air;
-      spin(`thigh${side}`, mix(-hip, -84 - (side === 'L' ? 3 : 0), sit), s * mix(3 * idle, 9, sit), s * (-3.6 * m - 3.4 * idle) - shift * 1.1 * idle);
-      spin(`shin${side}`, mix(knee, side === 'L' ? 78 : 88, sit));
-      spin(`foot${side}`, mix(-ankle, side === 'L' ? 9 : -4, sit), 0, s * 3 * (m + idle));
-      spin(`toe${side}`, -Math.max(0, blend('ankle', p) < -4 ? -blend('ankle', p) - 4 : 0) * 1.2 * m);
-      const beat = Math.cos((p + 0.5) * TAU);
-      const swing = beat * mix(17, 36, run) * m + 2 * idle + (side === 'L' ? -18 : 26) * air;
-      const [forward, out, elbow, held] = act?.[side] || [0, 0, 0, 0];
-      arm(side, mix(swing + run * m * 2, forward, held), mix(mix(10.5, 13, run * m) + 26 * air + breath * 0.4, out, held),
-        mix(mix(15 + beat * 6, 78 + beat * 14, run) * m + 14 * idle + 46 * air, elbow, held));
-      spin(`clavicle${side}`, 0, 0, s * (-7 + breath * 0.5 * idle));
-      const curl = mix(20, 44, run * m) + breath * 1.2;
-      for (const { b, f, k, axis, gather } of restFingers(side)) {
-        b.quaternion.setFromAxisAngle(axis, (f === 1 ? curl * 0.35 : curl * (0.7 + f * 0.12) * (k === 1 ? 0.75 : 1)) * RAD).premultiply(gather);
-      }
-    }
-
-    stride_.value = bone.thighR.rotation.x - bone.thighL.rotation.x;
-    const wave = Math.sin(st.phase * TAU), twist = Math.cos(st.phase * TAU);
-    spin('hips', (2 + run * 7) * m - 5 * sit + bow * 0.4, twist * mix(5, 8, run) * m, wave * mix(2.4, 2, run) * m + shift * 2.2 * idle);
-    spin('spine', (0.5 + run * 2) * m - 6 * air + 7 * sit + bow * 0.3, -twist * mix(3, 5, run) * m, -wave * 1.6 * m - shift * 1.6 * idle);
-    spin('chest', breath * 0.5 * idle + run * m + bow * 0.3, -twist * mix(4, 7, run) * m, -shift * 0.9 * idle);
-    spin('upperChest', -breath * 0.7 * (0.4 + idle), -twist * 1.5 * m, 0);
+    // Standing, sitting and jumping: the trunk.
+    spin('hips', -5 * sit + bow * 0.4, 0, shift * 2.2 + 1.4 * free);
+    spin('spine', -6 * air + 7 * sit + bow * 0.3, 0, -shift * 1.6 - 1.2 * free);
+    spin('chest', breath * 0.5 + bow * 0.3, 0, -shift * 0.9);
+    spin('upperChest', -breath * 0.7, 0, 0);
 
     // Her head stays level and drifts towards whatever has her attention.
-    let lookY = Math.sin(t * 0.21) * 16 * idle * smooth(-0.2, 0.7, Math.sin(t * 0.13 + 1)), lookX = Math.sin(t * 0.17 + 2) * 4 * idle;
+    let lookY = Math.sin(t * 0.21) * mix(16, 7, m) * smooth(-0.2, 0.7, Math.sin(t * 0.13 + 1)), lookX = Math.sin(t * 0.17 + 2) * mix(4, 2, m);
     if (gaze) {
       v.copy(gaze).sub(group.position).applyAxisAngle(Y, -yaw);
       lookY = clamp(Math.atan2(v.x, v.z) / RAD, -58, 58);
       lookX = clamp(-Math.atan2(v.y - 1.5, Math.hypot(v.x, v.z)) / RAD, -24, 24);
-    }
+    } else lookY += clamp(turn * 9, -22, 22) * m; // looks into a turn
     st.look.x += (lookY - st.look.x) * ease(4);
     st.look.y += (lookX - st.look.y) * ease(4);
-    spin('neck', st.look.y * 0.4 - (1 + run * 4) * m - bow * 0.3, st.look.x * 0.4 + twist * 2 * m, -2.5 * portrait);
-    spin('head', st.look.y * 0.6 - (1 + run * 4) * m + 1.5 * idle - 3 * portrait, st.look.x * 0.6 + twist * 1.5 * m,
-      shift * 1.5 * idle + wave * m - 6 * portrait);
+    spin('neck', st.look.y * 0.4 - bow * 0.3, st.look.x * 0.4, -2.5 * portrait);
+    spin('head', st.look.y * 0.6 + 1.5 * idle - 3 * portrait, st.look.x * 0.6, shift * 1.5 - 6 * portrait);
+    walkingTrunk(m, st.lean, run);
+
+    for (const side of 'LR') {
+      const s = side === 'L' ? 1 : -1, p = legs.sides[side].pose;
+      const swing = 2 * idle + (side === 'L' ? -18 : 26) * air;
+      const [forward, out, elbow, held] = act?.[side] || [0, 0, 0, 0];
+      spin(`clavicle${side}`, 0, p[IS.shouldery] * 0.6 * m, s * (-7 + breath * 0.5 * idle) + p[IS.shoulderz] * 0.6 * m);
+      arm(side, mix(swing, forward, held), mix(10.5 + 26 * air + breath * 0.4, out, held), mix(14 * idle + 46 * air, elbow, held));
+      if (m > 0) walkingArm(side, m * (1 - held), run, dt);
+      const curl = mix(20, 46, run * m) + breath * 1.2;
+      for (const { b, f, k, axis, gather } of rest[side].fingers) {
+        b.quaternion.setFromAxisAngle(axis, (f === 1 ? curl * 0.35 : curl * (0.7 + f * 0.12) * (k === 1 ? 0.75 : 1)) * RAD).premultiply(gather);
+      }
+    }
+
+    // Hips and legs. Standing, her weight rests over her right leg and drifts a little.
+    group.rotation.set(0, yaw, 0);
+    model.position.set(0, 0, 0);
+    legs.sway(place);
+    place.x -= Math.sin(st.lean) * place.y * 0.35;
+    v.set(-0.022 + shift * 0.014, legs.stand - 0.003 - Math.abs(shift) * 0.002, 0.004);
+    place.lerpVectors(v, place, legs.state.moving);
+    legs.bend(dt, group.position, yaw, place);
+    const loose = Math.max(air, sit);
+    if (loose > 0.001) { // sitting or in the air, the legs follow the body instead of the ground
+      bone.hips.position.lerp(v.copy(hipsRest), loose);
+      for (const side of 'LR') {
+        const s = side === 'L' ? 1 : -1, left = side === 'L';
+        const pose = (name, x, y = 0, z = 0) => bone[name + side].quaternion.slerp(turned(x, y, z, q), loose);
+        pose('thigh', sit ? (left ? -87 : -84) : (left ? -42 : 4), sit ? s * 9 : 0);
+        pose('shin', sit ? (left ? 78 : 88) : (left ? 62 : 30));
+        pose('foot', sit ? (left ? 9 : -4) : 22);
+      }
+      if (sit) { // rest the lower foot on the ground
+        group.updateMatrixWorld(true);
+        let low = 1e9;
+        for (const side of 'LR') low = Math.min(low, bone[`foot${side}`].localToWorld(v.set(0, -0.078, -0.045)).y, bone[`toe${side}`].localToWorld(v.set(0, -0.034, 0.055)).y);
+        model.position.y = (group.position.y - low) * sit;
+      }
+    }
+    stride_.value = mix(legs.stride, bone.thighR.rotation.x - bone.thighL.rotation.x, loose);
+    st.crouch += ((grounded ? 0 : rise > 0 ? 0 : -0.02) - st.crouch) * ease(12);
+    model.position.y += st.crouch;
 
     nextBlink -= dt;
     if (nextBlink < 0) {
@@ -247,28 +283,11 @@ export function createHeroine(gltf, { dress = dressUp, stride = 1, seed = 0 } = 
     const shut = Math.sin(Math.min(1, blinking / 0.2) * Math.PI);
     for (const o of lids) o.morphTargetInfluences[0] = shut;
 
-    // Keep the lower foot on the ground.
-    bone.hips.position.set(hipsRest.x + shift * 0.012 * idle, hipsRest.y, hipsRest.z);
-    group.rotation.set(0, yaw, -st.lean * 0.8, 'YXZ');
-    model.position.set(0, 0, 0);
-    group.updateMatrixWorld(true);
-    let low = 1e9;
-    for (const side of 'LR') {
-      const f = bone[`foot${side}`], toe = bone[`toe${side}`];
-      low = Math.min(low, f.localToWorld(v.set(0, -0.078, -0.045)).y, toe.localToWorld(v.set(0, -0.034, 0.055)).y);
-    }
-    const lift = group.position.y - low;
-    st.lift = mix(lift, 0, air);
-    st.crouch += ((grounded ? 0 : rise > 0 ? 0 : -0.02) - st.crouch) * ease(12);
-    // Running, both feet leave the ground for a moment.
-    const flight = run * m * Math.max(0, Math.sin((st.phase * 2 - 0.3) * TAU)) * 0.045;
-    model.position.y = st.lift + flight + st.crouch;
-
     // Hair trails behind changes in speed, like a soft spring.
     v.copy(velocity).sub(lastV).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 30);
     lastV.copy(velocity);
     v.multiplyScalar(-0.0022).addScaledVector(velocity, -0.0085);
-    v.y = clamp(-rise * 0.012, -0.03, 0.07) + (run * m * Math.sin(st.phase * 2 * TAU) * 0.012);
+    v.y = clamp(-rise * 0.012, -0.03, 0.07) + mix(0.004, 0.012, run) * m * Math.sin(legs.state.phase * 2 * TAU);
     v.x += wind.value.x * 0.006;
     v.applyAxisAngle(Y, -yaw);
     const h = Math.min(dt, 0.033);
@@ -277,7 +296,6 @@ export function createHeroine(gltf, { dress = dressUp, stride = 1, seed = 0 } = 
     sway.value.copy(st.sway);
     return steps;
   }
-  const restFingers = side => rest[side].fingers;
 
-  return { group, bone, update, head: out => bone.head.getWorldPosition(out) };
+  return { group, bone, update, legs, head: out => bone.head.getWorldPosition(out) };
 }

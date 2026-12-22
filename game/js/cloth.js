@@ -47,7 +47,7 @@ export function drape(shader, { hip, hem, waist, chest, deep, stride, sway, slee
       float lie = cloth(vCut);
       { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);
         float det = dot(px, r1) * faceDirection, hx = cloth(vCut + dFdx(vCut)) - lie, hy = cloth(vCut + dFdy(vCut)) - lie;
-        normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2) * 1.5); }
+        normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (hx * r1 + hy * r2) * 1.5); }
       diffuseColor.rgb *= mix(1., .74 + .3 * smoothstep(0., ${f(deep * 0.75)}, lie), hang(vCut)); // less light reaches between the folds`)
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       reflectedLight.indirectDiffuse *= mix(1., .8 + .24 * smoothstep(0., ${f(deep * 0.8)}, lie), hang(vCut));`);
