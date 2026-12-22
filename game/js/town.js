@@ -112,6 +112,7 @@ function materials(tex) {
       .replace('#include <common>', `#include <common>\nuniform float uDusk; varying vec3 vAt; varying float vUp;\n${NOISE_GLSL}\n${CLOSE_GLSL}`)
       .replace('#include <normal_fragment_maps>', closeNormals('vNormalMapUv', 3.3, 0.6))
       .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.)); // at an outline the colours are read a little past the edge
         float closeBy = nearness(6.); diffuseColor.rgb *= closeUp(map, vMapUv * 3.3 + .31, closeBy * .6);
         float broad = fbm2(vAt.xz * .55 + vAt.y * .4), fine = vnoise(vAt.xz * 5. + vAt.y * 3.);
         diffuseColor.rgb *= .72 + .56 * broad;
@@ -126,6 +127,7 @@ function materials(tex) {
     // Thin cloth glows a little when the sun is behind it.
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.4,.4,.2))) * 1.9;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = max(diffuseColor.rgb, vec3(0.));')
       // Washing and awnings right before the lens thin away, so that they never hide her.
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         float before = length(vViewPosition);
