@@ -41,11 +41,12 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `cloth.js`: folds for Tamsin's running clothes and the townspeople's clothes.
 - `shading.js`: the shared sunlight and haze. `post.js`: contact shadows, bloom, sun shafts, colour, portrait lens.
 - `controls.js`, `audio.js`: input, and sound made entirely in code.
-- `main.js`: loading, movement, camera and the frame loop.
+- `main.js`: loading, movement, camera and the frame loop. The valley opens first; the neighbours are fetched meanwhile and join as they arrive.
 
 These tools rebuild the files in `assets/`, and `js/gait.js`:
 
     python3 tools/build_heroine.py          # needs numpy and Pillow
+    python3 tools/shrink_heroine.py         # once, right after it: a smaller file with the same look
     python3 tools/build_people.py           # also needs scipy and bpy, Blender as a Python module, which drapes the clothes; locks.py grows the hair
     python3 tools/build_leaves.py           # also needs scipy
     python3 tools/build_sprays.py           # after build_leaves.py; needs bpy and scipy
