@@ -323,7 +323,7 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
             #include <opaque_fragment>`);
         trueColour(shader, 0.45, '1.03, 1., .95');
         // Deep skin keeps its warmth and shape in the shade of the trees.
-        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float deep = 1. - smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33))); diffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.8, .8, .8)), deep); }');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float deep = 1. - smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33))); diffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.8, .8, .8)), deep); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.4, .45, .15))) * vec3(1.12, .96, .84), deep * (.12 + .26 * uDusk)); }');
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
             float rim = pow(1. - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.), 2.);
             totalEmissiveRadiance += diffuseColor.rgb * (vec3(.14, .105, .085) + vec3(.26, .15, .1) * rim);
@@ -339,11 +339,18 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
     if (kind === 'eyes') { // never lost in the shade of the brow
       m.envMapIntensity = 0.7;
       Object.assign(m, { emissive: new THREE.Color(1, 0.95, 0.9), emissiveMap: m.map, emissiveIntensity: 0.08 });
-      patch(m, 'towneyes', () => {});
+      patch(m, 'towneyes', shader => {
+        // Brown eyes keep their colour, and each has a small bright window in it.
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <map_fragment>', '#include <map_fragment>\nfloat iris = max(1. - smoothstep(.16, .34, dot(diffuseColor.rgb, vec3(.33))), smoothstep(.45, .7, 1. - diffuseColor.b / max(diffuseColor.r, .004))); float red = smoothstep(.25, .8, (diffuseColor.r - diffuseColor.g) / max(diffuseColor.r, .004)); vec3 brown = mix(diffuseColor.rgb * mix(vec3(1.), vec3(.15, .115, .13), smoothstep(.02, .12, diffuseColor.g)), pow(vec3(diffuseColor.r), vec3(.85)) * vec3(.8, .4, .19), red); diffuseColor.rgb = mix(diffuseColor.rgb * vec3(.76, .74, .72), brown, iris);')
+          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+            vec3 toEye = normalize(vViewPosition), back = reflect(-toEye, normalize(vNormal));
+            totalEmissiveRadiance += diffuseColor.rgb * iris * .22 + vec3(1., .95, .88) * smoothstep(.986, .996, dot(back, normalize(vec3(-.26, .3, .9)))) * .6;`);
+      });
       byHour(k => { m.emissiveIntensity = 0.08 + 0.1 * k; });
       mesh.receiveShadow = false;
     }
-    if (kind === 'teeth') { m.envMapIntensity = 0.25; m.roughness = 0.8; m.color.multiply(new THREE.Color(0.5, 0.42, 0.35)); } // in the shade of the lips, not bright with sky
+    if (kind === 'teeth') { m.envMapIntensity = 0.25; m.roughness = 0.8; m.color.multiply(new THREE.Color(0.78, 0.69, 0.6)); m.emissive.set(0xffe6d0); m.emissiveMap = m.map; byHour(k => { m.emissiveIntensity = 0.1 + 0.16 * k; }); } // in the shade of the lips, not bright with sky
     if (kind === 'lashes' || kind === 'brows') { m.depthWrite = false; mesh.receiveShadow = false; }
   }
 }

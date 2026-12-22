@@ -57,7 +57,7 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
         transformed.xz += normalize(away + 1e-4) * close * .28; transformed.y *= 1. - close * .55;
         transformed += vec3(at.x, landHeight(at) - .02, at.y);
         if (grow < .03) transformed = vec3(0., -1e4, 0.);
-        transformed.y -= 1.3 * smoothstep(1.7, .8, distance(cameraPosition, transformed)); // never across the lens
+        transformed.y = mix(transformed.y, min(transformed.y, cameraPosition.y - .34), smoothstep(2.4, 1.4, distance(cameraPosition.xz, transformed.xz))); // it bows below the lens, never across it
         vTip = tip;
         vTone = mix(vec3(.105,.18,.04), vec3(.10,.19,.09), spot.w) * (.6 + .4 * g.b);`);
     shader.fragmentShader = shader.fragmentShader

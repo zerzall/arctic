@@ -13,7 +13,7 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
@@ -351,10 +351,22 @@ def bearded(hero, face, strength, size, colour):
     low = h.smooth(mouth + 0.018 - b.pos[:, 1], 0, 0.012) * h.smooth(b.pos[:, 1], chin - 0.03, chin - 0.005)
     side = h.smooth(mouth + 0.05 - b.pos[:, 1], 0, 0.02) * h.smooth(np.abs(p[:, 0]), 0.045, 0.06) * h.smooth(b.pos[:, 1], chin - 0.02, chin + 0.01) * h.smooth(p[:, 2], -0.01, 0.02)
     mask = np.clip(np.maximum(low, side) * jaw * (1 - np.clip(b.lips * 2.4, 0, 1)), 0, 1)
-    k = h.paint_mask(b, mask * b.used, size, h.FACE_UV)
-    k = k * strength * (0.8 + 0.2 * h.noise(size, 220)[..., None])
-    data = np.asarray(face, dtype=np.float32)
-    return Image.fromarray(np.clip(data * (1 - k) + np.array(colour, dtype=np.float32) * k, 0, 255).astype("u1"))
+    k = np.asarray(h.paint_mask(b, mask * b.used, size, h.FACE_UV), dtype=np.float32).reshape(size, size)
+    flat = Image.fromarray((np.clip(k, 0, 1) * 255).astype("u1")).filter(ImageFilter.GaussianBlur(size * 0.022))
+    k = h.smooth(np.asarray(flat, dtype=np.float32) / 255, 0.12, 0.95)  # it thins out towards its edges
+    # Single hairs, each lying its own way, over a faint shade of what grows below the skin.
+    rng, hairs = np.random.default_rng(5), Image.new("L", (size * 3, size * 3), 0)
+    pen = ImageDraw.Draw(hairs)
+    for y, x in rng.random((190000, 2)) * size:
+        if rng.random() < k[int(y), int(x)] ** 1.3:
+            a, long = rng.normal(0, 0.5), rng.uniform(4, 9)
+            pen.line((x * 3, y * 3, x * 3 + np.cos(a) * long, y * 3 + np.sin(a) * long), fill=int(rng.uniform(60, 255)), width=1)
+    hairs = np.asarray(hairs.resize((size, size), Image.LANCZOS), dtype=np.float32)[..., None] / 255
+    shade = (k * strength * 0.6 * (0.75 + 0.5 * h.noise(size, 60)))[..., None]
+    data, colour = np.asarray(face, dtype=np.float32), np.array(colour, dtype=np.float32)
+    data = data * (1 - shade) + (data * 0.45 + colour * 0.35) * shade
+    hairs = np.clip(hairs * (0.6 + strength), 0, 1)
+    return Image.fromarray(np.clip(data * (1 - hairs) + colour * hairs, 0, 255).astype("u1"))
 
 
 def build(assets, name, spec):

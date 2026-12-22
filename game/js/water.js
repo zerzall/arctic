@@ -192,7 +192,7 @@ function addFalls(scene) {
         float torn = smoothstep(.3, .72, mix(threads, plume, smoothstep(.0, .5, deep) * .6));
         diffuseColor.rgb = mix(vec3(.17,.33,.33), vec3(.86,.94,.93), torn);
         float gaps = smoothstep(.1 + deep * .24, .46 + deep * .1, mix(threads, plume, .45) + .1);
-        diffuseColor.a = edge * gaps * mix(.55, 1., torn) * ${strength.toFixed(2)} * smoothstep(6.8, 9.3, vFall.y) * mix(1., .1, smoothstep(.86, .985, deep + (plume - .5) * .1));`)
+        diffuseColor.a = edge * gaps * mix(.55, 1., torn) * ${strength.toFixed(2)} * smoothstep(8.2, 9.5, vFall.y + (threads - .5) * 1.2) * mix(1., .1, smoothstep(.86, .985, deep + (plume - .5) * .1));`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(.2,.21,.19), vec3(.07,.075,.12), uDusk) * torn;');
   });
   const foot = [];
