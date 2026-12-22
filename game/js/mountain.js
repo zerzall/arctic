@@ -173,7 +173,7 @@ export function dressLedges(yard) {
 }
 
 /** What hangs behind the singer: evening over the great trees, painted on cloth. */
-function scenery() {
+export function scenery() {
   const c = document.createElement('canvas'), W = c.width = 1024, H = c.height = 512, g = c.getContext('2d'), rnd = random(88);
   const sky = g.createLinearGradient(0, 0, 0, H);
   for (const [t, k] of [[0, '#2a1645'], [0.45, '#6d2350'], [0.72, '#c24a34'], [0.9, '#f0a13c']]) sky.addColorStop(t, k);
@@ -185,11 +185,29 @@ function scenery() {
   for (let y = 60; y < 330; y += 6) { const k = noise(y * 0.045, 3); g.fillStyle = k > 0.62 ? '#ffd27a' : k > 0.5 ? '#f3a548' : k > 0.36 ? '#e07f35' : '#c55a2c'; g.beginPath(); for (let x = 380; x <= 640; x += 10) g.lineTo(x, y + Math.sin(x * 0.04 + y) * 4); g.lineTo(640, y + 14); g.lineTo(380, y + 14); g.fill(); }
   const side = g.createRadialGradient(470, 150, 40, 512, 195, 130); side.addColorStop(0, 'rgba(255,240,200,.35)'); side.addColorStop(1, 'rgba(70,10,40,.55)'); g.fillStyle = side; g.fillRect(380, 60, 270, 270);
   g.restore(); ring(true);
-  for (const [n, low, high, k] of [[26, 400, 130, '#7c2f3c'], [18, 440, 190, '#43203f'], [11, 500, 250, '#1f1730']]) for (let i = 0; i <= n; i++) { // three rows of trees, each darker than the last
-    const x = (i + rnd() * 0.6) / n * W, h = high * (0.65 + rnd() * 0.5), w = h * 0.055, side_ = Math.abs(x - 512) / 512; g.fillStyle = k;
-    const top = low - h * (0.35 + side_ * 0.95); g.fillRect(x - w / 2, top, w, H - top);
-    for (let q = 0; q < 6; q++) { g.beginPath(); g.ellipse(x + (rnd() - 0.5) * h * 0.2, top + q * h * 0.07, h * (0.09 + q * 0.018), h * 0.045, 0, 0, TAU); g.fill(); }
-    g.fillRect(0, low + 40, W, H);
+  for (const [n, low, high, k, edge] of [[19, 400, 150, '#86353f', '#c0573f'], [13, 440, 230, '#4a2242', '#8c3b48'], [8, 500, 330, '#1f1530', '#5a2a44']]) { // three rows of great trees, each darker than the last, their light side to the planet
+    const mist = g.createLinearGradient(0, low - 90, 0, low + 50); mist.addColorStop(0, 'rgba(240,140,70,0)'); mist.addColorStop(1, 'rgba(240,140,70,.28)'); g.fillStyle = mist; g.fillRect(0, low - 90, W, 140);
+    const heads = [];
+    for (let i = 0; i <= n; i++) {
+      const x = (i + (rnd() - 0.5) * 0.7) / n * W, off = Math.abs(x - 512) / 512;
+      if (n < 9 && off < 0.42 || n < 14 && off < 0.16) continue;
+      const h = high * ((n < 9 ? 0.05 : n < 14 ? 0.12 : 0.34) + rnd() * 0.16 + off ** 0.8 * 1.35), w = high * 0.085 * (0.8 + rnd() * 0.5), top = low - h, sway = (rnd() - 0.5) * w * 1.4, lit = x < 512 ? 1 : -1;
+      const trunk = (grow, dx) => { g.beginPath(); g.moveTo(x - w * 1.5 * grow + dx, low + 60); g.quadraticCurveTo(x - w * 0.62 * grow + dx, low - h * 0.12, x - w * 0.42 * grow + sway + dx, top); g.lineTo(x + w * 0.42 * grow + sway + dx, top); g.quadraticCurveTo(x + w * 0.62 * grow + dx, low - h * 0.12, x + w * 1.5 * grow + dx, low + 60); g.fill(); };
+      g.fillStyle = edge; trunk(1, lit * w * 0.12); g.fillStyle = k; trunk(1, 0);
+      for (let q = 0; q < 7; q++) { // boughs, and leaves in ragged clouds upon them
+        const s_ = q % 2 ? 1 : -1, y = top + h * (0.02 + q * 0.075), long = h * (0.1 + 0.035 * q) * (0.8 + rnd() * 0.5), ex = x + sway + s_ * long, ey = y - long * 0.35;
+        g.strokeStyle = k; g.lineWidth = Math.max(1.5, w * 0.2); g.beginPath(); g.moveTo(x + sway * 0.8, y + long * 0.2); g.quadraticCurveTo(x + sway + s_ * long * 0.6, y + long * 0.12, ex, ey); g.stroke();
+        heads.push([ex, ey, long * 0.62, lit], [x + sway + s_ * long * 0.45, y - long * 0.12, long * 0.5, lit]);
+      }
+      heads.push([x + sway, top - h * 0.03, h * 0.11, lit]);
+      if (n < 19 && off > 0.36) for (let q = 0; q < 2; q++) { // homes with a light on
+        const y = low - h * (0.3 + q * 0.2), s_ = rnd() < 0.5 ? -1 : 1, hx = x + s_ * w * 0.95, r = high * 0.034;
+        g.fillStyle = k; g.fillRect(x - w * 1.7, y + r, w * 3.4, r * 0.3); g.beginPath(); g.ellipse(hx, y, r, r * 1.1, 0, 0, TAU); g.fill(); g.beginPath(); g.moveTo(hx - r * 1.5, y - r * 0.5); g.quadraticCurveTo(hx, y - r * 1.4, hx, y - r * 2.4); g.quadraticCurveTo(hx, y - r * 1.4, hx + r * 1.5, y - r * 0.5); g.fill();
+        g.fillStyle = '#ffd479'; g.beginPath(); g.ellipse(hx, y + r * 0.1, r * 0.32, r * 0.42, 0, 0, TAU); g.fill();
+      }
+    }
+    for (const [x, y, r, lit] of heads) for (const [colour, dx, dy, count] of [[edge, lit * r * 0.12, -r * 0.13, 16], [k, 0, 0, 26]]) { g.fillStyle = colour; for (let q = 0; q < count; q++) { const a = rnd() * TAU, d = Math.sqrt(rnd()), z = r * (0.14 + rnd() * 0.16); g.beginPath(); g.ellipse(x + dx + Math.cos(a) * d * r, y + dy + Math.sin(a) * d * r * 0.52, z * 1.35, z * 0.75, (rnd() - 0.5) * 0.9, 0, TAU); g.fill(); } }
+    g.fillStyle = k; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 16) g.lineTo(x, low + 26 + 14 * noise(x * 0.012, n) - 9 * noise(x * 0.09, n + 4)); g.lineTo(W, H); g.fill();
   }
   g.strokeStyle = '#d99a3a'; g.lineWidth = 12; g.strokeRect(9, 9, W - 18, H - 18); g.lineWidth = 3; g.strokeRect(24, 24, W - 48, H - 48);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; map.flipY = false;

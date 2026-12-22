@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { heightAt, mix, pathAt, random, smooth, addSolid } from './world.js';
 import { CLOSE_GLSL, NOISE_GLSL, byHour, closeNormals, dusk, patch, time, SWAY_GLSL } from './shading.js';
 import { BRIDGE, BRIDGES, DECK, RAMP, TREES, FLOORS, HOUSE, HOUSES, UPPER, bridgeHeight, rampHeight, rim, treadHeight, WIDER, mastRadius, trunkRadius } from './decks.js';
-import { foliage, glowTexture, lamps, rooted } from './forest.js';
+import { barkAt, foliage, glowTexture, lamps, rooted } from './forest.js';
 import { scatter } from './scatter.js';
 import { Kit, vec } from './kit.js';
 import { addPool } from './light.js';
@@ -888,13 +888,13 @@ export function addTown(scene, tex, models, forest, quality) {
       for (let d = 0; d < long; d += 0.5) y.leaves.push({ at: at.clone().add(vec((rnd() - 0.5) * 0.1, -d, (rnd() - 0.5) * 0.1)), size: 0.5 * (1 - d / long * 0.55), cards: 3, kind: 1 });
     }
     if (!t.stump) for (let k = 0; k < 6; k++) { // lanterns on brackets all round the trunk
-      const a = k / 6 * TAU + 0.25 + i, r = trunkRadius(t.y + 3), hook = polar(t, a, r + 0.95, t.y + 3.15);
+      const a = k / 6 * TAU + 0.25 + i, r = barkAt(t, a, t.y + 3, trunkRadius(t.y + 3)), hook = polar(t, a, r + 0.95, t.y + 3.15);
       y.timber.pole([polar(t, a, r - 0.3, t.y + 2.7), polar(t, a, r + 0.55, t.y + 3.2), hook], [0.07, 0.05, 0.03], 6, POST);
       y.lantern(hook, 0.19, 0.16);
     }
     if (!t.stump) for (let k = 0; k < Math.round(16 * fine); k++) { // climbers on the trunk
       const a = rnd() * TAU, h = rnd() * 9 - 1;
-      y.leaves.push({ at: polar(t, a, trunkRadius(t.y + h) + 0.25, t.y + h), size: 0.3 + rnd() * 0.35, cards: 7, kind: rnd() < 0.5 ? 1 : 0 });
+      y.leaves.push({ at: polar(t, a, barkAt(t, a, t.y + h, trunkRadius(t.y + h)) + 0.18, t.y + h), size: 0.3 + rnd() * 0.35, cards: 7, kind: rnd() < 0.5 ? 1 : 0 });
     }
   });
 
@@ -1012,7 +1012,7 @@ function dressFloors({ onTree, onDeck, bench, planter, stack, line }) {
 
   const levels = Object.fromEntries(FLOORS.map(f => [f.name + f.level, { y: onTree[f.name], t: { ...f.tree, y: f.y }, b: f.start }]));
   for (const { y, t, b } of Object.values(levels)) for (let k = 0; k < 6; k++) { // lanterns round the trunk
-    const a = b + k / 6 * TAU + 0.3, r = trunkRadius(t.y + 3), hook = polar(t, a, r + 0.9, t.y + 3.1);
+    const a = b + k / 6 * TAU + 0.3, r = barkAt(t, a, t.y + 3, trunkRadius(t.y + 3)), hook = polar(t, a, r + 0.9, t.y + 3.1);
     y.timber.pole([polar(t, a, r - 0.3, t.y + 2.7), polar(t, a, r + 0.5, t.y + 3.15), hook], [0.07, 0.05, 0.03], 6, POST);
     y.lantern(hook, 0.18, 0.16, k % 2 === 0);
   }

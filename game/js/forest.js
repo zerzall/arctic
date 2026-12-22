@@ -58,6 +58,8 @@ function limb(points, radii, sides) {
 const barks = [];
 const barkOf = (tree, at, r, top = Infinity) => barks.push({ x: at.x, z: at.z, r, top, skin: (a, y) => { const p = tree.on(a + at.ry, Math.max(0, (y - at.y) / (at.sy || at.s))); return Math.hypot(p.x, p.z) * at.s; } });
 export const allBarks = () => barks;
+/** How far out the bark of tree `t` stands there, or `r` if nobody knows. */
+export const barkAt = (t, a, y, r) => barks.find(q => Math.hypot(q.x - t.x, q.z - t.z) < 1)?.skin(a, y) ?? r;
 /** How far from the middle of tree `t` a timber must start to stand in the wood: never further than `r`, and inside every hollow of the bark. */
 export function rooted(t, a, y, r) {
   const b = barks.find(q => Math.hypot(q.x - t.x, q.z - t.z) < 1);
