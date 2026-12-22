@@ -3,12 +3,13 @@
 import * as THREE from 'three';
 import { heightAt, mix, pathAt, random, smooth, addSolid } from './world.js';
 import { CLOSE_GLSL, NOISE_GLSL, byHour, closeNormals, dusk, patch, time, SWAY_GLSL } from './shading.js';
-import { BRIDGE, BRIDGES, DECK, RAMP, TREES, FLOORS, HOUSE, HOUSES, UPPER, bridgeHeight, rampHeight, rim, treadHeight, WIDER, trunkRadius } from './decks.js';
+import { BRIDGE, BRIDGES, DECK, RAMP, TREES, FLOORS, HOUSE, HOUSES, UPPER, bridgeHeight, rampHeight, rim, treadHeight, WIDER, mastRadius, trunkRadius } from './decks.js';
 import { foliage, glowTexture, lamps } from './forest.js';
 import { scatter } from './scatter.js';
 import { Kit, vec } from './kit.js';
 import { addPool } from './light.js';
 import { addGates } from './gates.js';
+import { addLift } from './lift.js';
 import { HOLY, addMosque, mosqueMaterials, turned } from './mosque.js';
 import { furnish, lintel, openRoom } from './rooms.js';
 
@@ -462,7 +463,7 @@ function home(yard, R, { simple = false, door = true, windows = [1.5, -1.5, 2.55
 }
 
 /** Boards round a trunk (or over a stump), with the frame that carries them. */
-function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stout = 1, cut } = {}) {
+function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stout = 1, cut, girth = trunkRadius } = {}) {
   const { timber, rnd, fine } = yard, sides = 12, half = Math.PI / sides, board = 0.27 / Math.max(0.75, fine), full = R * Math.cos(half);
   const gone = k => cut !== undefined && (k - cut + sides) % sides < 2, split = k => cut !== undefined && k === (cut + 1) % sides; // where a stair comes up
   for (let k = 0; k < sides; k++) {
@@ -478,14 +479,14 @@ function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stou
     timber.beam(at(inner, 0.018), at(tip - 0.02, 0.018), 0.2, 0.05, yard.tone(PALE)); // a cover strip over each mitre
     timber.beam(at(inner - 0.4, -0.22), at(tip + (split(k) ? 0 : 0.25), -0.22), 0.17, 0.26, yard.tone(DARK)); // and a joist below it
     if (k % (sides / struts) === 0 && !split(k)) {
-      const root = trunkRadius(y - drop) - 0.25;
+      const root = girth(y - drop) - 0.25;
       timber.pole([at(root, -drop), at(mix(root, R, 0.45), -drop * 0.62), at(R - 1.1, -0.34)], [0.24 * stout, 0.19 * stout, 0.14 * stout], 7, yard.tone(POST, 0.3));
       timber.pole([at(R - 2.6, -0.3), at(mix(root, R, 0.42), -drop * 0.63)], 0.08 * stout, 5, yard.tone(POST));
       timber.pole([at(mix(root, R, 0.2), -0.3), at(mix(root, R, 0.4), -drop * 0.65)], 0.08 * stout, 5, yard.tone(POST));
     }
   }
   // Rings of heavy timber carry the boards between the spokes, and lanterns hang below them for the people in the valley.
-  const trunk = trunkRadius(y - 0.5);
+  const trunk = girth(y - 0.5);
   for (const [k, wide, deep] of [[0.36, 0.2, 0.3], [0.7, 0.18, 0.26]]) {
     const r = mix(trunk, R, k), at = a => vec(t.x + Math.cos(a) * r, y - 0.36 * stout, t.z + Math.sin(a) * r);
     for (let i = 0; i < sides; i++) if (k < 0.5 || !gone(i)) timber.beam(at(i / sides * TAU), at((i + 1) / sides * TAU), wide * stout, deep * stout, yard.tone(DARK));
@@ -497,7 +498,7 @@ function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stou
     addPool(vec(t.x + Math.cos(a) * r, y - 2.2 * stout, t.z + Math.sin(a) * r), 2.2 * stout);
   }
   for (const h of [-drop - 0.1, -drop + 0.16, -0.5]) { // rope collars
-    const r = trunkRadius(y + h) + 0.13;
+    const r = girth(y + h) + 0.13;
     timber.pole(Array.from({ length: 28 }, (_, k) => vec(t.x + Math.cos(k / 28 * TAU) * r, y + h, t.z + Math.sin(k / 28 * TAU) * r)), 0.09, 5, ROPE, { closed: true });
   }
 }
@@ -785,9 +786,11 @@ export function addTown(scene, tex, models, forest, quality) {
 
   // -- the mosque, on its own tree beyond the loft
   let holyDoors;
+  const lift = addLift(scene, yard(40), addPool, quality);
+  lift.dress(mats);
   {
     const t = TREES.mosque, y = yard(13);
-    deck(y, t, t.y, { R: rim(t), inner: 6, struts: 12, drop: 9, stout: 1.9 });
+    deck(y, t, t.y, { R: rim(t), inner: 6, struts: 12, drop: 15, stout: 2.1, girth: mastRadius });
     deckRail(y, t, t.y, gapsFor(t), rim(t));
     const { tub, doorways } = addMosque(y, t, addPool);
     holyDoors = doorways;
@@ -804,7 +807,7 @@ export function addTown(scene, tex, models, forest, quality) {
   HOUSES.forEach(house);
   dressFloors({ onTree, onDeck, bench, planter, stack, line });
 
-  BRIDGES.forEach((b, i) => bridge(yard(20 + i), b));
+  BRIDGES.forEach((b, i) => { if (!b.glass) bridge(yard(20 + i), b); }); // the glass one is in lift.js
 
   // Garlands from trunk to railing, and green things trailing from every edge.
   const rnd = random(303);
@@ -832,7 +835,7 @@ export function addTown(scene, tex, models, forest, quality) {
   addSmoke(scene, [...yards, ...farYards].flatMap(y => y.smokes).concat(fires.map(f => [f.clone().add(vec(0, 1.1, 0)), 0.55])), fine);
   for (const f of fires) addPool(f.clone().add(vec(0, 0.9, 0)), 1.6);
   for (const h of farYards.flatMap(y => y.halos)) addPool(h, 1.4);
-  return { fires, gates: addGates(scene, mats.gold, holyDoors) };
+  return { fires, lift, gates: addGates(scene, mats.gold, holyDoors) };
 }
 
 const farYards = [], later = {};

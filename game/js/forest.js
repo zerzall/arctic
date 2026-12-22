@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, slopeAt, smooth, solidsNear, trailAt } from './world.js';
 import { LIBRARY, LOG, OLD, RISE } from './old.js';
-import { HOUSES, TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
+import { HOUSES, LIFT, MAST, TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
 import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, byHour, patch, time } from './shading.js';
 import { barkShade, leafShade } from './light.js';
 import { scatter, scatterTrees } from './scatter.js';
@@ -299,8 +299,9 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
             vAt = (modelMatrix * vec4(position, 1.)).xyz; vOut = mat3(modelMatrix) * normal;
           #endif`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut; float relief;\n${NOISE_GLSL}\n${CLOSE_GLSL}\n${cut ? cut.glsl : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut; float relief;\n${HIGH_GLSL}\n${NOISE_GLSL}\n${CLOSE_GLSL}\n${cut ? cut.glsl : ''}`)
         .replace('#include <map_fragment>', `
+          if (overMosque(vAt, 12.)) discard;
           ${cut ? 'if (cutAway(vAt)) discard;' : ''}
           vec3 facing = normalize(vOut);
           vec2 barkUv = vMapUv + (vec2(vnoise(vMapUv * .7 + 3.), vnoise(vMapUv * .6 + 17.)) - .5) * vec2(.35, .7); // bent a little, so that no two patches line up
@@ -347,16 +348,29 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
     });
 }
 
+/** No bough or leaf reaches over the high mosque, its bridge, or the way up to it. */
+const HIGH_GLSL = (() => {
+  const m = TREES.mosque, f = v => v.toFixed(2);
+  return /* glsl */`
+bool overMosque(vec3 p, float trunk){
+  vec2 m = p.xz - vec2(${f(m.x)}, ${f(m.z)}), l = p.xz - vec2(${f(LIFT.x)}, ${f(LIFT.z)}), way = vec2(${f(LIFT.x - m.x)}, ${f(LIFT.z - m.z)});
+  float r = length(m), wave = sin(p.y * .7 + atan(m.y, m.x) * 9.) * 1.2, near_ = length(m - way * clamp(dot(m, way) / dot(way, way), 0., 1.));
+  if (r < trunk) return false;
+  return (p.y > ${f(m.y - 13)} && (r < 28. + wave || near_ < 9. + wave)) || (p.y > ${f(LIFT.low + 4)} && length(l) < 5.2 + wave * .4); }`;
+})();
+
 function leafMaterial(map, facing) {
   map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
   const material = new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62, envMapIntensity: 0.8 });
   patch(material, facing ? 'leaves' : 'leaves-plain', shader => {
     if (facing) shader.uniforms.uFacing = { value: facing };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec2 leaf; varying vec3 vBall; varying float vLight;\n${SWAY_GLSL}`)
+      .replace('#include <common>', `#include <common>\nattribute vec2 leaf; varying vec3 vBall, vPlace; varying float vLight;\n${SWAY_GLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLight = leaf.y;
+        vPlace = vec3(0.);
         #ifdef USE_INSTANCING
+          vPlace = (instanceMatrix * vec4(position, 1.)).xyz;
           vBall = mat3(instanceMatrix) * normal;
           transformed.xz += sway(instanceMatrix[3].xz + position.xz, leaf.x * .5);
         #else
@@ -364,9 +378,10 @@ function leafMaterial(map, facing) {
           transformed.xz += sway(position.xz, leaf.x * .3);
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vBall; varying float vLight; uniform float uDusk; ${facing ? 'uniform sampler2D uFacing;' : ''}`)
+      .replace('#include <common>', `#include <common>\n${HIGH_GLSL}\nvarying vec3 vBall, vPlace; varying float vLight; uniform float uDusk; ${facing ? 'uniform sampler2D uFacing;' : ''}`)
       // Far off, small leaves would melt away between pixels; keep their weight.
       .replace('#include <alphatest_fragment>', `
+        if (overMosque(vPlace, 0.)) discard;
         vec2 texel = vMapUv * vec2(2048.), ddx = dFdx(texel), ddy = dFdy(texel);
         diffuseColor.a *= smoothstep(1.3, 3., length(vViewPosition)); // never across the lens
         diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(ddx, ddx), dot(ddy, ddy)))) * .28;
@@ -420,7 +435,7 @@ export function addForest(scene, tex, quality) {
   const elder = growTree(77, { r: 13, height: 325, sides: Math.round(sides * 1.6), rings: rings + 8, boughs: 17, crown: 0.19, reach: 0.58, flare: 0.7, roots: 1.8, ivy: 26, detail: fineness });
   const tall = { r: TRUNK.r, height: TRUNK.height, sides: sides + 14, rings: rings + 8, crown: 0.25, flare: 0.17, reach: 0.4, straight: true, roots: 1.2, ivy: 20, detail: fineness };
   const homes = [71, 19].map(s => growTree(s, { ...tall, boughs: fineness > 1 ? 18 : 14 }));
-  const cut = TREES.pad.y, stump = growTree(45, { ...tall, boughs: 0, cut: cut / tall.height });
+  const cut = TREES.pad.y, stump = growTree(45, { ...tall, boughs: 0, cut: cut / tall.height }), high = TREES.mosque.y, mast = growTree(46, { ...tall, height: MAST, rings: rings + 26, boughs: 0, cut: high / MAST });
   const far = growTree(13, { r: 6.7, height: 270, sides: 9, rings: 6, boughs: 10, crown: 0.24, reach: 0.58, flare: 0.7, detail: 0, roots: 0, ivy: 0 });
 
   // Keep windows in the canopy, so the ringed giant and the falls show from the town, the glade and the pool.
@@ -449,7 +464,7 @@ export function addForest(scene, tex, quality) {
   let riser;
   Object.values(TREES).filter(t => !t.old).forEach((t, i) => {
     const at = { x: t.x, y: heightAt(t.x, t.z) - 0.6, z: t.z, ry: 1.3 + i * 1.9, s: 1, colour: tint() };
-    if (t.stump) stumps.push({ ...at, sy: (t.y - at.y - 0.12) / cut, colour: undefined });
+    if (t.stump) stumps.push({ ...at, sy: (t.y - at.y - 0.12) / (t === TREES.mosque ? high : cut), colour: undefined, kind: t === TREES.mosque ? mast : stump });
     else if (t === TREES.loft) riser = at; // hollow, see rise.js
     else town[i % 2].push(at);
     placed.push({ x: t.x, z: t.z, gap: 18 });
@@ -509,7 +524,7 @@ export function addForest(scene, tex, quality) {
     scatter(scene, tree.trunk, material, bare([at]), dark);
     scatter(scene, crownOf(tree, Math.ceil(cards * 1.25), 81, { clear: p => { const y = p.y + at.y, d = Math.hypot(p.x, p.z); return (y > 60 && d < hole + 1.4) || (Math.abs(y - mid - 4) < 9 && d < 6.2) || (y > top - 9 && d < nest + 3) || (y > top - 3 && d < 26 && p.z * c - p.x * s < 2); } }), leaves, [at], { ...big, shade });
   }
-  for (const [tree, at, n] of [...stumps.map(at => [stump, at, 1]), [elder, elderAt, Math.ceil(cards * 1.4)]]) {
+  for (const [tree, at, n] of [...stumps.map(at => [at.kind, at, 1]), [elder, elderAt, Math.ceil(cards * 1.4)]]) {
     scatter(scene, tree.trunk, bark, [at], dark);
     scatter(scene, crownOf(tree, n, 99), leaves, [{ ...at, colour: at === elderAt ? new THREE.Color(1.1, 0.98, 0.66) : tint() }], { ...big, shade });
   }

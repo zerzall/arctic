@@ -23,6 +23,7 @@ import { addTown, setOut } from './town.js';
 import { placeModel, roomLamps, showRooms } from './rooms.js';
 import { FACES, addPeople, addScarf } from './people.js';
 import { addBirds } from './birds.js';
+import { createLift } from './lift.js';
 import { createHeroine, paleHair } from './heroine.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
@@ -211,7 +212,7 @@ async function start() {
   let playing = false, closeUp = false, aside = 0.12, blend = 0, orbit = 0, scale = 1, fine = !phone;
   post.nooks(fine);
 
-  const ride = createRide(player, look);
+  const ride = createRide(player, look), lift = createLift(player, look);
 
   // -- the picture's size, lowered by itself on slower machines
   function resize() {
@@ -274,7 +275,7 @@ async function start() {
   }
   function walk(dt, input) {
     const p = player, forward = look.yaw;
-    if (ride.step(dt, input, audio.lift)) return 0;
+    if (ride.step(dt, input, audio.lift) || lift.step(dt, input, audio.lift, mood.amount > 0)) return 0;
     wish.set(Math.sin(forward) * input.y - Math.cos(forward) * input.x, 0, Math.cos(forward) * input.y + Math.sin(forward) * input.x);
     const push = Math.min(1, wish.length()), depth = Math.max(0, -heightAt(p.at.x, p.at.z)), wade = footing(p.at.x, p.at.z, p.at.y).wood ? 1 : 1 - clamp(depth / 0.9) * 0.6;
     // On a phone the stick goes from a stroll through a jog to a run; keys walk, or run with Shift.
@@ -377,7 +378,7 @@ async function start() {
     look.pitch = clamp(look.pitch + input.lookY, -0.5, 1.15);
     look.far = clamp(look.far + input.zoom, 1.7, 7.5);
     const tall = camera.aspect < 0.8;
-    smoothY.v += (player.at.y - smoothY.v) * (1 - Math.exp(-(ride.on ? 40 : player.grounded ? 12 : 7) * dt));
+    smoothY.v += (player.at.y - smoothY.v) * (1 - Math.exp(-(ride.on || lift.on ? 40 : player.grounded ? 12 : 7) * dt));
     if (ride.on && !input.lookX && !input.lookY) { look.yaw += 0.16 * dt; look.pitch += (0.16 - look.pitch) * (1 - Math.exp(-0.9 * dt)); } // turning slowly in the light
 
     target.set(player.at.x, smoothY.v + 1.42, player.at.z);
@@ -523,7 +524,8 @@ async function start() {
     eye.value.set(player.at.x, player.at.z);
     followSun();
     turnMirrors(dt, player.at);
-    { const m = TREES.mosque, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); scarf.update(dt, player.at.y > m.y - 7 && d < (scarf.worn ? 35 : 31)); }
+    { const m = TREES.mosque, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); scarf.update(dt, player.at.y > m.y - 7 && d < (scarf.worn ? 46 : 42)); }
+    town.lift.update(dt, camera.position);
     town.gates.update(dt, player.at, playing ? audio.creak : null);
     library.update(dt, player.at, playing ? audio.creak : null);
     ancients.update(dt, player.at);

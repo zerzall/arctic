@@ -115,17 +115,17 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
       return sum / 7;
     };
     if (band) kit.sheet((u, v) => { // the close cap under it, which keeps every hair in
-      const a = (u - 0.5) * 3.7, h = mix(-0.034, -0.063, v), k = mix(1.0, 1.045, smooth(0, 0.7, v));
+      const a = (u - 0.5) * 3.7, h = mix(-0.012, -0.063, v), k = mix(0.9, 1.045, smooth(0, 0.6, v));
       return new THREE.Vector3(cx + Math.sin(a) * rx * k, top + h - 0.012 * v * Math.abs(Math.sin(a)) ** 2, cz - 0.002 + Math.cos(a) * rz * k);
     }, 40, 8, band);
     kit.sheet((u, v) => {
-      const [h, wide, deep, open] = row(v), a = Math.max(open, 0) + u * (turn - 2 * Math.max(open, 0)), low = smooth(-0.236, -0.27, h), side = Math.min(u, 1 - u) * 2;
+      const [h, wide, deep, given] = row(v), open = cut ? 0.66 * clamp(1 - Math.abs((h + 0.126) / 0.083) ** 2.4) ** 0.5 : given, o = Math.max(open, 0), half_ = Math.min(u, 1 - u) * turn, drawn = half_ + o * (1 - half_ / (turn / 2)) * (cut ? Math.exp(-half_ / (o + 0.55)) : 1), a = u < 0.5 ? drawn : turn - drawn, low = smooth(-0.236, -0.27, h), side = Math.min(u, 1 - u) * 2;
       // Folds: fine ones that run from the chin up behind the ear, broad ones where it lies over the shoulders.
       const up = h * 34 + side * 9, tuck = Math.sin(up) * 0.5 + Math.sin(up * 1.9 + 2) * 0.3 + noise(side * 7, h * 40 + 3) - 0.5;
       const fold = 1 + tuck * 0.05 * smooth(0.0, -0.08, h) * smooth(0, 0.1, side) * (1 - low) + low * (0.055 * Math.sin(a * 6 + h * 26 + 1) + 0.03 * Math.sin(a * 13 - h * 40));
       const hem = side < 0.03 && open > 0.1 ? 1.03 : 1; // the edge round the face is folded over
       if (cut && low > 0) {
-        const r = Math.max(Math.hypot(Math.sin(a) * rx * wide, Math.cos(a) * rz * deep), lies(a, h) + 0.013) * (1 + 0.5 * Math.max(0, fold - 1)) + 0.006 * low * (1 + Math.sin(a * 9 + h * 60));
+        const r = Math.max(Math.hypot(Math.sin(a) * rx * wide, Math.cos(a) * rz * deep), lies(a, h) + 0.013) * (1 + 0.75 * Math.max(0, fold - 1)) + 0.02 * smooth(-0.22, -0.3, h) * Math.cos(Math.atan2(Math.sin(a), Math.cos(a)) * 0.5) ** 6 * Math.abs(Math.sin((h * 30 + Math.sin(a) * 1.9) * 1.6)) + 0.006 * low * (1 + Math.sin(a * 9 + h * 60));
         const x = Math.sin(a) * rx * wide * fold, z = Math.cos(a) * rz * deep * fold;
         return new THREE.Vector3(cx + mix(x, Math.sin(a) * r, low), top + h - low * 0.05 * Math.max(Math.cos(a), 0) ** 2, cz - 0.004 + mix(z, Math.cos(a) * r, low));
       }
@@ -134,6 +134,11 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
   }
   const g = kit.geometry();
   g.computeVertexNormals();
+  if (cut) { // no seam down the front where the two edges of the sheet meet
+    const at = g.attributes.position, n = g.attributes.normal, seen = new Map();
+    for (let i = 0; i < at.count; i++) { const k = [at.getX(i), at.getY(i), at.getZ(i)].map(q => Math.round(q * 2e4)).join(); (seen.get(k) || seen.set(k, []).get(k)).push(i); }
+    for (const l of seen.values()) if (l.length > 1) { p.set(0, 0, 0); for (const i of l) { p.x += n.getX(i); p.y += n.getY(i); p.z += n.getZ(i); } p.normalize(); for (const i of l) n.setXYZ(i, p.x, p.y, p.z); }
+  }
   const cloth = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, defines: { STANDARD: '', OWN_LIGHT: '' } }), key, edit);
   slack(cloth, 0.2);
   let mesh;
@@ -159,8 +164,8 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
 
 /** Tamsin's own scarf, for the mosque: it comes down over her hair as she draws near and lifts off when she has gone. */
 export function addScarf(her) {
-  const { mesh, top } = cover(her.group, 'scarf', [0.5, 0.235, 0.25], { across: 128, each: 5, key: 'hijab', band: [0.36, 0.16, 0.18],
-    cut: [[0.03, 0.001, 0.001, 0], [0.025, 0.4, 0.4, 0], [0.011, 0.72, 0.72, 0], [-0.013, 0.97, 0.97, 0], [-0.048, 1.11, 1.1, 0.42], [-0.09, 1.17, 1.13, 0.6], [-0.135, 1.14, 1.11, 0.66], [-0.175, 1.06, 1.06, 0.56], [-0.2, 0.98, 1.05, 0.26], [-0.212, 0.95, 1.03, 0],
+  const { mesh, top } = cover(her.group, 'scarf', [0.5, 0.235, 0.25], { across: 128, each: 7, key: 'hijab', band: [0.36, 0.16, 0.18],
+    cut: [[0.03, 0.001, 0.001, 0], [0.025, 0.4, 0.4, 0], [0.011, 0.72, 0.72, 0], [-0.013, 0.97, 0.97, 0], [-0.05, 1.115, 1.1, 0], [-0.092, 1.17, 1.13, 0], [-0.135, 1.14, 1.11, 0], [-0.175, 1.06, 1.06, 0], [-0.2, 0.98, 1.05, 0], [-0.215, 0.95, 1.03, 0],
       [-0.228, 1.0, 1.0, 0], [-0.245, 1.35, 1.12, 0], [-0.27, 1.7, 1.25, 0], [-0.31, 2.1, 1.4, 0], [-0.36, 2.35, 1.5, 0], [-0.43, 2.5, 1.6, 0]], edit: shader => {
     shader.uniforms.uVeil = veil;
     trueColour(shader, 0.4, '1., 1., .99');

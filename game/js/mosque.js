@@ -479,6 +479,32 @@ export function addMosque(yard, t, pool) {
     const from = k / 16 * TAU, lean = Math.atan(sweep > 2 ? 2.2 : 1.1);
     gold.pole(Array.from({ length: 19 }, (_, i) => { const b = i / 18 * Math.PI, e = Math.asin(Math.sin(b) * Math.sin(lean)), a = from + Math.atan2(Math.sin(b) * Math.cos(lean), Math.cos(b)); return vec(Math.sin(a) * Math.cos(e) * 4.7, H + 2.6 + Math.sin(e) * 4.24, Math.cos(a) * Math.cos(e) * 4.7); }), 0.026, 4, GOLD);
   }
+  // -- eight marble columns in a ring, with arches from one to the next that carry the drum
+  {
+    const R = 4.9, apothem = R * Math.cos(Math.PI / 8), side = 2 * R * Math.sin(Math.PI / 8), w = side - 0.42, spring = 3.85, high = 6.38;
+    for (let k = 0; k < 8; k++) {
+      const a = (k + 0.5) / 8 * TAU, x = Math.sin(a) * R, z = Math.cos(a) * R;
+      place();
+      column(x, z, spring, 0.19);
+      for (const y of [1.55, 1.62, 2.75]) turned(gold, vec(x, y, z), [[0.182, -0.022], [0.205, 0], [0.182, 0.022]], 12, GOLD);
+      for (let s = 0; s < 2; s++) glaze.pole(Array.from({ length: 22 }, (_, i) => { const v = i / 21, q = s * Math.PI + v * 5; return vec(x + Math.sin(q) * 0.186, mix(1.65, 2.72, v), z + Math.cos(q) * 0.186); }), 0.022, 5, TURQUOISE);
+      solid(x, z, 0.36, 4);
+      const m = turn(k / 8 * TAU).multiply(shift(0, 0, apothem - 0.16));
+      place(m);
+      panel(stone, [[-side / 2, spring], ...arch(w, spring, spring).slice(1, -1), [side / 2, spring], [side / 2, high], [-side / 2, high]], [], 0.32, PLASTER);
+      for (const back of [false, true]) {
+        place(!back ? m : m.clone().multiply(shift(0, 0, 0.32)).multiply(turn(Math.PI))); // the same on both faces
+        voussoirs(stone, 0, w, spring, 0.3, [PALE, ROSE], 0.326);
+        trim(arch(w - 0.02, spring, spring).slice(1, -1), 0.026, 0.33);
+        panel(tile, box(-side / 2, high - 0.44, side / 2, high - 0.08), [], 0.03, WHITE, 0.53, [0, 0, 0.32]);
+        gold.beam(vec(-side / 2, high - 0.47, 0.35), vec(side / 2, high - 0.47, 0.35), 0.03, 0.035, GOLD);
+      }
+      place(m);
+      stone.beam(vec(-side / 2 - 0.08, high, 0.16), vec(side / 2 + 0.08, high, 0.16), 0.5, 0.12, PALE);
+    }
+    place();
+  }
+
   const ring = (r, y, n) => Array.from({ length: n }, (_, k) => vec(Math.sin(k / n * TAU) * r, y, Math.cos(k / n * TAU) * r));
   for (const [r, y, n] of [[1.9, 4.5, 12], [1.05, 5.2, 8]]) { // two hoops one above the other, held apart by pins, with the lamps between them
     for (const [up, thick] of [[0.13, 0.028], [-0.13, 0.034]]) gold.pole(ring(r, y + up, n * 7), thick, 6, GOLD, { closed: true });
@@ -532,7 +558,7 @@ export function addMosque(yard, t, pool) {
     solid(c.x, c.z, 0.24, 0.7);
   });
   place();
-  for (const [x, z] of [[-4.6, 0.8], [4.5, 0.9]]) { // cushions along the walls
+  for (const [x, z] of [[-5.55, -0.7], [5.45, -0.6]]) { // cushions along the walls
     for (let i = 0; i < 3; i++) turned(stone, vec(x + (i % 2) * 0.1, 0.03, z + i * 0.62), [[0.02, 0], [0.26, 0.02], [0.29, 0.07], [0.26, 0.13], [0.02, 0.15]], 14, [[0.3, 0.06, 0.08], [0.05, 0.16, 0.24], [0.42, 0.26, 0.09]][i]);
   }
 

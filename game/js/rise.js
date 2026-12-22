@@ -431,7 +431,7 @@ function drifter(scene) {
   group.add(body);
   scene.add(group);
   let wait = 5, beat = 0;
-  const where = s => { const a = s * 0.075 + 2.4, r = 62 + 24 * Math.sin(s * 0.031 + 1); return vec(X + Math.cos(a) * r, TOP + 14 + 11 * Math.sin(s * 0.083), Z + Math.sin(a) * r); };
+  const where = s => { const a = s * 0.075 + 2.4, r = 62 + 24 * Math.sin(s * 0.031 + 1); return vec(X + Math.cos(a) * r, TOP + 38 + 11 * Math.sin(s * 0.083), Z + Math.sin(a) * r); };
   return {
     group,
     update(s, call, dt) {
