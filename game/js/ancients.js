@@ -121,7 +121,7 @@ export function addAncients(scene, tex, forest, quality) {
       nook.glow.at.identity(); nook.stone.at.identity();
       addPool(vec(t.x, foot + 1.2, t.z), 0.8);
       nook.shine(c.clone().add(vec(0, 2.2, 0)), 2.2, CYAN, false);
-      addSolid(t.x, t.z, R + 0.05, foot - 1, foot + 1);
+      addSolid(t.x, t.z, R + 0.3, foot - 1, foot + 1);
       for (let k = 0; k < 11; k++) { const a = k * 2.4, r = 0.4 + (k % 4) * 0.75, long = 2.6 + (k * 7 % 5); nook.rind.pole(Array.from({ length: 7 }, (_, i) => { const h = i / 6; return polar(t, a + h * 0.7, r * (1.6 - 0.8 * h) + 0.15 * Math.sin(h * 9 + k), foot + t.dome - 0.6 - h * (t.dome - 0.9 - (k % 3 ? long * 0.4 : 0.1))); }), Array.from({ length: 7 }, (_, i) => 0.26 - 0.19 * i / 6), 6, WOOD, { grain: 0.32 }); }
       for (let k = 0; k < 9; k++) { const a = k / 9 * TAU + 0.2; if (t.doors.some(o => Math.cos(a - o.a) > 0.9)) continue; const p = polar(t, a, t.room - 0.15, foot - 0.05); k % 2 ? crystals(nook, p, vec(-Math.cos(a), 1.2, -Math.sin(a)).normalize(), 0.9 + (k % 3) * 0.35, CYAN) : [0.9, 0.6, 1.2].forEach((s, i) => mushroom(nook, p.clone().add(vec(-Math.cos(a) * 0.4 * i, 0, -Math.sin(a) * 0.4 * i + 0.3 * (i - 1))), s, GOLD)); addSolid(p.x, p.z, 0.7, foot - 1, foot + 1.5); }
       for (let k = 0; k < 7; k++) { const a = k / 7 * TAU; lampAt(nook.lantern(polar(t, a, 5.6, foot + 8), 0.22, 2.2 + (k % 3) * 0.8, 1.0)); }
@@ -171,7 +171,7 @@ function winding(nook, t, bark, exit, lampAt) {
   nook.stone.lathe([[1.62, foot - 0.4], [1.6, foot + 0.24], [1.45, foot + 0.24], [1.42, foot]], 24, [0.1, 0.1, 0.12]);
   nook.stone.at.identity(); nook.glow.at.identity();
   addPool(vec(t.x, foot + 1.2, t.z), 0.8);
-  addSolid(t.x, t.z, 1.7, foot - 1, foot + 1);
+  addSolid(t.x, t.z, 1.95, foot - 1, foot + 1);
   // The balcony.
   const o = t.doors[2], y = foot + W.up, c = Math.cos(o.a), s = Math.sin(o.a), put = (on, w, h = 0) => vec(t.x + c * on - s * w, y + h, t.z + s * on + c * w);
   for (let w = -3.6; w < 3.6; w += 0.29) timber.plank(put(Math.abs(w) < 1.3 ? 8 : 10, w, 0), put(Math.abs(w) < 1.3 ? 8 : 10, w + 0.27, 0), put(16.4 - 0.05 * w * w + rnd() * 0.1, w + 0.27, 0), put(16.4 - 0.05 * w * w, w, 0), 0.08, nook.tone(WOOD, 0.4));
@@ -312,6 +312,6 @@ function wishField(scene, quality) {
   basin.castShadow = basin.receiveShadow = true;
   const sky = new THREE.Mesh(new THREE.CircleGeometry(1.33, 32).rotateX(-Math.PI / 2).translate(place.x, y + 0.36, place.z), new THREE.MeshStandardMaterial({ color: 0x0d2a30, roughness: 0.04, metalness: 0.6, emissive: 0x1a7f86, emissiveIntensity: 0.35, envMapIntensity: 1.6 }));
   scene.add(basin, sky);
-  addSolid(place.x, place.z, 1.7, -Infinity, y + 0.9);
+  addSolid(place.x, place.z, 1.95, -Infinity, y + 0.9);
   return (dt, at) => { near.value += ((Math.hypot(at.x - place.x, at.z - place.z) < place.r + 2 ? 1 : 0) - near.value) * (1 - Math.exp(-1.1 * dt)); };
 }

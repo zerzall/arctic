@@ -229,11 +229,11 @@ export function addPlants(scene, models, quality) {
 
   // Mossy rocks: river stones, hillside boulders, and a scatter along the paths.
   const rocks = pieces(models.rock_moss_set_01), sets = rocks.map(() => []);
-  const rock = (x, z, s, sink = 0.22) => {
+  const rock = (x, z, s, sink = 0.22, solid = s > 0.9) => {
     const k = Math.floor(rnd() * rocks.length), r = rocks[k];
     const scale = s / r.width;
     sets[k].push({ x, y: heightAt(x, z) - r.height * scale * sink - 0.2 * s * Math.min(1.2, slopeAt(x, z)), z, ry: rnd() * TAU, s: scale, tilt: (rnd() - 0.5) * 0.3, roll: (rnd() - 0.5) * 0.3 });
-    if (s > 0.9) addSolid(x, z, s * 0.4, -Infinity, heightAt(x, z) + s);
+    if (solid) addSolid(x, z, s * 0.4, -Infinity, heightAt(x, z) + s);
   };
   place(150, (x, z) => { const d = riverAt(x, z).d; return d > 2.2 && d < 7 && z > -138 && Math.hypot(x + 8, z - 9) > 9; }).forEach(p => rock(p.x, p.z, 0.5 + rnd() ** 2 * 2.6));
   place(110, (x, z) => pathAt(x, z) > 2.6 && kept(x, z) && free(x, z, 1)).forEach(p => rock(p.x, p.z, 0.6 + rnd() ** 3 * 4.4));
@@ -243,7 +243,7 @@ export function addPlants(scene, models, quality) {
     rock(PLACES.falls.x + Math.cos(a) * d * 1.1, PLACES.falls.z + Math.sin(a) * d + 2, 1.2 + rnd() * 2.6, 0.3);
   }
   // Stones laid round the pools: the one of the wishes, and those inside the old trees.
-  for (const [q, r, n] of [[PLACES.wishes, 1.62, 15], [OLD.library, 2.5, 22], [OLD.well, 1.62, 15]]) for (let i = 0; i < n; i++) { const a = (i + 0.3 * noise(i, r)) / n * Math.PI * 2; rock(q.x + Math.cos(a) * r, q.z + Math.sin(a) * r, 0.84 + 0.3 * noise(i * 2.7, 3), 0.1); }
+  for (const [q, r, n] of [[PLACES.wishes, 1.62, 15], [OLD.library, 2.5, 22], [OLD.well, 1.62, 15]]) for (let i = 0; i < n; i++) { const a = (i + 0.3 * noise(i, r)) / n * Math.PI * 2; rock(q.x + Math.cos(a) * r, q.z + Math.sin(a) * r, 0.84 + 0.3 * noise(i * 2.7, 3), 0.1, false); } // the pools themselves keep her out
   const stone = rocks[0].material;
   const rockMaterial = mossy(new THREE.MeshStandardMaterial({ map: stone.map, normalMap: stone.normalMap, roughness: 0.85, color: 0xc9d2cf }));
   rocks.forEach((r, i) => scatter(scene, r.geometry, rockMaterial, sets[i], { far: 120, cast: true }));
