@@ -24,8 +24,11 @@ export function ownMaterial(material, key, cuts) {
         reflectedLight.indirectDiffuse *= vLit.a * mix(vec3(1.), vec3(.85, .8, .8), uDusk);
         reflectedLight.indirectSpecular *= vLit.a * ${key === 'brass' ? '1.6' : '.5'};
         reflectedLight.directDiffuse *= smoothstep(.3, .8, vLit.a); reflectedLight.directSpecular *= smoothstep(.3, .8, vLit.a);
-        reflectedLight.directDiffuse += vLit.rgb * (1. + .04 * sin(uTime * 6.1 + vSpot.x) * sin(uTime * 2.7 + vSpot.z)) * mix(1.05, 1.2, uDusk) * material.diffuseColor;
-        reflectedLight.directSpecular += vLit.rgb * material.specularColor * ${key === 'brass' ? '.75' : '.12'};`);
+        { vec3 lamp = vLit.rgb * (1. + .04 * sin(uTime * 6.1 + vSpot.x) * sin(uTime * 2.7 + vSpot.z)) * mix(1.05, 1.2, uDusk) * material.diffuseColor; float peak = max(lamp.r, max(lamp.g, lamp.b)), over = max(peak - .42, 0.);
+          reflectedLight.directDiffuse += lamp * (peak - over + over / (1. + over * 1.7)) / max(peak, 1e-4); } // white things close to a lamp keep their shape
+        ${key === 'brass' ? `{ vec3 back = reflect(-normalize(vViewPosition), normal); // brass shows bright and dark as it turns
+          reflectedLight.directSpecular += min(vLit.rgb, 1.5) * material.specularColor * (.16 + .5 * smoothstep(-.1, .95, back.y) + 1.5 * pow(max(dot(back, vec3(.45, .62, .64)), 0.), 14.) + .5 * pow(max(dot(back, vec3(-.7, .3, .64)), 0.), 20.)); }`
+    : 'reflectedLight.directSpecular += vLit.rgb * material.specularColor * .12;'}`);
   };
   material.customProgramCacheKey = () => `own-${key}-${cuts ? cuts.length : 0}`;
   return material;
