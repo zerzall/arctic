@@ -9,7 +9,7 @@ const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({
 
 export function createPost(renderer, { samples, shafts }) {
   const LEVELS = 5, target = (w, h, extra) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, ...extra });
-  const frame = target(4, 4, { depthBuffer: true, samples }), down = [], up = [], ray = target(4, 4);
+  const frame = target(4, 4, { depthBuffer: true, samples }), shade = target(4, 4, { type: THREE.UnsignedByteType }), down = [], up = [], ray = target(4, 4);
   for (let i = 0; i < LEVELS; i++) {
     down.push(target(4, 4));
     up.push(target(4, 4));
@@ -35,13 +35,30 @@ export function createPost(renderer, { samples, shafts }) {
       for (int i = 0; i < 22; i++) { vec2 q = clamp(p, 0., 1.); c += min(texture2D(t, q).rgb, vec3(1.6)) * w * step2(q, p); w *= .93; p += step; }
       gl_FragColor = vec4(c / 22. * power, 1.); }`.replace('void main()', 'float step2(vec2 a, vec2 b){ return a == b ? 1. : 0.; }\n    void main()'),
   { t: { value: null }, sun: { value: new THREE.Vector2() }, power: { value: 0 } });
-  const finish = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t, glow, rays; uniform float aspect, fade, seed, mood;
+  // Soft shadow in nooks and where things touch: how much of the sky each spot can see, from the depth picture.
+  const nook = pass(/* glsl */`varying vec2 vUv; uniform highp sampler2D depth; uniform vec2 span, clip;
+    float far(vec2 uv){ float z = texture2D(depth, uv).r * 2. - 1.; return 2. * clip.x * clip.y / (clip.y + clip.x - z * (clip.y - clip.x)); }
+    vec3 at(vec2 uv){ float d = far(uv); return vec3((uv * 2. - 1.) * span * d, d); }
+    void main(){ vec3 p = at(vUv);
+      if (p.z > 60.) { gl_FragColor = vec4(1.); return; }
+      vec3 n = normalize(cross(dFdx(p), dFdy(p)));
+      if (n.z > 0.) n = -n;
+      float reach = .75, turn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2832, sum = 0.;
+      vec2 r = min(reach / (p.z * span), vec2(.16, .16 * span.x / span.y));
+      for (int i = 0; i < 11; i++) { float k = (float(i) + .5) / 11., a = turn + float(i) * 2.39996;
+        vec3 v = at(vUv + vec2(cos(a), sin(a)) * r * k) - p; float l = length(v);
+        sum += max(dot(v / max(l, 1e-3), n) - .12 - .004 * p.z, 0.) * smoothstep(reach * 1.5, reach * .3, l); }
+      gl_FragColor = vec4(vec3(mix(clamp(1. - sum / 11. * 2.7, .16, 1.), 1., smoothstep(25., 60., p.z))), 1.); }`,
+  { depth: { value: null }, span: { value: new THREE.Vector2() }, clip: { value: new THREE.Vector2() } });
+  const finish = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t, glow, rays, nooks; uniform vec2 dot2; uniform float aspect, fade, seed, mood;
     vec3 film(vec3 x){ // ACES, fitted by Stephen Hill
       const mat3 a = mat3(.59719,.076,.0284, .35458,.90834,.13383, .04823,.01566,.83777);
       const mat3 b = mat3(1.60475,-.10208,-.00327, -.53108,1.10813,-.07276, -.07367,-.00605,1.07602);
       x = a * x; x = (x * (x + .0245786) - .000090537) / (x * (.983729 * x + .432951) + .238081); return clamp(b * x, 0., 1.); }
     void main(){
       vec3 c = texture2D(t, vUv).rgb;
+      if (dot2.x > 0.) { float open = 0.; for (int i = 0; i < 9; i++) open += texture2D(nooks, vUv + vec2(float(i % 3) - 1., float(i / 3) - 1.) * dot2).r;
+        c *= mix(vec3(open / 9.), vec3(1.), .35 * smoothstep(.6, 1.6, max(c.r, c.g))) + (1. - open / 9.) * c * vec3(.03, .07, .08); }
       c += texture2D(glow, vUv).rgb * .16;
       c += texture2D(rays, vUv).rgb * mix(vec3(1., .82, .58), vec3(.18, .26, .26), mood);
       vec2 p = (vUv - .5) * vec2(min(aspect, 1.3), 1.);
@@ -54,7 +71,7 @@ export function createPost(renderer, { samples, shafts }) {
       c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.)), vec3(1. / 2.4)) - .055, step(.0031308, c));
       c += (fract(sin(dot(gl_FragCoord.xy + seed, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .014;
       gl_FragColor = vec4(c * fade, 1.); }`,
-  { t: { value: null }, glow: { value: null }, rays: { value: null }, aspect: { value: 1 }, fade: { value: 0 }, seed: { value: 0 }, mood: { value: 0 } });
+  { t: { value: null }, glow: { value: null }, rays: { value: null }, nooks: { value: shade.texture }, dot2: { value: new THREE.Vector2() }, aspect: { value: 1 }, fade: { value: 0 }, seed: { value: 0 }, mood: { value: 0 } });
 
   // Portraits: the world behind her melts into discs of light, as through a fast lens.
   const lens = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform float aspect, wide;
@@ -109,8 +126,16 @@ export function createPost(renderer, { samples, shafts }) {
   };
   const v = new THREE.Vector3(), ahead = new THREE.Vector3();
 
+  let nooks = false;
   return {
     fade: finish.uniforms.fade,
+    /** Contact shadows cost a depth picture, so the plainer setting goes without. */
+    nooks(on) {
+      if (on === nooks) return;
+      nooks = on;
+      frame.dispose();
+      frame.depthTexture = on ? new THREE.DepthTexture(frame.width, frame.height, THREE.UnsignedIntType) : null;
+    },
     resize(w, h) {
       frame.setSize(w, h);
       for (let i = 0; i < LEVELS; i++) {
@@ -118,6 +143,7 @@ export function createPost(renderer, { samples, shafts }) {
         down[i].setSize(a, b);
         up[i].setSize(a, b);
       }
+      shade.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1));
       soft.forEach(s => s.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)));
       ray.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
       finish.uniforms.aspect.value = w / h;
@@ -128,6 +154,15 @@ export function createPost(renderer, { samples, shafts }) {
         renderer.setRenderTarget(frame);
         renderer.render(world, eye);
       }
+      const dark = nooks && closeUp === 0;
+      if (dark) {
+        const tall = Math.tan(eye.fov * Math.PI / 360);
+        nook.uniforms.depth.value = frame.depthTexture;
+        nook.uniforms.span.value.set(tall * eye.aspect, tall);
+        nook.uniforms.clip.value.set(eye.near, eye.far);
+        run(nook, shade);
+      }
+      finish.uniforms.dot2.value.set(dark ? 1.4 / shade.width : 0, 1.4 / shade.height);
       let from = frame;
       for (let i = 0; i < LEVELS; i++) {
         shrink.uniforms.t.value = from.texture;

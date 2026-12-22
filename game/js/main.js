@@ -10,6 +10,10 @@ import { addGrass, addPlants, addSpores, eye, feet } from './plants.js';
 import { cullScatter } from './scatter.js';
 import { addWater } from './water.js';
 import { addPlaces, crossesRail, footing, layDeck } from './places.js';
+import { DECK, RAIL, STEP, TREES, deckAt, layRamp } from './decks.js';
+import { addTown } from './town.js';
+import { FACES, addPeople } from './people.js';
+import { addBirds } from './birds.js';
 import { createHeroine, paleHair } from './heroine.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
@@ -18,21 +22,22 @@ import { createPost } from './post.js';
 const $ = id => document.getElementById(id);
 const phone = matchMedia('(pointer: coarse)').matches;
 const QUALITY = phone
-  ? { cards: 15, sides: 26, giants: 125, slim: 70, grass: 20000, grassReach: 17, plants: 0.5, plantShadows: false, shadow: 1024, spread: 30, samples: 2, ratio: 1.5, lights: 2, spores: 220, shafts: 26 }
-  : { cards: 26, sides: 44, giants: 150, slim: 110, grass: 62000, grassReach: 27, plants: 1, plantShadows: true, shadow: 2048, spread: 36, samples: 4, ratio: 1.75, lights: 4, spores: 500, shafts: 40 };
-const TEXTURES = ['bark', 'moss', 'litter', 'path', 'cliff'];
-const MODELS = ['fern_02', 'calathea_orbifolia_01', 'anthurium_botany_01', 'shrub_sorrel_01', 'weed_plant_02', 'shrub_04', 'rock_moss_set_01', 'dead_tree_trunk'];
+  ? { mounds: 640, town: 0.7, people: 7, crowd: 46, cards: 10, sides: 26, giants: 125, slim: 70, grass: 20000, grassReach: 17, plants: 0.5, plantShadows: false, shadow: 1024, spread: 30, samples: 2, ratio: 1.5, lights: 2, spores: 220, shafts: 26 }
+  : { mounds: 1900, town: 1, people: 9, crowd: 85, cards: 17, sides: 44, giants: 150, slim: 110, grass: 62000, grassReach: 27, plants: 1, plantShadows: true, shadow: 2048, spread: 36, samples: 4, ratio: 1.75, lights: 4, spores: 500, shafts: 40 };
+const TEXTURES = ['bark', 'moss', 'litter', 'path', 'cliff', 'timber', 'weave', 'cloth'];
+const MODELS = ['fern_02', 'calathea_orbifolia_01', 'anthurium_botany_01', 'shrub_sorrel_01', 'weed_plant_02', 'shrub_04', 'rock_moss_set_01', 'dead_tree_trunk',
+  'wicker_basket_01', 'wooden_crate_02', 'wooden_bucket_02', 'ceramic_vase_01', 'wooden_stool_01', 'round_wooden_table_01'];
 
 // -- loading ------------------------------------------------------------------------
 
 function loadAll(onProgress) {
-  const total = TEXTURES.length * 2 * 0.35 + MODELS.length * 0.3 + 10;
+  const total = (TEXTURES.length * 2 + 1) * 0.35 + MODELS.length * 0.3 + FACES.length + 10;
   let done = 0, part = 0;
   const tick = weight => { done += weight; onProgress((done + part) / total); };
   const gltf = new GLTFLoader();
   // Plain image loading works in more places than fetching blobs.
   gltf.register(parser => { parser.textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
-  const images = new THREE.TextureLoader(), tex = {}, models = {};
+  const images = new THREE.TextureLoader(), tex = {}, models = {}, bodies = {};
   const texture = async name => {
     const t = await images.loadAsync(`assets/textures/${name}.webp`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -45,12 +50,16 @@ function loadAll(onProgress) {
     models[name] = await gltf.loadAsync(`assets/models/${name}.glb`);
     tick(0.3);
   };
+  const body = async name => {
+    bodies[name] = await gltf.loadAsync(`assets/people/${name}.glb`).catch(() => null); // the valley can do without one neighbour
+    tick(1);
+  };
   const her = gltf.loadAsync('assets/heroine.glb', e => {
     part = Math.min(9.5, e.loaded / 1.1e6);
     tick(0);
   }).then(g => { part = 0; tick(10); return g; });
-  return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), ...MODELS.map(model)])
-    .then(([heroine]) => ({ heroine, tex, models }));
+  return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), ...MODELS.map(model), ...FACES.map(body)])
+    .then(([heroine]) => ({ heroine, tex, models, bodies }));
 }
 const breathe = () => new Promise(r => setTimeout(r, 0)); // let the loading bar draw
 
@@ -67,7 +76,7 @@ async function start() {
     say('The picture stopped. Reload the page to carry on.', true);
   });
 
-  const { heroine, tex, models } = await loadAll(p => { $('bar').style.width = `${clamp(p) * 86}%`; });
+  const { heroine, tex, models, bodies } = await loadAll(p => { $('bar').style.width = `${clamp(p) * 86}%`; });
   const stage = async (label, width) => { $('status').textContent = label; $('bar').style.width = `${width}%`; await breathe(); };
 
   installHaze();
@@ -76,9 +85,12 @@ async function start() {
   await stage('Raising the valley', 88);
   buildLand();
   layDeck();
+  layRamp();
   addSky(scene, renderer);
   await stage('Growing the trees', 91);
-  addForest(scene, tex, QUALITY);
+  const forest = addForest(scene, tex, QUALITY);
+  await stage('Building the town', 93);
+  const town = addTown(scene, tex, models, forest, QUALITY);
   await stage('Planting', 94);
   const visit = addPlaces(scene, tex, QUALITY);
   addPlants(scene, models, QUALITY);
@@ -91,6 +103,7 @@ async function start() {
   const grass = addGrass(scene, QUALITY);
   addWater(scene);
   addSpores(scene, QUALITY.spores);
+  addBirds(scene);
 
   const sun = new THREE.DirectionalLight(new THREE.Color(1, 0.8, 0.57), 4.6);
   sun.castShadow = true;
@@ -116,15 +129,20 @@ async function start() {
       fill.color.copy(day.fill).lerp(coolFill, k);
       fill.intensity = mix(day.fillPower, 0.5, k);
       scene.environmentIntensity = mix(1, 0.42, k) * mood.air;
+      for (const l of mood.lamps) { // lanterns near by must not colour her face
+        if (k > 0 && l.userData.kept === undefined) { l.userData.kept = l.intensity; l.intensity *= 1 - k; }
+        else if (k === 0 && l.userData.kept !== undefined) { l.intensity = l.userData.kept; l.userData.kept = undefined; }
+      }
     },
+    lamps: [],
     air: scene.environmentIntensity,
   };
 
-  const her = createHeroine(heroine);
+  const crowd = addPeople(scene, tex, bodies, QUALITY), her = createHeroine(heroine);
   scene.add(her.group);
   her.group.traverse(o => o.layers.set(1));
   for (const l of [sun, fill, key]) l.layers.enable(1);
-  scene.traverse(o => { if (o.isPointLight) o.layers.enable(1); });
+  scene.traverse(o => { if (o.isPointLight) { o.layers.enable(1); mood.lamps.push(o); } });
 
   const camera = new THREE.PerspectiveCamera(50, 1, 0.08, 900), post = createPost(renderer, { samples: QUALITY.samples, shafts: true });
   camera.layers.enableAll();
@@ -132,10 +150,10 @@ async function start() {
 
   // -- state
   const awayFromSun = Math.atan2(-SUN.x, -SUN.z);
-  const player = { at: new THREE.Vector3(PLACES.landing.x - 2, 0, PLACES.landing.z + 5), v: new THREE.Vector3(), yaw: awayFromSun, turn: 0, rise: 0, grounded: true, coyote: 0 };
-  player.at.y = footing(player.at.x, player.at.z).y;
+  const player = { at: new THREE.Vector3(TREES.pad.x - 4.6, TREES.pad.y, TREES.pad.z - 6), v: new THREE.Vector3(), yaw: awayFromSun, turn: 0, rise: 0, grounded: true, coyote: 0 };
   const look = { yaw: awayFromSun + Math.PI + 0.2, pitch: 0.1, far: 3.1, reach: 3.1 };
-  let playing = false, closeUp = false, blend = 0, orbit = 0, scale = 1, fine = !phone;
+  let playing = false, closeUp = false, aside = 0.12, blend = 0, orbit = 0, scale = 1, fine = !phone;
+  post.nooks(fine);
 
   // -- the picture's size, lowered by itself on slower machines
   function resize() {
@@ -165,6 +183,7 @@ async function start() {
   }
   function setDetail(on) {
     fine = on;
+    post.nooks(on);
     grass.geometry.instanceCount = Math.round(QUALITY.grass * (on ? 1 : 0.4));
     QUALITY.ratio = on ? (phone ? 2 : 1.75) : (phone ? 1.25 : 1);
     scale = 1;
@@ -174,8 +193,19 @@ async function start() {
 
   // -- walking about
   const wish = new THREE.Vector3(), step = new THREE.Vector3();
+  /** How far inside the edge of a deck this spot is, up to the width the railing takes. */
+  const room = (x, z, y, floor) => {
+    for (let inset = RAIL; inset > 0; inset -= 0.04) if (deckAt(x, z, y + STEP, inset) > floor) return inset;
+    return 0;
+  };
   function blocked(x, z) {
-    const f = footing(x, z);
+    const y = player.at.y, here = footing(player.at.x, player.at.z, y), f = footing(x, z, y);
+    if (here.deck && y - here.y < 2) { // up in the town, railings on every side
+      if (deckAt(x, z, y + STEP, RAIL) > here.y - 0.8) return false;
+      if (f.deck && room(x, z, y, here.y - 0.8) > room(player.at.x, player.at.z, y, here.y - 0.8)) return false; // stepping in from the side
+      return f.deck || Math.abs(f.y - here.y) > STEP; // except where the ramp meets the ground
+    }
+    if (deckAt(x, z, y + 1.8) > y + STEP) return true; // a deck at head or waist height
     if (f.wood) return false;
     if (f.y < -0.72) return true;
     if (Math.max(Math.abs(x), Math.abs(z)) > 176) return true;
@@ -185,7 +215,7 @@ async function start() {
   function walk(dt, input) {
     const p = player, forward = look.yaw;
     wish.set(Math.sin(forward) * input.y - Math.cos(forward) * input.x, 0, Math.cos(forward) * input.y + Math.sin(forward) * input.x);
-    const push = Math.min(1, wish.length()), depth = Math.max(0, -heightAt(p.at.x, p.at.z)), wade = footing(p.at.x, p.at.z).wood ? 1 : 1 - clamp(depth / 0.9) * 0.6;
+    const push = Math.min(1, wish.length()), depth = Math.max(0, -heightAt(p.at.x, p.at.z)), wade = footing(p.at.x, p.at.z, p.at.y).wood ? 1 : 1 - clamp(depth / 0.9) * 0.6;
     const pace = (input.run ? 5.3 : mix(1.0, 1.75, push) + (input.touch ? 0.9 * push : 0)) * wade;
     if (push > 0.05) wish.normalize().multiplyScalar(pace);
     else wish.set(0, 0, 0);
@@ -215,23 +245,29 @@ async function start() {
       step.set(p.v.x, 0, p.v.z).multiplyScalar(dt / parts);
       for (const [dx, dz] of [[step.x, 0], [0, step.z]]) {
         const x = p.at.x + dx, z = p.at.z + dz;
-        if (blocked(x, z) || (footing(p.at.x, p.at.z).wood && crossesRail(p.at.x, p.at.z, x, z))) {
+        if (blocked(x, z) || (p.at.y < 9 && footing(p.at.x, p.at.z).wood && crossesRail(p.at.x, p.at.z, x, z))) {
           if (dx) p.v.x *= 0.5; else p.v.z *= 0.5;
         } else {
           p.at.x = x;
           p.at.z = z;
         }
       }
-      for (const s of solidsNear(p.at.x, p.at.z)) {
+      for (const s of solidsNear(p.at.x, p.at.z, p.at.y + 0.9)) {
         const ox = p.at.x - s.x, oz = p.at.z - s.z, d = Math.hypot(ox, oz) || 1e-3, r = s.r + 0.26;
         if (d < r) {
           p.at.x = s.x + ox / d * r;
           p.at.z = s.z + oz / d * r;
         }
       }
+      for (const s of crowd.people) {
+        const ox = p.at.x - s.at.x, oz = p.at.z - s.at.z, d = Math.hypot(ox, oz) || 1e-3, r = s.r + 0.24;
+        if (d >= r || Math.abs(p.at.y - s.at.y) > 1.5) continue;
+        const x = s.at.x + ox / d * r, z = s.at.z + oz / d * r;
+        if (!blocked(x, z)) { p.at.x = x; p.at.z = z; }
+      }
     }
 
-    const ground = footing(p.at.x, p.at.z).y;
+    const ground = footing(p.at.x, p.at.z, p.at.y).y;
     p.coyote = p.grounded ? 0.1 : p.coyote - dt;
     if (input.jump && p.coyote > 0) {
       p.rise = 4.7;
@@ -254,8 +290,9 @@ async function start() {
     }
     return Math.hypot(p.v.x, p.v.z);
   }
-  const surfaceAt = at => footing(at.x, at.z).wood ? 'wood' : heightAt(at.x, at.z) < 0.02 ? 'water' : 'moss';
+  const surfaceAt = at => footing(at.x, at.z, at.y).wood ? (at.y > 9 && Object.values(TREES).every(q => Math.hypot(at.x - q.x, at.z - q.z) > DECK) ? 'bridge' : 'wood') : heightAt(at.x, at.z) < 0.02 ? 'water' : 'moss';
 
+  const underDeck = (x, y, z) => deckAt(x, z, y + 0.5) > y - 0.2;
   // -- the camera: behind her as she walks, in front of her for a portrait
   const head = new THREE.Vector3(), target = new THREE.Vector3(), from = new THREE.Vector3(), aim = new THREE.Vector3(), smoothY = { v: player.at.y };
   const pose = { chase: new THREE.Vector3(), chaseAim: new THREE.Vector3(), face: new THREE.Vector3(), faceAim: new THREE.Vector3() };
@@ -271,11 +308,12 @@ async function start() {
     let reach = look.far * (tall ? 1.12 : 1);
     for (let d = 0.6; d < reach; d += 0.18) {
       const x = target.x + dir.x * d, y = target.y + dir.y * d, z = target.z + dir.z * d;
-      if (y < Math.max(footing(x, z).y, 0) + 0.22 || solidsNear(x, z).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15)) { reach = Math.max(0.55, d - 0.2); break; }
+      if (y < Math.max(footing(x, z, Math.max(y, target.y) - 0.3).y, 0) + 0.22 || underDeck(x, y, z) || solidsNear(x, z, y).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15)) { reach = Math.max(0.55, d - 0.2); break; }
     }
     look.reach += (reach - look.reach) * (1 - Math.exp(-(reach < look.reach ? 18 : 3) * dt));
     pose.chase.copy(target).addScaledVector(dir, look.reach);
-    const shoulder = tall ? 0.12 : 0.34;
+    aside += ((crowd.speaking() ? (tall ? 0.42 : 0.62) : (tall ? 0.12 : 0.34)) - aside) * (1 - Math.exp(-2.5 * dt)); // step aside for whoever is talking
+    const shoulder = aside;
     pose.chaseAim.copy(target);
     for (const v of [pose.chase, pose.chaseAim]) v.add(aim.set(-Math.cos(look.yaw) * shoulder, 0, Math.sin(look.yaw) * shoulder));
 
@@ -295,7 +333,7 @@ async function start() {
     const k = blend * blend * (3 - 2 * blend);
     camera.position.lerpVectors(pose.face, pose.chase, k);
     aim.lerpVectors(pose.faceAim, pose.chaseAim, k);
-    camera.position.y = Math.max(camera.position.y, footing(camera.position.x, camera.position.z).y + 0.2, 0.2);
+    camera.position.y = Math.max(camera.position.y, footing(camera.position.x, camera.position.z, camera.position.y - 0.3).y + 0.2, 0.2);
     camera.fov = mix(wide ? (tall ? 34 : 30) : (tall ? 15 : 13), tall ? 64 : 52, k);  // a long lens up close, as portraits are taken
     camera.updateProjectionMatrix();
     camera.lookAt(aim);
@@ -326,16 +364,23 @@ async function start() {
     $('toast').classList.add('on');
     quietAt = stay ? Infinity : performance.now() + 3800;
   }
+  function speak(name, line) {
+    $('talk').classList.toggle('on', !!name);
+    if (!name) return;
+    $('talk').firstElementChild.textContent = name;
+    $('talk').lastElementChild.textContent = line;
+  }
   const found = new Set();
   function onFind(name, count, all) {
     found.add(name);
-    say(count === all ? `${name}. You've found all five places.` : name);
+    say(count === all ? `${name}. You've found every place in the valley.` : name);
     $('count').textContent = `${count} of ${all} places found`;
     audio.chime();
   }
   const press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
   function setCloseUp(on) {
     closeUp = on;
+    if (on) speak(null);
     look.offset = 0;
     press('face', on);
     if (on) player.yaw = awayFromSun + 0.25;
@@ -390,8 +435,16 @@ async function start() {
     eye.value.set(player.at.x, player.at.z);
     followSun();
     cullScatter(camera.position, fine ? 1 : 0.75);
+    grass.visible = player.at.y - heightAt(player.at.x, player.at.z) < 9;
+    her.head(head);
+    crowd.update(dt, player.at, head, camera, playing && !closeUp ? speak : () => {});
     if (playing) visit(dt, player.at, onFind);
-    audio.update(riverAt(player.at.x, player.at.z).d, Math.hypot(player.at.x - 38, player.at.z + 141));
+    audio.update({
+      river: Math.hypot(riverAt(player.at.x, player.at.z).d, Math.max(0, player.at.y - 3) * 1.5),
+      falls: Math.hypot(player.at.x - 38, player.at.z + 141),
+      fire: Math.min(...town.fires.map(f => f.distanceTo(player.at))),
+      height: player.at.y,
+    });
   }
   function draw() {
     renderer.info.reset();
@@ -415,16 +468,16 @@ async function start() {
 
   // If the page updates while someone is playing, put them back where they were.
   const hot = window.claude?.hot;
-  hot?.snapshot?.(() => ({ x: player.at.x, z: player.at.z, yaw: look.yaw, playing }));
+  hot?.snapshot?.(() => ({ x: player.at.x, y: player.at.y, z: player.at.z, yaw: look.yaw, playing }));
   const resume = d => {
     if (!d?.playing) return;
-    player.at.set(d.x, footing(d.x, d.z).y, d.z);
+    player.at.set(d.x, footing(d.x, d.z, d.y).y, d.z);
     $('begin').click();
     look.yaw = d.yaw;
   };
   if (hot?.ready) hot.ready(resume); else if (hot?.data) resume(hot.data);
 
-  if (window.starboughTest) window.starboughTest({ THREE, pilot, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
+  if (window.starboughTest) window.starboughTest({ THREE, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 

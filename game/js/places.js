@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLACES, addSolid, fbm, heightAt, noise, pathAt, random, riverAt, smooth } from './world.js';
 import { NOISE_GLSL, SUN, patch, time } from './shading.js';
 import { lamps } from './forest.js';
+import { STEP, TREES, deckAt } from './decks.js';
 
 const TAU = Math.PI * 2;
 
@@ -29,8 +30,15 @@ const deckHeight = s => {
   return deck.y0 + (deck.y1 - deck.y0) * t + Math.sin(Math.min(1, Math.max(0, t)) * Math.PI) * 1.05;
 };
 
-/** Where feet land: the ground, or the bridge if that is what's underfoot. */
-export function footing(x, z) {
+/**
+ * Where feet land. Without a height that is the ground, or the river bridge.
+ * With one, it is also the highest town deck within a step of that height.
+ */
+export function footing(x, z, y) {
+  const low = lowFooting(x, z), deck = y === undefined ? -Infinity : deckAt(x, z, y + STEP);
+  return deck > low.y ? { y: deck, wood: true, deck: true } : low;
+}
+function lowFooting(x, z) {
   const land = heightAt(x, z), ox = x - deck.x, oz = z - deck.z;
   const s = ox * deck.dx + oz * deck.dz, side = Math.abs(-ox * deck.dz + oz * deck.dx);
   if (s > deck.from && s < deck.to && side < deck.half + 0.1) return { y: Math.max(land, deckHeight(s) + 0.045), wood: true };
@@ -337,12 +345,12 @@ function addShip(scene) {
   for (const z of [0.06, 0.64]) add(tube([new THREE.Vector3(1.2, -0.42, z), new THREE.Vector3(2.55, -1.66, z)], 0.028, 6), dark);
   add(new THREE.BoxGeometry(0.05, 1.0, 0.72), dark, 1.36, -0.02, 0.35).rotation.z = 0.12;
 
-  const { x, z } = PLACES.landing, px = x + 6.5, pz = z + 3.5;
-  ship.position.set(px, heightAt(px, pz) + 1.66, pz);
+  const { x: px, z: pz, y: deckY } = TREES.pad;
+  ship.position.set(px, deckY + 1.66, pz);
   ship.rotation.y = -2.5;
   ship.updateMatrixWorld(true);
   scene.add(ship);
-  for (const s of [-2.2, -0.8, 0.6, 2.0]) addSolid(px + Math.sin(ship.rotation.y) * s, pz + Math.cos(ship.rotation.y) * s, 1.5);
+  for (const s of [-2.2, -0.8, 0.6, 2.0]) addSolid(px + Math.sin(ship.rotation.y) * s, pz + Math.cos(ship.rotation.y) * s, 1.5, deckY - 1, deckY + 3.4);
   lamps.push(new THREE.Vector3(px + 1.5, ship.position.y - 0.5, pz + 2.5));
 }
 
@@ -350,7 +358,7 @@ function addShip(scene) {
 
 function addShafts(scene, count) {
   const rnd = random(61), spots = [];
-  for (const [x, z] of [[45, 104], [38, 96], [54, 116], [-98, -48], [-94, -55], [98, 30], [116, 26], [-6, 14], [2, 2]]) spots.push([x, z]);
+  for (const [x, z] of [[45, 104], [38, 96], [54, 116], [30, 100], [60, 104], [-98, -48], [-94, -55], [98, 30], [116, 26], [-6, 14], [2, 2]]) spots.push([x, z]);
   for (let i = 0; i < 900 && spots.length < count; i++) {
     const x = (rnd() - 0.5) * 330, z = (rnd() - 0.5) * 330;
     if (pathAt(x, z) < 12 && spots.every(s => Math.hypot(s[0] - x, s[1] - z) > 9)) spots.push([x, z]);
@@ -381,7 +389,7 @@ function addShafts(scene, count) {
 function roamingLights(scene, count) {
   const lights = [];
   for (let i = 0; i < count; i++) {
-    const l = new THREE.PointLight(0xff9440, 0, 15, 1.7);
+    const l = new THREE.PointLight(0xffa862, 0, 15, 1.35);
     scene.add(l);
     lights.push({ l, lamp: null });
   }
@@ -397,7 +405,7 @@ function roamingLights(scene, count) {
     for (const o of lights) {
       const leaving = o.next !== undefined && o.next !== o.lamp;
       const d = o.lamp ? o.lamp.distanceTo(at) : 99;
-      const want = leaving || !o.lamp ? 0 : 17 * Math.max(0, 1 - (d / 26) ** 2);
+      const want = leaving || !o.lamp ? 0 : 9 * Math.max(0, 1 - (d / 26) ** 2);
       o.l.intensity += (want - o.l.intensity) * (1 - Math.exp(-5 * dt));
       if (leaving && o.l.intensity < 0.4) {
         o.lamp = o.next;
@@ -407,6 +415,9 @@ function roamingLights(scene, count) {
     }
   };
 }
+
+const FINDS = Object.values(PLACES).map(p => ({ name: p.name, near: at => at.y < 14 && Math.hypot(at.x - p.x, at.z - p.z) < p.r }));
+FINDS.unshift({ name: 'Highbough', near: at => at.y > 13 && Math.hypot(at.x - TREES.pad.x, at.z - TREES.pad.z) > 11 && deckAt(at.x, at.z, at.y + 2) > 12 });
 
 export function addPlaces(scene, tex, quality) {
   addBridge(scene, tex);
@@ -418,11 +429,10 @@ export function addPlaces(scene, tex, quality) {
   return (dt, player, onFind) => {
     stones(player)(dt);
     lights(dt, player);
-    for (const [key, p] of Object.entries(PLACES)) {
-      if (!found.has(key) && Math.hypot(player.x - p.x, player.z - p.z) < p.r) {
-        found.add(key);
-        onFind(p.name, found.size, Object.keys(PLACES).length, key);
-      }
+    for (const place of FINDS) {
+      if (found.has(place) || !place.near(player)) continue;
+      found.add(place);
+      onFind(place.name, found.size, FINDS.length);
     }
   };
 }

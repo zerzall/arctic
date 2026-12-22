@@ -1,0 +1,702 @@
+// Highbough: a town in the trees. Decks round five great trunks, seed-shaped homes,
+// rope bridges, a ramp from the forest floor, and lit homes far off among the giants.
+import * as THREE from 'three';
+import { heightAt, mix, pathAt, random, smooth, addSolid } from './world.js';
+import { NOISE_GLSL, patch, time, SWAY_GLSL } from './shading.js';
+import { BRIDGE, BRIDGES, DECK, RAMP, TREES, bridgeHeight, rampHeight } from './decks.js';
+import { foliage, glowTexture, lamps } from './forest.js';
+import { scatter } from './scatter.js';
+import { Kit, vec } from './kit.js';
+
+const TAU = Math.PI * 2;
+// Timber tints multiply a grey board, so they may go above one.
+const OAK = [1.2, 0.98, 0.76], PALE = [1.6, 1.36, 1.04], DARK = [0.6, 0.48, 0.38], ROPE = [1.6, 1.36, 0.98], POST = [0.94, 0.75, 0.58];
+const TEAL = [0.09, 0.3, 0.32], RUST = [0.62, 0.2, 0.09], OCHRE = [0.86, 0.5, 0.14], CREAM = [0.95, 0.86, 0.68], PLUM = [0.34, 0.12, 0.2];
+const CLOTHS = [TEAL, RUST, OCHRE, CREAM, PLUM];
+const LAMP = [0.985, 0.985]; // the lamp-coloured corner of the glow picture
+
+const shaded = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+const polar = (t, a, r, y) => vec(t.x + Math.cos(a) * r, y, t.z + Math.sin(a) * r);
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+export const trunkRadius = y => 4.2 * (0.34 + 0.66 * Math.pow(1 - Math.min(1, y / 84), 1.15)) * 1.06;
+
+// -- materials ---------------------------------------------------------------------------------
+
+/** What shows through a window and an open door, painted once. */
+function glowPicture() {
+  const canvas = document.createElement('canvas'), c = canvas.getContext('2d'), rnd = random(88);
+  canvas.width = 512;
+  canvas.height = 256;
+  const room = (x, w, top) => {
+    const g = c.createRadialGradient(x + w * 0.5, top, 6, x + w * 0.5, 120, w * 0.85);
+    g.addColorStop(0, '#fff0c0');
+    g.addColorStop(0.22, '#ffc56a');
+    g.addColorStop(0.6, '#cf7426');
+    g.addColorStop(1, '#5d2a0d');
+    c.fillStyle = g;
+    c.fillRect(x, 0, w, 256);
+    c.filter = 'blur(2.5px)';
+    c.fillStyle = 'rgba(58,24,8,.8)';
+    for (const y of [104, 168]) {
+      c.fillRect(x + w * 0.08, y, w * 0.84, 5);
+      for (let i = 0; i < 6; i++) { // jars and bowls on the shelves
+        const jx = x + w * (0.12 + i * 0.135 + rnd() * 0.03), jw = 8 + rnd() * 12, jh = 10 + rnd() * 24;
+        c.beginPath();
+        c.ellipse(jx + jw / 2, y - jh * 0.45, jw / 2, jh * 0.52, 0, 0, TAU);
+        c.fill();
+        c.fillRect(jx + jw * 0.3, y - jh, jw * 0.4, jh * 0.4);
+      }
+    }
+    for (let i = 0; i < 5; i++) { // herbs hung to dry
+      const hx = x + w * (0.14 + i * 0.18);
+      c.beginPath();
+      c.moveTo(hx, 0);
+      c.quadraticCurveTo(hx - 13, 30, hx, 44 + rnd() * 16);
+      c.quadraticCurveTo(hx + 13, 30, hx, 0);
+      c.fill();
+    }
+    c.filter = 'none';
+  };
+  room(0, 256, 70);
+  room(256, 236, 96);
+  c.fillStyle = '#ffcf86';
+  c.fillRect(492, 0, 20, 256);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.flipY = false;
+  return map;
+}
+
+function materials(tex) {
+  const weathered = (map, normal, key, extra) => patch(new THREE.MeshStandardMaterial({ map, normalMap: normal, vertexColors: true, roughness: 0.86, ...extra }), key, shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying float vUp;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vAt = (instanceMatrix * vec4(position, 1.)).xyz; vUp = normalize(mat3(instanceMatrix) * normal).y;
+        #else
+          vAt = position; vUp = normal.y;
+        #endif`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vUp;\n${NOISE_GLSL}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float broad = fbm2(vAt.xz * .55 + vAt.y * .4), fine = vnoise(vAt.xz * 5. + vAt.y * 3.);
+        diffuseColor.rgb *= .72 + .56 * broad;
+        float moss = smoothstep(.5, .74, broad + (fine - .5) * .22 + max(vUp, 0.) * ${key === 'timber' ? '.03' : '.0'} - .07);
+        float grey = dot(diffuseColor.rgb, vec3(.3,.59,.11));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12,.17,.055) * (.5 + grey * 2.4), moss * ${key === 'timber' ? '.6' : '.3'});`);
+  });
+  const cloth = patch(new THREE.MeshStandardMaterial({ map: tex.cloth, normalMap: tex.cloth_n, vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), 'cloth', shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${SWAY_GLSL}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        { float hang = fract(uv.y * .0) + min(uv.y * .5, 1.); transformed.xz += sway(position.xz * 2.3, .1 * hang); }`);
+    // Thin cloth glows a little when the sun is behind it.
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.4,.4,.2))) * 1.9;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * .16;');
+  });
+  const glow = new THREE.MeshStandardMaterial({ color: 0x0c0603, emissive: 0xffffff, emissiveMap: glowPicture(), emissiveIntensity: 1.9, roughness: 0.35 });
+  return {
+    timber: weathered(tex.timber, tex.timber_n, 'timber', { normalScale: new THREE.Vector2(0.9, 0.9) }),
+    weave: weathered(tex.weave, tex.weave_n, 'weave'),
+    cloth, glow,
+  };
+}
+
+// -- the carpenter --------------------------------------------------------------------------------
+
+/** One corner of the town: a kit for each material, all placed together. */
+class Yard {
+  constructor(seed, fine) {
+    this.rnd = random(seed);
+    this.fine = fine; // 1 on a computer, less on a phone
+    for (const k of ['timber', 'weave', 'cloth', 'glow']) this[k] = new Kit(seed);
+    this.halos = [];
+    this.leaves = [];
+    this.props = {};
+  }
+  place(matrix) { for (const k of ['timber', 'weave', 'cloth', 'glow']) this[k].at.copy(matrix); }
+  tone(c, spread = 0.16) { const k = 1 - spread / 2 + this.rnd() * spread; return [c[0] * k, c[1] * k, c[2] * (k * 0.5 + 0.5)]; }
+
+  prop(name, at, size, turn = this.rnd() * TAU) {
+    (this.props[name] ||= []).push({ x: at.x, y: at.y, z: at.z, ry: turn, s: size });
+  }
+  /** Leaves in the world: a clump at a point. */
+  bush(at, size, cards = 7, kind = 0) { this.leaves.push({ at: this.timber.world(at), size, cards, kind }); }
+
+  /** A lantern of bent wood and amber skin hanging from `at`. */
+  lantern(at, size = 0.2, drop = 0.45, light = true) {
+    const { timber, glow } = this, y = at.y - drop - size * 1.5, c = vec(at.x, y, at.z);
+    timber.pole([at, vec(at.x, y + size * 1.5, at.z)], 0.012, 4, ROPE);
+    const start = glow.count;
+    const keep = glow.at.clone();
+    glow.at.multiply(new THREE.Matrix4().makeTranslation(c.x, c.y, c.z));
+    glow.lathe([[size * 0.25, -size * 1.2], [size * 0.8, -size * 0.75], [size, 0], [size * 0.82, size * 0.75], [size * 0.4, size * 1.2]], 10, [1, 1, 1]);
+    glow.at.copy(keep);
+    for (let i = start; i < glow.count; i++) glow.uv.splice(i * 2, 2, ...LAMP);
+    for (let k = 0; k < 4; k++) {
+      const a = k / 4 * TAU + 0.4, rib = [];
+      for (let i = 0; i <= 4; i++) { const t = i / 4 * 2 - 1, r = size * (1.1 - 0.75 * t * t); rib.push(vec(c.x + Math.cos(a) * r, y + t * size * 1.3, c.z + Math.sin(a) * r)); }
+      timber.pole(rib, 0.013, 4, DARK);
+    }
+    timber.pole([vec(c.x, y + size * 1.15, c.z), vec(c.x, y + size * 1.55, c.z)], [size * 0.62, size * 0.12], 8, DARK);
+    const at2 = timber.world(c);
+    this.halos.push(at2);
+    if (light) lamps.push(at2);
+  }
+
+  /** A line between two points that sags, with little cloth leaves pinned along it. */
+  garland(a, b, sag, gap = 0.42) {
+    const points = [], n = 10, long = a.distanceTo(b);
+    for (let i = 0; i <= n; i++) { const t = i / n; points.push(a.clone().lerp(b, t).add(vec(0, -sag * 4 * t * (1 - t), 0))); }
+    this.timber.pole(points, 0.014, 4, ROPE);
+    const across = vec(b.x - a.x, 0, b.z - a.z).normalize(), count = Math.floor(long / gap);
+    for (let i = 1; i < count; i++) {
+      const t = i / count, at = a.clone().lerp(b, t).add(vec(0, -sag * 4 * t * (1 - t), 0)), w = 0.13, colour = this.tone(CLOTHS[Math.floor(this.rnd() * CLOTHS.length)]), drop = 0.3 + this.rnd() * 0.1;
+      this.cloth.sheet((u, v) => at.clone().addScaledVector(across, (u - 0.5) * 2 * w * (1.02 - v ** 1.6)).add(vec(0, -v * drop, 0)), 2, 2, colour);
+    }
+  }
+
+  /**
+   * A railing through deck-level points: posts, a bent handrail and two ropes.
+   * lean moves the top outward, away from `middle`.
+   */
+  rail(points, middle, high = 1.02) {
+    const { timber, rnd } = this, tops = [];
+    points.forEach((at, i) => {
+      const out = middle ? vec(at.x - middle.x, 0, at.z - middle.z).normalize().multiplyScalar(0.07) : vec(0, 0, 0);
+      const top = at.clone().add(out).add(vec((rnd() - 0.5) * 0.04, high + (i % 3 === 1 ? 0.16 : 0.03), (rnd() - 0.5) * 0.04));
+      timber.pole([at.clone().add(vec(0, -0.32, 0)), at.clone().lerp(top, 0.5), top], [0.062, 0.052, 0.046], 6, this.tone(POST, 0.3));
+      tops.push(at.clone().add(out).add(vec(0, high, 0)));
+    });
+    const line = (h, r, sag, colour, sides) => {
+      const path = [];
+      for (let i = 0; i < points.length - 1; i++) {
+        const a = points[i].clone().lerp(tops[i], h), b = points[i + 1].clone().lerp(tops[i + 1], h);
+        for (let k = 0; k < 3; k++) { const t = k / 3; path.push(a.clone().lerp(b, t).add(vec(0, -sag * 4 * t * (1 - t) + (r > 0.03 ? (rnd() - 0.5) * 0.022 : 0), 0))); }
+      }
+      path.push(points.at(-1).clone().lerp(tops.at(-1), h));
+      timber.pole(path, r, sides, colour);
+    };
+    if (points.length < 2) return;
+    line(1, 0.045, 0, this.tone(OAK), 6);
+    line(0.68, 0.016, 0.05, ROPE, 4);
+    line(0.36, 0.016, 0.06, ROPE, 4);
+  }
+
+  /** Two bent saplings that meet over a way through, with a lantern under them. */
+  gate(at, along, half, high = 2.9) {
+    const { timber } = this, side = vec(-along.z, 0, along.x);
+    for (const s of [-1, 1]) {
+      const path = [], bends = 12;
+      for (let i = 0; i <= bends; i++) {
+        const t = i / bends;
+        path.push(at.clone().addScaledVector(side, s * half * (1.12 - 1.42 * Math.pow(t, 2.6))).add(vec(0, -0.4 + (high + 0.4) * Math.sin(t * 1.5) / Math.sin(1.5), 0)));
+      }
+      timber.pole(path, path.map((_, i) => mix(0.135, 0.035, (i / bends) ** 1.2)), 8, this.tone(OAK));
+      for (const h of [0.8, 2.05]) { // rope lashings
+        const c = path[h < 1 ? 4 : 8];
+        timber.pole([c.clone().add(vec(0, -0.09, 0)), c.clone().add(vec(0, 0.09, 0))], h < 1 ? 0.125 : 0.095, 7, ROPE);
+      }
+    }
+    this.lantern(at.clone().add(vec(0, high - 0.08, 0)), 0.17, 0.22);
+    return high;
+  }
+}
+
+/**
+ * A home shaped like a seed pod. Its floor is at y 0, its door faces +z.
+ * R: radius. simple: for far-off homes.
+ */
+function home(yard, R, { simple = false, door = true, windows = [1.5, -1.5, 2.55, -2.55], cloth = TEAL, tall = 1 } = {}) {
+  const { timber, weave, glow, rnd, fine } = yard, round = simple ? 14 : Math.round(30 * Math.max(0.75, fine));
+  const wall = y => { // the body's outline
+    const knots = [[-1.25, 0.2], [-1.05, 0.55], [-0.6, 0.9], [0, 1.03], [0.7, 1.09], [1.4, 1.06], [2.0, 0.97], [2.45, 0.86]];
+    for (let i = 1; i < knots.length; i++) if (y / tall <= knots[i][0]) { const [a, b] = [knots[i - 1], knots[i]]; return R * mix(a[1], b[1], smooth(a[0], b[0], y / tall) * 0.5 + 0.5 * (y / tall - a[0]) / (b[0] - a[0])); }
+    return R * 0.86;
+  };
+  const line = (from, to, n) => Array.from({ length: n + 1 }, (_, i) => { const y = mix(from, to, i / n) * tall; return [wall(y), y]; });
+  timber.lathe([[0.02, -1.36 * tall], ...line(-1.25, 0, simple ? 3 : 7)], round, DARK, { tile: 1.1, shade: y => 0.75 + 0.35 * smooth(-1.2, 0, y) });
+  weave.lathe(line(0, 2.45, simple ? 3 : 7), round, [1.7, 1.5, 1.2], { tile: 1.25, shade: y => 1 - 0.5 * smooth(1.5, 2.4, y / tall) - 0.25 * smooth(0.35, 0, y / tall) });
+
+  const on = (a, y, out = 0) => { const r = wall(y) + out; return vec(Math.sin(a) * r, y, Math.cos(a) * r); };
+  if (!simple) {
+    const ribs = 12;
+    for (let k = 0; k < ribs; k++) {
+      const a = (k + 0.5) / ribs * TAU, path = [];
+      for (let i = 0; i <= 8; i++) path.push(on(a, mix(-1.1, 2.4, i / 8) * tall, 0.015));
+      timber.pole(path, 0.055, 5, yard.tone(OAK, 0.3));
+    }
+    for (const [y, r] of [[0, 0.07], [2.3, 0.05], [0.92, 0.03]]) {
+      timber.pole(Array.from({ length: 24 }, (_, k) => on(k / 24 * TAU, y * tall, 0.02)), r, 6, yard.tone(OAK), { closed: true });
+    }
+  }
+
+  // The roof: a bell of overlapping leaf-cut shingles that curls to one side.
+  const eave = R * 1.52, low = 2.02 * tall, high = 3.1 * tall * Math.sqrt(R / 2), leanWay = rnd() * TAU, lean = R * 0.32;
+  const roof = t => ({ r: eave * ((1 - t) * 0.5 + (1 - t) ** 2.6 * 0.5) + 0.03, y: low + high * (0.16 * t + 0.84 * Math.pow(Math.max(0, t), 1.18)) });
+  const tip = t => vec(Math.sin(leanWay), 0, Math.cos(leanWay)).multiplyScalar(lean * t * t * t);
+  const over = (t, a, out = 0) => { const q = roof(t); return tip(t).add(vec(Math.sin(a) * (q.r + out), q.y, Math.cos(a) * (q.r + out))); };
+  timber.lathe([[eave * 0.97, low - 0.02], [wall(2.3 * tall) * 0.9, low + 0.5 * tall]], round, DARK, { tile: 1.3, inside: false, shade: () => 0.5 });
+  { // the skin under the shingles; seen from below at the eaves and closing any gaps
+    const base = timber.count, rows = simple ? 7 : 9;
+    for (let j = 0; j <= rows; j++) for (let k = 0; k <= round; k++) {
+      const a = k / round * TAU, t = j / rows;
+      timber.vertex(over(t, a, -0.03), vec(Math.sin(a), 0.6, Math.cos(a)).normalize(), k / round * 9, t * 4, simple ? shaded(POST, 0.75 + 0.3 * (j % 2)) : DARK, 1);
+    }
+    for (let j = 0; j < rows; j++) for (let k = 0; k < round; k++) { const a = base + j * (round + 1) + k, b = a + round + 1; timber.index.push(a, a + 1, b, a + 1, b + 1, b, a, b, a + 1, a + 1, b, b + 1); } // both sides: many are seen from below
+  }
+  if (!simple) {
+    const rows = Math.round(11 * Math.max(0.8, fine)), each = 0.36 / Math.max(0.8, fine);
+    for (let j = 0; j < rows; j++) {
+      const t0 = j / rows * 0.94 - 0.035, t1 = Math.min(0.99, t0 + 1.62 / rows), r = roof(Math.max(0, t0)).r;
+      const n = Math.max(5, Math.round(r * TAU / each)), half = TAU / n * 0.56;
+      for (let k = 0; k < n; k++) {
+        const a = (k + (j % 2) / 2 + (rnd() - 0.5) * 0.18) / n * TAU, lift = 0.05 + rnd() * 0.035, d = t0 + (rnd() - 0.5) * 0.018;
+        const mossy = rnd() < 0.16, colour = mossy ? yard.tone([0.62, 0.86, 0.42], 0.3) : yard.tone([0.98, 0.72, 0.5], 0.5);
+        const up1 = over(t1, a - half * 0.8, 0.006), up2 = over(t1, a + half * 0.8, 0.006);
+        const s1 = over(d + 0.032, a - half, lift * 0.8), s2 = over(d + 0.032, a + half, lift * 0.8), foot = over(d, a, lift + 0.012);
+        const normal = foot.clone().sub(up1).cross(up2.clone().sub(up1)).normalize();
+        if (normal.y < 0) normal.negate();
+        const u = rnd() * 3, v = rnd() * 3, i = timber.count, thick = normal.clone().multiplyScalar(-0.035);
+        timber.vertex(up1, normal, u, v + 0.6, colour, 0.5);
+        timber.vertex(s1, normal, u, v + 0.08, colour, 1);
+        timber.vertex(foot, normal, u + 0.17, v, colour, 1.12);
+        timber.vertex(s2, normal, u + 0.34, v + 0.08, colour, 1);
+        timber.vertex(up2, normal, u + 0.34, v + 0.6, colour, 0.5);
+        timber.index.push(i, i + 1, i + 2, i, i + 2, i + 3, i, i + 3, i + 4);
+        timber.quad(s1.clone().add(thick), foot.clone().add(thick), foot, s1, [u, v, u + 0.17, v + 0.04], colour, [0.4, 0.4, 0.7, 0.7]);
+        timber.quad(foot.clone().add(thick), s2.clone().add(thick), s2, foot, [u, v, u + 0.17, v + 0.04], colour, [0.4, 0.4, 0.7, 0.7]);
+      }
+    }
+    for (let k = 0; k < 14; k++) { // rafter ends
+      const a = (k + 0.5) / 14 * TAU, y = low - 0.05, d = vec(Math.sin(a), 0, Math.cos(a));
+      timber.beam(d.clone().multiplyScalar(wall(2.2 * tall) - 0.1).setY(y + 0.3), d.clone().multiplyScalar(eave + 0.03).setY(y - 0.02), 0.07, 0.09, yard.tone(OAK, 0.3), 0.7);
+    }
+    const top = over(0.97, 0).setX(tip(0.97).x).setZ(tip(0.97).z), curl = [];
+    for (let i = 0; i <= 6; i++) { const t = i / 6; curl.push(top.clone().add(vec(Math.sin(leanWay) * (0.5 * t + 0.35 * t * t), 0.75 * Math.sin(t * 2.1), Math.cos(leanWay) * (0.5 * t + 0.35 * t * t)))); }
+    timber.pole(curl, [0.1, 0.085, 0.07, 0.055, 0.045, 0.035, 0.02], 6, OAK);
+    yard.lantern(curl[6], 0.11, 0.12, false);
+  }
+
+  const disc = (centre, out, r, uv) => { // a round pane
+    const side = vec(out.z, 0, -out.x), up = vec().crossVectors(out, side).normalize(), i = glow.count, n = simple ? 8 : 16;
+    if (up.y < 0) up.negate();
+    glow.vertex(centre, out, uv[0] + uv[2] / 2, 0.5, [1, 1, 1]);
+    for (let k = 0; k <= n; k++) { const a = k / n * TAU; glow.vertex(centre.clone().addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r), out, uv[0] + uv[2] * (0.5 + 0.5 * Math.cos(a)), 0.5 - 0.46 * Math.sin(a), [1, 1, 1]); }
+    for (let k = 1; k <= n; k++) glow.index.push(i, i + k, i + k + 1);
+    return { side, up };
+  };
+  for (const a of windows) {
+    const y = 1.32 * tall, r = 0.4 * Math.sqrt(R / 2), out = vec(Math.sin(a), 0.02, Math.cos(a)).normalize(), c = on(a, y, r * r / (2 * R) + 0.012);
+    const { side, up } = disc(c, out, r, [0, 0, 0.5]);
+    if (simple) continue;
+    const circle = (rr, o) => Array.from({ length: 18 }, (_, k) => c.clone().addScaledVector(side, Math.cos(k / 18 * TAU) * rr).addScaledVector(up, Math.sin(k / 18 * TAU) * rr).addScaledVector(out, o));
+    timber.pole(circle(r * 1.05, 0.02), 0.055, 6, yard.tone(PALE), { closed: true });
+    for (const [dx, dy] of [[1, 0], [0, 1]]) {
+      const d = side.clone().multiplyScalar(dx).addScaledVector(up, dy).multiplyScalar(r);
+      timber.beam(c.clone().sub(d).addScaledVector(out, 0.03), c.clone().add(d).addScaledVector(out, 0.03), 0.035, 0.035, DARK);
+    }
+    if (rnd() < 0.75) { // a flower box under the sill
+      const b = c.clone().addScaledVector(up, -r - 0.24).addScaledVector(out, 0.16), h = side.clone().multiplyScalar(0.42);
+      timber.beam(b.clone().sub(h), b.clone().add(h), 0.24, 0.2, yard.tone(OAK));
+      for (const k of [-0.55, 0, 0.55]) yard.bush(b.clone().addScaledVector(h, k).add(vec(0, 0.2, 0)), 0.3, 5, rnd() < 0.5 ? 1 : 0);
+    }
+  }
+  if (door) {
+    const r = wall(tall) + 0.05, w = 0.5, h = 1.45, i = glow.count, arch = [];
+    for (let k = 0; k <= 12; k++) { const a = Math.PI - k / 12 * Math.PI; arch.push(vec(Math.cos(a) * w, h + Math.sin(a) * w * 1.05, r)); }
+    const outline = [vec(-w, 0.05, r), ...arch, vec(w, 0.05, r)];
+    glow.vertex(vec(0, 1.0, r), vec(0, 0, 1), 0.75, 0.5, [1, 1, 1]);
+    for (const q of outline) glow.vertex(q, vec(0, 0, 1), 0.73 + q.x * 0.44, 0.98 - q.y / 2 * 0.94, [1, 1, 1]);
+    for (let k = 1; k < outline.length; k++) glow.index.push(i, i + k + 1, i + k);
+    if (!simple) {
+      for (const [o, th, c] of [[0.1, 0.085, PALE], [0.2, 0.06, OAK]]) timber.pole(outline.map(q => vec(q.x * (1.12 + o * 0.3), q.y * 1.03, r - 0.06 + o)), th, 6, yard.tone(c));
+      timber.plank(vec(-0.75, 0.09, r + 0.62), vec(0.75, 0.09, r + 0.62), vec(0.75, 0.09, r - 0.25), vec(-0.75, 0.09, r - 0.25), 0.1, yard.tone(PALE));
+      // A curtain drawn to one side, and a cloth awning on two poles.
+      const s = rnd() < 0.5 ? 1 : -1;
+      yard.cloth.sheet((u, v) => vec(s * (w * 0.98 - u * (0.5 + 0.12 * Math.sin(v * 3))), 1.9 - v * 1.72, r + 0.05 + Math.sin(u * 19) * 0.035), 12, 5, shaded(cloth, 0.9));
+      const reach = 1.35, top = 2.36, wide = 0.95;
+      yard.cloth.sheet((u, v) => vec((u - 0.5) * 2 * wide * (1 + v * 0.12), top + 0.12 - v * 0.42 - 0.1 * Math.sin(u * Math.PI) * v - (v > 0.93 ? 0.1 * (1 + Math.cos(u * TAU * 5)) : 0), r - 0.1 + v * reach),
+        20, 8, cloth, { trim: (u, v) => (v > 0.86 ? shaded(CREAM, 0.85) : null) });
+      for (const x of [-1, 1]) timber.pole([vec(x * wide, 1.0, r - 0.02), vec(x * wide * 1.06, 1.62, r + reach * 0.62), vec(x * wide * 1.1, top - 0.3, r + reach * 0.97)], 0.028, 5, POST);
+    }
+  }
+}
+
+/** Boards round a trunk (or over a stump), with the frame that carries them. */
+function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6 } = {}) {
+  const { timber, rnd, fine } = yard, sides = 12, half = Math.PI / sides, board = 0.27 / Math.max(0.75, fine), apothem = R * Math.cos(half);
+  for (let k = 0; k < sides; k++) {
+    const a = (k + 0.5) / sides * TAU, out = vec(Math.cos(a), 0, Math.sin(a)), side = vec(-out.z, 0, out.x);
+    const on = (r, s, h) => vec(t.x, y + h, t.z).addScaledVector(out, r).addScaledVector(side, s);
+    for (let r = inner; r < apothem - 0.02; r += board) {
+      const r1 = Math.min(apothem, r + board - 0.018), h = (rnd() - 0.5) * 0.014, w0 = r * Math.tan(half), w1 = r1 * Math.tan(half);
+      timber.plank(on(r1, -w1, h), on(r, -w0, h), on(r, w0, h), on(r1, w1, h), 0.07, yard.tone(OAK, 0.5));
+    }
+    timber.beam(on(apothem - 0.06, -R * Math.sin(half), -0.16), on(apothem - 0.06, R * Math.sin(half), -0.16), 0.13, 0.3, yard.tone(DARK));
+    const b = k / sides * TAU, arm = vec(Math.cos(b), 0, Math.sin(b)), at = (r, h) => vec(t.x, y + h, t.z).addScaledVector(arm, r);
+    timber.beam(at(inner, 0.018), at(R - 0.02, 0.018), 0.2, 0.05, yard.tone(PALE)); // a cover strip over each mitre
+    timber.beam(at(inner - 0.4, -0.22), at(R + 0.25, -0.22), 0.17, 0.26, yard.tone(DARK)); // and a joist below it
+    if (k % (sides / struts) === 0) {
+      const root = trunkRadius(y - drop) - 0.25;
+      timber.pole([at(root, -drop), at(mix(root, R, 0.45), -drop * 0.62), at(R - 1.1, -0.34)], [0.24, 0.19, 0.14], 7, yard.tone(POST, 0.3));
+      timber.pole([at(R - 2.6, -0.3), at(mix(root, R, 0.42), -drop * 0.63)], 0.08, 5, yard.tone(POST));
+    }
+  }
+  for (const h of [-drop - 0.1, -drop + 0.16, -0.5]) { // rope collars
+    const r = trunkRadius(y + h) + 0.13;
+    timber.pole(Array.from({ length: 28 }, (_, k) => vec(t.x + Math.cos(k / 28 * TAU) * r, y + h, t.z + Math.sin(k / 28 * TAU) * r)), 0.09, 5, ROPE, { closed: true });
+  }
+}
+
+/** Railings round a deck, leaving out the angles in `gaps`: [middle, half width]. */
+function deckRail(yard, t, y, gaps, R = DECK) {
+  const sides = 12, half = Math.PI / sides, all = [], steps = 4;
+  for (let k = 0; k < sides * steps; k++) {
+    const a = k / (sides * steps) * TAU, inSide = ((a / TAU * sides) % 1 - 0.5) * 2 * half;
+    all.push({ a, at: polar(t, a, (R * Math.cos(half)) / Math.cos(inSide) - 0.12, y) });
+  }
+  const open = q => gaps.some(([m, w]) => Math.abs(wrap(q.a - m)) < w);
+  const first = all.findIndex((q, i) => open(q) && !open(all[(i + 1) % all.length]));
+  let run = [];
+  const flush = () => { if (run.length > 1) yard.rail(run.map(q => q.at), t); run = []; };
+  if (first < 0) { yard.rail([...all, all[0]].map(q => q.at), t); return; }
+  for (let i = 1; i <= all.length; i++) { const q = all[(first + i) % all.length]; if (open(q)) flush(); else run.push(q); }
+  flush();
+}
+
+function bridge(yard, b) {
+  const { timber, rnd, fine } = yard, side = vec(-b.dz, 0, b.dx), way = vec(b.dx, 0, b.dz), from = DECK - 0.42, to = b.length - from, gap = 0.29 / Math.max(0.75, fine);
+  const at = (s, o, h) => vec(b.p.x, bridgeHeight(b, s) + h, b.p.z).addScaledVector(way, s).addScaledVector(side, o);
+  for (let s = from; s < to; s += gap) {
+    const w = BRIDGE + 0.05 + rnd() * 0.1, s1 = s + gap - 0.05, skew = (rnd() - 0.5) * 0.05, h = (rnd() - 0.5) * 0.02;
+    timber.plank(at(s, -w, h), at(s1, -w, h), at(s1 + skew, w, h), at(s + skew, w, h), 0.055, yard.tone(OAK, 0.6));
+  }
+  const span = (o, h, r, colour, sides) => {
+    const path = [], n = Math.round(b.length / 1.6);
+    for (let i = 0; i <= n; i++) path.push(at(mix(from + 0.08, to - 0.08, i / n), o(i / n), h(i / n)));
+    timber.pole(path, r, sides, colour);
+  };
+  const lift = t => 1.02 + 1.15 * (2 * t - 1) ** 6; // hand ropes climb to the gates at each end
+  for (const s of [-1, 1]) {
+    span(() => s * 0.82, () => -0.13, 0.065, shaded(ROPE, 0.6), 6);
+    span(() => s * (BRIDGE + 0.12), lift, 0.03, ROPE, 6);
+    span(() => s * (BRIDGE + 0.09), t => lift(t) * 0.5, 0.018, ROPE, 4);
+    const count = Math.round((to - from) / 1.25);
+    for (let i = 0; i <= count; i++) {
+      const t = i / count, q = mix(from, to, t);
+      timber.pole([at(q, s * (BRIDGE + 0.12), lift(t)), at(q + 0.05, s * (BRIDGE + 0.02), 0.02), at(q, s * 0.84, -0.14)], 0.014, 4, ROPE);
+    }
+  }
+  yard.gate(at(from + 0.1, 0, 0), way, BRIDGE + 0.3);
+  yard.gate(at(to - 0.1, 0, 0), way, BRIDGE + 0.3);
+  // Lanterns on little poles along the middle, first on one side and then the other.
+  const lit = Math.max(2, Math.round((to - from) / 9));
+  for (let i = 1; i < lit; i++) {
+    const q = mix(from, to, i / lit), s = i % 2 ? 1 : -1, foot = at(q, s * (BRIDGE + 0.12), 0);
+    timber.pole([foot, foot.clone().add(vec(0, 1.5, 0)), foot.clone().addScaledVector(side, -s * 0.12).add(vec(0, 2.0, 0)), foot.clone().addScaledVector(side, -s * 0.34).add(vec(0, 2.08, 0))], 0.034, 5, POST);
+    yard.lantern(foot.clone().addScaledVector(side, -s * 0.34).add(vec(0, 2.08, 0)), 0.13, 0.1);
+  }
+}
+
+function ramp(yard) {
+  const { timber, rnd, fine } = yard, t = RAMP.tree, gap = 0.3 / Math.max(0.75, fine), mid = (RAMP.in + RAMP.out) / 2;
+  const count = Math.round(RAMP.sweep * mid / gap), end = RAMP.sweep + RAMP.landing;
+  const at = (a, r, h = 0) => polar(t, RAMP.from + a, r, rampHeight(a / RAMP.sweep) + h);
+  const boards = Math.round(end * mid / gap);
+  for (let i = 0; i < boards; i++) {
+    const a = i / boards * end, b = a + end / boards * 0.86, o = rnd() * 0.12, h = (rnd() - 0.5) * 0.016;
+    timber.plank(at(b, RAMP.in - 0.12, h), at(b, RAMP.out + o, h), at(a, RAMP.out + o, h), at(a, RAMP.in - 0.12, h), 0.07, yard.tone(OAK, 0.55));
+  }
+  const arc = (r, h, a0, a1, step) => Array.from({ length: Math.ceil((a1 - a0) / step) + 1 }, (_, i, l) => at(mix(a0, a1, i / (Math.ceil((a1 - a0) / step))), r, h));
+  for (const r of [RAMP.in + 0.15, RAMP.out - 0.15]) timber.pole(arc(r, -0.2, 0.12, end, 0.09), 0.11, 6, yard.tone(DARK));
+  const step = 1.3 / mid;
+  yard.rail(arc(RAMP.out - 0.02, 0, 0.02, end - 0.02, step), t);
+  yard.rail(arc(RAMP.in + 0.02, 0, 0.35, RAMP.sweep - 0.12, step));
+  yard.rail([at(end - 0.02, RAMP.out - 0.02), at(end - 0.02, mid), at(end - 0.02, RAMP.in + 0.1)]);
+  for (let a = 1.0; a < end; a += 0.37) { // props back to the trunk, or down to the ground while it is near
+    const y = rampHeight(a / RAMP.sweep), ground = heightAt(at(a, RAMP.out).x, at(a, RAMP.out).z);
+    if (y - ground < 5.5) {
+      for (const r of [RAMP.in + 0.15, RAMP.out - 0.15]) { const top = at(a, r, -0.2); timber.pole([top.clone().setY(heightAt(top.x, top.z) - 0.3), top], [0.15, 0.11], 6, yard.tone(POST, 0.3)); }
+    } else {
+      const root = trunkRadius(y - 5) - 0.2;
+      timber.pole([at(a, root, -5), at(a, mix(root, mid, 0.5), -2.9), at(a, RAMP.out - 0.3, -0.26)], [0.22, 0.17, 0.12], 7, yard.tone(POST, 0.3));
+      timber.beam(at(a, RAMP.in - 0.2, -0.24), at(a, RAMP.out + 0.1, -0.24), 0.14, 0.16, yard.tone(DARK));
+    }
+  }
+  yard.gate(at(0.12, mid), vec(-Math.sin(RAMP.from), 0, Math.cos(RAMP.from)), (RAMP.out - RAMP.in) / 2 + 0.15, 3.1);
+  for (const a of [1.1, 2.1, 3.1, 4.1]) {
+    const foot = at(a, RAMP.out - 0.02), inward = vec(t.x - foot.x, 0, t.z - foot.z).normalize();
+    timber.pole([foot, foot.clone().add(vec(0, 1.7, 0)), foot.clone().addScaledVector(inward, 0.4).add(vec(0, 2.25, 0))], 0.04, 5, POST);
+    yard.lantern(foot.clone().addScaledVector(inward, 0.4).add(vec(0, 2.25, 0)), 0.15, 0.12);
+  }
+}
+
+/** A round roof on six bent posts over a fire bowl, with seats: where the town sits together. */
+function hearthHall(yard, c) {
+  const { timber, rnd } = yard, R = 1.95;
+  const m = new THREE.Matrix4().makeTranslation(c.x, c.y, c.z);
+  yard.place(m);
+  timber.lathe([[0.32, 0], [0.5, 0.12], [0.62, 0.34], [0.6, 0.38], [0.44, 0.3], [0.05, 0.28]], 20, [0.55, 0.52, 0.5], { tile: 0.7 });
+  for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + 0.3; timber.pole([vec(Math.cos(a) * 0.4, 0.3, Math.sin(a) * 0.4), vec(Math.cos(a + 0.4) * 0.05, 0.66, Math.sin(a + 0.4) * 0.05)], [0.055, 0.035], 6, [0.2, 0.12, 0.09]); }
+  yard.place(new THREE.Matrix4());
+  return { fire: vec(c.x, c.y + 0.42, c.z), R, rnd };
+}
+
+// -- laying it all out ----------------------------------------------------------------------------------
+
+const towards = (t, q) => Math.atan2(q.z - t.z, q.x - t.x);
+
+export function addTown(scene, tex, models, forest, quality) {
+  const mats = materials(tex), fine = quality.town, yards = [], fires = [];
+  const yard = seed => { const y = new Yard(seed, fine); yards.push(y); return y; };
+  const gapsFor = t => BRIDGES.flatMap(b => (b.p === t ? [[Math.atan2(b.dz, b.dx), 0.15]] : b.q === t ? [[Math.atan2(-b.dz, -b.dx), 0.15]] : []));
+
+  /** Put a home on a deck at angle a, its door to the trunk; reach is how far out its middle sits. */
+  const settle = (y, t, a, options = {}, reach = 8.15, floor = t.y, R = 2.05) => {
+    const c = polar(t, a, reach, floor + 0.02);
+    y.place(new THREE.Matrix4().makeRotationY(-a - Math.PI / 2).setPosition(c));
+    home(y, R, options);
+    y.place(new THREE.Matrix4());
+    addSolid(c.x, c.z, R + 0.12, floor - 1.4, floor + 5);
+    const root = trunkRadius(floor - 4) - 0.2; // struts to the trunk
+    for (const s of [-0.16, 0.16]) y.timber.pole([polar(t, a + s * 0.6, root, floor - 4.4), polar(t, a + s, reach - 1.2, floor - 1.9), polar(t, a + s * 1.25, reach + 0.6, floor - 0.95)], [0.24, 0.18, 0.13], 7, y.tone(POST));
+  };
+  /** A smaller deck higher up the same trunk, with its own home. */
+  const upper = (y, t, a, high, options) => {
+    const at = { ...t, y: t.y + high }, R = 7.4;
+    deck(y, at, at.y, { R, inner: 2.4, struts: 6, drop: 3.4 });
+    deckRail(y, at, at.y, [[a, 0.36], [a + 2.4, 0.36]], R);
+    settle(y, at, a, options, 5.9, at.y, 1.7);
+    settle(y, at, a + 2.4, { ...options, cloth: OCHRE }, 5.9, at.y, 1.7);
+    for (const s of [-0.05, 0.05]) y.timber.pole([polar(t, a - 1.2 + s, 4.6, t.y), polar(t, a - 1.2 + s, 4.45, at.y + 1)], 0.045, 6, OAK);
+    for (let h = 0.35; h < high + 0.6; h += 0.36) y.timber.pole([polar(t, a - 1.255, 4.6, t.y + h), polar(t, a - 1.145, 4.6, t.y + h)], 0.028, 5, ROPE);
+  };
+  const planter = (y, t, a, r) => {
+    const c = polar(t, a, r, t.y), h = vec(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.7);
+    y.timber.beam(c.clone().sub(h).add(vec(0, 0.24, 0)), c.clone().add(h).add(vec(0, 0.24, 0)), 0.5, 0.46, y.tone(OAK));
+    for (const k of [-0.7, -0.25, 0.25, 0.7]) y.bush(c.clone().addScaledVector(h, k).add(vec(0, 0.55, 0)), 0.42 + y.rnd() * 0.2, 6, y.rnd() < 0.5 ? 1 : 0);
+    for (const k of [-0.6, 0.6]) addSolid(c.x + h.x * k, c.z + h.z * k, 0.36, t.y - 0.5, t.y + 1.4);
+  };
+  const bench = (y, t, a, r, half = 0.8) => {
+    const c = polar(t, a, r, t.y + 0.44), h = vec(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(half), o = vec(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.21);
+    y.timber.plank(c.clone().sub(h).add(o), c.clone().sub(h).sub(o), c.clone().add(h).sub(o), c.clone().add(h).add(o), 0.07, y.tone(PALE));
+    for (const k of [-0.75, 0.75]) y.timber.beam(c.clone().addScaledVector(h, k).add(vec(0, -0.07, 0)), c.clone().addScaledVector(h, k).add(vec(0, -0.46, 0)), 0.34, 0.09, y.tone(POST));
+    addSolid(c.x, c.z, 0.42, t.y - 0.5, t.y + 0.4);
+  };
+  const stack = (y, t, a, r, names) => names.forEach(([name, da, dr, size, up = 0]) => {
+    const at = polar(t, a + da, r + dr, t.y + up);
+    y.prop(name, at, size);
+    if (!up) addSolid(at.x, at.z, 0.34, t.y - 0.5, t.y + 0.9);
+  });
+
+  // -- the landing deck, on the great stump
+  {
+    const t = TREES.pad, y = yard(3), gaps = gapsFor(t);
+    deck(y, t, t.y, { inner: 0.02, struts: 12, drop: 5 });
+    deckRail(y, t, t.y, gaps);
+    y.timber.pole(Array.from({ length: 40 }, (_, k) => polar(t, k / 40 * TAU, 6.6, t.y + 0.012)), 0.05, 4, PALE, { closed: true });
+    for (let k = 0; k < 8; k++) { // landing lights round the edge
+      const a = k / 8 * TAU + 0.55;
+      if (gaps.some(([m]) => Math.abs(wrap(a - m)) < 0.3)) continue;
+      const foot = polar(t, a, 9.75, t.y);
+      y.timber.pole([foot, foot.clone().add(vec(0, 1.9, 0)), polar(t, a, 9.45, t.y + 2.3)], 0.05, 6, POST);
+      y.lantern(polar(t, a, 9.45, t.y + 2.3), 0.18, 0.12);
+    }
+    stack(y, t, 2.0, 8.6, [['wooden_crate_02', 0, 0, 1.1], ['wooden_crate_02', 0.13, 0.25, 0.9], ['wicker_basket_01', -0.12, 0.3, 1.2], ['wooden_bucket_02', -0.2, -0.1, 1.1]]);
+    stack(y, t, 1.2, 8.7, [['wooden_crate_02', 0, 0, 1.2], ['wicker_basket_01', 0.11, 0.1, 1.3]]);
+    planter(y, t, 1.6, 9.2);
+  }
+  // -- where the ramp comes up
+  {
+    const t = TREES.stair, y = yard(5), gaps = gapsFor(t), top = RAMP.from + RAMP.sweep + RAMP.landing / 2;
+    deck(y, t, t.y);
+    ramp(y);
+    settle(y, t, 2.62, { cloth: RUST });
+    settle(y, t, 3.55, { cloth: TEAL });
+    deckRail(y, t, t.y, [...gaps, [top, RAMP.landing / 2 + 0.02], [2.62, 0.27], [3.55, 0.27]]);
+    upper(y, t, 5.1, 8.6, { cloth: PLUM });
+    // A stall under a striped awning
+    const a = 0.85, c = polar(t, a, 8.6, t.y), side = vec(-Math.sin(a), 0, Math.cos(a)), out = vec(Math.cos(a), 0, Math.sin(a));
+    const spot = (s, o, h) => c.clone().addScaledVector(side, s).addScaledVector(out, o).add(vec(0, h, 0));
+    y.timber.plank(spot(-1.1, 0.35, 0.9), spot(-1.1, -0.35, 0.9), spot(1.1, -0.35, 0.9), spot(1.1, 0.35, 0.9), 0.07, y.tone(PALE));
+    for (const [s, o] of [[-1, -0.28], [1, -0.28], [-1, 0.28], [1, 0.28]]) y.timber.pole([spot(s, o, 0), spot(s, o, o > 0 ? 2.5 : 2.15)], 0.05, 6, y.tone(POST));
+    y.cloth.sheet((u, v) => spot((u - 0.5) * 2.7, 0.6 - v * 1.6, 2.58 - v * 0.48 - Math.sin(u * Math.PI) * 0.1 - (v > 0.95 ? 0.08 * (1 + Math.cos(u * TAU * 6)) : 0)), 24, 6, OCHRE, { trim: u => (Math.floor(u * 8) % 2 ? CREAM : null) });
+    [-0.8, -0.35, 0.2, 0.7].forEach((s, i) => y.prop(['wicker_basket_01', 'ceramic_vase_01', 'wicker_basket_01', 'ceramic_vase_01'][i], spot(s, 0, 0.9), [0.7, 0.8, 0.8, 0.65][i]));
+    for (const s of [-0.7, 0, 0.7]) addSolid(spot(s, 0, 0).x, spot(s, 0, 0).z, 0.42, t.y - 0.5, t.y + 1.6);
+    y.lantern(spot(0, -0.5, 2.2), 0.14, 0.1);
+    bench(y, t, 1.32, 8.9);
+    planter(y, t, 4.5, 8.9);
+    stack(y, t, 3.08, 6.9, [['wicker_basket_01', 0, 1.8, 1.2], ['wooden_bucket_02', 0.02, 1.2, 1]]);
+  }
+  // -- the hearth, where people sit together
+  {
+    const t = TREES.hearth, y = yard(7), gaps = gapsFor(t), a = 3.5;
+    deck(y, t, t.y);
+    settle(y, t, 2.35, { cloth: PLUM });
+    settle(y, t, 4.45, { cloth: OCHRE });
+    deckRail(y, t, t.y, [...gaps, [2.35, 0.27], [4.45, 0.27]]);
+    upper(y, t, 1.4, 9.2, { cloth: TEAL });
+    const c = polar(t, a, 7.3, t.y), { fire } = hearthHall(y, c);
+    fires.push(fire);
+    addSolid(c.x, c.z, 0.62, t.y - 0.5, t.y + 1);
+    for (const b of [0.5, 1.9, 3.1, 4.4, 5.6]) {
+      const s = vec(c.x + Math.cos(b) * 1.75, t.y, c.z + Math.sin(b) * 1.75);
+      y.prop('wooden_stool_01', s, 1);
+      addSolid(s.x, s.z, 0.26, t.y - 0.5, t.y + 0.45);
+    }
+    bench(y, t, 0.3, 8.8);
+    planter(y, t, 1.15, 9);
+    stack(y, t, 5.0, 8.9, [['ceramic_vase_01', 0, 0, 1.4], ['ceramic_vase_01', 0.07, 0.1, 1.0], ['wicker_basket_01', -0.08, 0, 1.2]]);
+  }
+  // -- the garden
+  {
+    const t = TREES.garden, y = yard(9), gaps = gapsFor(t);
+    deck(y, t, t.y);
+    settle(y, t, 0.15, { cloth: TEAL });
+    settle(y, t, 1.15, { cloth: RUST });
+    deckRail(y, t, t.y, [...gaps, [0.15, 0.27], [1.15, 0.27]]);
+    upper(y, t, 3.0, 9, { cloth: RUST });
+    for (const [a, r] of [[2.1, 8.9], [2.35, 8.9], [3.4, 9], [3.75, 9], [4.1, 9], [5.4, 8.9], [3.6, 6.4]]) planter(y, t, a, r);
+    bench(y, t, 5.75, 8.8);
+    stack(y, t, 2.62, 8.7, [['wooden_bucket_02', 0, 0, 1.1], ['wicker_basket_01', 0.06, -0.3, 1.2], ['wicker_basket_01', -0.06, 0.2, 1]]);
+  }
+  // -- the loft, highest of the five
+  {
+    const t = TREES.loft, y = yard(11), gaps = gapsFor(t);
+    deck(y, t, t.y);
+    settle(y, t, -0.35, { cloth: OCHRE });
+    settle(y, t, 0.6, { cloth: CREAM });
+    settle(y, t, 5.0, { cloth: TEAL });
+    deckRail(y, t, t.y, [...gaps, [-0.35, 0.27], [0.6, 0.27], [5.0, 0.27]]);
+    upper(y, t, 2.4, 8.2, { cloth: OCHRE });
+    const c = polar(t, 2.35, 8.1, t.y);
+    y.prop('round_wooden_table_01', c, 1);
+    addSolid(c.x, c.z, 0.75, t.y - 0.5, t.y + 1);
+    y.prop('ceramic_vase_01', c.clone().add(vec(0.1, 0.76, 0)), 0.55);
+    for (const b of [0.4, 2.5, 4.6]) { const s = vec(c.x + Math.cos(b) * 1.15, t.y, c.z + Math.sin(b) * 1.15); y.prop('wooden_stool_01', s, 1); addSolid(s.x, s.z, 0.26, t.y - 0.5, t.y + 0.45); }
+    planter(y, t, 4.2, 9);
+    planter(y, t, 3.9, 9);
+  }
+
+  BRIDGES.forEach((b, i) => bridge(yard(20 + i), b));
+
+  // Garlands from trunk to railing, and green things trailing from every edge.
+  const rnd = random(303);
+  Object.values(TREES).forEach((t, i) => {
+    const y = yards[[0, 3, 4, 1, 2][i]];
+    if (!t.stump) for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.5 + i; y.garland(polar(t, a, 4.1, t.y + 4.4), polar(t, a + 0.5, 9.6, t.y + 2.9), 0.55); y.timber.pole([polar(t, a + 0.5, 9.75, t.y - 0.1), polar(t, a + 0.5, 9.6, t.y + 3)], [0.06, 0.04], 6, POST); }
+    for (let k = 0; k < Math.round(34 * fine); k++) {
+      const a = rnd() * TAU, long = 0.8 + rnd() * 2.6, at = polar(t, a, DECK - 0.15 - rnd() * 0.4, t.y - 0.25);
+      for (let d = 0; d < long; d += 0.5) y.leaves.push({ at: at.clone().add(vec((rnd() - 0.5) * 0.1, -d, (rnd() - 0.5) * 0.1)), size: 0.5 * (1 - d / long * 0.55), cards: 3, kind: 1 });
+    }
+    if (!t.stump) for (let k = 0; k < Math.round(16 * fine); k++) { // climbers on the trunk
+      const a = rnd() * TAU, h = rnd() * 9 - 1;
+      y.leaves.push({ at: polar(t, a, trunkRadius(t.y + h) + 0.25, t.y + h), size: 0.3 + rnd() * 0.35, cards: 7, kind: rnd() < 0.5 ? 1 : 0 });
+    }
+  });
+
+  finishYards(scene, yards, mats, models, forest);
+  farHomes(scene, mats, forest, fine);
+  addFire(scene, fires, yards.concat(farYards).flatMap(y => y.halos));
+  return { fires };
+}
+
+const farYards = [];
+
+function finishYards(scene, yards, mats, models, forest) {
+  const props = {};
+  for (const y of yards) {
+    for (const k of ['timber', 'weave', 'cloth', 'glow']) {
+      if (!y[k].count) continue;
+      const mesh = new THREE.Mesh(y[k].geometry(), mats[k]);
+      mesh.castShadow = k !== 'glow';
+      mesh.receiveShadow = k !== 'glow';
+      mesh.matrixAutoUpdate = false;
+      scene.add(mesh);
+    }
+    for (const kind of [0, 1]) {
+      const list = y.leaves.filter(l => l.kind === kind);
+      if (!list.length) continue;
+      const mesh = new THREE.Mesh(foliage(list, null, 70 + kind, kind), forest.leaves);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      scene.add(mesh);
+    }
+    for (const [name, list] of Object.entries(y.props)) (props[name] ||= []).push(...list);
+  }
+  for (const [name, list] of Object.entries(props)) {
+    models[name].scene.updateMatrixWorld(true);
+    models[name].scene.traverse(node => {
+      if (!node.isMesh) return;
+      const g = node.geometry.clone().applyMatrix4(node.matrixWorld);
+      const material = node.material.clone();
+      if (name === 'ceramic_vase_01') { material.map = null; material.color.set(0x8a6048); material.roughness = 0.86; }
+      if (name === 'wicker_basket_01') material.color.setRGB(2.6, 2.0, 1.25);
+      scatter(scene, g, material, list, { far: 60, cast: true });
+    });
+  }
+}
+
+/** Homes no path leads to: on giants all through the wood, so the lights go on into the haze. */
+function farHomes(scene, mats, forest, fine) {
+  const rnd = random(515), items = [];
+  const y = new Yard(31, Math.min(fine, 0.75)), trunk = 2.0;
+  y.halos.length = 0;
+  const lampCount = lamps.length;
+  // One treehouse, built once: a small deck, two homes, a few lanterns.
+  const R = 4.6;
+  y.timber.lathe([[trunk * 0.6, -0.12], [R, -0.14], [R, 0], [trunk * 0.6, 0.0]], 18, OAK, { tile: 1.4 });
+  for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; y.timber.pole([vec(Math.cos(a) * 1.6, -3, Math.sin(a) * 1.6), vec(Math.cos(a) * (R - 0.4), -0.1, Math.sin(a) * (R - 0.4))], 0.13, 4, POST); }
+  const loop = (h, r) => y.timber.pole(Array.from({ length: 18 }, (_, k) => vec(Math.cos(k / 18 * TAU) * (R - 0.08), h, Math.sin(k / 18 * TAU) * (R - 0.08))), r, 4, OAK, { closed: true });
+  loop(1, 0.05);
+  loop(0.55, 0.025);
+  for (let k = 0; k < 18; k++) { const a = k / 18 * TAU; y.timber.pole([vec(Math.cos(a) * (R - 0.08), 0, Math.sin(a) * (R - 0.08)), vec(Math.cos(a) * (R - 0.08), 1.04, Math.sin(a) * (R - 0.08))], 0.045, 4, POST); }
+  for (const [a, r, f] of [[0.4, 1.55, 0], [2.7, 1.3, 1.4]]) {
+    y.place(new THREE.Matrix4().makeRotationY(-a - Math.PI / 2).setPosition(Math.cos(a) * 3.7, f, Math.sin(a) * 3.7));
+    home(y, r, { simple: true, windows: [1.3, -1.3, 2.4, -2.4, 3.14] });
+  }
+  y.place(new THREE.Matrix4());
+  for (const a of [1.6, 4.0, 5.4]) y.lantern(vec(Math.cos(a) * (R - 0.2), 2.1, Math.sin(a) * (R - 0.2)), 0.26, 0.1, false);
+  lamps.length = lampCount;
+
+  const near = [...forest.giants].sort((a, b) => pathAt(a.x, a.z) - pathAt(b.x, b.z));
+  for (const g of near) {
+    if (items.length > 34) break;
+    if (g.s < 0.78 || rnd() < 0.3) continue;
+    const h = Math.min(20, 11 + rnd() * 7) * Math.min(1.1, g.s), turn = rnd() * TAU, s = g.s * 1.05;
+    items.push({ x: g.x, y: g.y + h, z: g.z, ry: turn, s });
+    if (rnd() < 0.4 && g.s > 0.95) items.push({ x: g.x, y: g.y + h + 6.2, z: g.z, ry: turn + 2.2, s: s * 0.86 });
+  }
+  // The Elder Tree wears a crown of them.
+  const e = forest.elder;
+  for (let k = 0; k < 5; k++) { const a = k * 1.32 + 0.6, r = 5.3; items.push({ x: e.x + Math.cos(a) * r, y: e.y + 13 + k * 2.6, z: e.z + Math.sin(a) * r, ry: a, s: 0.82 }); }
+  for (const k of ['timber', 'weave', 'glow']) scatter(scene, y[k].geometry(), mats[k], items, { cell: 90, cast: k !== 'glow' && fine > 0.8 });
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion();
+  farYards.push({ halos: items.flatMap(i => y.halos.map(h => h.clone().applyMatrix4(m.compose(vec(i.x, i.y, i.z), q.setFromAxisAngle(vec(0, 1, 0), i.ry), vec(i.s, i.s, i.s))))) });
+}
+
+/** The fire's flames and smoke, and a soft halo round every lantern. */
+function addFire(scene, fires, halos) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(halos.flatMap(h => [h.x, h.y, h.z]), 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ map: glowTexture(), color: new THREE.Color(1, 0.52, 0.2).multiplyScalar(0.42), size: 2.1, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })));
+
+  const flame = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime: time },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; vec3 at = modelMatrix[3].xyz, right = normalize(vec3(viewMatrix[0][0], 0., viewMatrix[2][0]));
+      gl_Position = projectionMatrix * viewMatrix * vec4(at + right * position.x + vec3(0., position.y, 0.), 1.); }`,
+    fragmentShader: `varying vec2 vUv; uniform float uTime; ${NOISE_GLSL}
+      void main(){ vec2 p = vec2((vUv.x - .5) * 2., vUv.y); float n = fbm2(vec2(p.x * 2.2, p.y * 2.6 - uTime * 1.9)); float body = 1. - smoothstep(.0, .62 * (1.05 - p.y), abs(p.x + (n - .5) * .55 * p.y));
+        float f = body * smoothstep(1., .25, p.y + (n - .4) * .9) * smoothstep(0., .1, p.y);
+        gl_FragColor = vec4(mix(vec3(1.6,.34,.05), vec3(2.6,1.5,.45), f * f) * f, f); }`,
+  });
+  for (const at of fires) {
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 1.0).translate(0, 0.42, 0), flame);
+    f.position.copy(at);
+    f.updateMatrixWorld();
+    scene.add(f);
+    for (let i = 0; i < 2; i++) lamps.push(at.clone().add(vec(i * 0.1, 0.55, 0)));
+  }
+}

@@ -103,18 +103,20 @@ def smooth(a, lo, hi):
 
 
 class Body:
-    def __init__(self, assets):
+    """One person's surface and joints. `fine` smooths the skin once more; `low_brow` is Tamsin's own."""
+
+    def __init__(self, assets, shape=SHAPE, fine=True, low_brow=True):
         meta, a = load_pack(assets / "base.pack")
         positions = a["positions"].reshape(-1, 3).astype(np.float64).copy()
         targets = Targets(assets / "targets.pack")
-        for name, weight in SHAPE.items():
+        for name, weight in shape.items():
             for one in both_sides(name):
                 targets.apply(positions, one, weight)
         shut = positions.copy()
         for one in both_sides(LIDS):
-            targets.apply(shut, one, 1.15 - SHAPE.get(LIDS, 0))
+            targets.apply(shut, one, 1.15 - shape.get(LIDS, 0))
         # Above the brow the skull is lower than the source head's.
-        for p in (positions, shut):
+        for p in (positions, shut) if low_brow else ():
             above = np.clip(p[:, 1] - 7.2, 0, None)
             p[:, 1] -= 0.19 * (above / 0.89) ** 2
         self.raw_shut = shut
@@ -146,10 +148,15 @@ class Body:
 
         # Smooth the visible surface once: rounder face, ears and shoulders.
         skin_faces = ~helper[quads].any(axis=1)
-        points, self.faces, self.face_uvs, self.uvs, (self.weights, self.lips) = catmull_clark(
-            metres, quads[skin_faces], face_uvs[skin_faces], uvs, [weights, lips])
+        if fine:
+            points, self.faces, self.face_uvs, self.uvs, (self.weights, self.lips) = catmull_clark(
+                metres, quads[skin_faces], face_uvs[skin_faces], uvs, [weights, lips])
+            self.blink = catmull_clark(self.to_metres(shut), quads[skin_faces], face_uvs[skin_faces], uvs, [])[0] - points
+        else:
+            points, self.faces, self.face_uvs, self.uvs, self.weights, self.lips = (
+                metres, quads[skin_faces], face_uvs[skin_faces], uvs, weights, lips)
+            self.blink = self.to_metres(shut) - points
         self.pos = points
-        self.blink = catmull_clark(self.to_metres(shut), quads[skin_faces], face_uvs[skin_faces], uvs, [])[0] - points
         self.original_count = len(metres)
         tris = np.concatenate([self.faces[:, [0, 1, 2]], self.faces[:, [0, 2, 3]]])
         self.normals = vertex_normals(self.pos, tris)
@@ -182,9 +189,9 @@ class Body:
 
 
 class Heroine:
-    def __init__(self, assets):
+    def __init__(self, assets, body=None):
         self.assets = assets
-        self.body = Body(assets)
+        self.body = body or Body(assets)
         self.glb = Glb()
         self.glb.skeleton(self.body.names, self.body.parents, self.body.joints)
         b = self.body

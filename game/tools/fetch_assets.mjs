@@ -18,12 +18,16 @@ const HEADERS = { 'User-Agent': 'game-asset-fetch/1.0' };
 const TEXTURES = {
   tree_bark_03: 'bark', forrest_ground_01: 'moss', forest_leaves_03: 'litter',
   stony_dirt_path: 'path', aerial_rocks_02: 'cliff',
+  rough_wood: 'timber', bamboo_wall_02: 'weave', hessian_380: 'cloth',
 };
+const SMALL = { weave: 768, cloth: 512 };
 // target share of the original triangles, texture size, allowed error
 const MODELS = {
   fern_02: [1, 512], calathea_orbifolia_01: [0.35, 512], anthurium_botany_01: [0.1, 512, 0.05],
   shrub_sorrel_01: [1, 512], weed_plant_02: [0.4, 512], shrub_04: [0.25, 512],
   rock_moss_set_01: [0.12, 1024], dead_tree_trunk: [0.05, 1024, 0.05],
+  wicker_basket_01: [0.12, 512, 0.05], ceramic_vase_01: [0.25, 512], wooden_bucket_02: [0.4, 512, 0.03],
+  wooden_crate_02: [1, 512], wooden_stool_01: [0.3, 512, 0.03], round_wooden_table_01: [0.4, 512, 0.03],
 };
 
 async function fetchCached(url, file) {
@@ -44,7 +48,7 @@ async function texture([source, name]) {
   for (const [map, suffix, quality] of [['Diffuse', '', 82], ['nor_gl', '_n', 80]]) {
     const entry = files[map]['1k'].jpg;
     const raw = await fetchCached(entry.url, `${source}/${map}.jpg`);
-    await sharp(raw).resize(1024, 1024, { fit: 'fill' }).webp({ quality }).toFile(path.join(OUT, 'textures', `${name}${suffix}.webp`));
+    await sharp(raw).resize(SMALL[name] || 1024, SMALL[name] || 1024, { fit: 'fill' }).webp({ quality }).toFile(path.join(OUT, 'textures', `${name}${suffix}.webp`));
   }
 }
 
@@ -67,4 +71,6 @@ async function model([name, [ratio, size, error = 0.02]]) {
 
 await mkdir(path.join(OUT, 'textures'), { recursive: true });
 await mkdir(path.join(OUT, 'models'), { recursive: true });
-await Promise.all([...Object.entries(TEXTURES).map(texture), ...Object.entries(MODELS).map(model)]);
+// Names on the command line fetch only those; none fetches everything.
+const only = process.argv.slice(2), wanted = ([source, name]) => !only.length || only.includes(source) || only.includes(name);
+await Promise.all([...Object.entries(TEXTURES).filter(wanted).map(texture), ...Object.entries(MODELS).filter(([n]) => wanted([n])).map(model)]);

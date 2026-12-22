@@ -6,7 +6,7 @@ export const HALF = SIZE / 2;
 export const WATER = 0; // the river's surface
 
 export const PLACES = {
-  landing: { x: 45, z: 112, r: 21, name: 'Landing glade' },
+  landing: { x: 45, z: 112, r: 21, name: 'Underbough Glade' },
   bridge: { x: -8, z: 9, r: 9, name: 'Lantern bridge' },
   stones: { x: -98, z: -48, r: 18, name: 'The Listening Stones' },
   falls: { x: 36, z: -122, r: 24, name: 'Silverveil Falls' },
@@ -83,6 +83,7 @@ export const PATHS = [
   curve([[45, 112], [32, 82], [28, 48], [10, 18], [-8, 9], [-26, 0], [-62, -24], [-98, -48]]),
   curve([[28, 48], [46, 8], [56, -44], [60, -88], [52, -113]]),
   curve([[46, 8], [72, 16], [92, 18]]),
+  curve([[36.5, 93], [31, 95.5], [25.5, 94]]), // to the foot of the town's ramp
 ];
 
 function toCurve(line, x, z) {
@@ -177,12 +178,12 @@ export function normalAt(x, z, out) {
 
 // -- things you bump into -------------------------------------------------------------
 
-export const solids = []; // { x, z, r }
+export const solids = []; // { x, z, r, low, high }: upright cylinders, most of them endless
 const buckets = new Map();
 const bucket = (x, z) => `${Math.floor(x / 12)},${Math.floor(z / 12)}`;
 
-export function addSolid(x, z, r) {
-  const s = { x, z, r };
+export function addSolid(x, z, r, low = -Infinity, high = Infinity) {
+  const s = { x, z, r, low, high };
   solids.push(s);
   const reach = r + 1;
   for (let i = Math.floor((x - reach) / 12); i <= Math.floor((x + reach) / 12); i++) {
@@ -193,4 +194,8 @@ export function addSolid(x, z, r) {
     }
   }
 }
-export const solidsNear = (x, z) => buckets.get(bucket(x, z)) || [];
+/** Everything solid near a spot: at height y, or standing on the ground if no height is given. */
+export function solidsNear(x, z, y) {
+  const all = buckets.get(bucket(x, z)) || [];
+  return all.filter(s => (y === undefined ? s.low < -1e6 : y > s.low && y < s.high));
+}

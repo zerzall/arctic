@@ -105,7 +105,8 @@ function dressUp(root, sway) {
   });
 }
 
-export function createHeroine(gltf) {
+/** `dress` sets up the materials; `stride` scales the length of a step to longer or shorter legs. */
+export function createHeroine(gltf, { dress = dressUp, stride = 1, seed = 0 } = {}) {
   const group = new THREE.Group(), model = gltf.scene, bone = {}, sway = { value: new THREE.Vector3() };
   group.add(model);
   const lids = [];
@@ -113,8 +114,8 @@ export function createHeroine(gltf) {
     if (o.isBone) bone[o.name] = o;
     if (o.morphTargetInfluences) lids.push(o);
   });
-  let nextBlink = 1.5, blinking = 0;
-  dressUp(model, sway);
+  let nextBlink = 1.5 + seed % 3, blinking = 0;
+  dress(model, sway);
 
   const hipsRest = bone.hips.position.clone();
   const rest = {};
@@ -159,14 +160,15 @@ export function createHeroine(gltf) {
    * speed: metres a second along the ground; velocity: world velocity; yaw: facing.
    * gaze: optional world point to look at.
    * portrait: 0 to 1, how far she tilts her head for a close-up.
+   * act: for the townspeople. sit: 0 to 1; bow: degrees; L and R: where an arm goes, [forward, out, elbow, how much].
    */
-  function update(dt, { speed, velocity, yaw, turn, grounded, rise, gaze, portrait = 0 }) {
-    const t = time.value, st = state, ease = k => 1 - Math.exp(-k * dt);
+  function update(dt, { speed, velocity, yaw, turn, grounded, rise, gaze, portrait = 0, act = null }) {
+    const t = time.value + seed, sit = act?.sit || 0, bow = act?.bow || 0, st = state, ease = k => 1 - Math.exp(-k * dt);
     st.moving += (smooth(0.15, 1.1, speed) - st.moving) * ease(9);
     st.run += (smooth(2.3, 4.2, speed) - st.run) * ease(7);
     st.air += ((grounded ? 0 : 1) - st.air) * ease(grounded ? 14 : 10);
     st.lean += (clamp(turn * speed * 0.035, -0.16, 0.16) - st.lean) * ease(6);
-    const cycle = mix(WALK_CYCLE, RUN_CYCLE, st.run), before = st.phase;
+    const cycle = mix(WALK_CYCLE, RUN_CYCLE, st.run) * stride, before = st.phase;
     st.phase += grounded ? speed * dt / cycle : dt * 0.25;
     const steps = Math.floor(st.phase * 2) !== Math.floor(before * 2) && grounded && speed > 0.5;
 
@@ -180,14 +182,15 @@ export function createHeroine(gltf) {
       const hip = blend('hip', p) * m + rest * 7 * idle + (side === 'L' ? 42 : -4) * air;
       const knee = blend('knee', p) * m + (rest * 15 + 1) * idle + (side === 'L' ? 62 : 30) * air;
       const ankle = blend('ankle', p) * m + rest * 8 * idle - 22 * air;
-      spin(`thigh${side}`, -hip, s * (3 * idle), s * (-3.6 * m - 3.4 * idle) - shift * 1.1 * idle);
-      spin(`shin${side}`, knee);
-      spin(`foot${side}`, -ankle, 0, s * 3 * (m + idle));
+      spin(`thigh${side}`, mix(-hip, -84 - (side === 'L' ? 3 : 0), sit), s * mix(3 * idle, 9, sit), s * (-3.6 * m - 3.4 * idle) - shift * 1.1 * idle);
+      spin(`shin${side}`, mix(knee, side === 'L' ? 78 : 88, sit));
+      spin(`foot${side}`, mix(-ankle, side === 'L' ? 9 : -4, sit), 0, s * 3 * (m + idle));
       spin(`toe${side}`, -Math.max(0, blend('ankle', p) < -4 ? -blend('ankle', p) - 4 : 0) * 1.2 * m);
       const beat = Math.cos((p + 0.5) * TAU);
       const swing = beat * mix(17, 36, run) * m + 2 * idle + (side === 'L' ? -18 : 26) * air;
-      arm(side, swing + run * m * 2, mix(10.5, 13, run * m) + 26 * air + breath * 0.4,
-        mix(15 + beat * 6, 78 + beat * 14, run) * m + 14 * idle + 46 * air);
+      const [forward, out, elbow, held] = act?.[side] || [0, 0, 0, 0];
+      arm(side, mix(swing + run * m * 2, forward, held), mix(mix(10.5, 13, run * m) + 26 * air + breath * 0.4, out, held),
+        mix(mix(15 + beat * 6, 78 + beat * 14, run) * m + 14 * idle + 46 * air, elbow, held));
       spin(`clavicle${side}`, 0, 0, s * (-7 + breath * 0.5 * idle));
       const curl = mix(20, 44, run * m) + breath * 1.2;
       for (const { b, f, k, axis, gather } of restFingers(side)) {
@@ -196,9 +199,9 @@ export function createHeroine(gltf) {
     }
 
     const wave = Math.sin(st.phase * TAU), twist = Math.cos(st.phase * TAU);
-    spin('hips', (2 + run * 7) * m, twist * mix(5, 8, run) * m, wave * mix(2.4, 2, run) * m + shift * 2.2 * idle);
-    spin('spine', (0.5 + run * 2) * m - 6 * air, -twist * mix(3, 5, run) * m, -wave * 1.6 * m - shift * 1.6 * idle);
-    spin('chest', breath * 0.5 * idle + run * m, -twist * mix(4, 7, run) * m, -shift * 0.9 * idle);
+    spin('hips', (2 + run * 7) * m - 5 * sit + bow * 0.4, twist * mix(5, 8, run) * m, wave * mix(2.4, 2, run) * m + shift * 2.2 * idle);
+    spin('spine', (0.5 + run * 2) * m - 6 * air + 7 * sit + bow * 0.3, -twist * mix(3, 5, run) * m, -wave * 1.6 * m - shift * 1.6 * idle);
+    spin('chest', breath * 0.5 * idle + run * m + bow * 0.3, -twist * mix(4, 7, run) * m, -shift * 0.9 * idle);
     spin('upperChest', -breath * 0.7 * (0.4 + idle), -twist * 1.5 * m, 0);
 
     // Her head stays level and drifts towards whatever has her attention.
@@ -210,7 +213,7 @@ export function createHeroine(gltf) {
     }
     st.look.x += (lookY - st.look.x) * ease(4);
     st.look.y += (lookX - st.look.y) * ease(4);
-    spin('neck', st.look.y * 0.4 - (1 + run * 4) * m, st.look.x * 0.4 + twist * 2 * m, -2.5 * portrait);
+    spin('neck', st.look.y * 0.4 - (1 + run * 4) * m - bow * 0.3, st.look.x * 0.4 + twist * 2 * m, -2.5 * portrait);
     spin('head', st.look.y * 0.6 - (1 + run * 4) * m + 1.5 * idle - 3 * portrait, st.look.x * 0.6 + twist * 1.5 * m,
       shift * 1.5 * idle + wave * m - 6 * portrait);
 

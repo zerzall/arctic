@@ -1,8 +1,9 @@
 # Starbough
 
 A small 3D exploration game that runs in the browser, on desktop and phone. You are
-Tamsin Vale, just landed in a 400 × 400 m valley of giant lantern trees under a ringed
-planet. Five places are waiting to be found.
+Tamsin Vale, just landed in Highbough: a town of decks, round houses and rope bridges high
+in the giant trees of a 400 × 400 m valley, under a ringed planet. Nine people live there and
+talk to you. There are six places to find, one in the trees and five below them.
 
 It is an original world with its own name, characters, places, look and music. It is
 separate from the PDF editor in the rest of this repository and shares no code with it.
@@ -28,15 +29,20 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 
 - `world.js`: the shape of the land, as plain functions. Everything else reads heights from it.
 - `terrain.js`, `forest.js`, `plants.js`, `water.js`, `places.js`, `sky.js`: what you see.
-- `heroine.js`: her walk, run, jump, idle, blink and hair, worked out from how she moves.
-- `shading.js`: the shared sunlight and haze. `post.js`: bloom, sun shafts, colour, portrait lens.
+- `decks.js`: the town as plain numbers, and what is underfoot at any height. `town.js` builds what it
+  describes from planks, poles and cloth, using the shapes in `kit.js`.
+- `people.js`: the townspeople, their clothes, routes, poses and lines. `birds.js`: the flocks.
+- `heroine.js`: her walk, run, jump, idle, blink and hair, worked out from how she moves. The townspeople move by the same code.
+- `shading.js`: the shared sunlight and haze. `post.js`: contact shadows, bloom, sun shafts, colour, portrait lens.
 - `controls.js`, `audio.js`: input, and sound made entirely in code.
 - `main.js`: loading, movement, camera and the frame loop.
 
-Two tools rebuild the files in `assets/`:
+These tools rebuild the files in `assets/`:
 
     python3 tools/build_heroine.py          # needs numpy and Pillow
-    cd tools && npm install && node fetch_assets.mjs
+    python3 tools/build_people.py           # the same
+    python3 tools/build_leaves.py           # also needs scipy
+    cd tools && npm install && node fetch_assets.mjs && node shrink_people.mjs
 
 ## Credits
 
@@ -44,6 +50,7 @@ Two tools rebuild the files in `assets/`:
   npm package `ara3d-data`. Her hair, dress, pearls, boots and movement are made here.
 - Her face: `tools/face/shape.json` (proportions) and `tools/face/skin.webp` (painted skin) were measured and
   painted from the owner's AI-made reference pictures. The pictures themselves are not in this repository.
-- Ground, bark and rock textures, plants, rocks and logs: [Poly Haven](https://polyhaven.com/), CC0.
+- The townspeople's bodies, faces, hair and eyes: the same MakeHuman data, CC0. Their clothes are made here.
+- Ground, bark, wood, woven and rock textures, leaves, plants, rocks, logs, crates, baskets, jars and stools: [Poly Haven](https://polyhaven.com/), CC0.
 - [three.js](https://threejs.org/), MIT.
 - Forum and Alegreya Sans, SIL Open Font License, from Google Fonts.

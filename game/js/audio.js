@@ -2,7 +2,7 @@
 import { random } from './world.js';
 
 export function createAudio() {
-  let ctx = null, master, river, falls, noiseBuffer, bells, quiet = false, next = 0, bar = 0;
+  let ctx = null, master, river, falls, leaves, fire, nextPop = 0, nextChime = 0, noiseBuffer, bells, quiet = false, next = 0, bar = 0;
   const rnd = random(17);
   const hz = n => 440 * 2 ** ((n - 69) / 12);
   // A gentle turn around D lydian: chord notes, then the bell notes that suit it.
@@ -52,7 +52,8 @@ export function createAudio() {
       s.start(0, rnd() * 2);
       return { f, g };
     };
-    const leaves = bed(420, 0.5, 0.035);
+    leaves = bed(420, 0.5, 0.035);
+    fire = bed(210, 0.4, 0, 'lowpass');
     const lfo = ctx.createOscillator(), depth = ctx.createGain();
     lfo.frequency.value = 0.07;
     depth.gain.value = 0.018;
@@ -97,6 +98,35 @@ export function createAudio() {
     }
   }
 
+  /** A dry snap from the fire. */
+  function pop(at, level) {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuffer;
+    f.type = 'bandpass';
+    f.frequency.value = 1400 + rnd() * 2600;
+    f.Q.value = 2.5;
+    g.gain.setValueAtTime(level, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.02 + rnd() * 0.05);
+    s.connect(f).connect(g).connect(master);
+    s.start(at, rnd() * 2.5, 0.1);
+  }
+  /** Rope and board giving under a step. */
+  function creak(at) {
+    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), f0 = 95 + rnd() * 70;
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f0, at);
+    o.frequency.linearRampToValueAtTime(f0 * (1.15 + rnd() * 0.35), at + 0.22);
+    f.type = 'bandpass';
+    f.frequency.value = 620 + rnd() * 380;
+    f.Q.value = 7;
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(0.05, at + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.26);
+    o.connect(f).connect(g).connect(bells);
+    o.start(at);
+    o.stop(at + 0.3);
+  }
+
   return {
     start,
     get quiet() { return quiet; },
@@ -107,11 +137,23 @@ export function createAudio() {
     pause(on) {
       if (ctx) (on ? ctx.suspend() : ctx.resume()).catch?.(() => {});
     },
-    update(riverGap, fallsGap) {
+    /** How far off the sounds of the valley are, and how high up she stands. */
+    update({ river: riverGap, falls: fallsGap, fire: fireGap, height }) {
       if (!ctx || ctx.state !== 'running') return;
       const now = ctx.currentTime;
       river.g.gain.setTargetAtTime(0.075 * Math.exp(-riverGap / 11), now, 0.4);
       falls.g.gain.setTargetAtTime(0.42 * Math.exp(-fallsGap / 24), now, 0.4);
+      leaves.g.gain.setTargetAtTime(height > 9 ? 0.075 : 0.035, now, 1.2); // windier up in the crowns
+      const warm = Math.exp(-fireGap / 5);
+      fire.g.gain.setTargetAtTime(0.3 * warm, now, 0.3);
+      if (now > nextPop) {
+        nextPop = now + 0.05 + rnd() ** 2 * 0.7;
+        if (warm > 0.03) pop(now + 0.02, 0.22 * warm * (0.3 + rnd()));
+      }
+      if (now > nextChime) { // wind chimes on the houses
+        nextChime = now + 2.5 + rnd() * 7;
+        if (height > 9) for (let i = 0, n = 1 + Math.floor(rnd() * 4); i < n; i++) tone([86, 88, 93, 95, 98][Math.floor(rnd() * 5)], now + 0.05 + i * (0.09 + rnd() * 0.16), 1.5, 0.012 + rnd() * 0.012, 'sine', 0.003);
+      }
       while (next < now + 1.5) {
         const chord = CHORDS[bar % 4], scale = BELLS[bar % 4], length = 9.5;
         chord.forEach((n, i) => {
@@ -124,8 +166,10 @@ export function createAudio() {
         bar++;
       }
     },
-    step(surface, run) {
+    step(ground, run) {
       if (!ctx || quiet) return;
+      const surface = ground === 'bridge' ? 'wood' : ground;
+      if (ground === 'bridge' && rnd() < 0.55) creak(ctx.currentTime);
       const now = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
       s.buffer = noiseBuffer;
       f.type = surface === 'water' ? 'bandpass' : 'lowpass';

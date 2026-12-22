@@ -12,6 +12,7 @@ export function paintGround(keepClear) {
   const shade = new Float32Array(size * size).fill(1);
   const toPixel = v => (v + HALF) / SIZE * size;
   for (const s of solids) {
+    if (s.low > -1e6) continue; // up in the town
     const reach = s.r * 2.2 + 0.9, x0 = toPixel(s.x), z0 = toPixel(s.z), px = reach / SIZE * size;
     for (let j = Math.max(0, Math.floor(z0 - px)); j <= Math.min(size - 1, z0 + px); j++) {
       for (let i = Math.max(0, Math.floor(x0 - px)); i <= Math.min(size - 1, x0 + px); i++) {
@@ -117,6 +118,8 @@ export function addTerrain(scene, tex) {
         col *= mix(1., .5, damp);
         if (vLand.y < 0.) col *= mix(vec3(1.), vec3(.35,.62,.58), clamp(-vLand.y * .9, 0., 1.));
         col *= .78 + .44 * broad;
+        float tufts = vnoise(at * .9) * .62 + vnoise(at * 2.9 + 11.) * .38; // seen from the town, the moss is not a lawn
+        col = mix(col, col * vec3(.5, .6, .46), smoothstep(.46, .72, tufts) * .62 * (1. - max(wTrail, wCliff)));
         col *= .35 + .65 * g.b;
         diffuseColor.rgb = col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.93, .42, damp);')

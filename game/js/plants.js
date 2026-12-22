@@ -51,7 +51,7 @@ export function addGrass(scene, quality) {
         vec2 at = mod(spot.xy * W - uEye, W) - W * .5 + uEye;
         vec4 g = texture2D(uGround, (at + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)});
         float far = smoothstep(W * .5, W * .3, length(at - uEye));
-        float grow = smoothstep(spot.z * .8, spot.z * .8 + .25, g.a) * far * (.55 + spot.w * .75) * step(max(abs(at.x), abs(at.y)), 198.);
+        float grow = smoothstep(spot.z * .8, spot.z * .8 + .25, g.a) * far * (.55 + spot.w * .75) * step(max(abs(at.x), abs(at.y)), 198.) * smoothstep(9., 4., uFeet.y - landHeight(uEye)); // not from up in the trees
         float turn = spot.z * 6.283; mat2 r = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
         vec3 transformed = position * vec3(1. + (1. - far) * 1.5, 1., 1. + (1. - far) * 1.5);
         transformed.xz = r * transformed.xz; transformed *= grow;
@@ -160,7 +160,7 @@ export function addPlants(scene, models, quality) {
     const k = Math.floor(rnd() * rocks.length), r = rocks[k];
     const scale = s / r.width;
     sets[k].push({ x, y: heightAt(x, z) - r.height * scale * sink, z, ry: rnd() * TAU, s: scale, tilt: (rnd() - 0.5) * 0.3, roll: (rnd() - 0.5) * 0.3 });
-    if (s > 0.9) addSolid(x, z, s * 0.4);
+    if (s > 0.9) addSolid(x, z, s * 0.4, -Infinity, heightAt(x, z) + s);
   };
   place(150, (x, z) => { const d = riverAt(x, z).d; return d > 2.2 && d < 7 && z > -138 && Math.hypot(x + 8, z - 9) > 9; }).forEach(p => rock(p.x, p.z, 0.5 + rnd() ** 2 * 2.6));
   place(110, (x, z) => pathAt(x, z) > 2.6 && kept(x, z) && free(x, z, 1)).forEach(p => rock(p.x, p.z, 0.6 + rnd() ** 3 * 4.4));

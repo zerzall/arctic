@@ -26,7 +26,7 @@ vec3 hazeColour(vec3 dir){
 float hazeAmount(vec3 from, vec3 to){
   float dist = length(to - from);
   float low = exp(-max(min(from.y, to.y) - 1., 0.) * .045);
-  return 1. - exp(-pow(dist * .0066, 1.4) * (.55 + .75 * low));
+  return 1. - exp(-pow(dist * .0058, 1.4) * (.55 + .75 * low));
 }`;
 
 export function installHaze() {

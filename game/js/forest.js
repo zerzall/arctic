@@ -1,7 +1,8 @@
 // Lanternwoods: colossal pale trees with buttress roots and glowing seed pods.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, PLACES, addSolid, heightAt, noise, pathAt, random, riverAt, slopeAt, smooth } from './world.js';
+import { HALF, PLACES, addSolid, fbm, heightAt, mix, noise, pathAt, random, riverAt, slopeAt, smooth, solidsNear } from './world.js';
+import { TREES, crowdsTown } from './decks.js';
 import { NOISE_GLSL, SUN, SWAY_GLSL, patch, time } from './shading.js';
 import { scatter } from './scatter.js';
 
@@ -41,16 +42,16 @@ function limb(points, radii, sides) {
 }
 
 /** One tree: trunk of base radius r with flared roots, boughs, and where its foliage sits. */
-function growTree(seed, { r, height, sides, rings, boughs, crown, flare }) {
-  const rnd = random(seed), parts = [], clumps = [], pods = [];
-  const lobes = 5 + Math.floor(rnd() * 3), turn = rnd() * TAU, lean = (rnd() - 0.5) * 0.05, bend = rnd() * TAU;
+function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: spread = 1, straight = false, cut = 1, detail = true }) {
+  const rnd = random(seed), parts = [], clumps = [];
+  const lobes = 5 + Math.floor(rnd() * 3), turn = rnd() * TAU, lean = straight ? 0 : (rnd() - 0.5) * 0.05, bend = rnd() * TAU, wander = straight ? 0.12 : 0.5;
   const spine = t => new THREE.Vector3(
-    Math.sin(t * 3 + bend) * r * 0.5 * t + lean * height * t, t * height, Math.cos(t * 2.4 + bend) * r * 0.5 * t);
+    Math.sin(t * 3 + bend) * r * wander * t + lean * height * t, t * height, Math.cos(t * 2.4 + bend) * r * wander * t);
   const girth = t => r * (0.34 + 0.66 * Math.pow(1 - t, 1.15));
 
   const position = [], uv = [], index = [], around = Math.max(1, Math.round(r * TAU / 3));
   for (let i = 0; i <= rings; i++) {
-    const t = Math.pow(i / rings, 1.9), y = t * height, c = spine(t);
+    const t = Math.pow(i / rings, 1.9) * cut, y = t * height, c = spine(t);
     const foot = Math.exp(-y / (r * 0.95)), rib = Math.exp(-y / (r * 5));
     for (let k = 0; k <= sides; k++) {
       const a = k / sides * TAU, twist = a + turn + y * 0.02;
@@ -76,7 +77,7 @@ function growTree(seed, { r, height, sides, rings, boughs, crown, flare }) {
 
   for (let b = 0; b < boughs; b++) {
     const t0 = crown + (0.97 - crown) * (b + rnd() * 0.6) / boughs;
-    const a = b * 2.4 + rnd() * 0.8, start = spine(t0), reach = height * (0.2 + rnd() * 0.12) * (1.25 - t0 * 0.6);
+    const a = b * 2.4 + rnd() * 0.8, start = spine(t0), reach = height * spread * (0.2 + rnd() * 0.12) * (1.25 - t0 * 0.6);
     const points = [], radii = [], n = 5;
     for (let i = 0; i <= n; i++) {
       const s = i / n;
@@ -85,37 +86,43 @@ function growTree(seed, { r, height, sides, rings, boughs, crown, flare }) {
       radii.push(girth(t0) * 0.5 * (1 - s * 0.8));
     }
     parts.push(limb(points, radii, Math.max(5, sides >> 2)));
-    for (const s of [0.55, 0.82, 1]) {
-      const at = points[Math.round(s * n)].clone();
-      clumps.push({ at, size: reach * (0.3 + rnd() * 0.14) });
-      if (rnd() < 0.75) pods.push(at);
+    for (const [s, off, big] of [[0.42, 0.13, 0.7], [0.58, -0.16, 0.85], [0.74, 0.14, 1], [0.88, -0.12, 0.95], [1, 0.02, 1.05]]) {
+      const at = points[Math.min(n, Math.round(s * n))].clone(), side = a + s * 0.35 + Math.PI / 2, d = off * reach * (0.7 + rnd() * 0.6);
+      const tip = at.clone().add(new THREE.Vector3(Math.cos(side) * d, reach * (0.02 + rnd() * 0.07), Math.sin(side) * d));
+      if (detail && Math.abs(off) > 0.1) parts.push(limb([at, at.clone().lerp(tip, 0.6).setY(at.y + reach * 0.01), tip], [girth(t0) * 0.13, girth(t0) * 0.09, girth(t0) * 0.04], 5));
+      clumps.push({ at: tip, size: reach * big * (0.24 + rnd() * 0.1) });
     }
   }
-  clumps.push({ at: spine(1), size: height * 0.11 });
-  return { trunk: mergeGeometries(parts), clumps, pods };
+  if (cut === 1) clumps.push({ at: spine(1), size: height * 0.11 });
+  return { trunk: mergeGeometries(parts), clumps };
 }
 
-/** Leaf sprays on cards, shaded as if the clump were a soft ball. */
-function foliage(clumps, cards, seed) {
-  const rnd = random(seed), position = [], normal = [], uv = [], index = [], bend = [];
-  const o = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), n = new THREE.Vector3(), p = new THREE.Vector3();
-  for (const { at, size } of clumps) {
-    for (let c = 0; c < cards; c++) {
-      const a = rnd() * TAU, z = rnd() * 2 - 1, r = Math.pow(rnd(), 0.4), q = Math.sqrt(1 - z * z);
-      o.set(Math.cos(a) * q * r, z * r * 0.6, Math.sin(a) * q * r);
-      const half = size * (0.34 + rnd() * 0.2);
-      n.set(rnd() - 0.5, rnd() * 0.9, rnd() - 0.5).add(o).normalize();
-      u.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(n).normalize();
-      w.crossVectors(n, u);
+/**
+ * Leaf sprays on cards that grow outward from the middle of each clump, shaded
+ * as if the clump were a soft ball: dark within, bright at the tips.
+ * kind 0 is broad leaves, kind 1 fine fronds.
+ */
+export function foliage(clumps, cards, seed, kind = 0) {
+  const rnd = random(seed), position = [], normal = [], uv = [], index = [], leaf = [];
+  const o = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), p = new THREE.Vector3(), out = new THREE.Vector3();
+  for (const { at, size, cards: own } of clumps) {
+    const count = own || cards;
+    for (let c = 0; c < count; c++) {
+      const a = (c + rnd() * 0.7) * 2.39996, z = mix(-0.75, 0.95, (c + rnd()) / count), q = Math.sqrt(1 - z * z);
+      o.set(Math.cos(a) * q, z * 0.62, Math.sin(a) * q);
+      w.set(rnd() - 0.5, rnd() - 0.75, rnd() - 0.5).multiplyScalar(0.7).add(o).normalize();
+      u.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(w).normalize();
+      const start = rnd() * 0.5, long = 0.62 + rnd() * 0.3, half = long * (0.46 + rnd() * 0.1), flip = rnd() < 0.5 ? 1 : -1;
       const base = position.length / 3;
-      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        p.copy(o).multiplyScalar(size).addScaledVector(u, sx * half).addScaledVector(w, sy * half);
-        const out = p.clone().divideScalar(size).setY(p.y / size + 0.35).normalize();
+      for (const [sx, sy] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
+        p.copy(o).multiplyScalar(start).addScaledVector(u, sx * half).addScaledVector(w, sy * long);
+        out.set(p.x, p.y / 0.62 + 0.4, p.z).normalize();
+        const far = Math.min(1, Math.hypot(p.x, p.y / 0.62, p.z));
         normal.push(out.x, out.y, out.z);
-        p.add(at);
+        leaf.push(0.2 + far * 0.65, (0.34 + 0.66 * far * far) * (0.72 + 0.28 * smooth(-0.5, 0.6, p.y)));
+        p.multiplyScalar(size).add(at);
         position.push(p.x, p.y, p.z);
-        uv.push((sx + 1) / 2, (sy + 1) / 2);
-        bend.push(0.25 + r * 0.6);
+        uv.push((kind + (sx * flip + 1) / 2) / 2, sy);
       }
       index.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
@@ -124,62 +131,13 @@ function foliage(clumps, cards, seed) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('bend', new THREE.Float32BufferAttribute(bend, 1));
+  g.setAttribute('leaf', new THREE.Float32BufferAttribute(leaf, 2)); // how far it bends, how much light reaches it
   g.setIndex(index);
   return g;
 }
 
-/** Draw a spray of leaves once; every card in the canopy uses it. */
-function leafTexture() {
-  const size = 512, canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const c = canvas.getContext('2d'), rnd = random(5);
-  c.fillStyle = 'rgba(70,110,80,0)';
-  c.clearRect(0, 0, size, size);
-  const leaf = (x, y, a, l, tone) => {
-    c.save();
-    c.translate(x, y);
-    c.rotate(a);
-    const g = c.createLinearGradient(0, 0, l, 0);
-    g.addColorStop(0, `hsl(${tone},34%,30%)`);
-    g.addColorStop(1, `hsl(${tone - 12},42%,54%)`);
-    c.fillStyle = g;
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.quadraticCurveTo(l * 0.45, -l * 0.34, l, 0);
-    c.quadraticCurveTo(l * 0.45, l * 0.34, 0, 0);
-    c.fill();
-    c.strokeStyle = `hsla(${tone - 20},40%,70%,.5)`;
-    c.lineWidth = 1.4;
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(l * 0.9, 0);
-    c.stroke();
-    c.restore();
-  };
-  for (let t = 0; t < 11; t++) {
-    const a = t / 11 * TAU + rnd() * 0.4, reach = size * (0.3 + rnd() * 0.14);
-    c.strokeStyle = 'hsl(60,16%,30%)';
-    c.lineWidth = 3;
-    c.beginPath();
-    c.moveTo(size / 2, size / 2);
-    c.lineTo(size / 2 + Math.cos(a) * reach, size / 2 + Math.sin(a) * reach);
-    c.stroke();
-    for (let i = 2; i < 9; i++) {
-      const s = i / 8, x = size / 2 + Math.cos(a) * reach * s, y = size / 2 + Math.sin(a) * reach * s;
-      const l = size * (0.085 + rnd() * 0.035) * (1.15 - s * 0.35), tone = 118 + rnd() * 34;
-      leaf(x, y, a + 0.8 + rnd() * 0.3, l, tone);
-      leaf(x, y, a - 0.8 - rnd() * 0.3, l, tone);
-    }
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  return map;
-}
-
 export function barkMaterial(tex) {
-  return patch(new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.bark_n, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.9 }),
+  return patch(new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.bark_n, normalScale: new THREE.Vector2(2, 2), roughness: 0.9 }),
     'bark', shader => {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying float vLow;')
@@ -193,32 +151,42 @@ export function barkMaterial(tex) {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow;\n${NOISE_GLSL}`)
         .replace('#include <map_fragment>', `#include <map_fragment>
+          float furrow = texture2D(map, vMapUv * vec2(.5, .23) + .37).g;
+          diffuseColor.rgb *= .45 + furrow * 1.15;
           float lum = dot(diffuseColor.rgb, vec3(.3,.59,.11));
           diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, .45) * vec3(1.02,1.,.93);
           float blot = fbm2(vec2(vAt.x + vAt.z, vAt.y * .5) * .8);
           float up = normalize(vNormal * mat3(viewMatrix)).y;
-          float moss = smoothstep(.42, .72, blot + smoothstep(9., 0., vLow) * .3 + max(up, 0.) * .6 - .06);
+          float moss = smoothstep(.44, .72, blot + smoothstep(9., 0., vLow) * .28 + max(up, 0.) * .6 + (furrow - .5) * -.35 - .08);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.11,.19,.075) * (.55 + lum * 1.6), moss * .85);
           diffuseColor.rgb *= .5 + .5 * smoothstep(-.4, 2.2, vLow);`);
     });
 }
 
-function leafMaterial() {
-  const material = new THREE.MeshStandardMaterial({ map: leafTexture(), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.7 });
-  const bend = shader => {
-    shader.uniforms.uTime = time;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute float bend; varying vec3 vBall;\n${SWAY_GLSL}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vBall = normal;
-        #ifdef USE_INSTANCING
-          transformed.xz += sway(instanceMatrix[3].xz + position.xz, bend * .55);
-        #endif`);
-  };
+function leafMaterial(map) {
+  map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+  const material = new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62, envMapIntensity: 0.8 });
   patch(material, 'leaves', shader => {
-    bend(shader);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec2 leaf; varying vec3 vBall; varying float vLight;\n${SWAY_GLSL}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vLight = leaf.y;
+        #ifdef USE_INSTANCING
+          vBall = mat3(instanceMatrix) * normal;
+          transformed.xz += sway(instanceMatrix[3].xz + position.xz, leaf.x * .55);
+        #else
+          vBall = normal;
+          transformed.xz += sway(position.xz, leaf.x * .3);
+        #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vBall;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBall; varying float vLight;')
+      // Far off, small leaves would melt away between pixels; keep their weight.
+      .replace('#include <alphatest_fragment>', `
+        vec2 texel = vMapUv * vec2(2048., 1024.), ddx = dFdx(texel), ddy = dFdy(texel);
+        diffuseColor.a *= smoothstep(1.3, 3., length(vViewPosition)); // never across the lens
+        diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(ddx, ddx), dot(ddy, ddy)))) * .28;
+        #include <alphatest_fragment>
+        diffuseColor.rgb *= vLight;`)
       // Cards face both ways; keep the clump's own soft normal.
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         normal = normalize((viewMatrix * vec4(normalize(vBall), 0.)).xyz);`)
@@ -226,7 +194,9 @@ function leafMaterial() {
         vec3 toEye = normalize(vViewPosition);
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
         float through = pow(max(dot(-toEye, sunDir), 0.), 3.);
-        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.35,1.2,.55) * (.1 + through * 1.5);`);
+        // (specular glare is cut below: whole sprays must not flash like one mirror)
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.25,1.25,.42) * (.1 + through * .85 * vLight * vLight);`)
+      .replace('vec3 totalSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecular;', 'vec3 totalSpecular = (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * .16;');
   });
   return material;
 }
@@ -252,16 +222,20 @@ export function glowTexture() {
 export const lamps = []; // glowing spots that the roaming lights visit
 
 export function addForest(scene, tex, quality) {
-  const rnd = random(2024), bark = barkMaterial(tex), leaves = leafMaterial();
+  const rnd = random(2024), bark = barkMaterial(tex), leaves = leafMaterial(tex.leaves);
   const cards = quality.cards;
   const giants = [11, 23, 37].map(s => growTree(s, { r: 2.1, height: 52, sides: quality.sides, rings: 20, boughs: 8, crown: 0.42, flare: 1.25 }));
   const slim = [5, 9].map(s => growTree(s, { r: 0.36, height: 15, sides: 12, rings: 9, boughs: 6, crown: 0.4, flare: 0.8 }));
   const elder = growTree(77, { r: 5.4, height: 74, sides: 72, rings: 26, boughs: 11, crown: 0.36, flare: 1.35 });
-  const far = growTree(13, { r: 2.4, height: 50, sides: 9, rings: 6, boughs: 5, crown: 0.45, flare: 0.7 });
+  const tall = { r: 4.2, height: 84, sides: quality.sides + 14, rings: 30, crown: 0.44, flare: 0.85, reach: 0.62, straight: true };
+  const homes = [71, 19].map(s => growTree(s, { ...tall, boughs: 10 }));
+  const stump = growTree(45, { ...tall, boughs: 0, cut: TREES.pad.y / tall.height });
+  const far = growTree(13, { r: 2.4, height: 50, sides: 9, rings: 6, boughs: 5, crown: 0.45, flare: 0.7, detail: false });
 
   // Keep two windows in the canopy, so the ringed giant shows from the glade and the falls,
   // and sunlight reaches the glade.
   const windows = [ // from x, z; towards x, z; starting how far off; how wide
+    [TREES.pad.x, TREES.pad.z, 0.03, -1, 0, 13],
     [PLACES.landing.x, PLACES.landing.z, 0.03, -1, 14, 17], [38, -100, 0.03, -1, 8, 17], [PLACES.landing.x, PLACES.landing.z, -0.537, -0.844, 10, 9]];
   const blocksSky = (x, z) => windows.some(([wx, wz, tx, tz, from, wide]) => {
     const dx = x - wx, dz = z - wz, along = dx * tx + dz * tz, side = Math.abs(dx * tz - dz * tx);
@@ -277,9 +251,19 @@ export function addForest(scene, tex, quality) {
   placed.push({ x: e.x, z: e.z, gap: 9 });
   addSolid(e.x, e.z, 7.6);
 
-  const tint = () => new THREE.Color().setHSL(0.27 + rnd() * 0.13, 0.35, 0.62 + rnd() * 0.16);
-  // Giants that frame the opening view, then the rest of the wood.
-  const chosen = [[8, 90, 1.05], [80, 94, 1.2], [14, 104, 0.9], [72, 124, 1.0], [20, 132, 0.95], [74, 62, 0.9], [-22, 22, 0.9], [8, -4, 0.8]];
+  const tint = () => new THREE.Color().setHSL(0.17 + rnd() * 0.2, 0.3, 0.74 + rnd() * 0.16);
+  // The five great trees of the town, then giants that frame the paths, then the rest of the wood.
+  const town = homes.map(() => []);
+  let stumpAt;
+  Object.values(TREES).forEach((t, i) => {
+    const at = { x: t.x, y: heightAt(t.x, t.z) - 0.6, z: t.z, ry: 1.3 + i * 1.9, s: 1, colour: tint() };
+    if (t.stump) stumpAt = { ...at, sy: (t.y - at.y - 0.12) / t.y, colour: undefined };
+    else town[i % 2].push(at);
+    placed.push({ x: t.x, z: t.z, gap: 12 });
+    addSolid(t.x, t.z, 6.2, -Infinity, 7);
+    addSolid(t.x, t.z, 4.45, 7, t.stump ? t.y - 1 : Infinity);
+  });
+  const chosen = [[74, 62, 0.9], [-22, 22, 0.9], [8, -4, 0.8]];
   const plant = (x, z, s) => {
     const kind = Math.floor(rnd() * giants.length);
     placed.push({ x, z, gap: 2.4 * s + 2 });
@@ -290,13 +274,13 @@ export function addForest(scene, tex, quality) {
   for (let tries = 0; tries < 2600 && placed.length < quality.giants; tries++) {
     const x = (rnd() - 0.5) * 372, z = (rnd() - 0.5) * 372, s = 0.55 + rnd() * 0.75;
     if (riverAt(x, z).d < 7 + s * 4 || pathAt(x, z) < 3.4 + s * 3 || inClearing(x, z, 2 + s * 2)) continue;
-    if (slopeAt(x, z) > 0.8 || !clearOf(x, z, 7 + s * 5) || blocksSky(x, z)) continue;
+    if (slopeAt(x, z) > 0.8 || !clearOf(x, z, 7 + s * 5) || blocksSky(x, z) || crowdsTown(x, z, 11 + s * 6, true)) continue;
     plant(x, z, s);
   }
   const trunks = placed.length;
   for (let tries = 0; tries < 5000 && placed.length < trunks + quality.slim; tries++) {
     const x = (rnd() - 0.5) * 366, z = (rnd() - 0.5) * 366, s = 0.6 + rnd() * 0.8;
-    if (riverAt(x, z).d < 5.5 || pathAt(x, z) < 2.4 || inClearing(x, z, 0) || slopeAt(x, z) > 0.8 || !clearOf(x, z, 1.5)) continue;
+    if (riverAt(x, z).d < 5.5 || pathAt(x, z) < 2.4 || inClearing(x, z, 0) || slopeAt(x, z) > 0.8 || !clearOf(x, z, 1.5) || crowdsTown(x, z, 7)) continue;
     placed.push({ x, z, gap: 1.2 });
     sets.slim[Math.floor(rnd() * slim.length)].push({ x, y: heightAt(x, z) - 0.1, z, ry: rnd() * TAU, s, tilt: (rnd() - 0.5) * 0.12, colour: tint() });
     addSolid(x, z, 0.5 * s);
@@ -308,10 +292,35 @@ export function addForest(scene, tex, quality) {
   });
   slim.forEach((tree, i) => {
     scatter(scene, tree.trunk, bark, sets.slim[i].map(({ colour, ...t }) => t), { cast: true, far: 130 });
-    scatter(scene, foliage(tree.clumps, Math.ceil(cards * 0.6), 51 + i), leaves, sets.slim[i], { cast: true, far: 170 });
+    scatter(scene, foliage(tree.clumps, Math.ceil(cards * 0.6), 51 + i, 1), leaves, sets.slim[i], { cast: true, far: 170 });
   });
+  homes.forEach((tree, i) => {
+    scatter(scene, tree.trunk, bark, town[i].map(({ colour, ...t }) => t), { cast: true, cell: 60 });
+    scatter(scene, foliage(tree.clumps, Math.ceil(cards * 1.3), 81 + i), leaves, town[i], { cast: true, cell: 60 });
+  });
+  scatter(scene, stump.trunk, bark, [stumpAt], { cast: true });
   scatter(scene, elder.trunk, bark, [elderAt], { cast: true });
   scatter(scene, foliage(elder.clumps, cards * 2, 99), leaves, [{ ...elderAt, colour: new THREE.Color(1.1, 1.0, 0.72) }], { cast: true });
+
+  // Undergrowth: leafy mounds that fill the ground between the trunks, some in autumn and plum colours.
+  const mounds = [3, 8, 15, 27].map((seed, k) => {
+    const r = random(seed), clumps = [];
+    for (let i = 0; i < 4 + k % 2; i++) { const a = i * 2.4 + r(), d = i ? 0.45 + r() * 0.4 : 0; clumps.push({ at: new THREE.Vector3(Math.cos(a) * d, 0.2 + r() * 0.3 + (i ? 0 : 0.35), Math.sin(a) * d), size: 0.62 + r() * 0.35 }); }
+    return foliage(clumps, 8, 140 + seed, k % 2);
+  });
+  const beds = mounds.map(() => []);
+  for (let tries = 0, n = 0; tries < quality.mounds * 6 && n < quality.mounds; tries++) {
+    const below = tries % 4 === 0; // a good share of it under the town, where it is seen from above
+    const x = below ? 48 + (rnd() - 0.5) * 150 : (rnd() - 0.5) * 384, z = below ? 112 + (rnd() - 0.5) * 120 : (rnd() - 0.5) * 384, s = 0.7 + rnd() ** 2 * 1.5;
+    if (fbm(x * 0.045 + 7, z * 0.045 + 3, 2) < (below ? 0.34 : 0.4) || heightAt(x, z) < 0.4 || pathAt(x, z) < 1.6 + s || slopeAt(x, z) > 1.35) continue;
+    if (Object.values(PLACES).some(p => Math.hypot(p.x - x, p.z - z) < p.r - (p === PLACES.landing ? 7 : 0)) || solidsNear(x, z).some(o => Math.hypot(o.x - x, o.z - z) < o.r + s * 0.7)) continue;
+    const mood = rnd(), colour = new THREE.Color();
+    if (mood < 0.1) colour.setRGB(1.5, 0.72, 0.34); else if (mood < 0.17) colour.setRGB(1.15, 0.6, 0.85); else colour.setHSL(0.2 + rnd() * 0.24, 0.4, 0.62 + rnd() * 0.22);
+    beds[Math.floor(rnd() * beds.length)].push({ x, y: heightAt(x, z) - 0.12 * s, z, ry: rnd() * TAU, s, sy: s * (0.8 + rnd() * 0.4), colour });
+    if (s > 1.1) addSolid(x, z, s * 0.5, -Infinity, heightAt(x, z) + s * 1.6);
+    n++;
+  }
+  mounds.forEach((g, i) => scatter(scene, g, leaves, beds[i], { cast: quality.plantShadows, far: 190, cell: 80 }));
 
   // Beyond the valley walls: a ring of giants fading into the haze.
   const ring = [];
@@ -327,7 +336,7 @@ export function addForest(scene, tex, quality) {
   scatter(scene, foliage(far.clumps, Math.ceil(cards * 0.5), 61), leaves, ring, { cell: 130, receive: false });
 
   hangLanterns(scene, rnd, sets.giants.flat(), elderAt, inClearing);
-  return { bark, leaves };
+  return { bark, leaves, giants: sets.giants.flat(), elder: elderAt };
 }
 
 /** Seed lanterns: amber pods on long stems. They light the paths. */

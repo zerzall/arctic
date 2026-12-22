@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Starbough</title>
-<meta name="claude:search" content="Starbough is a small 3D exploration game that runs in the browser. You walk, run and jump as Tamsin Vale through a 400 by 400 metre alien forest valley of giant lantern trees, looking for five places: a landing glade, a lantern bridge, a waterfall, a ring of stones and an ancient tree. Golden backlit haze, a ringed planet in the sky, touch and keyboard controls. Also: space adventure, open world, science fantasy, three.js.">
+<meta name="claude:search" content="Starbough is a small 3D exploration game that runs in the browser. You walk, run and jump as Tamsin Vale through a 400 by 400 metre alien forest valley of giant lantern trees, and across Highbough, a town of decks, round houses and rope bridges high in the trees, where its people live and talk to you. Six places to find: the treetop town, a glade, a lantern bridge, a waterfall, a ring of stones and an ancient tree. Golden backlit haze, a ringed planet in the sky, touch and keyboard controls. Also: space adventure, open world, science fantasy, three.js.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Forum&display=swap">
 <style>
@@ -45,14 +45,19 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 #toast { position: fixed; left: 50%; top: 17%; transform: translate(-50%, 8px); width: max-content; max-width: 88vw; text-align: center; font: 400 clamp(28px, 4.4vw, 46px)/1.1 Forum, Palatino, serif;
   text-shadow: 0 2px 26px rgba(0, 0, 0, .75), 0 0 4px rgba(0, 0, 0, .4); opacity: 0; transition: opacity .8s, transform .8s; pointer-events: none; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
+#talk { position: fixed; left: 50%; bottom: calc(7% + env(safe-area-inset-bottom)); transform: translate(-50%, 10px); width: max-content; max-width: min(34em, 88vw); padding: 12px 22px 14px; border-radius: 14px;
+  background: rgba(8, 20, 20, .72); text-align: center; text-wrap: balance; font-size: 20px; line-height: 1.35; opacity: 0; transition: opacity .35s, transform .35s; pointer-events: none; }
+#talk.on { opacity: 1; transform: translate(-50%, 0); }
+#talk b { display: block; font: 400 19px/1.3 Forum, Palatino, serif; color: var(--amber); }
 #jump { display: none; position: fixed; right: calc(26px + env(safe-area-inset-right)); bottom: calc(34px + env(safe-area-inset-bottom)); width: 74px; height: 74px; touch-action: none; }
 #jump svg { width: 32px; height: 32px; }
 #stick { position: fixed; width: 112px; height: 112px; margin: -56px; border-radius: 50%; border: 2px solid rgba(246, 239, 224, .4); opacity: 0; transition: opacity .15s; pointer-events: none; }
 #stick.on { opacity: 1; }
 #stick i { position: absolute; inset: 31px; border-radius: 50%; background: rgba(246, 239, 224, .55); }
-body:not(.playing) :is(#tools, #count, #jump) { visibility: hidden; }
+body:not(.playing) :is(#tools, #count, #jump, #talk) { visibility: hidden; }
 
 @media (pointer: coarse) {
+  #talk { bottom: calc(132px + env(safe-area-inset-bottom)); }
   .fingers { display: inline; }
   .board { display: none; }
   #jump { display: grid; }
@@ -75,19 +80,20 @@ body:not(.playing) :is(#tools, #count, #jump) { visibility: hidden; }
 
 <main id="title">
   <h1>Starbough</h1>
-  <p>Tamsin Vale has set her ship down among the lantern trees. Five places are waiting in this valley. Find them all.</p>
+  <p>Tamsin Vale has landed in Highbough, a town that never touches the ground. Cross its bridges, meet its people, then take the ramp down to the valley. There are six places to find.</p>
   <p id="keys"><span class="board">W A S D to walk, Shift to run, Space to jump, drag to look around, F to see her face.</span><span class="fingers">Left thumb walks, and runs when pushed all the way. Right thumb looks around.</span></p>
   <div id="load" role="status"><span id="status">Crossing the haze</span><div><i id="bar"></i></div></div>
   <button id="begin">Begin</button>
 </main>
 
-<div id="count">0 of 5 places found</div>
+<div id="count">0 of 6 places found</div>
 <div id="tools">
   <button id="face" aria-pressed="false" aria-label="See Tamsin up close" title="See Tamsin up close"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/></svg></button>
   <button id="sound" aria-pressed="true" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="on" d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="off" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
   <button id="detail" aria-pressed="true" aria-label="Finer picture" title="Finer picture"><svg viewBox="0 0 24 24"><path d="M12 3.500 13.800 10l6.700 2-6.700 2L12 20.500 10.200 14l-6.700-2 6.700-2z"/></svg></button>
 </div>
 <div id="toast" role="status"></div>
+<div id="talk" role="status"><b></b><span></span></div>
 <div id="stick"><i></i></div>
 <button id="jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
 
