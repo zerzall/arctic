@@ -121,7 +121,7 @@ export function addAncients(scene, tex, forest, quality) {
       // Three ribbons for every traveller who has come by, tied to the root.
       for (let k = 0; k < 34; k++) { const a = nook.rnd() * TAU, h = 2.9 + nook.rnd() * 2.2, c = [[0.62, 0.2, 0.09], [0.09, 0.3, 0.32], [0.86, 0.5, 0.14], [0.95, 0.86, 0.68]][k % 4], long = 0.5 + nook.rnd() * 0.7, r = 0.42; nook.cloth.sheet((u, v) => polar(t, a + (u - 0.5) * 0.12, r + 0.05 * Math.sin(v * 5 + k), foot + h - v * long), 1, 5, c); }
     }
-    if (key === 'well') winding(nook, t, bark, runs[2], lampAt);
+    if (key === 'well') { winding(nook, t, bark, runs[2], lampAt); const still = springWater(1.47, [5.5, 0.4, 1.8]); still.position.set(t.x, foot + 0.2, t.z); scene.add(still); }
     if (key === 'library') { // under the library: a pool that shines, with roots coming down to drink
       const c = vec(t.x, foot, t.z), R = 2.5;
       nook.glow.at.makeTranslation(c.x, 0, c.z); nook.stone.at.makeTranslation(c.x, 0, c.z);
@@ -184,7 +184,6 @@ function winding(nook, t, bark, exit, lampAt) {
     if (k % 3 === 0) for (const h of [3, 8, 13, 17]) nook.shine(polar(t, a, r, foot + h), 0.8, k % 2 ? VIOLET : CYAN, false);
   }
   nook.stone.at.makeTranslation(t.x, 0, t.z); nook.glow.at.makeTranslation(t.x, 0, t.z);
-  nook.glow.lathe([[1.46, foot + 0.2], [0.01, foot + 0.2]], 26, [0.16, 0.1, 0.4]);
   nook.stone.lathe([[1.62, foot - 0.4], [1.6, foot + 0.24], [1.45, foot + 0.24], [1.42, foot]], 24, [0.1, 0.1, 0.12]);
   nook.stone.at.identity(); nook.glow.at.identity();
   addPool(vec(t.x, foot + 1.2, t.z), 0.8);
@@ -368,7 +367,7 @@ function wishField(scene, quality) {
   bowl.lathe([[1.62, -0.3], [1.58, 0.36], [1.35, 0.38], [1.3, 0.1]], 28, stone);
   const basin = new THREE.Mesh(bowl.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
   basin.castShadow = basin.receiveShadow = true;
-  const sky = new THREE.Mesh(new THREE.CircleGeometry(1.33, 32).rotateX(-Math.PI / 2).translate(place.x, y + 0.36, place.z), new THREE.MeshStandardMaterial({ color: 0x0d2a30, roughness: 0.04, metalness: 0.6, emissive: 0x1a7f86, emissiveIntensity: 0.35, envMapIntensity: 1.6 }));
+  const sky = springWater(1.36, [1.5, 0.85, 1.15]); sky.position.set(place.x, y + 0.35, place.z);
   scene.add(basin, sky);
   addSolid(place.x, place.z, 1.95, -Infinity, y + 0.9);
   return (dt, at) => { near.value += ((Math.hypot(at.x - place.x, at.z - place.z) < place.r + 2 ? 1 : 0) - near.value) * (1 - Math.exp(-1.1 * dt)); };

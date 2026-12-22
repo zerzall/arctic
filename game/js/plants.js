@@ -6,6 +6,7 @@ import { OLD } from './old.js';
 import { CLOSE_GLSL, NOISE_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 import { fields, scatter } from './scatter.js';
+import { barkNear } from './forest.js';
 
 const TAU = Math.PI * 2;
 export const eye = { value: new THREE.Vector2() };
@@ -232,7 +233,8 @@ export function leafy(material, key, stiffness) {
 export function addPlants(scene, models, quality) {
   const rnd = random(404);
   const hsl = (h, s, l) => new THREE.Color().setHSL(h, s, l);
-  const free = (x, z, gap) => solidsNear(x, z).every(s => Math.hypot(s.x - x, s.z - z) > s.r + gap);
+  const free = (x, z, gap) => solidsNear(x, z).every(s => Math.hypot(s.x - x, s.z - z) > s.r + gap)
+    && barkNear(x, z, 2).every(b => Math.hypot(b.x - x, b.z - z) > b.skin(Math.atan2(z - b.z, x - b.x), heightAt(x, z) + 0.3) + Math.max(gap, 0.1) + 0.25); // nothing grows inside a trunk
   const place = (count, test) => {
     const list = [];
     for (let tries = 0; tries < count * 14 && list.length < count; tries++) {

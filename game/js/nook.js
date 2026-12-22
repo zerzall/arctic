@@ -99,11 +99,11 @@ const gemstone = () => crystalline ||= (() => {
 })();
 
 /** Still water with light in it: nets of brightness that wander over a dark deep. */
-export const springWater = r => new THREE.Mesh(new THREE.CircleGeometry(r, 48).rotateX(-TAU / 4), new THREE.ShaderMaterial({ uniforms: { uTime: time, uDusk: dusk }, vertexShader: 'varying vec3 vAt; void main(){ vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 vAt; uniform float uTime, uDusk; ${NOISE_GLSL}
+export const springWater = (r, hue = [1, 1, 1]) => new THREE.Mesh(new THREE.CircleGeometry(r, 48).rotateX(-TAU / 4), new THREE.ShaderMaterial({ uniforms: { uTime: time, uDusk: dusk, uHue: { value: new THREE.Vector3(...hue) } }, vertexShader: 'varying vec3 vAt; void main(){ vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `varying vec3 vAt; uniform float uTime, uDusk; uniform vec3 uHue; ${NOISE_GLSL}
         void main(){ vec2 p = vAt.xz * ${(4.1 / r).toFixed(3)}; float r = length(p); vec2 q = p * 1.5 + vec2(vnoise(p * 1.3 + uTime * .22), vnoise(p * 1.3 - uTime * .19 + 7.)) * 1.4;
           float net = pow(1. - abs(vnoise(q + uTime * .1) - .5) * 2., 7.) + .6 * pow(1. - abs(vnoise(q * 2.1 - uTime * .13) - .5) * 2., 9.), ring = .5 + .5 * sin(r * 9. - uTime * 1.6);
-          vec3 c = mix(vec3(.03, .42, .46), vec3(.004, .06, .1), smoothstep(.4, 4., r)); c += vec3(.35, 1., .95) * net * (.1 + .5 * smoothstep(4., .6, r)) + vec3(.5, .9, 1.) * ring * .05 * smoothstep(3., .5, r);
+          vec3 c = mix(vec3(.03, .42, .46), vec3(.004, .06, .1), smoothstep(.4, 4., r)); c += vec3(.35, 1., .95) * net * (.1 + .5 * smoothstep(4., .6, r)) + vec3(.5, .9, 1.) * ring * .05 * smoothstep(3., .5, r); c *= uHue;
           c = mix(c, vec3(1., .78, .5), .16 * smoothstep(.55, .8, vnoise(p * vec2(3., 1.1) + uTime * .3))); gl_FragColor = vec4(c, 1.); }` }));
 
 const halos = [];
