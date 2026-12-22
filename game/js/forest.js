@@ -358,7 +358,7 @@ function leafMaterial(map, facing) {
           float turned = sx.x * sy.y - sx.y * sy.x; vec3 along = (px * sy.y - py * sx.y) * sign(turned), upward = (py * sx.x - px * sy.x) * sign(turned);
           vec2 lean = texture2D(uFacing, vMapUv).xy * 2. - 1.;
           normal = normalize(normal + (along / max(length(along), 1e-9) * lean.x + upward / max(length(upward), 1e-9) * lean.y) * 1.1); }` : ''}`)
-      .replace('#include <opaque_fragment>', 'outgoingLight = clamp(outgoingLight, vec3(0.), vec3(2.2)); // no stray sparks\n#include <opaque_fragment>')
+      .replace('#include <opaque_fragment>', 'outgoingLight = clamp(outgoingLight, vec3(0.), vec3(9.)); { float peak = max(outgoingLight.g, max(outgoingLight.r, outgoingLight.b)); if (peak > .3) outgoingLight *= (.3 + .5 * (1. - exp((.3 - peak) * 2.))) / peak; } // full sun makes a leaf glow, not bleach\n#include <opaque_fragment>')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         vec3 toEye = normalize(vViewPosition);
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
