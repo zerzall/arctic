@@ -305,13 +305,16 @@ def build(assets, name, spec):
     face = picture(hero, skin_file, (left, right, 1 - bottom_v, 1 - top_v), size)
     if spec.get("beard"):
         face = bearded(hero, face, spec["beard"], size, spec.get("whiskers", (58, 48, 42)))
-    for part_name, part, image in (("body", keep[~on_head], picture(hero, skin_file, None, 768)), ("face", keep[on_head], face)):
+    in_mouth = ~on_head & (b.share("head")[b.faces[keep]] > 0.9).all(axis=1) & (np.abs(b.moves["open"][b.faces[keep]]).max(axis=(1, 2)) > 1e-6)
+    looks = {"body": glb.material("skin", hero.texture(picture(hero, skin_file, None, 768), name="body"), roughness=0.55),
+             "mouth": glb.material("mouth", color=(0.06, 0.012, 0.012, 1), roughness=0.6),
+             "face": glb.material("face", hero.texture(face, name="face"), roughness=0.55)}
+    for part_name, part in (("body", keep[~on_head & ~in_mouth]), ("mouth", keep[in_mouth]), ("face", keep[on_head])):
         vertex, coords, tris = split_by_uv(b.faces[part], b.face_uvs[part], b.uvs)
         if part_name == "face":
             coords = np.stack([(coords[:, 0] - left) / (right - left), (coords[:, 1] - (1 - bottom_v)) / (bottom_v - top_v)], axis=1)
-        skin = glb.material("skin" if part_name == "body" else "face", hero.texture(image, name=part_name), roughness=0.55)
-        hero.add(part_name, b.pos[vertex], b.normals[vertex], coords, b.weights[vertex], tris, skin,
-                 blink=b.blink[vertex] if part_name == "face" else None)
+        hero.add(part_name, b.pos[vertex], b.normals[vertex], coords, b.weights[vertex], tris, looks[part_name],
+                 moves={face_: m[vertex] for face_, m in b.moves.items()} if part_name != "body" else None)
 
     sleeve = 0.0055 + 0.008 * h.smooth(b.share("foreArm"), 0.3, 0.9) * h.smooth(0.3 - wrist, 0, 0.25)
     cloth_from_skin(hero, "shirt", shirt, sleeve, cloth["shirt"])
@@ -337,6 +340,7 @@ def build(assets, name, spec):
         image = h.tinted(hero.source(sheet), (54, 42, 36) if part == "lashes" else (255, 255, 255), 0.95)
         image.thumbnail((256, 256), Image.LANCZOS)
         hero.add_proxy(part, hero.proxy(pack), glb.material(part, hero.texture(image, "PNG", part), alpha="BLEND", roughness=0.9, double=True))
+    h.add_teeth(hero)
     locks = hero.source(f"{spec['hair']}_dye.png").convert("RGBA")
     locks.thumbnail((768, 768), Image.LANCZOS)
     hero.add_proxy("hair", hero.proxy(f"proxies/{spec['hair']}.pack"),

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO, PropertyType } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { dedup, prune, quantize, simplify, textureCompress, weld } from '@gltf-transform/functions';
+import { dedup, prune, quantize, simplify, sparse, textureCompress, weld } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 
@@ -22,7 +22,7 @@ await Promise.all(files.map(async file => {
     dedup({ propertyTypes: [PropertyType.ACCESSOR, PropertyType.TEXTURE] }), weld(),
     simplify({ simplifier: MeshoptSimplifier, ratio: 0.42, error: 0.0012, lockBorder: true }),
     quantize({ pattern: /^(NORMAL|TEXCOORD_0|WEIGHTS_0|JOINTS_0|COLOR_0)$/ }),
-    prune({ keepLeaves: true, keepAttributes: true }),
+    prune({ keepLeaves: true, keepAttributes: true }), sparse(),
     textureCompress({ encoder: sharp, targetFormat: 'webp', quality: 84 }));
   await io.write(file, doc);
   let faces = 0;

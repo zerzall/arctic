@@ -52,6 +52,14 @@ FACE = Path(__file__).resolve().parent / "face"
 LIKENESS = json.loads((FACE / "shape.json").read_text())
 SHAPE |= LIKENESS["shape"] | LIKENESS["expression"]
 LIDS = "expression/units/caucasian/eye-$-closure"
+# What a face can do, as blends of MakeHuman's expression units.
+UNIT = "expression/units/caucasian/"
+EXPRESSIONS = {
+    "open": {UNIT + "mouth-open": 1.0},
+    "smile": {UNIT + "mouth-corner-puller": 1.0},
+    "round": {UNIT + "mouth-pursing": 0.6, UNIT + "mouth-protusion": 0.5},
+    "brows": {UNIT + "eyebrows-$-up": 1.0},
+}
 FACE_UV = (0.636, 0.999, 0.144, 0.823)  # where the head sits in the body's texture layout
 SKIN_TONE = (211, 167, 149)
 
@@ -89,6 +97,9 @@ def skeleton_spec():
     return spec
 
 
+EXPRESSIVE = ("lashes", "brows", "teeth", "tongue")  # face parts that move with the skin
+
+
 def both_sides(name):
     if "%" in name:
         return [name.replace("%", s) for s in "lr"]
@@ -112,14 +123,17 @@ class Body:
         for name, weight in shape.items():
             for one in both_sides(name):
                 targets.apply(positions, one, weight)
-        shut = positions.copy()
-        for one in both_sides(LIDS):
-            targets.apply(shut, one, 1.15 - shape.get(LIDS, 0))
+        moved = {}
+        for face, units in ({"blink": {LIDS: 1.15 - shape.get(LIDS, 0)}} | EXPRESSIONS).items():
+            moved[face] = positions.copy()
+            for name, weight in units.items():
+                for one in both_sides(name):
+                    targets.apply(moved[face], one, weight)
         # Above the brow the skull is lower than the source head's.
-        for p in (positions, shut) if low_brow else ():
+        for p in (positions, *moved.values()) if low_brow else ():
             above = np.clip(p[:, 1] - 7.2, 0, None)
             p[:, 1] -= 0.19 * (above / 0.89) ** 2
-        self.raw_shut = shut
+        self.raw_moves = {face: p - positions for face, p in moved.items()}
         self.raw = positions  # MakeHuman units, used to fit hair, eyes and shoes
         helper = a["regions"] == 255
         quads = a["faceVerts"].reshape(-1, 4).astype(np.int64)
@@ -151,11 +165,12 @@ class Body:
         if fine:
             points, self.faces, self.face_uvs, self.uvs, (self.weights, self.lips) = catmull_clark(
                 metres, quads[skin_faces], face_uvs[skin_faces], uvs, [weights, lips])
-            self.blink = catmull_clark(self.to_metres(shut), quads[skin_faces], face_uvs[skin_faces], uvs, [])[0] - points
+            self.moves = {face: catmull_clark(self.to_metres(p), quads[skin_faces], face_uvs[skin_faces], uvs, [])[0] - points
+                          for face, p in moved.items()}
         else:
             points, self.faces, self.face_uvs, self.uvs, self.weights, self.lips = (
                 metres, quads[skin_faces], face_uvs[skin_faces], uvs, weights, lips)
-            self.blink = self.to_metres(shut) - points
+            self.moves = {face: self.to_metres(p) - points for face, p in moved.items()}
         self.pos = points
         self.original_count = len(metres)
         tris = np.concatenate([self.faces[:, [0, 1, 2]], self.faces[:, [0, 2, 3]]])
@@ -197,14 +212,13 @@ class Heroine:
         b = self.body
         self.joint = {n: b.joints[i] for i, n in enumerate(b.names)}
 
-    def add(self, name, positions, normals, uvs, weights, tris, material, colours=None, blink=None):
+    def add(self, name, positions, normals, uvs, weights, tris, material, colours=None, moves=None):
         """Attach one mesh; keep the four strongest joints per vertex."""
         order = np.argsort(weights, axis=1)[:, ::-1][:, :4]
         top = np.take_along_axis(weights, order, axis=1)
         top = top / top.sum(axis=1, keepdims=True)
         order[top == 0] = 0
-        self.glb.skinned_mesh(name, positions, normals, uvs, tris, order, top, material, colours,
-                              None if blink is None else ("blink", blink))
+        self.glb.skinned_mesh(name, positions, normals, uvs, tris, order, top, material, colours, moves)
 
     def texture(self, image, fmt="JPEG", name="t"):
         out = io.BytesIO()
@@ -229,14 +243,14 @@ class Heroine:
             if entry:
                 scale[axis] = abs(base[int(entry[0]), axis] - base[int(entry[1]), axis]) / entry[2]
         points = (base[refs] * bary[:, :, None]).sum(axis=1) + a["offsets"].reshape(-1, 3) * scale
-        blink = ((self.body.raw_shut - base)[refs] * bary[:, :, None]).sum(axis=1) * SCALE
+        moves = {face: (m[refs] * bary[:, :, None]).sum(axis=1) * SCALE for face, m in self.body.raw_moves.items()}
         weights = (self.body.base_weights[refs] * np.clip(bary, 0, None)[:, :, None]).sum(axis=1)
         weights /= weights.sum(axis=1, keepdims=True)
         sizes = a["faceSizes"]
         ends = np.cumsum(sizes)
         return {
             "pos": self.body.to_metres(points),
-            "blink": blink,
+            "moves": moves,
             "weights": weights,
             "faces": [a["faceVerts"][e - n:e] for n, e in zip(sizes, ends)],
             "face_uvs": [a["faceUVs"][e - n:e] for n, e in zip(sizes, ends)],
@@ -252,7 +266,7 @@ class Heroine:
         colours = colour(part["pos"])[vertex] if colour else None
         self.add(name, part["pos"][vertex] + normals[vertex] * inflate, normals[vertex],
                  coords, part["weights"][vertex], triangles, material, colours,
-                 part["blink"][vertex] if name == "lashes" else None)
+                 {face: m[vertex] for face, m in part["moves"].items()} if name in EXPRESSIVE else None)
 
 
 # -- textures --------------------------------------------------------------------
@@ -789,6 +803,18 @@ def skull(hero):
     return np.array([0.0, hero.joint["head"][1] + 0.08, hero.joint["head"][2] + 0.012])
 
 
+def add_teeth(hero):
+    """Teeth and tongue, for speaking. Only the front half: nobody looks farther in."""
+    teeth = hero.proxy("proxies/teeth_teeth_base.pack")
+    front = np.quantile(teeth["pos"][:, 2], 0.45)
+    keep = [i for i, f in enumerate(teeth["faces"]) if teeth["pos"][f, 2].min() > front]
+    teeth["faces"], teeth["face_uvs"] = ([teeth[k][i] for i in keep] for k in ("faces", "face_uvs"))
+    for name, part, image in (("teeth", teeth, "teeth_teeth_base.png"), ("tongue", hero.proxy("proxies/tongue_tongue01.pack"), "tongue_tongue01.jpg")):
+        picture = hero.source(image).convert("RGB")
+        picture.thumbnail((256, 256), Image.LANCZOS)
+        hero.add_proxy(name, part, hero.glb.material(name, hero.texture(picture, name=name), roughness=0.35))
+
+
 def build(assets, out):
     hero = Heroine(assets)
     b, glb, joint = hero.body, hero.glb, hero.joint
@@ -814,14 +840,18 @@ def build(assets, out):
     corner = b.uvs[b.face_uvs[keep]]
     on_head = ((corner[..., 0] > left) & (corner[..., 0] < right) & (corner[..., 1] > top_v) & (corner[..., 1] < bottom_v)).all(axis=1)
     on_head &= (y[b.faces[keep]] > joint["neck"][1] - 0.03).all(axis=1)
-    for name, part, picture in (("body", keep[~on_head], complexion(hero)), ("face", keep[on_head], face_skin(hero))):
+    # Behind the lips: a part of its own, so that only the head needs moving shapes.
+    in_mouth = ~on_head & (b.share("head")[b.faces[keep]] > 0.9).all(axis=1) & (np.abs(b.moves["open"][b.faces[keep]]).max(axis=(1, 2)) > 1e-6)
+    plain = hero.texture(complexion(hero), name="body")
+    looks = {"body": glb.material("skin", plain, roughness=0.5), "mouth": glb.material("mouth", plain, roughness=0.5),
+             "face": glb.material("face", hero.texture(face_skin(hero), name="face"), roughness=0.5)}
+    for name, part in (("body", keep[~on_head & ~in_mouth]), ("mouth", keep[in_mouth]), ("face", keep[on_head])):
         vertex, coords, tris = split_by_uv(b.faces[part], b.face_uvs[part], b.uvs)
         if name == "face":
             coords = np.stack([(coords[:, 0] - left) / (right - left),
                                (coords[:, 1] - (1 - bottom_v)) / (bottom_v - top_v)], axis=1)
-        skin = glb.material("skin" if name == "body" else "face", hero.texture(picture, name=name), roughness=0.5)
-        hero.add(name, b.pos[vertex], b.normals[vertex], coords, b.weights[vertex], tris, skin,
-                 blink=b.blink[vertex] if name == "face" else None)
+        hero.add(name, b.pos[vertex], b.normals[vertex], coords, b.weights[vertex], tris, looks[name],
+                 moves={face: m[vertex] for face, m in b.moves.items()} if name != "body" else None)
 
     # White strappy dress and pearls.
     white = glb.material("dress", hero.texture(fabric((238, 229, 212)), name="dress"), roughness=0.66, double=True)
@@ -845,6 +875,8 @@ def build(assets, out):
     level = eyes["pos"][:, 1].mean()
     hero.add_proxy("lashes", lashes, lash_mat, colour=lambda p: np.stack(
         [np.ones(len(p))] * 3 + [np.where(p[:, 1] > level - 0.001, 1.0, 0.4)], axis=1))
+
+    add_teeth(hero)
 
     make_hair(hero)
 

@@ -106,7 +106,8 @@ class Glb:
             "inverseBindMatrices": self.accessor(inverse.reshape(len(names), 16)),
         })
 
-    def skinned_mesh(self, name, positions, normals, uvs, indices, joints, weights, material, colours=None, morph=None):
+    def skinned_mesh(self, name, positions, normals, uvs, indices, joints, weights, material, colours=None, morphs=None):
+        """`morphs` maps a name to how far each point moves when that shape is fully on."""
         attributes = {
             "POSITION": self.accessor(positions.astype("<f4"), 34962, bounds=True),
             "NORMAL": self.accessor(normals.astype("<f4"), 34962),
@@ -122,10 +123,11 @@ class Glb:
             "material": material,
         }
         mesh = {"name": name, "primitives": [primitive]}
-        if morph is not None:
-            primitive["targets"] = [{"POSITION": self._sparse(morph[1])}]
-            mesh["weights"] = [0]
-            mesh["extras"] = {"targetNames": [morph[0]]}
+        morphs = {name: moves for name, moves in (morphs or {}).items() if np.abs(moves).max() > 1e-6}
+        if morphs:
+            primitive["targets"] = [{"POSITION": self._sparse(moves)} for moves in morphs.values()]
+            mesh["weights"] = [0] * len(morphs)
+            mesh["extras"] = {"targetNames": list(morphs)}
         self.doc["meshes"].append(mesh)
         self.doc["nodes"].append({"name": name, "mesh": len(self.doc["meshes"]) - 1, "skin": 0})
         self.doc["scenes"][0]["nodes"].append(len(self.doc["nodes"]) - 1)
