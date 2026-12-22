@@ -25,7 +25,7 @@ vec3 heartwood(vec3 p, out float height){
   float c = mix(vnoise(vec2(p.x * 4.3, p.y * .38)), vnoise(vec2(p.z * 4.3 + 5., p.y * .38)), step(w.z, w.x)), thin = max(fwidth(c) * 2.4, .024), crack = (1. - smoothstep(0., thin, abs(c - .5))) * min(1., .03 / thin) * smoothstep(.52, .66, vnoise(vec2(p.y * .5 + 9., (p.x + p.z) * .7))) * (1. - w.y);
   float broad = fbm2(vec2((p.x - p.z) * .45, p.y * .28));
   height = stroke.x * .9 + fibre * .18 * close;
-  vec3 wood = mix(vec3(.265, .172, .1), vec3(.135, .072, .036), late * .9);
+  vec3 wood = mix(vec3(.215, .147, .092), vec3(.112, .062, .034), late * .9);
   wood = mix(wood, wood * vec3(1.18, 1.08, .92), smoothstep(.45, .7, broad)) * mix(.72, 1.12, smoothstep(.25, .6, broad));
   return wood * (.72 + .56 * fibre) * (.91 + .18 * stroke.y) * (1. - .28 * smoothstep(.18, .5, stroke.x)) * (1. - .8 * crack);
 }`;
