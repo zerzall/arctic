@@ -1,8 +1,8 @@
 // The five places worth finding, and the things people left there.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PLACES, addSolid, fbm, heightAt, noise, pathAt, random, riverAt, smooth } from './world.js';
-import { NOISE_GLSL, SUN, patch, time } from './shading.js';
+import { PLACES, addSolid, fbm, heightAt, mix, noise, pathAt, random, riverAt, smooth } from './world.js';
+import { NOISE_GLSL, SUN, dusk, patch, time } from './shading.js';
 import { lamps } from './forest.js';
 import { DECK, STEP, TREES, deckAt } from './decks.js';
 
@@ -381,7 +381,7 @@ function roamingLights(scene, count) {
     for (const o of lights) {
       const leaving = o.next !== undefined && o.next !== o.lamp;
       const d = o.lamp ? o.lamp.distanceTo(at) : 99;
-      const want = leaving || !o.lamp ? 0 : 9 * Math.max(0, 1 - (d / 26) ** 2);
+      const want = leaving || !o.lamp ? 0 : mix(2.2, 8, dusk.value) * Math.max(0, 1 - (d / 26) ** 2); // daylight drowns them
       o.l.intensity += (want - o.l.intensity) * (1 - Math.exp(-5 * dt));
       if (leaving && o.l.intensity < 0.4) {
         o.lamp = o.next;
