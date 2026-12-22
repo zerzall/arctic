@@ -259,7 +259,11 @@ export function barkMaterial(tex, deep = true) {
             vAt = (instanceMatrix * vec4(position, 1.)).xyz;
             { // The foot of a tree and its roots lie on the ground as it falls away or climbs, also on a river's bank.
               vec3 stands = instanceMatrix[3].xyz; float here = landHeight(stands.xz), tallBy = length(instanceMatrix[1].xyz), hug = 1. - smoothstep(0., 7., position.y * tallBy);
-              if (hug > 0. && abs(stands.y - here) < 3.) { float fall = clamp(landHeight(vAt.xz) - here, -9., 2.5) * hug; transformed.y += fall / tallBy; vAt.y += fall; }
+              if (hug > 0. && abs(stands.y - here) < 3.) {
+                float drop = max(here - landHeight(vAt.xz) - .8, 0.), draw = 1. - .62 * hug * drop / (drop + 3.); // drawn in to the trunk where the bank falls away
+                transformed.xz *= draw; vAt.xz = mix(stands.xz, vAt.xz, draw);
+                float fall = clamp(landHeight(vAt.xz) - here, -9., 2.5) * hug; transformed.y += fall / tallBy; vAt.y += fall;
+              }
             }
             vLow *= length(instanceMatrix[1].xyz); vOut = mat3(instanceMatrix) * normal;
           #else
@@ -536,7 +540,7 @@ export function addForest(scene, tex, quality) {
   scatter(scene, far.trunk, bark, bare(ring), { cell: 130, receive: false });
   scatter(scene, crownOf(far, Math.ceil(cards * 0.6), 61, { ivy: false }), leaves, ring, { cell: 130, receive: false });
 
-  hangLanterns(scene, rnd, sets.giants.flat(), elderAt, inClearing);
+  hangLanterns(scene, rnd, sets.giants.flat().map(t => [giants[t.kind], t]), [elder, elderAt]);
   return { bark, leaves, giants: sets.giants.flat(), elder: elderAt };
 }
 
@@ -575,7 +579,7 @@ function addShelves(scene, rnd, trees) {
 }
 
 /** Seed lanterns: amber pods on long stems. They light the paths. */
-function hangLanterns(scene, rnd, giants, elder) {
+function hangLanterns(scene, rnd, giants, [great, elder]) {
   const pods = [], stems = [];
   const hang = (x, y, z, size) => {
     const top = heightAt(x, z) + 44;
@@ -583,17 +587,20 @@ function hangLanterns(scene, rnd, giants, elder) {
     stems.push({ x, y: y + size * 0.4, z, s: 1, sy: top - y });
     lamps.push(new THREE.Vector3(x, y, z));
   };
-  for (const t of giants) {
+  /** Where the bark is, from the middle of a tree, in a direction and at a height. */
+  const barkAt = (tree, t, a, y) => { const p = tree.on(a + t.ry, y / (t.sy || t.s)); return Math.hypot(p.x, p.z) * t.s; };
+  for (const [tree, t] of giants) {
     const wanted = pathAt(t.x, t.z) < 22 ? 4 : 1;
     for (let i = 0; i < wanted; i++) {
-      const a = rnd() * TAU, d = t.s * (9.8 + rnd() * 6), x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
+      const a = rnd() * TAU, up = 3.4 + rnd() * 6.5, d = Math.max(t.s * (9.8 + rnd() * 6), barkAt(tree, t, a, up - 1) + 1.3), x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
       if (Math.max(Math.abs(x), Math.abs(z)) > 185) continue;
-      hang(x, heightAt(x, z) + 3.4 + rnd() * 6.5, z, 0.7 + rnd() * 0.7);
+      hang(x, heightAt(x, z) + up, z, 0.7 + rnd() * 0.7);
     }
   }
-  for (let i = 0; i < 26; i++) {
-    const a = i * 2.4, d = 19 + rnd() * 10, x = elder.x + Math.cos(a) * d, z = elder.z + Math.sin(a) * d;
-    hang(x, heightAt(x, z) + 3 + rnd() * 11, z, 0.7 + rnd() * 0.9);
+  for (let i = 0; i < 38; i++) { // the elder tree has a whole garland, some of it low and close to the bark
+    const close = i % 3 === 0, a = i * 2.4, up = close ? 2.8 + rnd() * 2.4 : 3 + rnd() * 11;
+    const d = Math.max(close ? 0 : 19 + rnd() * 10, barkAt(great, elder, a, up - 1) + 1.4 + rnd()), x = elder.x + Math.cos(a) * d, z = elder.z + Math.sin(a) * d;
+    hang(x, heightAt(x, z) + up, z, 0.7 + rnd() * 0.9);
   }
   const swing = shader => {
     shader.vertexShader = shader.vertexShader
