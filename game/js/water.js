@@ -125,6 +125,7 @@ export function addWater(scene, steps = 26) {
         float glance = .035 + .965 * pow(1. - max(dot(look, upright), 0.), 5.);
         vec3 back = reflect(-look, upright) * mat3(viewMatrix); back.y = abs(back.y) + .02;
         vec3 seen = mix(textureLod(uMirrorA, vec3(-back.x, back.yz), 1.2 * (1. - calm)).rgb, textureLod(uMirrorB, vec3(-back.x, back.yz), 1.2 * (1. - calm)).rgb, uMirror);
+        { float bright = dot(seen, vec3(.3, .59, .11)); seen *= mix(1., .62, smoothstep(.25, 1.1, bright)) / (1. + .35 * bright); } // the pictures were taken under open sky, but most of the water lies under trees
         if (uLastOn > 0. && foam < .8) { vec4 m = mirrored(vec3(vAt.x, .02, vAt.y), normalize(back), away); seen = mix(seen, m.rgb, m.a * uLastOn); }
         float shine = clamp(glance * 1.3 + .09, 0., 1.) * (1. - foam);
         outgoingLight = outgoingLight * (1. - shine) + min(seen, vec3(3.)) * shine;
