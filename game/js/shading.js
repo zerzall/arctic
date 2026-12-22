@@ -40,7 +40,7 @@ const d = `vec3(${SUN.x.toFixed(5)}, ${SUN.y.toFixed(5)}, ${SUN.z.toFixed(5)})`;
 export const HAZE_GLSL = /* glsl */`
 vec3 hazeColour(vec3 dir, float dusk){
   float s = max(dot(dir, ${d}), 0.), flat2 = max(dot(normalize(dir.xz + 1e-5), vec2(${(SUN.x / Math.hypot(SUN.x, SUN.z)).toFixed(4)}, ${(SUN.z / Math.hypot(SUN.x, SUN.z)).toFixed(4)})), 0.);
-  vec3 day = ${v(HAZE)} * (.62 + .5 * smoothstep(-.35, .6, dir.y)) + ${v(GLOW)} * (pow(flat2, 3.) * .1 * smoothstep(-.7, .1, dir.y) + pow(s, 4.) * .22 + pow(s, 24.) * .4);
+  vec3 day = ${v(HAZE)} * (.62 + .5 * smoothstep(-.35, .6, dir.y)) + ${v(GLOW)} * (pow(flat2, 3.) * .1 * smoothstep(-.7, .1, dir.y) + pow(s, 4.) * .17 + pow(s, 24.) * .4);
   if (dusk <= 0.) return day;
   float low = smoothstep(-.6, .04, dir.y) * smoothstep(.75, .05, dir.y);
   vec3 evening = vec3(.055,.105,.17) * (.7 + .5 * smoothstep(-.35, .6, dir.y)) + vec3(.08,.055,.058) * low * (.3 + .7 * flat2) + vec3(1.,.45,.13) * low * (pow(flat2, 3.) * .2 + pow(flat2, 14.) * .45);

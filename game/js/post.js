@@ -41,7 +41,7 @@ export function createPost(renderer, { samples, steps, sun }) {
         float lit = any(greaterThan(abs(q - .5), vec3(.499))) ? .5 : texture(shade, q);
         sum += lit * wide * (.4 + .6 * exp(-max(p.y - 4., 0.) * .04)) * exp(-t * .008); }
       float c = max(dot(dir, sun), 0.);
-      gl_FragColor = vec4(mix(vec3(1., .89, .69), vec3(1.25, .5, .2), uDusk) * sum * (mix(.0003, .0005, uDusk) + mix(.0006, .001, uDusk) * c * c + .0043 * pow(c, 7.)) * power, 1.); }`.replaceAll('STEPS', String(steps)),
+      gl_FragColor = vec4(mix(vec3(1.04, .88, .6), vec3(1.25, .5, .2), uDusk) * sum * (mix(.00018, .0005, uDusk) + mix(.0004, .001, uDusk) * c * c + mix(.0036, .0043, uDusk) * pow(c, 7.)) * power, 1.); }`.replaceAll('STEPS', String(steps)),
   { depth: { value: null }, shade: { value: null }, toShade: { value: new THREE.Matrix4() }, turn: { value: new THREE.Matrix3() }, eye: { value: new THREE.Vector3() }, sun: { value: SUN },
     span: { value: new THREE.Vector2() }, clip: { value: new THREE.Vector2() }, uDusk: dusk, power: { value: 1 }, seed: { value: 0 } });
   const melt = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform vec2 px;
