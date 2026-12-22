@@ -148,7 +148,7 @@ export function mosqueMaterials() {
         // Leaf laid by hand: a little uneven, darker where it turns away, and not green under green leaves.
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.22, .86, .62), vec3(1.), uDusk);')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor += (vnoise(vAt.xy * 5. + vAt.z * 4.) - .5) * .2;')
-        .replace('#include <opaque_fragment>', 'outgoingLight *= mix(.42, 1.35, smoothstep(.02, .55, dot(outgoingLight, vec3(.33))));\n#include <opaque_fragment>');
+        .replace('#include <opaque_fragment>', 'outgoingLight *= mix(.42, 1.35, smoothstep(.02, .55, dot(outgoingLight, vec3(.33))));\n{ float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (peak > .45) outgoingLight *= (.45 + .75 * (1. - exp((.45 - peak) * .9))) / peak; } // beside a lamp it stays gold, not white\n#include <opaque_fragment>');
     }),
     screen: new THREE.MeshStandardMaterial({ color: 0x120a05, emissive: 0xffffff, emissiveMap: screen(), emissiveIntensity: 1.2, roughness: 0.6, side: THREE.DoubleSide }),
     script: (map => patch(new THREE.MeshStandardMaterial({ vertexColors: true, map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.55 }), 'script', () => {}))(script()),

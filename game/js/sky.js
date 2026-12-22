@@ -11,8 +11,8 @@ vec2 disc(vec3 dir, vec3 centre, vec3 right, vec3 up){ float d = dot(dir, centre
 void main(){
   vec3 dir = normalize(vDir);
   float h = max(dir.y, 0.);
-  vec3 col = mix(vec3(.5,.63,.6), vec3(.13,.3,.42), smoothstep(0., .55, h));
-  col = mix(col, vec3(.05,.13,.25), smoothstep(.45, 1., h));
+  vec3 col = uEnv > .5 ? mix(vec3(.5,.63,.6), vec3(.13,.3,.42), smoothstep(0., .55, h)) : mix(vec3(.42,.6,.68), vec3(.07,.25,.47), smoothstep(0., .5, h)); // the light it casts stays as it was
+  col = mix(col, uEnv > .5 ? vec3(.05,.13,.25) : vec3(.025,.11,.29), smoothstep(.45, 1., h));
   float s = max(dot(dir, uSun), 0.);
   col += vec3(1.,.7,.42) * (pow(s, 6.) * .4 + pow(s, 60.) * .8);
 
