@@ -210,21 +210,21 @@ export function mosqueMaterials() {
 // -- its shapes -----------------------------------------------------------------------------------------
 
 /** The outline of a pointed arch, up one side and down the other: w wide, straight up to `spring`. */
-function arch(w, foot, spring, n = 9) {
+export function arch(w, foot, spring, n = 9) {
   const R = w * 0.82, c = R - w / 2, top = Math.acos(c / R), out = [[-w / 2, foot]];
   for (let k = 0; k <= n; k++) { const a = top * k / n; out.push([c - Math.cos(a) * R, spring + Math.sin(a) * R]); }
   for (let k = n - 1; k >= 0; k--) { const a = top * k / n; out.push([Math.cos(a) * R - c, spring + Math.sin(a) * R]); }
   out.push([w / 2, foot]);
   return out;
 }
-const apex = (w, spring) => spring + Math.sin(Math.acos(0.32 / 0.82)) * w * 0.82;
+export const apex = (w, spring) => spring + Math.sin(Math.acos(0.32 / 0.82)) * w * 0.82;
 const shape = (points, holes = []) => {
   const s = new THREE.Shape(points.map(p => new THREE.Vector2(...p)));
   for (const h of holes) s.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(...p))));
   return s;
 };
 const box = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-const slab = (points, holes, depth) => new THREE.ExtrudeGeometry(shape(points, holes), { depth, bevelEnabled: false });
+export const slab = (points, holes, depth) => new THREE.ExtrudeGeometry(shape(points, holes), { depth, bevelEnabled: false });
 /** The onion curve, for a dome of radius 1: [radius, height], from the tip down. */
 const onion = n => new THREE.SplineCurve([[0.012, 1.42], [0.06, 1.3], [0.17, 1.17], [0.38, 1.0], [0.63, 0.81], [0.85, 0.59], [0.99, 0.36], [1.03, 0.17], [0.97, 0]].map(p => new THREE.Vector2(...p))).getPoints(n);
 
@@ -266,7 +266,7 @@ export function turned(kit, at, ...rest) {
 /** Half the width of such an arch at a height above its spring. */
 const within = w => h => Math.max(0.01, Math.sqrt(Math.max(0, (w * 0.82) ** 2 - h * h)) - w * 0.32);
 /** Stones of two colours round an arch, standing on the plane z. */
-function voussoirs(kit, x, w, spring, grow, colours, z, n = 7) {
+export function voussoirs(kit, x, w, spring, grow, colours, z, n = 7) {
   const a = arch(w, spring, spring, n).slice(1, -1), b = arch(w + grow, spring, spring, n).slice(1, -1), at = ([q, y]) => vec(q + x, y, z);
   for (let i = 0; i < a.length - 1; i++) kit.quad(at(a[i]), at(a[i + 1]), at(b[i + 1]), at(b[i]), [0, 0, 0.3, 0.3], colours[i % 2]);
 }

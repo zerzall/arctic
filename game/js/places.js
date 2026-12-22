@@ -1,4 +1,5 @@
 // The five places worth finding, and the things people left there.
+import { CAVE, GROTTO, LOOKOUT, UP } from './deep.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLACES, addSolid, fbm, heightAt, mix, noise, pathAt, random, riverAt, smooth } from './world.js';
@@ -400,6 +401,8 @@ FINDS.unshift({ name: 'Highbough', near: at => at.y > 13 && Math.hypot(at.x - TR
 
 const in3 = (t, r, low, high) => at => at.y > low && at.y < high && Math.hypot(at.x - t.x, at.z - t.z) < r;
 for (const t of [OLD.way, OLD.cross, OLD.library]) FINDS.push({ name: t.name, near: in3(t, t.room + 1, -5, t.level + 3) });
+FINDS.push({ name: 'The Town Hall', near: in3(TREES.hall, 5.4, TREES.hall.y - 0.5, TREES.hall.y + 3) }, { name: CAVE.name, near: in3(CAVE, 19, CAVE.y - 1, CAVE.y + 9) }, { name: 'The Singing Stone', near: at => Math.abs(at.z - CAVE.z) < 12 && in3({ x: CAVE.x + 13, z: CAVE.z }, 6.5, CAVE.y + 0.2, CAVE.y + 3)(at) },
+  { name: 'The Falls Lookout', near: in3(LOOKOUT, 3, UP - 1, UP + 3) }, { name: 'The Violet Grotto', near: in3(GROTTO, 3.4, UP - 1, UP + 3) });
 FINDS.push({ name: OLD.well.name, near: in3(OLD.well, 17, OLD.well.level + 14, 40) }, // from its balcony
   { name: 'The Great Library', near: in3(OLD.library, 14, LIBRARY.y - 0.5, 60) }, { name: 'The Quiet Room', near: in3(OLD.library, 6.5, LIBRARY.y - 6, LIBRARY.y - 3) },
   { name: LOG.name, near: in3(LOG, 5, -5, 4) },

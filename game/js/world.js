@@ -86,9 +86,9 @@ const RIVER = curve([[38, -141], [31, -112], [10, -82], [22, -46], [2, -10], [-1
 // Two more rivers run below the town: one leaves the first and winds south between the great
 // trees, the other drops off the eastern wall and joins it under the glade.
 const STREAMS = [
-  curve([[17, -38], [27, -18], [33, 6], [37, 28], [46, 50], [57, 72], [60, 94], [56, 114], [45, 129], [28, 141],
-    [4, 150], [-26, 148], [-54, 134], [-84, 126], [-108, 118]]),
-  curve([[165, 102], [142, 108], [118, 104], [100, 110], [84, 114], [68, 113], [57, 113]]),
+  curve([[17, -38], [27, -18], [33, 6], [37, 28], [45, 50], [54, 72], [60.5, 90], [62.5, 104], [61.5, 117], [55.5, 126.5], [45.4, 129], [34, 132], [26.5, 138],
+    [18, 148], [2, 152], [-26, 148], [-54, 134], [-84, 126], [-108, 118]]),
+  curve([[165, 102], [142, 108], [118, 104], [100, 110], [84, 113.5], [70, 113], [62.5, 112]]),
 ];
 const NARROW = 0.2; // how much slimmer these are on each side
 export const FALLS = [ // where water comes over the valley's wall: the way it runs, how wide, how high
@@ -96,14 +96,14 @@ export const FALLS = [ // where water comes over the valley's wall: the way it r
   { x: 163, z: 102, dx: -1, dz: 0, width: 6.5, high: 33 },
 ];
 export const PATHS = [
-  curve([[45, 112], [32, 82], [28, 48], [10, 18], [-8, 9], [-26, 0], [-62, -24], [-98, -48]]),
+  curve([[36, 93], [31, 77], [28, 48], [10, 18], [-8, 9], [-26, 0], [-62, -24], [-98, -48]]),
   curve([[28, 48], [43, 36], [54, 8], [58, -44], [60, -88], [52, -113]]),
   curve([[54, 8], [70, 15], [83, 16]]),
-  curve([[36.5, 93], [31, 90.5], [26.6, 88.4], [25.6, 90.4]]), // to the foot of the town's ramp
+  curve([[36, 93], [35, 94.4], [33.6, 95.4], [32.7, 96]]), // to the foot of the town's ramp
   // Ways for those who like to wander: east through the winding tree, west along the fallen one, and under the library.
   curve([[57.2, -32], [68, -30.4], [79, -37], [88, -50], [102, -50], [114.6, -55], [120, -72], [110.4, -84.8], [101, -98], [88, -104], [73, -98], [58, -100]]),
   curve([[-98, -48], [-114, -42], [-125, -26], [-126, -3], [-124, 16], [-110, 31], [-92, 38], [-77, 25], [-68, 6], [-48, 0], [-33, -4]]),
-  curve([[31, 90.5], [29, 98.5], [21, 106.5], [9, 109], [-7.3, 108.5], [-32, 95.3], [-41, 68.8], [-35, 55], [-21, 50], [-6, 60], [10, 62], [21, 57], [27, 49]]),
+  curve([[36, 93], [36.2, 97.5], [32.6, 102.6], [26, 106.8], [13.4, 108], [-1.3, 109.2], [-26, 96], [-35, 69.5], [-33, 56], [-21, 50], [-6, 60], [10, 62], [21, 57], [27, 49]]),
 ];
 const FIRST = 4; // so many paths were there when the trees were planted
 
@@ -147,7 +147,7 @@ function shape(x, z, river, path) {
   h = mix(h, 5.6 + (h - 3) * 0.1, 1 - smooth(9, 34, near(PLACES.stones, x, z)));
   h = mix(h, 2.7 + (h - 3) * 0.08, 1 - smooth(12, 30, near(PLACES.landing, x, z)));
   h = mix(h, 3.6 + (h - 3) * 0.2, 1 - smooth(10, 28, near(PLACES.elder, x, z)));
-  h = mix(h, 3 + (h - 3) * 0.1, 1 - smooth(6, 16, Math.hypot(x - 25.5, z - 92))); // where the town's ramp comes down
+  h = mix(h, 3 + (h - 3) * 0.1, 1 - smooth(6, 16, Math.hypot(x - 32.6, z - 97.5))); // where the town's ramp comes down
   h = mix(h, 2.6 + (h - 3) * 0.12, 1 - smooth(9, 24, near(PLACES.gloam, x, z)));
   h = mix(h, 3 + (h - 3) * 0.12, 1 - smooth(9, 26, near(PLACES.wishes, x, z)));
   for (const t of Object.values(OLD)) h = mix(h, t.level, 1 - smooth(t.r * 1.25, t.r * 2.1, near(t, x, z))); // the old trees have trodden their own ground level
@@ -179,7 +179,7 @@ function shape(x, z, river, path) {
   let bed = smooth(width + 6.5, width - 0.6, river.d);
   if (z < -139 || x > 161) bed = 0;
   // Shallow where a path wades through, and where the two streams meet in the glade.
-  const wade = river.side ? Math.max(1 - smooth(2.2, 5, path), 1 - smooth(15, 21, near(PLACES.landing, x, z))) : 0;
+  const wade = river.side ? Math.max(1 - smooth(2.2, 5, path), 1 - smooth(19, 24, near(PLACES.landing, x, z))) : 0;
   h = mix(h, mix(-1.05, -0.34, wade), bed);
   h = mix(h, -1.7, smooth(19, 9, pool + (fbm(x * 0.11, z * 0.11, 2) - 0.5) * 8) * (z > -146 ? 1 : 0));
   return h;

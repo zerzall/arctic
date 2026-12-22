@@ -2,6 +2,7 @@
 // what is underfoot at any height. town.js builds what this file describes.
 import { heightAt, mix } from './world.js';
 import { LIBRARY, OLD, RISE, WIND } from './old.js';
+import { LEDGE, deepFloors } from './deep.js';
 
 const TAU = Math.PI * 2;
 export const WIDER = 5.4;        // everything on the decks was laid out for thinner trunks; this moves it outward
@@ -11,15 +12,16 @@ export const RAIL = 0.32;        // how far inside an edge the railing stops you
 export const STEP = 0.55;        // the highest step up she takes without jumping
 export const BRIDGE = 1.15;      // half a bridge's width
 
-// Five great trees in a ring round the glade. The southern one is a stump: ships land on it.
+// Five great trees in a ring, and one in the middle that carries the town hall. The southern one is a stump: ships land on it.
 export const TREES = {
-  pad: { x: 46, z: 154, y: 34, stump: true },
-  garden: { x: 88, z: 139, y: 35.4 },
-  loft: { x: 88, z: 88, y: 38.4 },
-  stair: { x: 10, z: 84, y: 37.4 },
-  hearth: { x: 1, z: 130, y: 35.8 },
-  mosque: { x: 66, z: 36, y: 392, r: 22, stump: true, apart: true }, // north of the ring, above the clouds, on the very top of the tallest tree of all
+  pad: { x: 45.8, z: 145.6, y: 34, stump: true },
+  garden: { x: 79.4, z: 133.6, y: 35.4 },
+  loft: { x: RISE.x, z: RISE.z, y: 38.4 },
+  stair: { x: 17, z: 89.6, y: 37.4 },
+  hearth: { x: 9.8, z: 126.4, y: 35.8 },
+  mosque: { x: 66.4, z: 37.9, y: 392, r: 22, stump: true, apart: true }, // north of the ring, above the clouds, on the very top of the tallest tree of all
   library: { x: OLD.library.x, z: OLD.library.z, y: LIBRARY.y, r: 24.1, apart: true, old: true }, // inside the thickest tree of all
+  hall: { x: 45, z: 112, y: 35.6, r: 14, stump: true, apart: true }, // in the middle: every deck has a bridge to it
 };
 /** How far a tree's deck reaches. */
 export const rim = t => t.r || DECK;
@@ -28,7 +30,8 @@ export const TRUNK = { r: 10, height: 380 };
 export const trunkRadius = y => TRUNK.r * (0.34 + 0.66 * Math.pow(1 - Math.min(1, y / TRUNK.height), 1.15)) * 1.06;
 /** The tree that carries the mosque would have grown to MAST metres; it is cut where the mosque stands. */
 export const MAST = 640, mastRadius = y => TRUNK.r * (0.34 + 0.66 * Math.pow(1 - Math.min(1, y / MAST), 1.15)) * 1.06;
-export const BRIDGES = [['pad', 'garden', 1.9], ['garden', 'loft', 2.2], ['loft', 'stair', 3.4], ['stair', 'hearth', 1.9], ['hearth', 'pad', 2.3], ['hearth', 'library', 0.9], ['loft', 'mosque', 1.2]]
+export const BRIDGES = [['pad', 'garden', 0.35], ['garden', 'loft', 0.8], ['loft', 'stair', 2.1], ['stair', 'hearth', 0.4], ['hearth', 'pad', 0.8], ['hearth', 'library', 0.6],
+  ['hall', 'pad', 0.25], ['hall', 'garden', 0.5], ['hall', 'loft', 0.6], ['hall', 'stair', 0.35], ['hall', 'hearth', 0.5], ['loft', 'mosque', 1.2]]
   .map(([a, b, sag]) => {
     const p = TREES[a], q = TREES[b], length = Math.hypot(q.x - p.x, q.z - p.z);
     return { a, b, p, q, sag, length, dx: (q.x - p.x) / length, dz: (q.z - p.z) / length, from: rim(p) - 0.5, to: length - rim(q) + 0.5 }; // from and to: where its boards lie, metres from the middle of p
@@ -43,6 +46,11 @@ export const LIFT = { gap: 21.5, over: LAST.length - 21.5, x: LAST.p.x + LAST.dx
   BRIDGES.push({ a: 'lift', b: 'mosque', p: { x, z, y: top, r: ring }, q, sag: -0.3, length: over, dx, dz, from: ring - 0.5, to: over - rim(q) + 0.5, half: 1.7, glass: true });
 }
 
+{ // the bridge to the mountain
+  const p = TREES.garden, q = { ...LEDGE, apart: true }, length = Math.hypot(q.x - p.x, q.z - p.z);
+  BRIDGES.splice(-2, 0, { a: 'garden', b: 'cave', p, q, sag: 0.2, length, dx: (q.x - p.x) / length, dz: (q.z - p.z) / length, from: rim(p) - 0.5, to: length - q.r + 0.7 });
+}
+
 /** Height of a bridge's boards, s metres from the middle of the tree it starts at. */
 export function bridgeHeight(b, s) {
   const t = Math.min(1, Math.max(0, (s - b.from) / (b.to - b.from)));
@@ -51,6 +59,9 @@ export function bridgeHeight(b, s) {
 
 // The mosque stands on a stone terrace on its deck: eight-sided, up a flight of steps from the side the bridge comes to.
 export const TERRACE = { rise: 3, back: 5, apothem: 11.8, half: 2.7, steps: 12, tread: 0.38, way: Math.atan2(-LAST.dx, -LAST.dz) };
+// The town hall in the middle of everything: eight-sided, on a low plinth, with a door to the south and one to the north.
+export const HALL = { a: 5.7, walk: 7.5, step: 7.86, sill: 0.36, door: 1.15 }; // from the middle to: its walls, the edge of its porch, the edge of the step; heights; half a doorway
+const eight = (x, z) => { let out = 0; for (let k = 0; k < 8; k++) out = Math.max(out, x * Math.sin(k * TAU / 8) + z * Math.cos(k * TAU / 8)); return out; };
 /** A spot given from the middle of the hall, z towards the door. */
 export function inHall(x, z) {
   const t = TREES.mosque, s = Math.sin(TERRACE.way), c = Math.cos(TERRACE.way), far = z - TERRACE.back;
@@ -126,7 +137,7 @@ export function walled(x, y, z, inside) {
   return !(on > 0 && Math.abs(side) < HOUSE.door - 0.12 && y < h.y + 2);
 }
 
-const surfaces = [];
+const surfaces = [...deepFloors];
 for (const f of FLOORS) {
   const { x, z } = f.tree, half = TAU / 24;
   surfaces.push({
@@ -157,6 +168,7 @@ for (const b of BRIDGES) {
     },
   });
 }
+surfaces.push({ x: TREES.hall.x, z: TREES.hall.z, r: 9, at: (dx, dz) => { const out = eight(dx, dz); return out < HALL.walk ? TREES.hall.y + HALL.sill : out < HALL.step ? TREES.hall.y + HALL.sill / 2 : null; } });
 surfaces.push({ x: LIFT.x, z: LIFT.z, r: LIFT.r, at: (dx, dz, inset) => Math.hypot(dx, dz) < LIFT.r - inset ? LIFT.y : null });
 surfaces.push({ x: LIFT.x, z: LIFT.z, r: LIFT.ring, at(dx, dz, inset) { // the landing at the top, round the opening it comes up through
   const d = Math.hypot(dx, dz);
@@ -165,8 +177,7 @@ surfaces.push({ x: LIFT.x, z: LIFT.z, r: LIFT.ring, at(dx, dz, inset) { // the l
 surfaces.push({
   x: TREES.mosque.x, z: TREES.mosque.z, r: TREES.mosque.r, at(dx, dz, inset) {
     const { rise, back, apothem, half, steps, tread, way } = TERRACE, s = Math.sin(way), c = Math.cos(way), x = dx * c - dz * s, z = dx * s + dz * c + back, base = TREES.mosque.y;
-    let out = 0;
-    for (let k = 0; k < 8; k++) out = Math.max(out, x * Math.sin(k * TAU / 8) + z * Math.cos(k * TAU / 8));
+    const out = eight(x, z);
     if (out < apothem - inset) return base + rise;
     const down = Math.floor((z - apothem) / tread) + 1;
     if (Math.abs(x) > half - inset || down < -1 || down >= steps) return null;

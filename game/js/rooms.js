@@ -426,6 +426,8 @@ export function furnish(y, o, theme, solid) {
 
 // -- showing and hiding --------------------------------------------------------------------------------------
 
+/** Other places with things of their own: { group, wants, dress(geometry, material, list) }. */
+export const guests = [];
 const rooms = []; // { group, shut, x, y, z, lamp, wants }
 /** Where indoor lamps hang, for the lights that keep the player company. */
 export const roomLamps = [];
@@ -460,12 +462,12 @@ export function placeModel(name, gltf) {
   const pieces = [];
   gltf.scene.traverse(node => { if (node.isMesh) pieces.push([node.geometry.clone().applyMatrix4(node.matrixWorld), node.material]); });
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = vec(0, 1, 0), out = [];
-  for (const r of rooms) {
+  for (const r of [...rooms, ...guests]) {
     const list = r.wants[name];
     if (!list) continue;
     const holder = new THREE.Group();
     for (const [geometry, material] of pieces) {
-      const mesh = new THREE.InstancedMesh(geometry, roomLit(material.clone(), 'prop', r.lamp), list.length);
+      const mesh = r.dress ? r.dress(geometry.clone(), material.clone(), list) : new THREE.InstancedMesh(geometry, roomLit(material.clone(), 'prop', r.lamp), list.length);
       list.forEach((it, i) => mesh.setMatrixAt(i, m.compose(vec(it.x, it.y, it.z), q.setFromAxisAngle(up, it.ry), vec(it.s, it.s, it.s))));
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;

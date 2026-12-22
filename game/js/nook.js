@@ -11,7 +11,7 @@ export const GOLD = [1, 0.62, 0.3], CYAN = [0.25, 0.95, 0.9], VIOLET = [0.62, 0.
 
 /** Lamplight baked into the corners, and a share of the light from outside. */
 export function ownMaterial(material, key, cuts) {
-  const cut = cuts && cutting(cuts);
+  const cut = cuts && (cuts.glsl ? cuts : cutting(cuts));
   material.onBeforeCompile = shader => {
     shader.uniforms.uTime = time;
     shader.uniforms.uDusk = dusk;
@@ -55,7 +55,9 @@ export function addHalos(scene) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(halos.flatMap(h => h[1]), 3));
   const m = new THREE.PointsMaterial({ map: glowTexture(), vertexColors: true, size: 2.3, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   byHour(k => { m.color.setScalar(0.34 + 0.16 * k); });
-  scene.add(new THREE.Points(g, m));
+  const all = new THREE.Points(g, m);
+  all.userData.stay = true;
+  scene.add(all);
 }
 
 export class Nook {
@@ -85,6 +87,13 @@ export class Nook {
     for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; this.timber.pole([-1.2, -0.7, 0, 0.7, 1.2].map(h => vec(Math.sin(a) * size * (1.03 - 0.4 * (h / 1.2) ** 2 * 1.4), h * size, Math.cos(a) * size * (1.03 - 0.4 * (h / 1.2) ** 2 * 1.4))), 0.009, 4, [0.55, 0.4, 0.28]); }
     for (const k of ['glow', 'timber']) this[k].at.copy(was);
     return this.shine(vec(at.x, y, at.z), power, colour);
+  }
+  /** The lamplight at one spot, for things too small to need more. */
+  lightAt(x, y, z) {
+    const sum = [0, 0, 0];
+    for (const [p, power, c] of this.lamps) { const d2 = (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2; if (d2 > 196) continue; const edge = 1 - d2 / 196, k = power * edge * edge * 0.6 * 3.4 / (d2 + 1.1); for (let i = 0; i < 3; i++) sum[i] += k * c[i]; }
+    const most = Math.max(...sum, 1e-6), soft = most / (1 + most * 0.42) / most;
+    return sum.map(v => v * soft);
   }
   /** One geometry with the lamplight worked in. shade(p, n): how much light from outside reaches a spot. */
   bake(kit, shade) {

@@ -1,8 +1,10 @@
 // All sound is made on the spot: slow chords, bells, wind, water, birds and footsteps.
 import { random } from './world.js';
+import { time } from './shading.js';
+import { between } from './song.js';
 
 export function createAudio() {
-  let ctx = null, master, river, falls, leaves, fire, nextPop = 0, nextChime = 0, noiseBuffer, bells, quiet = false, next = 0, bar = 0;
+  let ctx = null, master, river, falls, leaves, fire, nextPop = 0, nextChime = 0, noiseBuffer, bells, quiet = false, next = 0, bar = 0, band, played = 0;
   const rnd = random(17);
   const hz = n => 440 * 2 ** ((n - 69) / 12);
   // A gentle turn around D lydian: chord notes, then the bell notes that suit it.
@@ -38,6 +40,11 @@ export function createAudio() {
     bells.gain.value = 0.5;
     bells.connect(hall).connect(wet).connect(master);
     bells.connect(master);
+
+    band = ctx.createGain(); // the players in the cantina
+    band.gain.value = 0;
+    band.connect(master);
+    { const echo = ctx.createGain(); echo.gain.value = 0.55; band.connect(echo).connect(hall); }
 
     const bed = (frequency, q, level, type = 'bandpass') => {
       const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -98,6 +105,82 @@ export function createAudio() {
     }
   }
 
+  /** A plucked string: bright at first, then soft. */
+  function pluck(note, at, length, level) {
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.Q.value = 1.2;
+    f.frequency.setValueAtTime(hz(note) * 7, at);
+    f.frequency.exponentialRampToValueAtTime(hz(note) * 1.6, at + length * 0.6);
+    f.connect(band);
+    tone(note, at, length, level, 'sawtooth', 0.004, f);
+    tone(note + 0.05, at, length * 1.2, level * 0.7, 'triangle', 0.004, band);
+  }
+  function skin(at, low, level) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), f = low ? 92 : 210;
+    o.frequency.setValueAtTime(f * 1.7, at);
+    o.frequency.exponentialRampToValueAtTime(f, at + 0.06);
+    g.gain.setValueAtTime(level, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + (low ? 0.34 : 0.17));
+    o.connect(g).connect(band);
+    o.start(at);
+    o.stop(at + 0.4);
+    hiss(at, low ? 500 : 1900, 0.05, level * (low ? 0.35 : 0.6));
+  }
+  function hiss(at, frequency, length, level) {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuffer;
+    f.type = 'bandpass';
+    f.frequency.value = frequency;
+    f.Q.value = 1.1;
+    g.gain.setValueAtTime(level, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    s.connect(f).connect(g).connect(band);
+    s.start(at, rnd() * 2.5, length + 0.02);
+  }
+  /** A voice without words: a rich tone through the shapes a mouth makes, going from "oh" to "ah" and back. */
+  function sing(note, at, length, level) {
+    const out = ctx.createGain(), sources = [-6, 5].map(cents => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz(note) * 0.965, at); o.frequency.exponentialRampToValueAtTime(hz(note), at + 0.09); o.detune.value = cents; return o; });
+    const shake = ctx.createOscillator(), depth = ctx.createGain(), open = rnd();
+    shake.frequency.value = 5.3;
+    depth.gain.setValueAtTime(0, at);
+    depth.gain.linearRampToValueAtTime(length > 0.7 ? 26 : 9, at + Math.min(0.7, length));
+    shake.connect(depth);
+    for (const [from, to, q, k] of [[480, 760, 6, 1], [900, 1220, 8, 0.55], [2750, 2900, 9, 0.2], [3600, 3700, 9, 0.08]]) {
+      const f = ctx.createBiquadFilter(), g = ctx.createGain();
+      f.type = 'bandpass';
+      f.Q.value = q;
+      f.frequency.setValueAtTime(from + (to - from) * open * 0.4, at);
+      f.frequency.linearRampToValueAtTime(from + (to - from) * (0.5 + open * 0.5), at + Math.min(0.3, length * 0.5));
+      f.frequency.linearRampToValueAtTime(from + (to - from) * 0.3, at + length);
+      g.gain.value = k;
+      for (const o of sources) o.connect(f);
+      f.connect(g).connect(out);
+    }
+    out.gain.setValueAtTime(0, at);
+    out.gain.linearRampToValueAtTime(level, at + 0.07);
+    out.gain.setValueAtTime(level * 0.9, at + Math.max(0.08, length - 0.1));
+    out.gain.linearRampToValueAtTime(0, at + length + 0.05);
+    out.connect(band);
+    for (const o of [...sources, shake]) { if (o !== shake) depth.connect(o.detune); o.start(at); o.stop(at + length + 0.1); }
+  }
+  /** The next moment of the cantina's song. */
+  function perform(now) {
+    const from = Math.max(played, time.value), to = time.value + 0.35;
+    if (to <= from) { if (played > time.value + 1) played = time.value; return; }
+    for (const [after, what, note, length, k] of between(from, to)) {
+      const at = Math.max(now + 0.01, now + from - time.value + after + 0.05);
+      if (what === 'voice') sing(note, at, length, 0.42 * k);
+      else if (what === 'solo') { pluck(note, at, Math.max(0.7, length * 1.4), 0.12 * k); pluck(note - 12, at, Math.max(0.6, length), 0.05 * k); }
+      else if (what === 'lute') pluck(note, at, length, 0.034 * k);
+      else if (what === 'harp') tone(note, at, length, 0.045 * k, 'triangle', 0.005, band);
+      else if (what === 'bass') { tone(note - 12, at, length, 0.2 * k, 'triangle', 0.01, band); tone(note, at, length * 0.6, 0.07 * k, 'sine', 0.006, band); }
+      else if (what === 'shake') hiss(at, 6200, 0.05, 0.035 * k);
+      else skin(at, what === 'low', (what === 'low' ? 0.4 : 0.15) * k);
+    }
+    played = to;
+  }
+
   /** A dry snap from the fire. */
   function pop(at, level) {
     const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -138,12 +221,14 @@ export function createAudio() {
       if (ctx) (on ? ctx.suspend() : ctx.resume()).catch?.(() => {});
     },
     /** How far off the sounds of the valley are, and how high up she stands. */
-    update({ river: riverGap, falls: fallsGap, fire: fireGap, height }) {
+    update({ river: riverGap, falls: fallsGap, fire: fireGap, height, music = 0, under = false }) {
       if (!ctx || ctx.state !== 'running') return;
       const now = ctx.currentTime;
+      band.gain.setTargetAtTime(Math.min(1, music * 1.15), now, 0.25);
+      if (music > 0.012) perform(now);
       river.g.gain.setTargetAtTime(0.075 * Math.exp(-riverGap / 11), now, 0.4);
       falls.g.gain.setTargetAtTime(0.42 * Math.exp(-fallsGap / 24), now, 0.4);
-      leaves.g.gain.setTargetAtTime(height > 9 ? 0.075 : 0.035, now, 1.2); // windier up in the crowns
+      leaves.g.gain.setTargetAtTime(under ? 0.006 : height > 9 ? 0.075 : 0.035, now, 1.2); // windier up in the crowns
       const warm = Math.exp(-fireGap / 5);
       fire.g.gain.setTargetAtTime(0.3 * warm, now, 0.3);
       if (now > nextPop) {
@@ -152,9 +237,10 @@ export function createAudio() {
       }
       if (now > nextChime) { // wind chimes on the houses
         nextChime = now + 2.5 + rnd() * 7;
-        if (height > 9) for (let i = 0, n = 1 + Math.floor(rnd() * 4); i < n; i++) tone([86, 88, 93, 95, 98][Math.floor(rnd() * 5)], now + 0.05 + i * (0.09 + rnd() * 0.16), 1.5, 0.012 + rnd() * 0.012, 'sine', 0.003);
+        if (height > 9 && !under) for (let i = 0, n = 1 + Math.floor(rnd() * 4); i < n; i++) tone([86, 88, 93, 95, 98][Math.floor(rnd() * 5)], now + 0.05 + i * (0.09 + rnd() * 0.16), 1.5, 0.012 + rnd() * 0.012, 'sine', 0.003);
       }
       while (next < now + 1.5) {
+        if (music > 0.03 || under) { next = now + 1.6; break; } // one tune at a time
         const chord = CHORDS[bar % 4], scale = BELLS[bar % 4], length = 9.5;
         chord.forEach((n, i) => {
           tone(n, next + i * 0.12, length + 4, i ? 0.05 : 0.11, i ? 'triangle' : 'sine', 3.2);

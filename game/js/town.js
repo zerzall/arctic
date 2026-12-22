@@ -12,6 +12,10 @@ import { addGates } from './gates.js';
 import { addLift } from './lift.js';
 import { HOLY, addMosque, mosqueMaterials, turned } from './mosque.js';
 import { furnish, lintel, openRoom } from './rooms.js';
+import { addTownHall } from './townhall.js';
+import { cafe, cafeTable, posts } from './cafes.js';
+import { dressLedges } from './mountain.js';
+import { mapBoard, shopSign, signpost } from './signs.js';
 
 const TAU = Math.PI * 2;
 // Timber tints multiply a grey board, so they may go above one.
@@ -23,6 +27,7 @@ const KINDS = ['timber', 'weave', 'cloth', 'glow', 'sign', ...HOLY];
 const CLAY = [0.5, 0.215, 0.115], PETALS = [[1.5, 0.62, 0.08], [1.35, 0.2, 0.32], [1.5, 1.35, 1.15], [0.72, 0.42, 1.35], [1.5, 1.05, 0.2]];
 const NAMES = ['Osk', 'Maren', 'Ilva', 'Dorrin', 'Sefa', 'Teo', 'Wren', 'Bram', 'Isa', 'Tea room', 'Book nook', 'Looms', 'Games', 'Map room', 'Star loft', 'Seed store', 'Treasury'];
 
+const WHERE = { pad: 'The Landing', garden: 'Garden Deck', loft: 'The Loft', stair: 'Stair Deck', hearth: 'The Hearth', hall: 'Town Hall', library: 'Great Library', lift: 'To the Mosque', cave: 'Mountain Cave' };
 const SPRING = 1.46; // where the arch of an open doorway begins
 const shaded = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const polar = (t, a, r, y) => vec(t.x + Math.cos(a) * r, y, t.z + Math.sin(a) * r);
@@ -164,6 +169,7 @@ class Yard {
     this.fine = fine; // 1 on a computer, less on a phone
     for (const k of KINDS) this[k] = new Kit(seed);
     this.halos = [];
+    this.seats = [];
     this.leaves = [];
     this.smokes = []; // where smoke rises: [place, how much]
     this.props = {};
@@ -590,7 +596,10 @@ function bridge(yard, b) {
     }
   }
   yard.gate(at(from + 0.1, 0, 0), way, BRIDGE + 0.3);
-  if (!b.q.apart) yard.gate(at(to - 0.1, 0, 0), way, BRIDGE + 0.3); // the mosque has a gate of its own
+  // Over each gate a board says where the bridge goes, and on its other side where one has come to.
+  const board = (s, k) => shopSign(yard, at(s, 0, 3.12), side.clone().multiplyScalar(k), WHERE[k > 0 ? b.b : b.a], { back: WHERE[k > 0 ? b.a : b.b], high: 0.21, hang: false });
+  board(from + 0.1, 1);
+  if (b.b !== 'lift') { yard.gate(at(to - 0.1, 0, 0), way, BRIDGE + 0.3); board(to - 0.1, -1); } // the mosque has a gate of its own
   // Lanterns on little poles along the middle, first on one side and then the other.
   const lit = Math.max(2, Math.round((to - from) / 9));
   for (let i = 1; i < lit; i++) {
@@ -730,6 +739,8 @@ export function addTown(scene, tex, models, forest, quality) {
     }
     y.washing(...ends.map(p => p.clone().add(vec(0, 2.12, 0))));
   };
+  /** A coffee shop on a deck, its counter towards the middle. */
+  const coffee = (y, at, a, options) => { const angle = -a - Math.PI / 2; y.place(new THREE.Matrix4().makeRotationY(angle).setPosition(at)); cafe(y, { ...options, angle }); y.place(new THREE.Matrix4()); };
   const onTree = {}, doors = (t, level = 0) => HOUSES.filter(h => TREES[h.tree] === t && h.level === level).map(h => [h.a, 0.215]);
   const LOOKS = [[RUST, [1.95, 1.4, 0.9]], [OCHRE, [1.75, 1.6, 1.3]], [PLUM, [1.7, 1.35, 1.15]], [RUST, [1.95, 1.65, 1.15]], [TEAL, [1.45, 1.65, 1.3]], [PLUM, [1.6, 1.5, 1.45]], [RUST, [1.9, 1.35, 1.0]], [PLUM, [1.7, 1.55, 1.25]], [TEAL, [1.55, 1.55, 1.2]]];
   const planter = (y, t, a, r) => {
@@ -754,7 +765,7 @@ export function addTown(scene, tex, models, forest, quality) {
 
   // -- the landing deck, on the great stump
   {
-    const t = TREES.pad, y = yard(3), gaps = gapsFor(t);
+    const t = TREES.pad, y = onTree.pad = yard(3), gaps = gapsFor(t);
     deck(y, t, t.y, { inner: 0.02, struts: 12, drop: 5 });
     deckRail(y, t, t.y, gaps);
     y.timber.pole(Array.from({ length: 40 }, (_, k) => onDeck(t, k / 40 * TAU, 6.6, t.y + 0.012)), 0.05, 4, PALE, { closed: true });
@@ -768,6 +779,8 @@ export function addTown(scene, tex, models, forest, quality) {
     stack(y, t, 2.0, 8.6, [['wooden_crate_02', 0, 0, 1.1], ['wooden_crate_02', 0.13, 0.25, 0.9], ['wicker_basket_01', -0.12, 0.3, 1.2], ['wooden_bucket_02', -0.2, -0.1, 1.1]]);
     stack(y, t, 1.2, 8.7, [['wooden_crate_02', 0, 0, 1.2], ['wicker_basket_01', 0.11, 0.1, 1.3]]);
     planter(y, t, 1.6, 9.2);
+    coffee(y, polar(t, 0.52, 13.2, t.y), 0.52, { name: 'The Landing Cup', stripe: RUST, menu: ['Black root', 'Pilot’s double', 'Honey & cream', 'Ember spice'] });
+    for (const [a, r, seats, shade] of [[0.2, 12.6, [0.4, 2.9], OCHRE], [0.9, 12.6, [1.4, 3.6, 5.4], TEAL]]) y.seats.push(...cafeTable(y, polar(t, a, r, t.y), seats, { shade }));
   }
   // -- where the ramp comes up
   {
@@ -831,12 +844,26 @@ export function addTown(scene, tex, models, forest, quality) {
     line(y, t, 1.16, 0.13, 9.35);
   }
 
+  // -- the middle of it all: the town hall, a coffee shop behind it, and seats in the shade of its roofs
+  let townHall;
+  {
+    const t = TREES.hall, y = onTree.hall = yard(15), R = rim(t), gaps = gapsFor(t), spot = (a, r) => polar(t, a, r, t.y);
+    deck(y, t, t.y, { R, inner: 0.02, struts: 12, drop: 5.2, stout: 1.25 });
+    deckRail(y, t, t.y, gaps, R);
+    townHall = addTownHall(scene, y, tex, quality);
+    coffee(y, spot(-1.49, 11.7), -1.49, { name: 'The Mossy Cup', stripe: TEAL });
+    for (const [a, r, seats, shade] of [[-1.12, 11.3, [0.6, 2.6, 4.4], RUST], [-0.82, 11.6, [1.2, 4.0], null], [-1.9, 11.4, [0.2, 2.2, 4.6], OCHRE], [-2.18, 11.6, [1.4, 3.9], null]]) y.seats.push(...cafeTable(y, spot(a, r), seats, { shade }));
+    for (const [a, r] of [[2.0, 12.7], [2.45, 12.7], [1.05, 12.7]]) planter(y, t, a, r - WIDER);
+    for (const [a, r] of [[2.22, 12.6], [0.05, 12.6]]) bench(y, t, a, r - WIDER);
+    for (const a of [2.0, 2.45, 1.05, 0.3, -0.2]) { const p = spot(a, 13.1); y.timber.pole([p, p.clone().add(vec(0, 2.1, 0)), spot(a, 12.7).add(vec(0, 2.5, 0))], [0.06, 0.05, 0.035], 6, POST); y.lantern(spot(a, 12.7).add(vec(0, 2.5, 0)), 0.2, 0.12); }
+  }
+
   // -- the mosque, on its own tree beyond the loft
   let holyDoors;
   const lift = addLift(scene, yard(40), addPool, quality);
   lift.dress(mats);
   {
-    const t = TREES.mosque, y = yard(13);
+    const t = TREES.mosque, y = onTree.mosque = yard(13);
     deck(y, t, t.y, { R: rim(t), inner: 6, struts: 12, stout: 2.1, girth: mastRadius, framed: true });
     deckRail(y, t, t.y, gapsFor(t), rim(t));
     const { tub, doorways } = addMosque(y, t, addPool);
@@ -859,7 +886,7 @@ export function addTown(scene, tex, models, forest, quality) {
   // Garlands from trunk to railing, and green things trailing from every edge.
   const rnd = random(303);
   Object.values(TREES).filter(t => !t.old).forEach((t, i) => {
-    const y = yards[[0, 3, 4, 1, 2, 5][i]];
+    const y = Object.entries(onTree).find(([name]) => TREES[name] === t)[1];
     if (!t.stump) for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.5 + i, up = FLOORS.find(f => f.tree === t); if ((a + 0.62 - up.from + 2 * TAU) % TAU < UPPER.sweep + 0.74) continue; y.garland(onDeck(t, a, 4.1, t.y + 4.4), onDeck(t, a + 0.5, 9.6, t.y + 2.9), 0.55); y.timber.pole([onDeck(t, a + 0.5, 9.75, t.y - 0.1), onDeck(t, a + 0.5, 9.6, t.y + 3)], [0.06, 0.04], 6, POST); }
     for (let k = 0; k < Math.round(34 * fine * (t.apart ? 2.2 : 1)); k++) {
       const a = rnd() * TAU, long = (0.8 + rnd() * 2.6) * (t.apart ? 0.8 + rnd() * 1.6 : 1), at = polar(t, a, rim(t) - 0.15 - rnd() * 0.4, t.y - 0.25);
@@ -876,13 +903,43 @@ export function addTown(scene, tex, models, forest, quality) {
     }
   });
 
+  waymarks(yard(60));
+  dressLedges(yard(61));
+  Object.entries(onTree).forEach(([name, y]) => y.seats.forEach((s, i) => { posts[name + i] = s; }));
+
   finishYards(scene, yards, mats, models, forest);
   farHomes(scene, mats, forest, fine);
   addFire(scene, fires, yards.concat(farYards).flatMap(y => y.halos));
   addSmoke(scene, [...yards, ...farYards].flatMap(y => y.smokes).concat(fires.map(f => [f.clone().add(vec(0, 1.1, 0)), 0.55])), fine);
   for (const f of fires) addPool(f.clone().add(vec(0, 0.9, 0)), 1.6);
   for (const h of farYards.flatMap(y => y.halos)) addPool(h, 1.4);
-  return { fires, lift, gates: addGates(scene, mats.gold, holyDoors) };
+  return { fires, lift, hall: townHall, gates: addGates(scene, mats.gold, holyDoors) };
+}
+
+/** Signposts on every deck and wherever paths part, and the map on its boards. */
+function waymarks(y) {
+  const T = TREES, to = (t, q) => Math.atan2(q.z - t.z, q.x - t.x), RAMPTOP = RAMP.from + RAMP.sweep + RAMP.landing / 2;
+  const { pad, garden, loft, stair, hearth, library, hall } = T, lift = BRIDGES.find(b => b.b === 'lift').q;
+  const on = (t, a, r, ways) => signpost(y, polar(t, a, r, t.y), ways);
+  on(pad, -1.85, 12.6, [['Town Hall', to(pad, hall)], ['Mosque', to(pad, hall)], ['Great Library', to(pad, hearth)], ['Mountain Cave', to(pad, garden)]]);
+  on(hall, 1.24, 9.6, [['The Landing', to(hall, pad)], ['Mountain Cave', to(hall, garden)], ['Great Library', to(hall, hearth)], ['Coffee', 2.9]]);
+  on(hall, -1.98 - 0.13, 9.3, [['Mosque & Loft', to(hall, loft)], ['Forest Ramp', to(hall, stair)], ['Great Library', to(hall, hearth)]]);
+  on(garden, to(garden, hall) + 0.24, 14.3, [['Mountain Cave', to(garden, BRIDGES.find(b => b.b === 'cave').q)], ['Town Hall', to(garden, hall)], ['The Landing', to(garden, pad)], ['Mosque', to(garden, loft)]]);
+  on(loft, -2.12, 14.3, [['Mosque', to(loft, lift)], ['Breathing Hollow', -2.7], ['Town Hall', to(loft, hall)], ['Forest Ramp', to(loft, stair)]]);
+  on(stair, to(stair, hall) + 0.24, 14.3, [['Town Hall', to(stair, hall)], ['Great Library', to(stair, hearth)], ['Mosque', to(stair, loft)], ['Forest Ramp', RAMPTOP]]);
+  on(hearth, to(hearth, library) + 0.24, 14.3, [['Great Library', to(hearth, library)], ['Town Hall', to(hearth, hall)], ['Forest Ramp', to(hearth, stair)], ['The Landing', to(hearth, pad)]]);
+  mapBoard(y, polar(hall, 2.22, 9.9, hall.y), 2.22 + Math.PI * 0, 1.5);
+  mapBoard(y, polar(pad, -1.22, 13.4, pad.y), -1.22 + Math.PI, 1.5);
+  // Down in the valley.
+  const down = (x, z, ways) => signpost(y, vec(x, heightAt(x, z), z), ways.map(([text, X, Z]) => [text, Math.atan2(Z - z, X - x)]));
+  down(33.9, 91.2, [['Highbough', 32.7, 96], ['Silverveil Falls', 31, 77], ['The Rootwell', 36.2, 99], ['Listening Stones', 31, 77]]);
+  down(25.6, 46.4, [['Highbough', 31, 77], ['Silverveil Falls', 43, 36], ['Elder Tree', 43, 36], ['Listening Stones', 10, 18], ['The Rootwell', 21, 57]]);
+  down(56.6, 10.6, [['Elder Tree', 70, 15], ['Silverveil Falls', 58, -44], ['Highbough', 43, 36]]);
+  down(60.2, -29.6, [['Winding Tree', 79, -34], ['Silverveil Falls', 60, -88], ['Highbough', 54, 8]]);
+  down(62.3, -97.6, [['Silverveil Falls', 52, -113], ['Gloamcap Hollow', 73, -98], ['Highbough', 58, -44]]);
+  down(-35.5, -2.4, [['Listening Stones', -62, -24], ['Field of Wishes', -68, 6], ['Highbough', -8, 9]]);
+  down(-94.4, -40.4, [['Field of Wishes', -125, -26], ['Lantern Bridge', -62, -24]]);
+  down(-30.5, 52.6, [['The Rootwell', -35, 69.5], ['Highbough', -6, 60]]);
 }
 
 const farYards = [], later = {};

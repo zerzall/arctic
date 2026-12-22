@@ -9,6 +9,9 @@ import { SUN, patch, time, byHour } from './shading.js';
 import { slack } from './light.js';
 import { PLACES, clamp, heightAt, mix, noise, smooth } from './world.js';
 import { LIBRARY, OLD } from './old.js';
+import { deepFolk } from './mountain.js';
+import { beatAt, voiceAt } from './song.js';
+import { posts } from './cafes.js';
 
 export const FACES = ['osk', 'maren', 'dorrin', 'sefa', 'teo', 'ilva']; // in the order one meets them
 const FABRICS = ['shirt', 'trousers', 'tunic', 'cape', 'belt', 'trim', 'boot', 'sole'];
@@ -28,6 +31,17 @@ const CLOTHES = {
   pela: wear('#d8ccb0', '#4c4a44', '#9a4a2c', '#9a4a2c', '#4a2f1f', '#e2bf74', '#5a3d28', '#1d1612', '#7a5a3a'),
   corin: wear('#d3c8ac', '#454238', '#4f6350', '#36485a', '#3f2a1c', '#d2b67a', '#453124', '#191411', '#8a7a66'),
   juno: wear('#d9ceb2', '#4b4338', '#3f5c78', '#8d3f45', '#53351f', '#dcc08a', '#54392a', '#1b1512', '#3a261a'),
+  marisol: wear('#e6d3b0', '#4a2a2a', '#a3202f', '#c98d38', '#6b3f22', '#f0cf7e', '#5a2a24', '#1f1712', '#2a1712'),
+  tarn: wear('#c9bb98', '#3f3a44', '#2c5a5c', '#7a3a24', '#3f2a1c', '#d8b46a', '#453124', '#191411', '#6a5a48'),
+  beck: wear('#d0c09a', '#4a4038', '#8a5a1e', '#8a5a1e', '#5b3a22', '#dca85a', '#4d3523', '#1a1410', '#1c1512'),
+  hollis: wear('#d9d0bc', '#38343a', '#4a2f3c', '#4a2f3c', '#2f1f18', '#c9a35e', '#3a2a20', '#1b1512', '#4a3424'),
+  ansa: wear('#e0d2b2', '#4c4a44', '#35616a', '#b5682c', '#4a2f1f', '#e2bf74', '#5a3d28', '#1d1612', '#5a3524'),
+  dov: wear('#cdbd98', '#464a42', '#5a6f3c', '#5a6f3c', '#5b2f2a', '#dcc08a', '#583a26', '#1c1511', '#33241a'),
+  rill: wear('#c8c0ac', '#4c4337', '#7a2f3a', '#7a2f3a', '#5b3a22', '#c08a45', '#4d3523', '#1a1410', '#3a2a20'),
+  edda: wear('#dcd0b4', '#4a4740', '#5b4a7c', '#c8a04a', '#4a2f1f', '#e8d090', '#5a3d28', '#1d1612', '#8a6a44'),
+  joss: wear('#d8cba8', '#3f4650', '#2a6f78', '#2a6f78', '#5b2f2a', '#f0dcae', '#4a3a2c', '#1c1511', '#4a2c1c'),
+  mira: wear('#e2d5b6', '#5d4b3a', '#c0762c', '#2f5f6b', '#6b3f22', '#f0d08a', '#6a4a30', '#1f1712', '#6a4428'),
+  tolly: wear('#cbb890', '#4e4236', '#3f6a4a', '#8a4a2a', '#53351f', '#dcae58', '#54392a', '#1b1512', '#5a4632'),
   isa: wear('#d9cdb4', '#54483b', '#a8502f', '#3e6f69', '#50321f', '#ead3a0', '#5e4029', '#1c1511', '#3a2a1e'),
 };
 
@@ -65,7 +79,7 @@ function route(...stops) {
   return points;
 }
 
-const REST = { stand: {}, sit: { sit: 1, L: [30, 9, 46, 1], R: [26, 11, 50, 1] }, rail: { bow: 17, L: [56, 14, 34, 1], R: [52, 16, 40, 1] }, tend: { bow: 25 }, read: { sit: 1, floor: 1, bow: 13, L: [27, 5, 52, 1], R: [27, 5, 52, 1] }, serve: { L: [22, 10, 62, 1], R: [20, 12, 66, 1] } };
+const REST = { stand: {}, sit: { sit: 1, L: [30, 9, 46, 1], R: [26, 11, 50, 1] }, rail: { bow: 17, L: [56, 14, 34, 1], R: [52, 16, 40, 1] }, tend: { bow: 25 }, read: { sit: 1, floor: 1, bow: 13, L: [27, 5, 52, 1], R: [27, 5, 52, 1] }, watch: { sit: 1, L: [26, 7, 44, 1], R: [24, 9, 46, 1] }, harp: { sit: 1, L: [62, 6, 40, 1], R: [58, -14, 52, 1] }, drums: { sit: 1, bow: 6, L: [34, 12, 62, 1], R: [34, 12, 62, 1] }, lute: { sit: 1, L: [44, 34, 74, 1], R: [16, 24, 92, 1] }, sing: { L: [20, 14, 50, 1], R: [24, 14, 60, 1] }, serve: { L: [22, 10, 62, 1], R: [20, 12, 66, 1] } };
 
 /** Those who sit and read in the mosque. Only one looks up to greet whoever comes in. */
 const readers = () => [['Yusuf', 'osk', 'yusuf'], ['Karim', 'dorrin', 'karim', ['Peace be upon you. Come in, there is always room.', 'Listen a while, if you like. The words carry well under the dome.', 'The Lantern Gate is never shut. That was the first thing we agreed on.']], ['Idris', 'teo', 'idris'], ['Amina', 'maren', 'amina']]
@@ -200,7 +214,7 @@ export function addScarf(her) {
 
 /** Everyone, in the order that matters: phones leave the last ones out. */
 function cast() {
-  const { pad, garden, loft, stair, hearth } = TREES;
+  const { pad, garden, loft, stair, hearth, hall } = TREES;
   const fire = polar(hearth, 3.5, 7.3), stool = b => ({ x: fire.x + Math.cos(b) * 1.75, z: fire.z + Math.sin(b) * 1.75 });
   const table = polar(loft, 3.62, 8.1), seat = b => ({ x: table.x + Math.cos(b) * 1.15, z: table.z + Math.sin(b) * 1.15 });
   const at = (tree, spot, face, does) => ({ ...spot, y: tree.y, yaw: typeof face === 'number' ? face : facing(spot, face), does });
@@ -244,6 +258,17 @@ function cast() {
       'If you hear bells at night, that is only the pods opening.',
       'You came from beyond the rings? What is it like, having a horizon?',
       'Hold a feather to the hole in the trunk, two floors up. It falls the wrong way.'] },
+    { name: 'Fenna', body: 'maren', look: 'ansa', ...posts['The Mossy Cup'], does: 'serve', lines: [
+      'First cup is free if you have never fallen off anything.',
+      'The green one? Cloud milk. Do not ask where the clouds are kept.',
+      'Up the steps is the town hall. The map on the table shows every place there is, nearly.'] },
+    { name: 'Odo', body: 'osk', look: 'rill', ...posts.hall0, does: 'sit', lines: [
+      'I sit here because every bridge in town goes past this table.',
+      'Have you been into the mountain yet? Take the bridge from the garden deck. Follow the music.'] },
+    { name: 'Alder', body: 'dorrin', look: 'corin', x: hall.x + 0.9, y: hall.y + 0.36, z: hall.z - 2.7, yaw: -0.3, does: 'stand', lines: [
+      'Welcome to the town hall. If you have a complaint, there is a bench for it.',
+      'We drew the map together. Everybody added the place they liked best.',
+      'The bell rings when somebody comes home. We rang it for you.'] },
     { name: 'Wren', body: 'sefa', look: 'wren', does: 'walk', path: route(['garden', 5.0], ['loft', 1.9]), lines: [
       'Mind the third board. It complains.',
       'You are the one from the ship. The whole town heard you coming.'] },
@@ -263,6 +288,11 @@ function cast() {
       'Shh. They are just about to find the island.',
       'It says there is a tree by the falls that you can climb from the inside.',
       'This map shows a room under the library. There is no stair on it, though.'] },
+    { name: 'Pim', body: 'teo', look: 'tolly', ...posts['The Landing Cup'], does: 'serve', lines: [
+      'You look like someone who has just landed. Black root, then.',
+      'Read the posts. Every one of them points true, apart from the one my cousin made.'] },
+    { name: 'Sorrel', body: 'ilva', look: 'mira', ...posts.hall3, does: 'sit', lines: [
+      'I like it when the bell moves and does not ring.'] },
     { name: 'Bram', body: 'osk', look: 'bram', ...at(loft, polar(loft, 1.75, 9.35), outward(1.75), 'rail'), lines: [
       'Best view in Highbough. Do not tell the others.',
       'My daughter wants to fly now. That is your fault, I think.'] },
@@ -490,7 +520,7 @@ const MANNER = { maren: { width: 0.7, hips: 0.9 }, osk: { width: 0.95, hips: 0.5
 /** Nobody is there at first; `join` brings in everyone who shares a body, once that has been fetched. */
 export function addPeople(scene, tex, quality) {
   const people = [], v = new THREE.Vector3(), still = new THREE.Vector3();
-  const all = [...cast().slice(0, quality.people), ...readers()].map((who, i) => ({ ...who, i }));
+  const all = [...cast().slice(0, quality.people), ...deepFolk.slice(0, quality.deep), ...readers()].map((who, i) => ({ ...who, i }));
   const join = async (name, body, prepare) => {
    const come = [];
    const here = all.filter(who => who.body === name), models = here.map(() => SkeletonUtils.clone(body.scene)); // all copied before any is dressed
@@ -505,7 +535,7 @@ export function addPeople(scene, tex, quality) {
     come.push(p);
    });
    for (const p of come) await prepare(p.puppet.group);
-   for (const p of come) { p.puppet.group.position.copy(p.at); scene.add(p.puppet.group); people.push(p); }
+   for (const p of come) { p.puppet.group.position.copy(p.at); p.puppet.group.userData.stay = true; scene.add(p.puppet.group); people.push(p); }
    people.sort((a, b) => a.i - b.i);
   };
 
@@ -514,6 +544,7 @@ export function addPeople(scene, tex, quality) {
     p.words = talking ? Math.max(0, p.words - dt) : 0;
     const t = time.value + p.i * 3.7, reads = p.does === 'read' && !talking, says = p.words > 0 || reads, pause = smooth(-0.75, -0.45, Math.sin(t * 1.9) + 0.25 * Math.sin(t * 5.3));
     const beat = says ? pause * Math.max(0, Math.sin(t * 15 + 2 * Math.sin(t * 3.1))) * (0.65 + 0.35 * Math.sin(t * 2.3)) : 0;
+    if (p.does === 'sing') { const v = voiceAt(time.value); for (const [n, w] of [[0, v * (0.34 + 0.12 * Math.sin(t * 2.1))], [1, 0.3], [2, v * 0.3 * Math.max(0, Math.sin(t * 1.7))], [3, 0.25 + 0.3 * v]]) p.look[n] += (w - p.look[n]) * (1 - Math.exp(-14 * dt)); return; }
     const want = [beat * (reads ? 0.14 : 0.32), attentive ? (says ? 0.12 : 0.4) : 0.08, says ? pause * 0.45 * Math.max(0, Math.sin(t * 6.1 + 1)) : 0,
       says ? 0.5 * smooth(0.2, 1, Math.sin(t * 1.3) * Math.sin(t * 0.7 + 1)) : attentive ? 0.18 : 0];
     for (let n = 0; n < 4; n++) p.look[n] += (want[n] - p.look[n]) * (1 - Math.exp(-(n === 0 || n === 2 ? 26 : 4) * dt));
@@ -529,7 +560,16 @@ export function addPeople(scene, tex, quality) {
       if (p.does === 'tend' && !talking) { // hands among the leaves
         const s = side === 'L' ? 0 : 2.1;
         want = [54 + Math.sin(t * 1.3 + s) * 10, 9 + Math.sin(t * 0.9 + s) * 5, 32 + Math.sin(t * 1.7 + s) * 14, 1];
-      } else if (p.does === 'serve') want = [want[0] + Math.sin(t * 0.5) * 3, want[1], want[2], 1]; // hands on the counter
+      } else if (p.does === 'sing') { // the hands go where the tune goes
+        const v = voiceAt(time.value), s = side === 'L' ? 0 : 1.7, w = 0.5 + 0.5 * Math.sin(t * 0.55 + s), high = 0.5 + 0.5 * Math.sin(t * 0.31 + s * 2);
+        want = [30 + 34 * w * v + 12 * high, 14 + 26 * w * (0.4 + 0.6 * v), 62 - 22 * w * v, 1];
+      } else if (p.does === 'drums') { // low skin on one, high skin on three
+        const b = beatAt(time.value), hit = (side === 'R' ? [0, 4, 5, 8] : [2, 6, 10]).reduce((m, h) => Math.max(m, Math.exp(-((b - h) ** 2) * 9)), 0);
+        want = [50 - hit * 17, side === 'L' ? 8 : 12, 74 - hit * 30, 1];
+      } else if (p.does === 'harp') { const s = side === 'L' ? 0 : 2; want = [want[0] + 8 * Math.sin(t * 1.7 + s) + 3 * Math.sin(t * 10.8 + s), want[1], want[2] + 6 * Math.sin(t * 1.3 + s * 2), 1]; }
+      else if (p.does === 'lute') { const b = beatAt(time.value); want = side === 'R' ? [want[0], want[1], want[2] + 7 * Math.sin(b * Math.PI), 1] : [want[0] + 3 * Math.sin(t * 0.8), want[1] + 4 * Math.sin(t * 0.57), want[2], 1]; }
+      else if (p.does === 'watch' && Math.sin(t * 0.13 + p.i) > 0.55) { const b = beatAt(time.value), clap = Math.max(0, Math.cos((b - 2) * Math.PI / 2)) ** 3; want = [46, side === 'L' ? -6 - 9 * clap + 8 : -6 - 9 * clap + 8, 78, 1]; } // now and then, along with the drums
+      else if (p.does === 'serve') want = [want[0] + Math.sin(t * 0.5) * 3, want[1], want[2], 1]; // hands on the counter
       if (talking && p.does !== 'walk') { // hands that help the words along
         const beat = smooth(-0.3, 0.8, Math.sin(t * (side === 'L' ? 1.9 : 2.5) + (side === 'L' ? 0 : 1.4))) * p.talk;
         want = [mix(want[0], 26, beat), mix(want[1], 16, beat), mix(want[2], 74 + Math.sin(t * 4) * 7, beat), Math.max(want[3], beat)];
