@@ -39,3 +39,20 @@ export const LOG = { name: 'The Fallen Giant', x: -126, z: -3, a: 1.5, half: 13.
 
 /** How far a spot is outside the floor of the nearest hollow; less than nothing inside. */
 export const hollowGap = (x, z) => Math.min(...Object.values(OLD).map(t => Math.hypot(x - t.x, z - t.z) - t.room));
+
+/** The way up inside the loft tree of the town: from its topmost floor through the heart of the wood, past a hidden room, and out above the clouds. */
+export const RISE = {
+  x: 88, z: 88, foot: 56.4, mid: 150, tip: 381, top: 410, // heights of the floor it begins on, of the room, of the trunk's end and of the nest
+  hole: 2.2, step: 1.75, // how wide the light is, and how near its middle one has to come to be lifted
+  room: 4.3, den: 5.3, nest: 7.6, riding: false,
+  door: door(0.98, 1.25, 3.7), north: -1.51, // which way one looks out at the top
+};
+/** How wide the hollow is at a height. */
+RISE.wide = y => {
+  const { foot, mid, tip, top, room, den } = RISE, ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const shaft = 3.15 - 0.75 * ease(foot, tip, y) + 0.5 * ease(tip + 4, top, y);
+  if (y < foot + 9) return room + (shaft - room) * ease(foot + 3.6, foot + 8.5, y);
+  if (y >= mid - 0.05 && y < mid + 9) return den + (shaft - den) * ease(mid + 3.2, mid + 8, y);
+  return shaft;
+};
+RISE.tree = { name: 'The Breathing Hollow', x: RISE.x, z: RISE.z, r: 10, level: RISE.foot, room: RISE.room, dome: 9, seed: 65, doors: [RISE.door], tip: RISE.tip };

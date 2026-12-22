@@ -1,5 +1,5 @@
 // Walking and looking about inside the old trees: what is wood, what is hollow, and boxes such as bookcases.
-import { LIBRARY, LOG, OLD, WIND } from './old.js';
+import { LIBRARY, LOG, OLD, RISE, WIND } from './old.js';
 
 /** The hollows of every old tree: a round room, with openings that lead out through the wood. */
 const rooms = Object.values(OLD).flatMap(t => {
@@ -8,6 +8,12 @@ const rooms = Object.values(OLD).flatMap(t => {
   if (t === OLD.library) out.push({ t, low: LIBRARY.y - LIBRARY.secret.deep - 1, high: LIBRARY.y + LIBRARY.top, r: LIBRARY.walk, seen: LIBRARY.r, doors: LIBRARY.doors.map(at), hall: true });
   return out;
 });
+{ // the way up in the loft tree: its first room, the shaft, the painted room, the shaft again
+  const t = RISE.tree, { foot, mid, tip, room, den, wide } = RISE;
+  rooms.push({ t, low: foot - 1, high: foot + 4.5, r: room, open: true, doors: [{ ...RISE.door, dx: Math.cos(RISE.door.a), dz: Math.sin(RISE.door.a), y: foot }] },
+    { t, low: foot + 4.5, high: mid - 0.1, r: 3, wide, open: true, doors: [] }, { t, low: mid - 0.1, high: mid + 4, r: den, open: true, doors: [] }, { t, low: mid + 4, high: tip, r: 2.8, wide, open: true, doors: [] });
+}
+const woods = [...Object.values(OLD), RISE.tree];
 const roomAt = (x, z, y) => rooms.find(q => y > q.low && y < q.high && Math.hypot(x - q.t.x, z - q.t.z) < q.t.r * 1.6);
 /** How far the bark is from the middle of a tree; the forest fills this in when it has grown. */
 const bark = (t, x, z, y) => (t.skin ? t.skin(Math.atan2(z - t.z, x - t.x), y) : t.r);
@@ -35,8 +41,9 @@ export function keepHollow(x, z, y, girth) {
 
 /** True where the camera would be in the wood of an old tree. */
 export function inWood(x, y, z) {
-  for (const t of Object.values(OLD)) {
+  for (const t of woods) {
     const ox = x - t.x, oz = z - t.z, d = Math.hypot(ox, oz);
+    if (y > t.tip) { if (y < RISE.top - 0.4 && d < 4 && d > RISE.wide(y) - 0.35) return true; continue; }
     if (d > t.r * 1.5 || d > bark(t, x, z, y) + 0.12) continue;
     const q = rooms.find(r => r.t === t && y > r.low && y < r.high);
     if (!q) return true;
@@ -45,6 +52,7 @@ export function inWood(x, y, z) {
       if (on > 0 && side < wide && up > -0.5 && up < o.spring + Math.sqrt(Math.max(0, 1 - (side / wide) ** 2)) * (o.tall - o.spring) - 0.2) return false;
     }
     if (q.hall && y < LIBRARY.y - 0.1) return hidden(ox, oz, d);
+    if (q.open) return d > (q.wide ? q.wide(y) : q.r) - 0.3;
     return d > (q.seen || q.r) - 0.3 || (d > q.r * 0.5 && y > q.high - 1.5);
   }
   const c = Math.cos(LOG.a), s = Math.sin(LOG.a), on = (x - LOG.x) * c + (z - LOG.z) * s, side = Math.hypot((z - LOG.z) * c - (x - LOG.x) * s, y - LOG.level - LOG.in + LOG.sunk);
@@ -82,4 +90,4 @@ export const boxed = (x, y, z) => boxes.some(b => inBox(b, x, z, y, 0.08));
   const c = Math.cos(LOG.a), s = Math.sin(LOG.a), mid = 2.75;
   for (const k of [-1, 1]) addBox(LOG.x - s * mid * k, LOG.z + c * mid * k, LOG.half, 0.85, LOG.a, -5, LOG.level + 3.6);
 }
-export { LIBRARY, LOG, OLD, WIND };
+export { LIBRARY, LOG, OLD, RISE, WIND };

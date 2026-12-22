@@ -181,6 +181,32 @@ export function createAudio() {
       s.connect(f).connect(g).connect(master);
       s.start(now, rnd() * 2.5, length + 0.02);
     },
+    /** One of a row of soft bells, for being lifted or let down. */
+    lift(k, up) {
+      if (!ctx || quiet) return;
+      const row = [50, 57, 62, 64, 69, 74, 76, 81, 86, 88, 93], n = row[up > 0 ? Math.min(k >> 1, 5) + (k * 3) % 6 : Math.max(0, 5 - (k >> 1)) + (k * 3) % 6];
+      tone(n, ctx.currentTime + 0.02, 2.6, 0.055, 'sine', 0.05);
+      tone(n + 12.04, ctx.currentTime + 0.05, 1.4, 0.016, 'triangle', 0.08);
+    },
+    /** Something very large, a long way off. */
+    song() {
+      if (!ctx || quiet) return;
+      const t = ctx.currentTime + 0.1, f = 82 + rnd() * 30;
+      for (const [k, level] of [[1, 0.13], [2.01, 0.05], [3.02, 0.018]]) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.setValueAtTime(f * k, t);
+        o.frequency.linearRampToValueAtTime(f * k * 1.5, t + 1.5);
+        o.frequency.linearRampToValueAtTime(f * k * 1.33, t + 2.6);
+        o.frequency.linearRampToValueAtTime(f * k * 0.75, t + 4.6);
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(level, t + 0.9);
+        g.gain.setValueAtTime(level, t + 2.8);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 5);
+        o.connect(g).connect(bells);
+        o.start(t);
+        o.stop(t + 5.1);
+      }
+    },
     creak() { if (ctx && !quiet) for (const at of [0, 0.35, 0.8]) creak(ctx.currentTime + at); },
     chime() {
       if (!ctx || quiet) return;

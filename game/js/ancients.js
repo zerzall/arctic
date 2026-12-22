@@ -15,7 +15,7 @@ const WOOD = [1.2, 0.95, 0.7], DARK = [0.62, 0.48, 0.36], PALE = [1.6, 1.3, 0.96
 const polar = (t, a, r, y) => vec(t.x + Math.cos(a) * r, y, t.z + Math.sin(a) * r);
 
 /** A cluster of crystals growing out of something, along `up`. */
-function crystals(nook, at, up, size, colour, n = 7) {
+export function crystals(nook, at, up, size, colour, n = 7) {
   const { rnd } = nook, q = new THREE.Quaternion().setFromUnitVectors(vec(0, 1, 0), up.clone().normalize());
   for (let k = 0; k < n; k++) {
     const lean = k ? 0.25 + rnd() * 0.65 : 0.05, a = k * 2.4 + rnd(), long = size * (k ? 0.35 + rnd() * 0.55 : 1), wide = long * (0.13 + rnd() * 0.05), dir = vec(Math.sin(a) * Math.sin(lean), Math.cos(lean), Math.cos(a) * Math.sin(lean)).applyQuaternion(q);
@@ -31,7 +31,7 @@ function crystals(nook, at, up, size, colour, n = 7) {
   nook.shine(at.clone().addScaledVector(up, size * 0.6), size * 0.8, colour);
 }
 /** A mushroom that glows below its cap. */
-function mushroom(nook, at, size, colour, lean = 0) {
+export function mushroom(nook, at, size, colour, lean = 0) {
   const m = new THREE.Matrix4().makeRotationZ(lean).setPosition(at), was = nook.glow.at.clone();
   for (const k of ['glow', 'stone']) nook[k].at.multiply(m);
   nook.glow.lathe([[0.1, 0], [0.065, 0.4], [0.075, 0.92]].map(([r, h]) => [r * size, h * size]), 7, colour.map(c => c * 0.3), { shade: h => 0.4 + h / size });
@@ -40,7 +40,7 @@ function mushroom(nook, at, size, colour, lean = 0) {
   for (const k of ['glow', 'stone']) nook[k].at.copy(was);
 }
 /** Shelves of fungus on a wall; `out` points away from the wood. */
-function shelf(nook, at, out, size, colour) {
+export function shelf(nook, at, out, size, colour) {
   const flat = vec(out.x, 0, out.z).normalize(), m = new THREE.Matrix4().makeRotationY(Math.atan2(flat.x, flat.z)), was = nook.glow.at.clone(), { rnd } = nook;
   for (let k = 0; k < 3; k++) {
     const s = size * (1 - k * 0.22) * (0.8 + rnd() * 0.4), p = at.clone().add(vec((rnd() - 0.5) * size * flat.z, k * size * 0.55, -(rnd() - 0.5) * size * flat.x)).addScaledVector(flat, -size * 0.18);

@@ -1,7 +1,7 @@
 // The treetop town as plain numbers: where its decks, bridges and ramp are, and
 // what is underfoot at any height. town.js builds what this file describes.
 import { heightAt, mix } from './world.js';
-import { LIBRARY, OLD, WIND } from './old.js';
+import { LIBRARY, OLD, RISE, WIND } from './old.js';
 
 const TAU = Math.PI * 2;
 export const WIDER = 5.4;        // everything on the decks was laid out for thinner trunks; this moves it outward
@@ -227,6 +227,11 @@ surfaces.push({
     return null;
   } });
 }
+
+// Round the light that lifts: the painted room and the nest. While she is carried there is no floor in the middle.
+for (const [y, r, rail] of [[RISE.mid, RISE.den, 0], [RISE.top, RISE.nest - 0.35, 1]]) surfaces.push({
+  x: RISE.x, z: RISE.z, r, at: (dx, dz, inset) => { const d = Math.hypot(dx, dz); return d > r - inset * rail || (RISE.riding && d < RISE.hole + 0.25) ? null : y; },
+});
 
 /** The highest deck at this spot that is not above `y`; -Infinity if there is none. */
 export function deckAt(x, z, y = Infinity, inset = 0) {

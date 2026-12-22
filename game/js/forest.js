@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, slopeAt, smooth, solidsNear, trailAt } from './world.js';
-import { LIBRARY, LOG, OLD } from './old.js';
+import { LIBRARY, LOG, OLD, RISE } from './old.js';
 import { HOUSES, TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
 import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, byHour, patch, time } from './shading.js';
 import { barkShade, leafShade } from './light.js';
@@ -180,8 +180,9 @@ class Leaves {
   }
 }
 
+const tenth = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
 /** Everything green on a great tree: plates of branches, vines that hang from them, ivy on the trunk. */
-function crownOf(tree, cards, seed, { ivy = true, kind = 2, deep = 1, lite = false } = {}) {
+function crownOf(tree, cards, seed, { ivy = true, kind = 2, deep = 1, lite = false, clear } = {}) {
   const rnd = random(seed), out = new Leaves(), up = vec(0, 1, 0);
   const u = vec(), w = vec(), p = vec(), n = vec(), o = vec(), side = vec();
   for (const { at, size, dir } of tree.clumps) {
@@ -196,6 +197,7 @@ function crownOf(tree, cards, seed, { ivy = true, kind = 2, deep = 1, lite = fal
       if (lite && c % 2) continue; // half the cards, each a little larger
       p.copy(at).addScaledVector(o, size * far * 0.55).addScaledVector(up, size * lift);
       const high = clamp(0.5 + lift * 1.3), foot = p.clone();
+      if (clear && tenth.some(i => tenth.some(j => clear(p.copy(foot).addScaledVector(u, (i * 2 - 1) * half).addScaledVector(w, j * long))))) continue;
       for (const [sx, sy] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
         p.copy(foot).addScaledVector(u, (sx - 0.5) * 2 * half).addScaledVector(w, sy * long);
         n.copy(p).sub(at).multiplyScalar(0.8 / size).addScaledVector(up, 0.75).normalize();
@@ -209,6 +211,7 @@ function crownOf(tree, cards, seed, { ivy = true, kind = 2, deep = 1, lite = fal
     for (const turn of [a, a + 1.4]) {
       const base = out.count, sx0 = rnd() < 0.5 ? 0 : 1;
       u.set(Math.cos(turn), 0, Math.sin(turn));
+      if (clear && tenth.some(i => tenth.some(j => clear(p.copy(at).addScaledVector(u, (i - 0.5) * wide).addScaledVector(up, 0.2 - long * j))))) continue;
       for (let j = 0; j <= 2; j++) for (const s of [0, 1]) {
         p.copy(at).addScaledVector(u, (s - 0.5) * wide).addScaledVector(up, 0.2 - long * j / 2);
         out.point(p, n.set(-u.z * 0.5, 0.8, u.x * 0.5).normalize(), 3, s ? 1 - sx0 : sx0, j / 2, j * 0.9, 0.75);
@@ -257,12 +260,12 @@ export function foliage(clumps, cards, seed, kind = 0) {
 }
 
 /** GLSL: is this spot inside one of a tree's openings? `cuts` are openings as in old.js, `foot` the height they count from. */
-export function cutting(cuts) {
+export function cutting(cuts, cores) {
   const n = cuts.length;
   return {
     uniforms: { uCutA: { value: cuts.map(o => new THREE.Vector4(Math.cos(o.a), Math.sin(o.a), o.half, o.spring)) }, uCutB: { value: cuts.map(o => new THREE.Vector2(o.foot, o.tall)) }, uCutAt: { value: new THREE.Vector2(cuts[0].x, cuts[0].z) } },
     glsl: `uniform vec4 uCutA[${n}]; uniform vec2 uCutB[${n}], uCutAt;
-      bool cutAway(vec3 at){ vec2 p = at.xz - uCutAt;
+      bool cutAway(vec3 at){ vec2 p = at.xz - uCutAt;${(cores || []).map(([r, low, high]) => ` if (at.y > ${low.toFixed(1)} && at.y < ${high.toFixed(1)} && dot(p, p) < ${(r * r).toFixed(2)}) return true;`).join('')}
         for (int i = 0; i < ${n}; i++) { vec4 o = uCutA[i]; float on = dot(p, o.xy), side = abs(p.y * o.x - p.x * o.y) / o.z, up = at.y - uCutB[i].x;
           if (on > 0. && side < 1. && up > -3. && up < o.w + sqrt(1. - side * side) * (uCutB[i].y - o.w) && (up > -.02 || uCutB[i].x < 8.)) return true; }
         return false; }`,
@@ -271,10 +274,10 @@ export function cutting(cuts) {
 /** Every opening of an old tree, those of the library included. */
 export const cutsOf = t => [...t.doors, ...(t === OLD.library ? [...LIBRARY.doors, ...LIBRARY.windows] : [])].map(o => ({ ...o, x: t.x, z: t.z, foot: t.level + o.up }));
 
-export function barkMaterial(tex, deep = true, cuts) {
-  const cut = cuts && cutting(cuts);
+export function barkMaterial(tex, deep = true, cuts, cores) {
+  const cut = cuts && cutting(cuts, cores);
   return patch(new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.bark_n, normalScale: new THREE.Vector2(1.7, 1.7), roughness: 0.92 }),
-    cut ? `bark-cut-${cuts.length}` : 'bark', shader => {
+    cut ? `bark-cut-${cuts.length}${cores ? '-core' : ''}` : 'bark', shader => {
       shader.uniforms.uHeights = ground.heights;
       if (cut) Object.assign(shader.uniforms, cut.uniforms);
       shader.vertexShader = shader.vertexShader
@@ -443,13 +446,15 @@ export function addForest(scene, tex, quality) {
   // The five great trees of the town, then giants that frame the paths, then the rest of the wood.
   const town = homes.map(() => []);
   const stumps = [];
+  let riser;
   Object.values(TREES).filter(t => !t.old).forEach((t, i) => {
     const at = { x: t.x, y: heightAt(t.x, t.z) - 0.6, z: t.z, ry: 1.3 + i * 1.9, s: 1, colour: tint() };
     if (t.stump) stumps.push({ ...at, sy: (t.y - at.y - 0.12) / cut, colour: undefined });
+    else if (t === TREES.loft) riser = at; // hollow, see rise.js
     else town[i % 2].push(at);
     placed.push({ x: t.x, z: t.z, gap: 18 });
     addSolid(t.x, t.z, TRUNK.r * 1.36, -Infinity, 9);
-    addSolid(t.x, t.z, trunkRadius(t.y) + 0.2, 9, t.stump ? t.y - 1 : Infinity);
+    addSolid(t.x, t.z, trunkRadius(t.y) + 0.2, 9, t.stump ? t.y - 1 : t === TREES.loft ? RISE.foot - 1.4 : Infinity);
   });
   const chosen = [[102, 54, 0.95], [-26, 20, 0.9], [14, -8, 0.8], [4, 48, 0.72]];
   /** Where the old trees, the newer paths and places want room: what was to stand there is left out, and nothing else moves. */
@@ -497,6 +502,13 @@ export function addForest(scene, tex, quality) {
     scatter(scene, tree.trunk, bark, bare(town[i]), { ...dark, cell: 60 });
     scatter(scene, crownOf(tree, Math.ceil(cards * 1.25), 81 + i), leaves, town[i], { ...big, shade, cell: 60 });
   });
+  { // the one with the way up inside: the same tree, with an opening, a hollow heart, and no leaves across it or in the nest on top
+    const at = riser, tree = homes[0], { mid, top, foot, hole, nest } = RISE, c = Math.cos(at.ry), s = Math.sin(at.ry);
+    RISE.tree.skin = (a, y) => { const p = tree.on(a + at.ry, Math.max(0, y - at.y)); return Math.hypot(p.x, p.z); };
+    const material = barkMaterial(tex, sides > 40, cutsOf(RISE.tree), [[2.75, foot + 5, mid + 5], [RISE.den - 0.1, mid - 0.1, mid + 3.4], [2.35, mid + 5, top], [RISE.room - 0.1, foot - 0.3, foot + 4]]);
+    scatter(scene, tree.trunk, material, bare([at]), dark);
+    scatter(scene, crownOf(tree, Math.ceil(cards * 1.25), 81, { clear: p => { const y = p.y + at.y, d = Math.hypot(p.x, p.z); return (y > 60 && d < hole + 1.4) || (Math.abs(y - mid - 4) < 9 && d < 6.2) || (y > top - 9 && d < nest + 3) || (y > top - 3 && d < 26 && p.z * c - p.x * s < 2); } }), leaves, [at], { ...big, shade });
+  }
   for (const [tree, at, n] of [...stumps.map(at => [stump, at, 1]), [elder, elderAt, Math.ceil(cards * 1.4)]]) {
     scatter(scene, tree.trunk, bark, [at], dark);
     scatter(scene, crownOf(tree, n, 99), leaves, [{ ...at, colour: at === elderAt ? new THREE.Color(1.1, 0.98, 0.66) : tint() }], { ...big, shade });
@@ -512,7 +524,7 @@ export function addForest(scene, tex, quality) {
     scatter(scene, crownOf(tree, Math.ceil(cards * 1.2), t.seed + 40), leaves, [{ ...at, colour: tint() }], { ...big, shade });
     addSolid(t.x, t.z, t.r * 1.25, -Infinity, -50); // nothing grows in it; walking about inside is in hollows.js
   }
-  addShelves(scene, rnd, [...sets.giants.flat().filter(t => pathAt(t.x, t.z) < 26).map(t => [giants[t.kind], t]), [elder, elderAt], ...town.flatMap((l, i) => l.map(t => [homes[i], t]))]);
+  addShelves(scene, rnd, [...sets.giants.flat().filter(t => pathAt(t.x, t.z) < 26).map(t => [giants[t.kind], t]), [elder, elderAt], [homes[0], riser], ...town.flatMap((l, i) => l.map(t => [homes[i], t]))]);
 
   // Undergrowth: leafy mounds that fill the ground between the trunks, some in autumn and plum colours.
   const mounds = [3, 8, 15, 27].map((seed, k) => {

@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLACES, addSolid, fbm, heightAt, mix, noise, pathAt, random, riverAt, smooth } from './world.js';
 import { NOISE_GLSL, SUN, dusk, patch, time } from './shading.js';
 import { lamps } from './forest.js';
-import { LIBRARY, LOG, OLD } from './old.js';
+import { LIBRARY, LOG, OLD, RISE } from './old.js';
 import { DECK, STEP, TREES, deckAt } from './decks.js';
 
 const TAU = Math.PI * 2;
@@ -380,6 +380,7 @@ function roamingLights(scene, count) {
       for (const o of lights) if (!best.includes(o.lamp)) o.next = spare.pop() || null;
     }
     for (const o of lights) {
+      if (o.lamp?.moves) o.l.position.copy(o.lamp);
       const leaving = o.next !== undefined && o.next !== o.lamp;
       const d = o.lamp ? o.lamp.distanceTo(at) : 99;
       const want = leaving || !o.lamp ? 0 : mix(2.2, 8, dusk.value) * Math.max(0, 1 - (d / 26) ** 2); // daylight drowns them
@@ -401,7 +402,8 @@ const in3 = (t, r, low, high) => at => at.y > low && at.y < high && Math.hypot(a
 for (const t of [OLD.way, OLD.cross, OLD.library]) FINDS.push({ name: t.name, near: in3(t, t.room + 1, -5, t.level + 3) });
 FINDS.push({ name: OLD.well.name, near: in3(OLD.well, 17, OLD.well.level + 14, 40) }, // from its balcony
   { name: 'The Great Library', near: in3(OLD.library, 14, LIBRARY.y - 0.5, 60) }, { name: 'The Quiet Room', near: in3(OLD.library, 6.5, LIBRARY.y - 6, LIBRARY.y - 3) },
-  { name: LOG.name, near: in3(LOG, 5, -5, 4) });
+  { name: LOG.name, near: in3(LOG, 5, -5, 4) },
+  { name: RISE.tree.name, near: in3(RISE, RISE.room, RISE.foot - 1, RISE.foot + 2) }, { name: 'The Painted Room', near: at => !RISE.riding && in3(RISE, 6, RISE.mid - 0.5, RISE.mid + 2)(at) }, { name: 'The Nest Above the Clouds', near: in3(RISE, 9, RISE.top - 0.5, RISE.top + 5) });
 
 export function addPlaces(scene, tex, quality) {
   addBridge(scene, tex);

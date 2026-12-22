@@ -15,6 +15,7 @@ import { DECK, RAIL, STEP, TREES, deckAt, houseAt, keepOut, layRamp, walled } fr
 import { boxed, inWood, keepHollow, keepOffBoxes } from './hollows.js';
 import { addAncients } from './ancients.js';
 import { addHalos } from './nook.js';
+import { addRise, createRide } from './rise.js';
 import { addLibrary } from './library.js';
 import { addTown, setOut } from './town.js';
 import { placeModel, roomLamps, showRooms } from './rooms.js';
@@ -109,7 +110,7 @@ async function start() {
   await stage('Building the town', 93);
   const town = addTown(scene, tex, models, forest, QUALITY);
   await stage('Opening the old trees', 94);
-  const ancients = addAncients(scene, tex, forest, QUALITY), library = addLibrary(scene, tex, forest, QUALITY);
+  const ancients = addAncients(scene, tex, forest, QUALITY), library = addLibrary(scene, tex, forest, QUALITY), rise = addRise(scene, tex, forest, QUALITY);
   for (const name of MODELS) for (const [things, where] of placeModel(name, models[name])) where.add(things);
   await stage('Planting', 94);
   addHalos(scene);
@@ -204,6 +205,8 @@ async function start() {
   let playing = false, closeUp = false, aside = 0.12, blend = 0, orbit = 0, scale = 1, fine = !phone;
   post.nooks(fine);
 
+  const ride = createRide(player, look);
+
   // -- the picture's size, lowered by itself on slower machines
   function resize() {
     const ratio = Math.min(devicePixelRatio || 1, QUALITY.ratio) * scale;
@@ -265,6 +268,7 @@ async function start() {
   }
   function walk(dt, input) {
     const p = player, forward = look.yaw;
+    if (ride.step(dt, input, audio.lift)) return 0;
     wish.set(Math.sin(forward) * input.y - Math.cos(forward) * input.x, 0, Math.cos(forward) * input.y + Math.sin(forward) * input.x);
     const push = Math.min(1, wish.length()), depth = Math.max(0, -heightAt(p.at.x, p.at.z)), wade = footing(p.at.x, p.at.z, p.at.y).wood ? 1 : 1 - clamp(depth / 0.9) * 0.6;
     // On a phone the stick goes from a stroll through a jog to a run; keys walk, or run with Shift.
@@ -367,7 +371,8 @@ async function start() {
     look.pitch = clamp(look.pitch + input.lookY, -0.5, 1.15);
     look.far = clamp(look.far + input.zoom, 1.7, 7.5);
     const tall = camera.aspect < 0.8;
-    smoothY.v += (player.at.y - smoothY.v) * (1 - Math.exp(-(player.grounded ? 12 : 7) * dt));
+    smoothY.v += (player.at.y - smoothY.v) * (1 - Math.exp(-(ride.on ? 40 : player.grounded ? 12 : 7) * dt));
+    if (ride.on && !input.lookX && !input.lookY) { look.yaw += 0.16 * dt; look.pitch += (0.16 - look.pitch) * (1 - Math.exp(-0.9 * dt)); } // turning slowly in the light
 
     target.set(player.at.x, smoothY.v + 1.42, player.at.z);
     const cp = Math.cos(look.pitch), dir = from.set(-Math.sin(look.yaw) * cp, Math.sin(look.pitch), -Math.cos(look.yaw) * cp);
@@ -514,6 +519,7 @@ async function start() {
     turnMirrors(dt, player.at);
     library.update(dt, player.at, playing ? audio.creak : null);
     ancients.update(dt, player.at);
+    rise.update(dt, player.at, ride.on, playing ? audio.song : null);
     grass.visible = meadow.visible = player.at.y - heightAt(player.at.x, player.at.z) < 9;
     her.head(head);
     crowd.update(dt, player.at, head, camera, playing && !closeUp ? speak : () => {});
@@ -530,12 +536,15 @@ async function start() {
     renderer.info.reset();
     showRooms(camera.position);
     ancients.show(camera.position);
+    rise.show(camera.position);
     library.show(camera.position);
     cullScatter(camera.position, fine ? 1 : 0.75, camera);
     // On a phone the shadows near by are drawn again every other picture: nobody can tell, and it saves a quarter of the work.
     sun.shadow.autoUpdate = !phone;
     if (phone && drawn++ % 2 === 0) sun.shadow.needsUpdate = true;
+    const hidden = rise.alone(scene, camera.position, her.group);
     post.render(scene, camera, 1 - smooth(0.02, 0.4, blend), mood);
+    if (hidden) for (const o of hidden) o.visible = true;
   }
   function frame(now) {
     const ms = now - last;
@@ -576,7 +585,7 @@ async function start() {
     }
   })();
   if (window.starboughTest) await met;
-  if (window.starboughTest) window.starboughTest({ THREE, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
+  if (window.starboughTest) window.starboughTest({ THREE, rise, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 

@@ -175,7 +175,8 @@ function cast() {
     { name: 'Teo', body: 'teo', ...at(loft, seat(0.4), table, 'sit'), lines: [
       'From up here you can count the storms on Oru. I am at eleven.',
       'If you hear bells at night, that is only the pods opening.',
-      'You came from beyond the rings? What is it like, having a horizon?'] },
+      'You came from beyond the rings? What is it like, having a horizon?',
+      'Hold a feather to the hole in the trunk, two floors up. It falls the wrong way.'] },
     { name: 'Wren', body: 'sefa', look: 'wren', does: 'walk', path: route(['garden', 5.0], ['loft', 1.9]), lines: [
       'Mind the third board. It complains.',
       'You are the one from the ship. The whole town heard you coming.'] },

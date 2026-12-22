@@ -80,6 +80,7 @@ function dome(env) {
 export function addSky(scene, renderer) {
   const sky = dome(false);
   sky.frustumCulled = false;
+  sky.userData.sky = true;
   sky.renderOrder = 0.9; // after everything solid, so that only what still shows of it is painted
   scene.add(sky);
   const room = new THREE.Scene();

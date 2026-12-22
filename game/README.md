@@ -6,7 +6,8 @@ in the giant trees of a 400 × 400 m valley, under a ringed planet. People live 
 to you. The town has second and third floors and seventeen furnished houses to walk into. The Great
 Library fills the thickest tree of all: aisles, two galleries, a balcony and a secret. Down in the
 valley, winding paths lead through hollow trees, a fallen giant, a wood of glowing mushrooms and a
-field of paper lanterns. There are sixteen places to find. It is evening when you arrive; the sun and moon button turns it to day and back.
+field of paper lanterns. High in the town, a hole in a trunk draws you in and lifts you through the tree,
+past a hidden room, to a nest above the clouds. There are nineteen places to find. It is evening when you arrive; the sun and moon button turns it to day and back.
 
 It is an original world with its own name, characters, places, look and music. It is
 separate from the PDF editor in the rest of this repository and shares no code with it.
