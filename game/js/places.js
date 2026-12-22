@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLACES, addSolid, fbm, heightAt, noise, pathAt, random, riverAt, smooth } from './world.js';
 import { NOISE_GLSL, SUN, patch, time } from './shading.js';
 import { lamps } from './forest.js';
-import { STEP, TREES, deckAt } from './decks.js';
+import { DECK, STEP, TREES, deckAt } from './decks.js';
 
 const TAU = Math.PI * 2;
 
@@ -387,7 +387,7 @@ function roamingLights(scene, count) {
 }
 
 const FINDS = Object.values(PLACES).map(p => ({ name: p.name, near: at => at.y < 14 && Math.hypot(at.x - p.x, at.z - p.z) < p.r }));
-FINDS.unshift({ name: 'Highbough', near: at => at.y > 13 && Math.hypot(at.x - TREES.pad.x, at.z - TREES.pad.z) > 11 && deckAt(at.x, at.z, at.y + 2) > 12 });
+FINDS.unshift({ name: 'Highbough', near: at => at.y > 13 && Math.hypot(at.x - TREES.pad.x, at.z - TREES.pad.z) > DECK + 0.6 && deckAt(at.x, at.z, at.y + 2) > 12 });
 
 export function addPlaces(scene, tex, quality) {
   addBridge(scene, tex);

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, slopeAt, smooth, solidsNear } from './world.js';
-import { TREES, TRUNK, crowdsTown } from './decks.js';
+import { TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
 import { NOISE_GLSL, SUN, SWAY_GLSL, patch, time } from './shading.js';
 import { barkShade, leafShade } from './light.js';
 import { scatter } from './scatter.js';
@@ -108,7 +108,7 @@ function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: 
 
   // Broken stubs of old boughs, low on the trunk.
   if (detail > 1 && cut === 1) for (let k = 0; k < 3; k++) {
-    const y = height * (0.16 + k * 0.07 + rnd() * 0.05), a = rnd() * TAU, foot = on(a, y, -0.4), long = r * (0.8 + rnd() * 1.3), g = girth(y / height) * 0.17;
+    const y = height * ((straight ? 0.27 : 0.16) + k * (straight ? 0.04 : 0.07) + rnd() * 0.04) /* clear of the town's decks */, a = rnd() * TAU, foot = on(a, y, -0.4), long = r * (0.8 + rnd() * 1.3), g = girth(y / height) * 0.17;
     const tip = foot.clone().add(vec(Math.cos(a) * long, long * (0.1 + rnd() * 0.35), Math.sin(a) * long));
     parts.push(limb([foot, foot.clone().lerp(tip, 0.55).setY(foot.y + long * 0.05), tip], [g * 1.5, g, g * 0.55], 7));
     if (rnd() < 0.8) drapes.push({ at: tip.clone().lerp(foot, 0.25), long: r * (1.2 + rnd() * 1.6), wide: r * 0.7 });
@@ -338,17 +338,17 @@ export const lamps = []; // glowing spots that the roaming lights visit
 export function addForest(scene, tex, quality) {
   const rnd = random(2024), bark = barkMaterial(tex), leaves = leafMaterial(tex.leaves), shade = leafShade(tex.leaves), dark = { big: true, shade: barkShade() };
   const { cards, sides } = quality, fineness = sides > 40 ? 2 : 1, rings = Math.round(sides * 0.75);
-  const giants = [11, 23, 37].map(s => growTree(s, { r: 3.0, height: 108, sides, rings, boughs: 9, crown: 0.4, flare: 1.2, detail: fineness }));
-  const slim = [5, 9].map((s, i) => growTree(s, { r: 0.42, height: 24, sides: 12, rings: 10, boughs: i ? 9 : 12, crown: i ? 0.42 : 0.26, reach: i ? 0.95 : 0.72, flare: 0.8, detail: 1, roots: 1.8, ivy: 1 }));
-  const elder = growTree(77, { r: 7, height: 134, sides: Math.round(sides * 1.6), rings: rings + 8, boughs: 12, crown: 0.34, flare: 0.8, roots: 2.1, ivy: 9, detail: fineness });
-  const tall = { r: TRUNK.r, height: TRUNK.height, sides: sides + 14, rings: rings + 8, crown: 0.42, flare: 0.6, reach: 0.72, straight: true, roots: 1.75, ivy: 8, detail: fineness };
-  const homes = [71, 19].map(s => growTree(s, { ...tall, boughs: 11 }));
+  const giants = [11, 23, 37].map(s => growTree(s, { r: 4.4, height: 152, sides, rings, boughs: fineness > 1 ? 12 : 10, crown: 0.31, reach: 0.86, flare: 1, detail: fineness }));
+  const slim = [5, 9].map((s, i) => growTree(s, { r: 0.62, height: 33, sides: 12, rings: 10, boughs: i ? 9 : 12, crown: i ? 0.42 : 0.26, reach: i ? 0.95 : 0.72, flare: 0.8, detail: 1, roots: 1.8, ivy: 1 }));
+  const elder = growTree(77, { r: 10, height: 188, sides: Math.round(sides * 1.6), rings: rings + 8, boughs: 14, crown: 0.27, reach: 0.86, flare: 0.75, roots: 2, ivy: 9, detail: fineness });
+  const tall = { r: TRUNK.r, height: TRUNK.height, sides: sides + 14, rings: rings + 8, crown: 0.32, flare: 0.3, reach: 0.62, straight: true, roots: 1.35, ivy: 8, detail: fineness };
+  const homes = [71, 19].map(s => growTree(s, { ...tall, boughs: fineness > 1 ? 14 : 12 }));
   const stump = growTree(45, { ...tall, boughs: 0, cut: TREES.pad.y / tall.height });
-  const far = growTree(13, { r: 3.4, height: 108, sides: 9, rings: 6, boughs: 7, crown: 0.42, flare: 0.7, detail: 0, roots: 0, ivy: 0 });
+  const far = growTree(13, { r: 5, height: 152, sides: 9, rings: 6, boughs: 8, crown: 0.34, reach: 0.86, flare: 0.7, detail: 0, roots: 0, ivy: 0 });
 
   // Keep windows in the canopy, so the ringed giant and the falls show from the town, the glade and the pool.
   const windows = [ // from x, z; towards x, z; starting how far off; how wide; widening; how long
-    [TREES.pad.x, TREES.pad.z, -0.03, -1, 0, 13, 0.075, 420],
+    [TREES.pad.x, TREES.pad.z, -0.03, -1, 0, 19, 0.1, 420],
     [PLACES.landing.x, PLACES.landing.z, 0.03, -1, 14, 17, 0.08, 150], [FALLS[0].x, -100, 0.03, -1, 8, 20, 0.1, 150],
     [FALLS[1].x, FALLS[1].z, 1, 0, -30, 10, 0, 80]];
   const blocksSky = (x, z, wider = 0) => windows.some(([wx, wz, tx, tz, from, wide, more, until]) => {
@@ -362,8 +362,8 @@ export function addForest(scene, tex, quality) {
 
   const e = PLACES.elder;
   const elderAt = { x: e.x, y: heightAt(e.x, e.z) - 0.6, z: e.z, ry: 1.1, s: 1 };
-  placed.push({ x: e.x, z: e.z, gap: 14 });
-  addSolid(e.x, e.z, 9.4);
+  placed.push({ x: e.x, z: e.z, gap: 18 });
+  addSolid(e.x, e.z, 13.2);
 
   const tint = () => new THREE.Color().setHSL(0.15 + rnd() * 0.2, 0.26 + rnd() * 0.16, 0.7 + rnd() * 0.2);
   // The five great trees of the town, then giants that frame the paths, then the rest of the wood.
@@ -373,22 +373,22 @@ export function addForest(scene, tex, quality) {
     const at = { x: t.x, y: heightAt(t.x, t.z) - 0.6, z: t.z, ry: 1.3 + i * 1.9, s: 1, colour: tint() };
     if (t.stump) stumpAt = { ...at, sy: (t.y - at.y - 0.12) / t.y, colour: undefined };
     else town[i % 2].push(at);
-    placed.push({ x: t.x, z: t.z, gap: 12 });
-    addSolid(t.x, t.z, 6.6, -Infinity, 9);
-    addSolid(t.x, t.z, 4.45, 9, t.stump ? t.y - 1 : Infinity);
+    placed.push({ x: t.x, z: t.z, gap: 15 });
+    addSolid(t.x, t.z, 9.6, -Infinity, 9);
+    addSolid(t.x, t.z, trunkRadius(t.y) + 0.2, 9, t.stump ? t.y - 1 : Infinity);
   });
   const chosen = [[78, 58, 0.95], [-26, 20, 0.9], [14, -8, 0.8], [20, 62, 0.72]];
   const plant = (x, z, s) => {
     const kind = Math.floor(rnd() * giants.length);
-    placed.push({ x, z, gap: 4 * s + 2 });
+    placed.push({ x, z, gap: 5.8 * s + 2 });
     sets.giants[kind].push({ x, y: heightAt(x, z) - 0.5, z, ry: rnd() * TAU, s, sy: s * (0.92 + rnd() * 0.25), colour: tint(), kind });
-    addSolid(x, z, 4.4 * s);
+    addSolid(x, z, 6.2 * s);
   };
   chosen.forEach(([x, z, s]) => plant(x, z, s));
-  for (let tries = 0; tries < 3600 && placed.length < quality.giants; tries++) {
+  for (let tries = 0; tries < 9000 && placed.length < quality.giants; tries++) {
     const x = (rnd() - 0.5) * 376, z = (rnd() - 0.5) * 376, s = 0.62 + rnd() ** 1.4 * 0.72;
-    if (riverAt(x, z).d < 6 + s * 5 || pathAt(x, z) < 3.6 + s * 4.6 || inClearing(x, z, 1 + s * 4)) continue;
-    if (slopeAt(x, z) > 0.8 || !clearOf(x, z, 7 + s * 6) || blocksSky(x, z, s * 4) || crowdsTown(x, z, 10 + s * 8, true)) continue;
+    if (riverAt(x, z).d < 6 + s * 6.8 || pathAt(x, z) < 3 + s * 6.4 || inClearing(x, z, 1 + s * 4)) continue;
+    if (slopeAt(x, z) > 0.8 || !clearOf(x, z, 6 + s * 7) || blocksSky(x, z, s * 7) || crowdsTown(x, z, 10 + s * 8, true)) continue;
     plant(x, z, s);
   }
   const trunks = placed.length;
@@ -397,7 +397,7 @@ export function addForest(scene, tex, quality) {
     if (riverAt(x, z).d < 5.5 || pathAt(x, z) < 2.6 || inClearing(x, z, 0) || slopeAt(x, z) > 0.8 || !clearOf(x, z, 1.6) || crowdsTown(x, z, 6)) continue;
     placed.push({ x, z, gap: 1.4 });
     sets.slim[Math.floor(rnd() * slim.length)].push({ x, y: heightAt(x, z) - 0.15, z, ry: rnd() * TAU, s, tilt: (rnd() - 0.5) * 0.14, colour: tint() });
-    addSolid(x, z, 0.55 * s);
+    addSolid(x, z, 0.8 * s);
   }
 
   const bare = list => list.map(({ colour, ...t }) => t), big = { big: true };
@@ -519,13 +519,13 @@ function hangLanterns(scene, rnd, giants, elder) {
   for (const t of giants) {
     const wanted = pathAt(t.x, t.z) < 22 ? 4 : 1;
     for (let i = 0; i < wanted; i++) {
-      const a = rnd() * TAU, d = t.s * (5.6 + rnd() * 6), x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
+      const a = rnd() * TAU, d = t.s * (7.8 + rnd() * 6), x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
       if (Math.max(Math.abs(x), Math.abs(z)) > 185) continue;
       hang(x, heightAt(x, z) + 3.4 + rnd() * 6.5, z, 0.7 + rnd() * 0.7);
     }
   }
   for (let i = 0; i < 26; i++) {
-    const a = i * 2.4, d = 11.5 + rnd() * 12, x = elder.x + Math.cos(a) * d, z = elder.z + Math.sin(a) * d;
+    const a = i * 2.4, d = 15 + rnd() * 11, x = elder.x + Math.cos(a) * d, z = elder.z + Math.sin(a) * d;
     hang(x, heightAt(x, z) + 3 + rnd() * 11, z, 0.7 + rnd() * 0.9);
   }
   const swing = shader => {

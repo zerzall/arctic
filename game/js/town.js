@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { heightAt, mix, pathAt, random, smooth, addSolid } from './world.js';
 import { NOISE_GLSL, patch, time, SWAY_GLSL } from './shading.js';
-import { BRIDGE, BRIDGES, DECK, RAMP, TREES, bridgeHeight, rampHeight, trunkRadius } from './decks.js';
+import { BRIDGE, BRIDGES, DECK, RAMP, TREES, bridgeHeight, rampHeight, WIDER, trunkRadius } from './decks.js';
 import { foliage, glowTexture, lamps } from './forest.js';
 import { scatter } from './scatter.js';
 import { Kit, vec } from './kit.js';
@@ -452,40 +452,42 @@ export function addTown(scene, tex, models, forest, quality) {
   const yard = seed => { const y = new Yard(seed, fine); yards.push(y); return y; };
   const gapsFor = t => BRIDGES.flatMap(b => (b.p === t ? [[Math.atan2(b.dz, b.dx), 0.15]] : b.q === t ? [[Math.atan2(-b.dz, -b.dx), 0.15]] : []));
 
+  /** A spot on a deck; the distance is counted from where the thinner trunks had it. */
+  const onDeck = (t, a, r, y) => polar(t, a, r + WIDER, y);
   /** Put a home on a deck at angle a, its door to the trunk; reach is how far out its middle sits. */
   const settle = (y, t, a, options = {}, reach = 8.15, floor = t.y, R = 2.05) => {
-    const c = polar(t, a, reach, floor + 0.02);
+    const c = onDeck(t, a, reach, floor + 0.02);
     y.place(new THREE.Matrix4().makeRotationY(-a - Math.PI / 2).setPosition(c));
     home(y, R, options);
     y.place(new THREE.Matrix4());
     addSolid(c.x, c.z, R + 0.12, floor - 1.4, floor + 5);
     const root = trunkRadius(floor - 4) - 0.2; // struts to the trunk
-    for (const s of [-0.16, 0.16]) y.timber.pole([polar(t, a + s * 0.6, root, floor - 4.4), polar(t, a + s, reach - 1.2, floor - 1.9), polar(t, a + s * 1.25, reach + 0.6, floor - 0.95)], [0.24, 0.18, 0.13], 7, y.tone(POST));
+    for (const s of [-0.16, 0.16]) y.timber.pole([polar(t, a + s * 0.6, root, floor - 4.4), onDeck(t, a + s, reach - 1.2, floor - 1.9), onDeck(t, a + s * 1.25, reach + 0.6, floor - 0.95)], [0.24, 0.18, 0.13], 7, y.tone(POST));
   };
   /** A smaller deck higher up the same trunk, with its own home. */
   const upper = (y, t, a, high, options) => {
-    const at = { ...t, y: t.y + high }, R = 7.4;
+    const at = { ...t, y: t.y + high }, R = 7.4 + WIDER;
     deck(y, at, at.y, { R, inner: 2.4, struts: 6, drop: 3.4 });
     deckRail(y, at, at.y, [[a, 0.36], [a + 2.4, 0.36]], R);
     settle(y, at, a, options, 5.9, at.y, 1.7);
     settle(y, at, a + 2.4, { ...options, cloth: OCHRE }, 5.9, at.y, 1.7);
-    for (const s of [-0.05, 0.05]) y.timber.pole([polar(t, a - 1.2 + s, 4.6, t.y), polar(t, a - 1.2 + s, 4.45, at.y + 1)], 0.045, 6, OAK);
-    for (let h = 0.35; h < high + 0.6; h += 0.36) y.timber.pole([polar(t, a - 1.255, 4.6, t.y + h), polar(t, a - 1.145, 4.6, t.y + h)], 0.028, 5, ROPE);
+    for (const s of [-0.05, 0.05]) y.timber.pole([onDeck(t, a - 1.2 + s, 4.6, t.y), onDeck(t, a - 1.2 + s, 4.45, at.y + 1)], 0.045, 6, OAK);
+    for (let h = 0.35; h < high + 0.6; h += 0.36) y.timber.pole([onDeck(t, a - 1.255, 4.6, t.y + h), onDeck(t, a - 1.145, 4.6, t.y + h)], 0.028, 5, ROPE);
   };
   const planter = (y, t, a, r) => {
-    const c = polar(t, a, r, t.y), h = vec(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.7);
+    const c = onDeck(t, a, r, t.y), h = vec(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.7);
     y.timber.beam(c.clone().sub(h).add(vec(0, 0.24, 0)), c.clone().add(h).add(vec(0, 0.24, 0)), 0.5, 0.46, y.tone(OAK));
     for (const k of [-0.7, -0.25, 0.25, 0.7]) y.bush(c.clone().addScaledVector(h, k).add(vec(0, 0.55, 0)), 0.42 + y.rnd() * 0.2, 6, y.rnd() < 0.5 ? 1 : 0);
     for (const k of [-0.6, 0.6]) addSolid(c.x + h.x * k, c.z + h.z * k, 0.36, t.y - 0.5, t.y + 1.4);
   };
   const bench = (y, t, a, r, half = 0.8) => {
-    const c = polar(t, a, r, t.y + 0.44), h = vec(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(half), o = vec(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.21);
+    const c = onDeck(t, a, r, t.y + 0.44), h = vec(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(half), o = vec(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.21);
     y.timber.plank(c.clone().sub(h).add(o), c.clone().sub(h).sub(o), c.clone().add(h).sub(o), c.clone().add(h).add(o), 0.07, y.tone(PALE));
     for (const k of [-0.75, 0.75]) y.timber.beam(c.clone().addScaledVector(h, k).add(vec(0, -0.07, 0)), c.clone().addScaledVector(h, k).add(vec(0, -0.46, 0)), 0.34, 0.09, y.tone(POST));
     addSolid(c.x, c.z, 0.42, t.y - 0.5, t.y + 0.4);
   };
   const stack = (y, t, a, r, names) => names.forEach(([name, da, dr, size, up = 0]) => {
-    const at = polar(t, a + da, r + dr, t.y + up);
+    const at = onDeck(t, a + da, r + dr, t.y + up);
     y.prop(name, at, size);
     if (!up) addSolid(at.x, at.z, 0.34, t.y - 0.5, t.y + 0.9);
   });
@@ -495,13 +497,13 @@ export function addTown(scene, tex, models, forest, quality) {
     const t = TREES.pad, y = yard(3), gaps = gapsFor(t);
     deck(y, t, t.y, { inner: 0.02, struts: 12, drop: 5 });
     deckRail(y, t, t.y, gaps);
-    y.timber.pole(Array.from({ length: 40 }, (_, k) => polar(t, k / 40 * TAU, 6.6, t.y + 0.012)), 0.05, 4, PALE, { closed: true });
+    y.timber.pole(Array.from({ length: 40 }, (_, k) => onDeck(t, k / 40 * TAU, 6.6, t.y + 0.012)), 0.05, 4, PALE, { closed: true });
     for (let k = 0; k < 8; k++) { // landing lights round the edge
       const a = k / 8 * TAU + 0.55;
       if (gaps.some(([m]) => Math.abs(wrap(a - m)) < 0.3)) continue;
-      const foot = polar(t, a, 9.75, t.y);
-      y.timber.pole([foot, foot.clone().add(vec(0, 1.9, 0)), polar(t, a, 9.45, t.y + 2.3)], 0.05, 6, POST);
-      y.lantern(polar(t, a, 9.45, t.y + 2.3), 0.18, 0.12);
+      const foot = onDeck(t, a, 9.75, t.y);
+      y.timber.pole([foot, foot.clone().add(vec(0, 1.9, 0)), onDeck(t, a, 9.45, t.y + 2.3)], 0.05, 6, POST);
+      y.lantern(onDeck(t, a, 9.45, t.y + 2.3), 0.18, 0.12);
     }
     stack(y, t, 2.0, 8.6, [['wooden_crate_02', 0, 0, 1.1], ['wooden_crate_02', 0.13, 0.25, 0.9], ['wicker_basket_01', -0.12, 0.3, 1.2], ['wooden_bucket_02', -0.2, -0.1, 1.1]]);
     stack(y, t, 1.2, 8.7, [['wooden_crate_02', 0, 0, 1.2], ['wicker_basket_01', 0.11, 0.1, 1.3]]);
@@ -517,7 +519,7 @@ export function addTown(scene, tex, models, forest, quality) {
     deckRail(y, t, t.y, [...gaps, [top, RAMP.landing / 2 + 0.02], [2.62, 0.27], [3.55, 0.27]]);
     upper(y, t, 5.1, 8.6, { cloth: PLUM });
     // A stall under a striped awning
-    const a = 0.85, c = polar(t, a, 8.6, t.y), side = vec(-Math.sin(a), 0, Math.cos(a)), out = vec(Math.cos(a), 0, Math.sin(a));
+    const a = 0.85, c = onDeck(t, a, 8.6, t.y), side = vec(-Math.sin(a), 0, Math.cos(a)), out = vec(Math.cos(a), 0, Math.sin(a));
     const spot = (s, o, h) => c.clone().addScaledVector(side, s).addScaledVector(out, o).add(vec(0, h, 0));
     y.timber.plank(spot(-1.1, 0.35, 0.9), spot(-1.1, -0.35, 0.9), spot(1.1, -0.35, 0.9), spot(1.1, 0.35, 0.9), 0.07, y.tone(PALE));
     for (const [s, o] of [[-1, -0.28], [1, -0.28], [-1, 0.28], [1, 0.28]]) y.timber.pole([spot(s, o, 0), spot(s, o, o > 0 ? 2.5 : 2.15)], 0.05, 6, y.tone(POST));
@@ -537,7 +539,7 @@ export function addTown(scene, tex, models, forest, quality) {
     settle(y, t, 4.45, { cloth: OCHRE });
     deckRail(y, t, t.y, [...gaps, [2.35, 0.27], [4.45, 0.27]]);
     upper(y, t, 1.4, 9.2, { cloth: TEAL });
-    const c = polar(t, a, 7.3, t.y), { fire } = hearthHall(y, c);
+    const c = onDeck(t, a, 7.3, t.y), { fire } = hearthHall(y, c);
     fires.push(fire);
     addSolid(c.x, c.z, 0.62, t.y - 0.5, t.y + 1);
     for (const b of [0.5, 1.9, 3.1, 4.4, 5.6]) {
@@ -570,7 +572,7 @@ export function addTown(scene, tex, models, forest, quality) {
     settle(y, t, 5.0, { cloth: TEAL });
     deckRail(y, t, t.y, [...gaps, [-0.35, 0.27], [0.6, 0.27], [5.0, 0.27]]);
     upper(y, t, 2.4, 8.2, { cloth: OCHRE });
-    const c = polar(t, 2.35, 8.1, t.y);
+    const c = onDeck(t, 2.35, 8.1, t.y);
     y.prop('round_wooden_table_01', c, 1);
     addSolid(c.x, c.z, 0.75, t.y - 0.5, t.y + 1);
     y.prop('ceramic_vase_01', c.clone().add(vec(0.1, 0.76, 0)), 0.55);
@@ -585,7 +587,7 @@ export function addTown(scene, tex, models, forest, quality) {
   const rnd = random(303);
   Object.values(TREES).forEach((t, i) => {
     const y = yards[[0, 3, 4, 1, 2][i]];
-    if (!t.stump) for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.5 + i; y.garland(polar(t, a, 4.1, t.y + 4.4), polar(t, a + 0.5, 9.6, t.y + 2.9), 0.55); y.timber.pole([polar(t, a + 0.5, 9.75, t.y - 0.1), polar(t, a + 0.5, 9.6, t.y + 3)], [0.06, 0.04], 6, POST); }
+    if (!t.stump) for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.5 + i; y.garland(onDeck(t, a, 4.1, t.y + 4.4), onDeck(t, a + 0.5, 9.6, t.y + 2.9), 0.55); y.timber.pole([onDeck(t, a + 0.5, 9.75, t.y - 0.1), onDeck(t, a + 0.5, 9.6, t.y + 3)], [0.06, 0.04], 6, POST); }
     for (let k = 0; k < Math.round(34 * fine); k++) {
       const a = rnd() * TAU, long = 0.8 + rnd() * 2.6, at = polar(t, a, DECK - 0.15 - rnd() * 0.4, t.y - 0.25);
       for (let d = 0; d < long; d += 0.5) y.leaves.push({ at: at.clone().add(vec((rnd() - 0.5) * 0.1, -d, (rnd() - 0.5) * 0.1)), size: 0.5 * (1 - d / long * 0.55), cards: 3, kind: 1 });
@@ -641,19 +643,19 @@ function finishYards(scene, yards, mats, models, forest) {
 /** Homes no path leads to: on giants all through the wood, so the lights go on into the haze. */
 function farHomes(scene, mats, forest, fine) {
   const rnd = random(515), items = [];
-  const y = new Yard(31, Math.min(fine, 0.75)), trunk = 1.9;
+  const y = new Yard(31, Math.min(fine, 0.75)), trunk = 2.8;
   y.halos.length = 0;
   const lampCount = lamps.length;
   // One treehouse, built once: a small deck, two homes, a few lanterns.
-  const R = 4.6;
+  const R = 5.9;
   y.timber.lathe([[trunk * 0.6, -0.12], [R, -0.14], [R, 0], [trunk * 0.6, 0.0]], 18, OAK, { tile: 1.4 });
-  for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; y.timber.pole([vec(Math.cos(a) * 1.6, -3, Math.sin(a) * 1.6), vec(Math.cos(a) * (R - 0.4), -0.1, Math.sin(a) * (R - 0.4))], 0.13, 4, POST); }
+  for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; y.timber.pole([vec(Math.cos(a) * 2.4, -3, Math.sin(a) * 2.4), vec(Math.cos(a) * (R - 0.4), -0.1, Math.sin(a) * (R - 0.4))], 0.13, 4, POST); }
   const loop = (h, r) => y.timber.pole(Array.from({ length: 18 }, (_, k) => vec(Math.cos(k / 18 * TAU) * (R - 0.08), h, Math.sin(k / 18 * TAU) * (R - 0.08))), r, 4, OAK, { closed: true });
   loop(1, 0.05);
   loop(0.55, 0.025);
   for (let k = 0; k < 18; k++) { const a = k / 18 * TAU; y.timber.pole([vec(Math.cos(a) * (R - 0.08), 0, Math.sin(a) * (R - 0.08)), vec(Math.cos(a) * (R - 0.08), 1.04, Math.sin(a) * (R - 0.08))], 0.045, 4, POST); }
   for (const [a, r, f] of [[0.4, 1.55, 0], [2.7, 1.3, 1.4]]) {
-    y.place(new THREE.Matrix4().makeRotationY(-a - Math.PI / 2).setPosition(Math.cos(a) * 3.7, f, Math.sin(a) * 3.7));
+    y.place(new THREE.Matrix4().makeRotationY(-a - Math.PI / 2).setPosition(Math.cos(a) * 4.9, f, Math.sin(a) * 4.9));
     home(y, r, { simple: true, windows: [1.3, -1.3, 2.4, -2.4, 3.14] });
   }
   y.place(new THREE.Matrix4());
@@ -670,7 +672,7 @@ function farHomes(scene, mats, forest, fine) {
   }
   // The Elder Tree wears a crown of them.
   const e = forest.elder;
-  for (let k = 0; k < 5; k++) { const a = k * 1.32 + 0.6, r = 7.4; items.push({ x: e.x + Math.cos(a) * r, y: e.y + 19 + k * 4.4, z: e.z + Math.sin(a) * r, ry: a, s: 1.05 }); }
+  for (let k = 0; k < 5; k++) { const a = k * 1.32 + 0.6, r = 10; items.push({ x: e.x + Math.cos(a) * r, y: e.y + 19 + k * 4.4, z: e.z + Math.sin(a) * r, ry: a, s: 1.05 }); }
   for (const k of ['timber', 'weave', 'glow']) scatter(scene, y[k].geometry(), mats[k], items, { cell: 90, cast: k !== 'glow' && fine > 0.8 });
   const m = new THREE.Matrix4(), q = new THREE.Quaternion();
   farYards.push({ halos: items.flatMap(i => y.halos.map(h => h.clone().applyMatrix4(m.compose(vec(i.x, i.y, i.z), q.setFromAxisAngle(vec(0, 1, 0), i.ry), vec(i.s, i.s, i.s))))) });

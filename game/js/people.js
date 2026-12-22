@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createHeroine } from './heroine.js';
-import { BRIDGES, STEP, TREES, deckAt } from './decks.js';
+import { BRIDGES, STEP, TREES, WIDER, deckAt } from './decks.js';
 import { drape, trueColour } from './cloth.js';
 import { SUN, patch, time } from './shading.js';
 import { mix, smooth } from './world.js';
@@ -25,7 +25,7 @@ const CLOTHES = {
   isa: wear('#d9cdb4', '#54483b', '#a8502f', '#3e6f69', '#50321f', '#ead3a0', '#5e4029', '#1c1511', '#3a2a1e'),
 };
 
-const polar = (t, a, r) => ({ x: t.x + Math.cos(a) * r, z: t.z + Math.sin(a) * r });
+const polar = (t, a, r) => ({ x: t.x + Math.cos(a) * (r + WIDER), z: t.z + Math.sin(a) * (r + WIDER) });
 const facing = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
 const outward = a => Math.PI / 2 - a; // the way to face, to look out from a deck at angle a
 
