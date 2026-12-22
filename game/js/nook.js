@@ -73,7 +73,7 @@ export function nookMaterials(tex, cuts, core) {
   };
 }
 let lamplike;
-const glowing = () => lamplike ||= (() => { const m = new THREE.MeshBasicMaterial({ vertexColors: true }); byHour(k => m.color.setScalar(1.5 + 0.6 * k)); return m; })();
+const glowing = () => lamplike ||= (() => { const m = new THREE.MeshBasicMaterial({ vertexColors: true }); m.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = max(diffuseColor.rgb, vec3(0.));'); }; byHour(k => m.color.setScalar(1.5 + 0.6 * k)); return m; })();
 
 /** Crystal: every face shows a different depth, with cloudy veins inside that slide as one walks past, bright edges, and a light that slowly breathes. */
 let crystalline;
