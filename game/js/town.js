@@ -126,6 +126,10 @@ function materials(tex) {
     // Thin cloth glows a little when the sun is behind it.
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.4,.4,.2))) * 1.9;')
+      // Washing and awnings right before the lens thin away, so that they never hide her.
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        float before = length(vViewPosition);
+        if (before < 3.6 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(2.1, 3.6, before)) discard;`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * .16;');
   });
   const glow = new THREE.MeshStandardMaterial({ color: 0x0c0603, emissive: 0xffffff, emissiveMap: glowPicture(), emissiveIntensity: 1.9, roughness: 0.35 });

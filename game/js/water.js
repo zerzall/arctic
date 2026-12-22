@@ -44,18 +44,20 @@ export function turnMirrors(dt, at) {
 }
 
 
+const feet = FALLS.map(f => new THREE.Vector2(f.x, f.z)); // where each fall strikes its pool
+
 export function addWater(scene) {
   const geometry = new THREE.PlaneGeometry(SIZE, SIZE, 40, 40).rotateX(-Math.PI / 2);
   const material = patch(new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.13, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 0,
   }), 'river', shader => {
-    Object.assign(shader.uniforms, { uHeights: ground.heights, uFlow: ground.flow, uMirrorA: mirror.a, uMirrorB: mirror.b, uMirror: mirror.mix });
+    Object.assign(shader.uniforms, { uHeights: ground.heights, uFlow: ground.flow, uMirrorA: mirror.a, uMirrorB: mirror.b, uMirror: mirror.mix, uFoot: { value: feet } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vAt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position.xz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec2 vAt; uniform float uTime, uMirror; uniform sampler2D uFlow; uniform samplerCube uMirrorA, uMirrorB;
+        varying vec2 vAt; uniform float uTime, uMirror; uniform vec2 uFoot[${FALLS.length}]; uniform sampler2D uFlow; uniform samplerCube uMirrorA, uMirrorB;
         ${NOISE_GLSL} ${HEIGHT_GLSL}
         vec3 ripple; float foam, deepness, calm;
         float swell(vec2 p){ return vnoise(p) * .55 + vnoise(p * 2.3 + 4.) * .3 + vnoise(p * 5.3 + 9.) * .15; }
@@ -69,7 +71,7 @@ export function addWater(scene) {
         float quick = length(drift), away = length(vViewPosition);
         vec2 way = drift / max(quick, .01);
         float churn = 0.;
-        ${FALLS.map(f => `{ vec2 q = vAt - vec2(${f.x.toFixed(1)}, ${f.z.toFixed(1)}); churn = max(churn, smoothstep(${(f.width * 1.35).toFixed(1)}, 2., length(q * ${f.dx ? 'vec2(1., .8)' : 'vec2(.8, 1.)'}))); }`).join('\n        ')}
+        ${FALLS.map((f, k) => `{ vec2 q = vAt - uFoot[${k}]; churn = max(churn, smoothstep(${(f.width * 1.35).toFixed(1)}, 2., length(q * ${f.dx ? 'vec2(1., .8)' : 'vec2(.8, 1.)'}))); }`).join('\n        ')}
         // Ripples ride the current, drawn out along it; a second set of slow swells keeps them from repeating.
         // Everything that drifts does so in two short runs that fade into each other: the current differs from place to place and would tear a pattern apart in time.
         float p0 = fract(uTime * .2), p1 = fract(uTime * .2 + .5), w = abs(p0 * 2. - 1.);
@@ -128,12 +130,25 @@ function sheet(fall, columns, spread, push, seed) {
       brink[c].top = (brink[c - 1].top + 2 * brink[c].top + brink[c + 1].top) / 4;
     }
   }
+  // How far out the water hangs at each height: its own curve, or just clear of the rock where that juts out further.
+  const front = rows - 8, reach = brink.map(({ lip, top }, c) => {
+    const u = c / columns, o = (u - 0.5) * fall.width * spread, wander = (noise(u * 6 + seed, 2) - 0.5) * 1.6;
+    return Array.from({ length: front + 1 }, (_, r) => {
+      const t = r / front, y = (top - 0.25) * (1 - t) - 0.35 * t, own = lip + 0.4 + (3 + push + wander) * Math.sqrt(t);
+      for (let s = lip + 11; s > own - 0.8; s -= 0.25) if (land(o * (1 + 0.12 * t), s) > y) return s + 0.8;
+      return own;
+    });
+  });
+  for (let k = 0; k < 5; k++) { // drawn smooth, sideways and down, but never back into the rock
+    const old = reach.map(a => a.slice()), at = (c, r) => old[Math.min(Math.max(c, 0), columns)][Math.min(Math.max(r, 0), front)];
+    for (let c = 0; c <= columns; c++) for (let r = 1; r <= front; r++) reach[c][r] = Math.max(at(c, r) - 0.08, (at(c - 1, r) + at(c + 1, r) + at(c, r - 1) + at(c, r + 1) + 2 * at(c, r)) / 6);
+  }
   for (let c = 0; c <= columns; c++) {
-    const u = c / columns, o = (u - 0.5) * fall.width * spread, { lip, top } = brink[c], wander = (noise(u * 6 + seed, 2) - 0.5) * 1.6;
+    const u = c / columns, o = (u - 0.5) * fall.width * spread, { lip, top } = brink[c];
     let along = 0, last = null;
     for (let r = 0; r <= rows; r++) {
       const back = r < 8, t = back ? r / 8 : (r - 8) / (rows - 8);
-      const s = back ? lip - back0 + (back0 + 0.4) * t : lip + 0.4 + (3 + push + wander) * Math.sqrt(t);
+      const s = back ? lip - back0 + (back0 + 0.4) * t : reach[c][r - 8];
       const fallTo = (top - 0.25) * (1 - t) - 0.35 * t, [x, z] = spot(o * (back ? 1 : 1 + 0.12 * t), s);
       const y = back ? Math.max(top - 0.25 * t * t, heightAt(x, z) + 0.12) : Math.max(fallTo, heightAt(x, z) + 0.35);
       const p = [x, y, z];
@@ -150,6 +165,7 @@ function sheet(fall, columns, spread, push, seed) {
     }
   }
   const g = new THREE.BufferGeometry();
+  g.userData.foot = reach.reduce((sum, a) => sum + a[front], 0) / reach.length; // how far out it strikes the pool
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(index);
@@ -176,22 +192,25 @@ function addFalls(scene) {
         float torn = smoothstep(.3, .72, mix(threads, plume, smoothstep(.0, .5, deep) * .6));
         diffuseColor.rgb = mix(vec3(.17,.33,.33), vec3(.86,.94,.93), torn);
         float gaps = smoothstep(.1 + deep * .24, .46 + deep * .1, mix(threads, plume, .45) + .1);
-        diffuseColor.a = edge * gaps * mix(.55, 1., torn) * ${strength.toFixed(2)} * smoothstep(6.8, 9.3, vFall.y) * mix(1., .35, smoothstep(.86, 1., deep));`)
+        diffuseColor.a = edge * gaps * mix(.55, 1., torn) * ${strength.toFixed(2)} * smoothstep(6.8, 9.3, vFall.y) * mix(1., .1, smoothstep(.86, .985, deep + (plume - .5) * .1));`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(.2,.21,.19), vec3(.07,.075,.12), uDusk) * torn;');
   });
+  const foot = [];
   FALLS.forEach((fall, k) => {
     for (const [seed, spread, push, strength] of [[1.0, 1, 0, 0.95], [2.0, 0.78, 1.3, 0.7]]) {
       const mesh = new THREE.Mesh(sheet(fall, 26, spread, push, seed + k * 4), veil(seed + k * 4, strength, fall.width * spread, fall.high));
+      foot[k] = Math.max(foot[k] || 0, mesh.geometry.userData.foot);
       mesh.renderOrder = 2 + push;
       scene.add(mesh);
     }
   });
 
+  FALLS.forEach((f, k) => feet[k].set(f.x + f.dx * (foot[k] - 1.5), f.z + f.dz * (foot[k] - 1.5)));
   // Mist: soft puffs that rise from the pools.
   const position = [], seed = [], way = [];
   FALLS.forEach((f, k) => {
     for (let i = 0; i < f.width * 5; i++) {
-      const o = (noise(i * 3.7, 1 + k) - 0.5) * f.width * 1.5, s = 2 + noise(i * 1.9, 7 + k) * 8;
+      const o = (noise(i * 3.7, 1 + k) - 0.5) * f.width * 1.5, s = foot[k] - 2 + noise(i * 1.9, 7 + k) * 8;
       position.push(f.x + f.dx * s - f.dz * o, 0, f.z + f.dz * s + f.dx * o);
       seed.push(noise(i * 5.3, 11 + k));
       way.push(f.dx, f.dz);
@@ -200,7 +219,7 @@ function addFalls(scene) {
   // Spray that leaps where the water strikes; its seed is above 1.
   FALLS.forEach((f, k) => {
     for (let i = 0; i < f.width * 7; i++) {
-      const o = (noise(i * 2.3, 31 + k) - 0.5) * f.width * 1.75, s = 2.6 + noise(i * 1.1, 17 + k) * 2.6;
+      const o = (noise(i * 2.3, 31 + k) - 0.5) * f.width * 1.75, s = foot[k] - 1.2 + noise(i * 1.1, 17 + k) * 2.6;
       position.push(f.x + f.dx * s - f.dz * o, 0, f.z + f.dz * s + f.dx * o);
       seed.push(1 + noise(i * 4.1, 23 + k));
       way.push(f.dx, f.dz);

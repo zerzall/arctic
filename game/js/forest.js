@@ -556,7 +556,7 @@ function addShelves(scene, rnd, trees) {
       const warm = rnd();
       for (let i = 0; i < 4 + rnd() * 5; i++) {
         at.copy(tree.on(a, y, -0.05)).applyMatrix4(m);
-        const colour = new THREE.Color().setHSL(0.09 + warm * 0.03, 0.35 + warm * 0.3, 0.42 + rnd() * 0.25);
+        const colour = new THREE.Color().setHSL(0.09 + warm * 0.03, 0.4 + warm * 0.25, 0.24 + rnd() * 0.16);
         spots.push({ x: at.x, y: at.y, z: at.z, ry: Math.atan2(at.x - t.x, at.z - t.z) + (rnd() - 0.5) * 0.3, s: size, colour });
         a += (rnd() - 0.5) * 0.22;
         y += size * (0.5 + rnd() * 0.6);
@@ -569,7 +569,7 @@ function addShelves(scene, rnd, trees) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float r = length(vP.xz); diffuseColor.rgb *= mix(.45, 1.25, smoothstep(.2, 1., r)) * (.86 + .14 * sin(r * 26.));
-        if (vP.y < -.03) diffuseColor.rgb = vec3(.62,.55,.42);`);
+        if (vP.y < -.03) diffuseColor.rgb = vec3(.36,.29,.2);`);
   });
   scatter(scene, g, material, spots, { far: 60, cast: true, cell: 60 });
 }
