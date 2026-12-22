@@ -396,8 +396,8 @@ async function start() {
     if (caged) reach = Math.min(reach, 1.95 / Math.max(cp, 0.5)); // on the lift the eye stays between the roots
     indoorsy += ((home || caged ? 1 : 0) - indoorsy) * (1 - Math.exp(-3 * dt));
     const barks = player.at.y < 60 ? barkNear(player.at.x, player.at.z, reach) : [];
-    const blocked = (x, y, z) => y < footing(x, z, Math.max(y, target.y) - 0.3).y + 0.22 || underDeck(x, y, z) || walled(x, y, z, home) || inWood(x, y, z) || inRock(x, y, z) || inBark(barks, x, y, z) || boxed(x, y, z) || solidsNear(x, z, y).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15);
-    for (let d = 0.6; d < reach; d += 0.18) if (blocked(target.x + dir.x * d, target.y + dir.y * d, target.z + dir.z * d)) { reach = Math.max(0.55, d - 0.2); break; }
+    const blocked = (x, y, z, clear) => y < footing(x, z, Math.max(y, target.y) - 0.3).y + 0.22 || underDeck(x, y, z) || walled(x, y, z, home) || inWood(x, y, z) || inRock(x, y, z) || inBark(barks, x, y, z, clear) || boxed(x, y, z) || solidsNear(x, z, y).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15);
+    for (let d = 0.6; d < reach; d += 0.18) if (blocked(target.x + dir.x * d, target.y + dir.y * d, target.z + dir.z * d, Math.min(0.28, d * 0.22 - 0.1))) { reach = Math.max(0.55, d - 0.2); break; }
     look.reach += (reach - look.reach) * (1 - Math.exp(-(reach < look.reach ? 18 : 3) * dt));
     pose.chase.copy(target).addScaledVector(dir, look.reach);
     aside += ((crowd.speaking() ? (tall ? 0.42 : 0.62) : (tall ? 0.12 : 0.34)) - aside) * (1 - Math.exp(-2.5 * dt)); // step aside for whoever is talking

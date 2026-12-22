@@ -66,7 +66,7 @@ export function rooted(t, a, y, r) {
   return b ? Math.min(r, ...[-0.05, 0, 0.05].map(d => b.skin(a + d, y) - 0.6)) : r;
 }
 export const barkNear = (x, z, far) => barks.filter(b => Math.hypot(b.x - x, b.z - z) < b.r * 2.4 + far);
-export const inBark = (near, x, y, z) => near.some(b => { const d = Math.hypot(x - b.x, z - b.z); return y < b.top && d < b.r * 2.4 && d < b.skin(Math.atan2(z - b.z, x - b.x), y) + 0.28; });
+export const inBark = (near, x, y, z, clear = 0.28) => near.some(b => { const d = Math.hypot(x - b.x, z - b.z); return y < b.top && d < b.r * 2.4 && d < b.skin(Math.atan2(z - b.z, x - b.x), y) + clear; });
 
 function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: spread = 1, straight = false, cut = 1, detail = 2, roots = 2.6, ivy = 6 }) {
   const rnd = random(seed), parts = [], clumps = [], drapes = [], climbers = [];

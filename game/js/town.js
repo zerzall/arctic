@@ -15,7 +15,7 @@ import { furnish, lintel, openRoom } from './rooms.js';
 import { addTownHall } from './townhall.js';
 import { cafe, cafeTable, posts } from './cafes.js';
 import { addGarden } from './gardens.js';
-import { isFlower, leafy, pieces } from './plants.js';
+import { feet, isFlower, leafy, pieces } from './plants.js';
 import { dressLedges } from './mountain.js';
 import { mapBoard, shopSign, signpost } from './signs.js';
 import { paper } from './nook.js';
@@ -133,7 +133,11 @@ function materials(tex) {
         float grey = dot(diffuseColor.rgb, vec3(.3,.59,.11));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12,.17,.055) * (.5 + grey * 2.4), moss * ${key === 'timber' ? '.6' : '.3'});${key === 'weave' ? '\n        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(grey) * vec3(.62, .6, .56), uDusk * .5); // straw must not burn orange by lamplight' : ''}`);
     // Boards that lie flat are damp in places: darker, smoother, and they catch the lamps.
-    if (key === 'timber') shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+    if (key === 'timber') shader.uniforms.uFeet = feet;
+    // A rail or a post right before the lens thins away, so that it never hides her; what is underfoot stays.
+    if (key === 'timber') shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uFeet;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        float before = length(vViewPosition);
+        if (before < 1.9 && vAt.y > uFeet.y + .3 && vAt.y < uFeet.y + 2.6 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(1., 1.9, before)) discard;`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float damp = smoothstep(.47, .6, vnoise(vAt.xz * .42 + 7.) * .75 + fine * .25) * smoothstep(.8, .97, vUp) * (1. - moss);
         diffuseColor.rgb *= 1. - .3 * damp; roughnessFactor = mix(roughnessFactor, .34 + .3 * (1. - broad), damp * .9);`);
   });
