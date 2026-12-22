@@ -46,6 +46,7 @@ These tools rebuild the files in `assets/`, and `js/gait.js`:
     python3 tools/build_heroine.py          # needs numpy and Pillow
     python3 tools/build_people.py           # the same
     python3 tools/build_leaves.py           # also needs scipy
+    python3 tools/build_sprays.py          # after build_leaves.py; Blender as a Python module: pip install bpy scipy
     python3 tools/build_gait.py             # also needs scipy and h5py; writes js/gait.js, downloads 480 MB of recordings
     cd tools && npm install && node fetch_assets.mjs && node shrink_people.mjs
 

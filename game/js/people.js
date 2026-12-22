@@ -221,12 +221,16 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
       });
     } else if (kind === 'brows') m.color.copy(colours[8]).multiplyScalar(0.7);
     else if (kind === 'skin' || kind === 'face') {
-      m.envMapIntensity = 1.35;
+      m.envMapIntensity = 1.8;
+      m.roughness = 0.46;
       m.color.setScalar(tone);
       patch(m, 'townskin', shader => {
+        trueColour(shader, 0.45, '1.03, 1., .95');
+        // Deep skin keeps its warmth and shape in the shade of the trees.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float deep = 1. - smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33))); diffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.8, .8, .8)), deep); }');
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
             float rim = pow(1. - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.), 2.);
-            totalEmissiveRadiance += diffuseColor.rgb * (vec3(.1, .07, .055) + vec3(.22, .1, .06) * rim);`);
+            totalEmissiveRadiance += diffuseColor.rgb * (vec3(.14, .105, .085) + vec3(.26, .15, .1) * rim);`);
       });
     }
     if (kind === 'eyes') m.envMapIntensity = 0.5;

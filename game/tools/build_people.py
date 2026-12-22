@@ -56,6 +56,9 @@ PEOPLE = {
 }
 
 
+YOKE = 0.105  # how far down the chest a tunic's own shoulders reach, for those who wear no cape
+
+
 def cloth_from_skin(hero, name, chosen, off, material, rounds=6):
     """Lift part of the skin off as fabric: smoothed, then held clear of the body."""
     b = hero.body
@@ -178,8 +181,7 @@ def tunic(hero, hem, cape_at, material, trim, belt):
     folds = 1 + 0.045 * np.sin(theta * 9 + 0.7) * h.smooth(hips - heights, 0, 0.3)[:, None]
     radius = np.maximum(radius, radius * (1 - below) + widest * (0.97 + drop * 0.35) * below) * folds
     ease = 0.014 + 0.016 * h.smooth(waist - heights, 0.03, 0.14) + 0.008 * h.smooth(heights - waist, 0.03, 0.14)
-    if cape_at:  # slimmer where the cape lies over it
-        ease = ease - 0.012 * h.smooth(heights, cape_at - 0.05, cape_at + 0.02)
+    ease = ease - 0.012 * h.smooth(heights, cape_at - 0.05, cape_at + 0.02)  # slimmer where the shoulder cloth lies over it
     radius = radius + ease[:, None]
     for _ in range(2):
         radius = radius * 0.6 + (np.roll(radius, 1, axis=1) + np.roll(radius, -1, axis=1)) * 0.2
@@ -206,7 +208,7 @@ def tunic(hero, hem, cape_at, material, trim, belt):
     shade = np.ones((len(heights), COLUMNS))
     shade *= 1 - 0.14 * (np.sin(theta * 9 + 0.7) < -0.3) * h.smooth(hips - heights, 0, 0.3)[:, None]
     garment(hero, "tunic", grid, grid_weights, material, shade)
-    for row, size, mat in ((0, 0.0075, trim), (len(heights) - 1, 0.008, trim))[: 1 if cape_at else 2]:
+    for row, size, mat in ((0, 0.0075, trim), (len(heights) - 1, 0.008, trim))[:1]:
         pos, nrm, tri, src = tube(grid[row], size, closed=True)
         hero.add(f"tunic-trim-{row}", pos, nrm, np.zeros((len(pos), 2)), grid_weights[row][src], tri, mat)
     # A wide belt with a loose end.
@@ -222,32 +224,87 @@ def tunic(hero, hem, cape_at, material, trim, belt):
     hero.add("belt-end", pos, nrm, np.zeros((len(pos), 2)), np.repeat(grid_weights[max(0, row - 3), 2][None], len(pos), axis=0), tri, belt)
 
 
-def cape(hero, long, material, trim):
-    """A shoulder cape with a rolled collar and a leaf-cut edge."""
+def edges_of(tris):
+    """The open edges of a surface, each as a closed run of vertices."""
+    ends = np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])
+    _, first, count = np.unique(np.sort(ends, axis=1), axis=0, return_index=True, return_counts=True)
+    follow = dict(ends[first[count == 1]].tolist())
+    while follow:
+        start = at = next(iter(follow))
+        run = []
+        while at in follow:
+            run.append(at)
+            at = follow.pop(at)
+        if at == start and len(run) > 12:
+            yield run
+
+
+def mantle(hero, long, material, trim, border):
+    """Cloth over the shoulders and the tops of the arms, lifted off the body so that it moves with both."""
     b, joint = hero.body, hero.joint
-    shoulder, neck = joint["upperArm.L"][1], joint["neck"][1]
-    near = b.used & (np.abs(b.pos[:, 0]) < abs(joint["upperArm.L"][0]) + 0.03) & (b.share("head", "hand", "finger") < 0.2)
-    cloud, owner = b.pos[near], b.weights[near]
-    theta = np.linspace(0, 2 * np.pi, COLUMNS, endpoint=False)
-    heights = np.linspace(shoulder - long, neck + 0.045, 16)
-    radius, middle, direction = rings_round(cloud, heights, theta, 0.016)
-    lying = h.smooth(shoulder + 0.03 - heights, 0, 0.1)[:, None]
-    radius = np.maximum.accumulate(radius[::-1], axis=0)[::-1]
-    radius = radius * (1 + 0.05 * np.sin(theta * 8) * lying) + 0.013 + 0.034 * lying
-    radius[-3:] += np.array([0.003, 0.008, 0.013])[:, None]
-    grid = np.stack([radius * direction[:, 0], np.repeat(heights[:, None], COLUMNS, axis=1), radius * direction[:, 1] + middle[:, 1:]], axis=2)
-    grid[0, :, 1] -= 0.045 * leaf_cut(theta, 16)
-    grid[..., 1] -= 0.03 * h.smooth(np.cos(theta), 0.2, 1) * h.smooth(heights, shoulder, neck + 0.03)[:, None]
-    points = grid.reshape(-1, 3)
-    weights = owner[nearest(points, cloud)].reshape(len(heights), COLUMNS, -1).copy()
-    for _ in range(6):
-        weights = weights * 0.5 + (np.roll(weights, 1, axis=1) + np.roll(weights, -1, axis=1)) * 0.25
-        weights[1:-1] = weights[1:-1] * 0.6 + (weights[:-2] + weights[2:]) * 0.2
-    shade = 1 - 0.16 * (np.sin(theta * 8) < -0.2)[None, :] * lying
-    garment(hero, "cape", grid, weights, material, shade)
-    for row, size in ((0, 0.006), (len(heights) - 1, 0.01)):
-        pos, nrm, tri, src = tube(grid[row], size, closed=True)
-        hero.add(f"cape-trim-{row}", pos, nrm, np.zeros((len(pos), 2)), weights[row][src], tri, trim)
+    x, y, z = b.pos.T
+    shoulder, elbow = joint["upperArm.L"], joint["foreArm.L"]
+    limb = b.share("upperArm", "foreArm", "hand", "finger")
+    base = joint["neck"] + [0, 0.004, 0.004]
+    # One smooth edge: so far down the chest, and so far along each arm.
+    tip = shoulder + (elbow - shoulder) * (0.2 + long * 1.4) - base
+    reach = np.linalg.norm(tip)
+    drop = base[1] - (shoulder[1] - long)
+    steep = np.sqrt(max(reach ** 2 - 0.1 ** 2, 1e-4)) / drop
+    edge = reach - np.sqrt(x ** 2 + (steep * (y - base[1])) ** 2 + (z - base[2]) ** 2)
+    neck = np.sqrt(x ** 2 + (z - base[2]) ** 2 + np.minimum(y - base[1], 0) ** 2) - 0.076
+    chosen = b.used & (edge > -0.07) & (neck > -0.03) & (b.share("head") < 0.5) & (y > shoulder[1] - long - 0.12)
+    quads = b.faces[chosen[b.faces].all(axis=1)]
+    points = h.relax(b.pos.copy(), quads, 26)
+    lift = ((points - b.pos) * b.normals).sum(axis=1)
+    theta = np.arctan2(x, z)
+    lying = h.smooth(-edge, -0.12, 0.0)
+    off = 0.015 + 0.012 * lying + (0.005 * np.sin(theta * 9) * lying if border else 0)
+    points = points + b.normals * (np.maximum(lift, off) - lift)[:, None]
+    # On the chest and back it lies over the tunic.
+    trunk = b.used & (limb < 0.3) & (b.share("spine", "chest", "upperChest") > 0.5)
+    heights = np.linspace(shoulder[1] - long - 0.1, shoulder[1] - 0.02, 14)
+    round_ = np.linspace(0, 2 * np.pi, COLUMNS, endpoint=False)
+    radius, middle, _ = rings_round(b.pos[trunk], heights, round_)
+    row = np.clip((y - heights[0]) / (heights[1] - heights[0]), 0, len(heights) - 1.001)
+    r, f = row.astype(int), row % 1
+    mid = middle[r, 1] * (1 - f) + middle[r + 1, 1] * f
+    turn = np.arctan2(points[:, 0], points[:, 2] - mid)
+    column = np.round(turn / (2 * np.pi) * COLUMNS).astype(int) % COLUMNS
+    clear = radius[r, column] * (1 - f) + radius[r + 1, column] * f + 0.037
+    have = np.hypot(points[:, 0], points[:, 2] - mid)
+    push = np.clip(clear - have, 0, 0.05) * (1 - h.smooth(limb, 0.05, 0.4)) * h.smooth(shoulder[1] + 0.01 - y, 0, 0.05)
+    points[:, 0] += np.sin(turn) * push
+    points[:, 2] += np.cos(turn) * push
+    points = h.relax(points, quads, 5, 0.5)
+
+    normals = vertex_normals(points, np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]]))
+    polygons, data = [list(q) for q in quads], np.hstack([points, normals, b.weights, edge[:, None], neck[:, None]])
+    for k in (-2, -1):
+        polygons, data = h.cut(polygons, data, data[:, k])
+    tris = np.array([(q[0], q[k], q[k + 1]) for q in polygons for k in range(1, len(q) - 1)])
+    used, tris = np.unique(tris, return_inverse=True)
+    data, tris = data[used], tris.reshape(-1, 3)
+    joints = len(b.names)
+    for run in edges_of(tris):
+        lower = data[run, -2].mean() < data[run, -1].mean()
+        path = data[run, :3]
+        for _ in range(3):
+            path = path * 0.5 + (np.roll(path, 1, axis=0) + np.roll(path, -1, axis=0)) * 0.25
+        pos, nrm, tri, src = tube(path, 0.0055 if lower else 0.0085, closed=True)
+        hero.add("mantle-trim" if lower else "mantle-collar", pos, nrm, np.zeros((len(pos), 2)), data[run, 6:6 + joints][src], tri, trim)
+    # Weave and embroidery run round the shoulders; the back seam gets its own points.
+    around = np.arctan2(data[:, 0], data[:, 2]) / (2 * np.pi) * 3
+    seam = np.ptp(around[tris], axis=1) > 1.5
+    late = np.unique(tris[seam][around[tris[seam]] < 0])
+    twin = {v: len(data) + k for k, v in enumerate(late)}
+    tris[seam] = [[twin.get(v, v) for v in t] for t in tris[seam]]
+    data, around = np.vstack([data, data[late]]), np.append(around, around[late] + 3)
+    up = np.clip(data[:, -2] / 0.2, 0, 1) if border else np.ones(len(data))
+    tone = 0.93 + 0.07 * np.sin(around / 3 * 2 * np.pi * 9) if border else np.ones(len(data))
+    facing = data[:, 3:6] / np.linalg.norm(data[:, 3:6], axis=1, keepdims=True)
+    hero.add("mantle", data[:, :3], facing, np.stack([around, data[:, 1] * 2.2], axis=1), data[:, 6:6 + joints], tris, material,
+             np.stack([tone, tone, tone, up], axis=1))
 
 
 def picture(hero, name, box=None, size=512):
@@ -291,6 +348,7 @@ def build(assets, name, spec):
     leg = b.share("thigh", "shin", "hips")
     collar = joint["neck"][1] + 0.012
     shirt = b.used & (arm + trunk > 0.55) & (wrist < 0.35) & (y < collar) & (y > joint["hips"][1] - 0.02)
+    shirt &= ~((b.share("clavicle", "upperArm", "foreArm") < 0.08) & (y < joint["upperArm.L"][1] - 0.03))  # never seen under the tunic, so it cannot show through
     hem = hem_height(joint, spec["hem"])
     trousers = b.used & (leg > 0.5) & (y > boot_top - 0.13) & (y < min(hem + 0.2, joint["spine"][1] + 0.05))
     hidden = (b.used & (arm + trunk > 0.62) & (wrist < 0.12) & (y < collar - 0.03)) | (leg + b.share("foot", "toe") > 0.6)
@@ -321,14 +379,13 @@ def build(assets, name, spec):
     loose = 0.009 + 0.013 * h.smooth(joint["thigh.L"][1] - y, 0.1, 0.4) * h.smooth(y, boot_top - 0.02, boot_top + 0.16)
     cloth_from_skin(hero, "trousers", trousers, loose, cloth["trousers"], 10)
     hero.body = fine  # clothes are fitted to the smoother surface
-    tunic(hero, hem, spec["cape"] and joint["upperArm.L"][1] - spec["cape"], cloth["tunic"], cloth["trim"], cloth["belt"])
+    tunic(hero, hem, joint["upperArm.L"][1] - (spec["cape"] or YOKE), cloth["tunic"], cloth["trim"], cloth["belt"])
     for side in "LR":
         elbow, hand = joint[f"foreArm.{side}"], joint[f"hand.{side}"]
         ring_band(hero, f"cuff.{side}", hand + (elbow - hand) * 0.17, hand - elbow, fine.used & (fine.share("foreArm", "hand") > 0.6) & (fine.pos[:, 0] * hand[0] > 0), 0.034, 0.006, cloth["trim"])
     if not spec["cape"]:
         ring_band(hero, "collar", joint["neck"] + [0, -0.004, -0.002], np.array([0, 1.0, 0.3]), fine.used & (fine.share("neck", "upperChest", "clavicle", "head") > 0.6) & (np.abs(fine.pos[:, 0]) < 0.085), 0.025, 0.0085, cloth["trim"])
-    if spec["cape"]:
-        cape(hero, spec["cape"], cloth["cape"], cloth["trim"])
+    mantle(hero, spec["cape"] or YOKE, cloth["cape" if spec["cape"] else "tunic"], cloth["trim"], bool(spec["cape"]))
     h.make_boots(hero, boots, boot_top)
     hero.body = plain
 

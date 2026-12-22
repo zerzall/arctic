@@ -59,7 +59,7 @@ function loadAll(onProgress) {
     part = Math.min(9.5, e.loaded / 1.1e6);
     tick(0);
   }).then(g => { part = 0; tick(10); return g; });
-  return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), ...MODELS.map(model), ...FACES.map(body)])
+  return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), phone ? null : texture('leaves_n'), ...MODELS.map(model), ...FACES.map(body)])
     .then(([heroine]) => ({ heroine, tex, models, bodies }));
 }
 const breathe = () => new Promise(r => setTimeout(r, 0)); // let the loading bar draw
@@ -117,7 +117,7 @@ async function start() {
   sun.shadow.radius = 2.2;
   Object.assign(sun.shadow.camera, { left: -QUALITY.spread, right: QUALITY.spread, top: QUALITY.spread, bottom: -QUALITY.spread, near: 1, far: 150 });
   const deep = farSun(QUALITY.shade); // the great trees' shade, drawn once below
-  const fill = new THREE.HemisphereLight(0x9fd0cc, 0x3d4a2a, 0.55);
+  const fill = new THREE.HemisphereLight(0xa9cdd0, 0x4a4a30, 0.75);
   const coolBack = new THREE.Color(0.78, 1, 0.98), coolFill = new THREE.Color(0.9, 0.86, 0.82);
   const key = new THREE.SpotLight(0xffeee8, 0, 6, 0.7, 1, 1.2); // a soft light for portraits
   scene.add(sun, sun.target, deep, deep.target, fill, key, key.target); // the sun first: its light is the one the shader keeps

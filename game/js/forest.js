@@ -257,7 +257,7 @@ export function barkMaterial(tex, deep = true) {
           vec2 barkUv = vMapUv, along = dFdx(vMapUv), down = dFdy(vMapUv);
           float closeBy = nearness(7.);
           ${deep ? `{ // Cracks have depth: follow the line of sight down into them.
-            float how = nearness(16.);
+            float how = nearness(16.) * smoothstep(.2, .6, dot(normalize(cameraPosition - vAt), facing)); // not along the trunk, where it would smear
             if (how > 0.) {
               vec3 dx = dFdx(vAt), dy = dFdy(vAt), r1 = cross(dy, facing), r2 = cross(facing, dx), eye = normalize(cameraPosition - vAt);
               float det = dot(dx, r1), lean = max(dot(eye, facing), .3);
@@ -297,10 +297,11 @@ export function barkMaterial(tex, deep = true) {
     });
 }
 
-function leafMaterial(map) {
+function leafMaterial(map, facing) {
   map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
   const material = new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62, envMapIntensity: 0.8 });
-  patch(material, 'leaves', shader => {
+  patch(material, facing ? 'leaves' : 'leaves-plain', shader => {
+    if (facing) shader.uniforms.uFacing = { value: facing };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec2 leaf; varying vec3 vBall; varying float vLight;\n${SWAY_GLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -313,7 +314,7 @@ function leafMaterial(map) {
           transformed.xz += sway(position.xz, leaf.x * .3);
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vBall; varying float vLight;')
+      .replace('#include <common>', `#include <common>\nvarying vec3 vBall; varying float vLight; ${facing ? 'uniform sampler2D uFacing;' : ''}`)
       // Far off, small leaves would melt away between pixels; keep their weight.
       .replace('#include <alphatest_fragment>', `
         vec2 texel = vMapUv * vec2(2048.), ddx = dFdx(texel), ddy = dFdy(texel);
@@ -323,7 +324,12 @@ function leafMaterial(map) {
         diffuseColor.rgb *= vLight;`)
       // Cards face both ways; keep the clump's own soft normal.
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-        normal = normalize((viewMatrix * vec4(normalize(vBall + vec3(0., 1e-3, 0.)), 0.)).xyz);`)
+        normal = normalize((viewMatrix * vec4(normalize(vBall + vec3(0., 1e-3, 0.)), 0.)).xyz);
+        ${facing ? `{ // each leaf in the picture faces its own way
+          vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); vec2 sx = dFdx(vMapUv), sy = dFdy(vMapUv);
+          float turned = sx.x * sy.y - sx.y * sy.x; vec3 along = (px * sy.y - py * sx.y) * sign(turned), upward = (py * sx.x - px * sy.x) * sign(turned);
+          vec2 lean = texture2D(uFacing, vMapUv).xy * 2. - 1.;
+          normal = normalize(normal + (along / max(length(along), 1e-9) * lean.x + upward / max(length(upward), 1e-9) * lean.y) * 1.1); }` : ''}`)
       .replace('#include <opaque_fragment>', 'outgoingLight = clamp(outgoingLight, vec3(0.), vec3(2.2)); // no stray sparks\n#include <opaque_fragment>')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         vec3 toEye = normalize(vViewPosition);
@@ -357,7 +363,7 @@ export function glowTexture() {
 export const lamps = []; // glowing spots that the roaming lights visit
 
 export function addForest(scene, tex, quality) {
-  const rnd = random(2024), bark = barkMaterial(tex, quality.sides > 40), leaves = leafMaterial(tex.leaves), shade = leafShade(tex.leaves), dark = { big: true, shade: barkShade() };
+  const rnd = random(2024), bark = barkMaterial(tex, quality.sides > 40), leaves = leafMaterial(tex.leaves, tex.leaves_n), shade = leafShade(tex.leaves), dark = { big: true, shade: barkShade() };
   const { cards, sides } = quality, fineness = sides > 40 ? 2 : 1, rings = Math.round(sides * 0.75);
   const giants = [11, 23, 37].map(s => growTree(s, { r: 5.9, height: 270, sides, rings, boughs: fineness > 1 ? 15 : 12, crown: 0.21, reach: 0.56, flare: 0.95, roots: 1.8, ivy: 12, detail: fineness }));
   const slim = [5, 9].map((s, i) => growTree(s, { r: 0.8, height: 54, sides: 12, rings: 10, boughs: i ? 9 : 12, crown: i ? 0.42 : 0.26, reach: i ? 0.8 : 0.62, flare: 0.8, detail: 1, roots: 1.8, ivy: 0 }));

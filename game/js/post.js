@@ -77,10 +77,10 @@ export function createPost(renderer, { samples, steps, sun }) {
       c += texture2D(rays, vUv).rgb * beams;
       vec2 p = (vUv - .5) * vec2(min(aspect, 1.3), 1.);
       c *= mix(1., .5, smoothstep(.35, 1.05, length(p) * 1.25));
-      c = film(c * 1.38);
-      c = mix(c, c * c * (3. - 2. * c), .3 * (1. - mood)); // a little more body by day; portraits keep their softness
+      c = film(c * mix(1.58, 1.38, mood));
+      c = mix(c, c * c * (3. - 2. * c), .4 * (1. - mood)); // a little more body by day; portraits keep their softness
       float l = dot(c, vec3(.2126, .7152, .0722));
-      c = mix(c, c * vec3(.86, 1.03, 1.05) + vec3(.0, .008, .011), (1. - smoothstep(.0, .5, l)) * mix(.75, .12, mood));
+      c = mix(c, c * vec3(.93, 1.0, 1.05) + vec3(.002, .006, .011), (1. - smoothstep(.0, .5, l)) * mix(.75, .12, mood));
       c = mix(c, c * mix(vec3(1.05, 1.0, .92), vec3(1.01, 1., .99), mood), smoothstep(.4, .95, l) * .8);
       c = mix(vec3(l), c, mix(1.07, 1.17, mood));
       c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.)), vec3(1. / 2.4)) - .055, step(.0031308, c));
