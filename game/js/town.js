@@ -109,7 +109,7 @@ function materials(tex) {
           vAt = position; vUp = normal.y;
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vUp;\n${NOISE_GLSL}\n${CLOSE_GLSL}`)
+      .replace('#include <common>', `#include <common>\nuniform float uDusk; varying vec3 vAt; varying float vUp;\n${NOISE_GLSL}\n${CLOSE_GLSL}`)
       .replace('#include <normal_fragment_maps>', closeNormals('vNormalMapUv', 3.3, 0.6))
       .replace('#include <color_fragment>', `#include <color_fragment>
         float closeBy = nearness(6.); diffuseColor.rgb *= closeUp(map, vMapUv * 3.3 + .31, closeBy * .6);
@@ -117,7 +117,7 @@ function materials(tex) {
         diffuseColor.rgb *= .72 + .56 * broad;
         float moss = smoothstep(.5, .74, broad + (fine - .5) * .22 + max(vUp, 0.) * ${key === 'timber' ? '.03' : '.0'} - .07);
         float grey = dot(diffuseColor.rgb, vec3(.3,.59,.11));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12,.17,.055) * (.5 + grey * 2.4), moss * ${key === 'timber' ? '.6' : '.3'});`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12,.17,.055) * (.5 + grey * 2.4), moss * ${key === 'timber' ? '.6' : '.3'});${key === 'weave' ? '\n        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(grey) * vec3(.62, .6, .56), uDusk * .5); // straw must not burn orange by lamplight' : ''}`);
   });
   const cloth = patch(new THREE.MeshStandardMaterial({ map: tex.cloth, normalMap: tex.cloth_n, vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), 'cloth', shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${SWAY_GLSL}`)

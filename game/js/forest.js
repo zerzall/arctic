@@ -78,13 +78,21 @@ function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: 
   for (let i = 1, last = wide(0); i <= 60; i++) { const q = wide(tall(i)); along.push(along[i - 1] + Math.hypot(tall(i) - tall(i - 1), q - last)); last = q; }
   const barkAt = t => { const f = Math.min(t * 60, 59.999), i = Math.floor(f); return mix(along[i], along[i + 1], f - i); };
   if (simple) { sides = Math.ceil(sides * 0.42); rings = Math.ceil(rings * 0.5); }
-  for (let i = 0; i <= rings; i++) {
-    const y = Math.pow(i / rings, 2.0) * cut * height, v = barkAt(i / rings) - (i ? 0 : 2.2);
+  const longer = new Float32Array(sides + 1); // how much further it is down each line of the trunk than on the average, over the fins of the foot
+  for (let i = rings, above = null; i >= 0; i--) {
+    const y = Math.pow(i / rings, 2.0) * cut * height, v = barkAt(i / rings) - (i ? 0 : 2.2), points = [], round = [0];
     for (let k = 0; k <= sides; k++) {
       const p = on(k / sides * TAU, y);
-      position.push(p.x, y - (i ? 0 : 2.2), p.z);
-      uv.push(k / sides * around, v / BARK);
+      points.push(p);
+      if (k) round.push(round[k - 1] + Math.hypot(p.x - points[k - 1].x, p.z - points[k - 1].z));
+      if (above) longer[k] += p.distanceTo(above[k]) - (barkAt((i + 1) / rings) - barkAt(i / rings));
     }
+    above = points;
+    points.forEach((p, k) => {
+      const o = i * (sides + 1) + k;
+      position[o * 3] = p.x; position[o * 3 + 1] = y - (i ? 0 : 2.2); position[o * 3 + 2] = p.z;
+      uv[o * 2] = round[k] / round[sides] * around; uv[o * 2 + 1] = (v - longer[k] * 0.75) / BARK; // around the wood and along it, wherever it runs out into a fin
+    });
   }
   for (let i = 0; i < rings; i++) {
     for (let k = 0; k < sides; k++) {
