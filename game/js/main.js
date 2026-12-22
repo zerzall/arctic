@@ -326,7 +326,7 @@ async function start() {
     return Math.min(Math.hypot(p.v.x, p.v.z), Math.hypot(p.at.x - x0, p.at.z - z0) / Math.max(dt, 1e-3)); // held up by a rail, she slows with it
   }
   const under = (x, z) => footing(x, z, player.at.y).y; // the ground beneath each foot
-  const surfaceAt = at => footing(at.x, at.z, at.y).wood ? (at.y > 9 && Object.values(TREES).every(q => Math.hypot(at.x - q.x, at.z - q.z) > DECK) ? 'bridge' : 'wood') : heightAt(at.x, at.z) < 0.02 ? 'water' : 'moss';
+  const surfaceAt = at => footing(at.x, at.z, at.y).wood ? (at.y > 9 && Object.values(TREES).every(q => Math.hypot(at.x - q.x, at.z - q.z) > (q.r || DECK)) ? 'bridge' : 'wood') : heightAt(at.x, at.z) < 0.02 ? 'water' : 'moss';
 
   const underDeck = (x, y, z) => deckAt(x, z, y + 0.5) > y - 0.2;
   // -- the camera: behind her as she walks, in front of her for a portrait

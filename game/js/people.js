@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createHeroine } from './heroine.js';
-import { BRIDGES, STEP, TREES, WIDER, deckAt } from './decks.js';
+import { BRIDGES, READERS, STEP, TERRACE, TREES, WIDER, deckAt, inHall } from './decks.js';
+import { Kit } from './kit.js';
 import { drape, trueColour } from './cloth.js';
 import { SUN, patch, time, byHour } from './shading.js';
 import { mix, smooth } from './world.js';
@@ -24,6 +25,14 @@ const CLOTHES = {
   bram: wear('#d6c49a', '#3f433f', '#7d4a5c', '#7d4a5c', '#4a3020', '#cfa75a', '#4f3826', '#1a1410', '#6b4a30'),
   isa: wear('#d9cdb4', '#54483b', '#a8502f', '#3e6f69', '#50321f', '#ead3a0', '#5e4029', '#1c1511', '#3a2a1e'),
 };
+
+// People in the mosque, in plain light clothes.
+Object.assign(CLOTHES, {
+  yusuf: wear('#e9e4d8', '#d9d3c4', '#ece7db', '#ece7db', '#6b4a2f', '#cbb27a', '#7a5a3c', '#1a1410', '#231b17'),
+  karim: wear('#ddd6c6', '#cfc7b6', '#b9c4bd', '#b9c4bd', '#5a4230', '#d6c391', '#6b4e36', '#191411', '#c4beb2'),
+  idris: wear('#ece8de', '#d6d2c6', '#8fa6b4', '#d9dcd8', '#53351f', '#e3d3a4', '#54392a', '#1b1512', '#231913'),
+  amina: wear('#e4dccb', '#6a665c', '#5b7f86', '#466a72', '#4a3524', '#d9c896', '#5a3d28', '#1d1612', '#d8d2c6'),
+});
 
 const polar = (t, a, r) => ({ x: t.x + Math.cos(a) * (r + WIDER), z: t.z + Math.sin(a) * (r + WIDER) });
 const facing = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
@@ -51,7 +60,46 @@ function route(...stops) {
   return points;
 }
 
-const REST = { stand: {}, sit: { sit: 1, L: [30, 9, 46, 1], R: [26, 11, 50, 1] }, rail: { bow: 17, L: [56, 14, 34, 1], R: [52, 16, 40, 1] }, tend: { bow: 25 }, serve: { L: [22, 10, 62, 1], R: [20, 12, 66, 1] } };
+const REST = { stand: {}, sit: { sit: 1, L: [30, 9, 46, 1], R: [26, 11, 50, 1] }, rail: { bow: 17, L: [56, 14, 34, 1], R: [52, 16, 40, 1] }, tend: { bow: 25 }, read: { sit: 1, floor: 1, bow: 13, L: [27, 5, 52, 1], R: [27, 5, 52, 1] }, serve: { L: [22, 10, 62, 1], R: [20, 12, 66, 1] } };
+
+/** Those who sit and read in the mosque. Only one looks up to greet whoever comes in. */
+const readers = () => [['Yusuf', 'osk', 'yusuf'], ['Karim', 'dorrin', 'karim', ['Peace be upon you. Come in, there is always room.', 'Listen a while, if you like. The words carry well under the dome.', 'The Lantern Gate is never shut. That was the first thing we agreed on.']], ['Idris', 'teo', 'idris'], ['Amina', 'maren', 'amina']]
+  .map(([name, body, look, lines = []], i) => { const [x, z, face] = READERS[i]; return { name, body, look, lines, does: 'read', ...inHall(x, z), yaw: face + TERRACE.way, cover: body === 'maren' ? 'scarf' : 'cap' }; });
+
+/** A cap, or a scarf over head and shoulders, cut to the head it is for and carried by it. */
+function cover(model, kind, colour) {
+  model.updateMatrixWorld(true);
+  const p = new THREE.Vector3(), points = [];
+  let head = null, hair = null;
+  model.traverse(o => {
+    if (o.isBone && o.name === 'head') head = o;
+    if (!o.isSkinnedMesh || !['hair', 'face', 'skin'].includes(o.material.name)) return;
+    if (o.material.name === 'hair') { hair = o; if (kind === 'scarf') return; } // it goes under the scarf
+    const at = o.geometry.attributes.position;
+    for (let i = 0; i < at.count; i += 3) points.push(p.fromBufferAttribute(at, i).clone().applyMatrix4(o.matrixWorld));
+  });
+  const top = Math.max(...points.map(q => q.y)), near = points.filter(q => q.y > top - 0.13 && Math.abs(q.x) < 0.2), span = k => { const l = near.map(q => q[k]); return [(Math.min(...l) + Math.max(...l)) / 2, (Math.max(...l) - Math.min(...l)) / 2]; };
+  const [cx, rx] = span('x'), [cz, rz] = span('z'), kit = new Kit();
+  if (kind === 'cap') {
+    const ring = (h, k) => a => new THREE.Vector3(cx + Math.sin(a) * rx * k, top + h - Math.cos(a) * 0.012, cz - 0.004 + Math.cos(a) * rz * k), rows = [[-0.062, 1.05], [-0.05, 1.065], [0.004, 1.0], [0.017, 0.9], [0.022, 0.6], [0.024, 0.001]].reverse();
+    kit.sheet((u, v) => { const j = Math.min(rows.length - 1, Math.round(v * (rows.length - 1))); return ring(...rows[j])(u * Math.PI * 2); }, 28, rows.length - 1, colour);
+  } else {
+    if (hair) hair.visible = false;
+    // From the crown over the brow, close along the cheeks, together under the chin and down into the collar.
+    const rows = [[0.02, 0.001, 0], [0.014, 0.5, 0], [-0.004, 0.85, 0], [-0.03, 1.04, 0], [-0.046, 1.08, 0.5], [-0.09, 1.1, 0.92], [-0.14, 1.07, 0.98], [-0.19, 1.0, 0.86], [-0.225, 0.92, 0.42], [-0.245, 0.86, 0], [-0.27, 0.88, 0], [-0.3, 0.97, 0], [-0.33, 1.04, 0]];
+    kit.sheet((u, v) => {
+      const [h, k, open] = rows[Math.round(v * (rows.length - 1))], a = open + u * (Math.PI * 2 - 2 * open), low = Math.max(0, -h - 0.24), fold = 1 + 0.035 * Math.sin(a * 7 + h * 30) * Math.min(1, low * 14);
+      return new THREE.Vector3(cx + Math.sin(a) * rx * k * fold, top + h, cz - 0.004 - low * 0.1 + Math.cos(a) * rz * Math.min(k, 1.75) * fold);
+    }, 40, rows.length - 1, colour);
+  }
+  const g = kit.geometry();
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, defines: { STANDARD: '', OWN_LIGHT: '' } }), 'cover', () => {}));
+  mesh.castShadow = mesh.receiveShadow = true;
+  model.add(mesh);
+  mesh.updateMatrixWorld();
+  head.attach(mesh);
+}
 
 /** Everyone, in the order that matters: phones leave the last ones out. */
 function cast() {
@@ -235,7 +283,13 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float deep = 1. - smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33))); diffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.8, .8, .8)), deep); }');
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
             float rim = pow(1. - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.), 2.);
-            totalEmissiveRadiance += diffuseColor.rgb * (vec3(.14, .105, .085) + vec3(.26, .15, .1) * rim);`);
+            totalEmissiveRadiance += diffuseColor.rgb * (vec3(.14, .105, .085) + vec3(.26, .15, .1) * rim);
+            if (uDusk > 0.) { // in the evening a little lantern light from beside whoever is looking, so that a face keeps its shape
+              vec3 eye = normalize(vViewPosition), up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), key = normalize(eye + up * .45 + vec3(-.55, 0., 0.));
+              float shine = max(dot(normalize(normal), key) * .85 + .15, 0.), lum = dot(diffuseColor.rgb, vec3(.33));
+              totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .77, .58) * shine * uDusk * mix(.62, .22, smoothstep(.04, .34, lum)) * smoothstep(16., 5., length(vViewPosition));
+            }`);
+        shader.fragmentShader = 'uniform float uDusk;\n' + shader.fragmentShader;
       });
     }
     if (kind === 'eyes') { // never lost in the shade of the brow
@@ -255,12 +309,13 @@ const MANNER = { maren: { width: 0.7, hips: 0.9 }, osk: { width: 0.95, hips: 0.5
 
 export function addPeople(scene, tex, bodies, quality) {
   const people = [], v = new THREE.Vector3(), still = new THREE.Vector3();
-  const here = cast().slice(0, quality.people).filter(who => bodies[who.body]);
+  const here = [...cast().slice(0, quality.people), ...readers()].filter(who => bodies[who.body]);
   const models = here.map(who => SkeletonUtils.clone(bodies[who.body].scene)); // all copied before any is dressed
   here.forEach((who, i) => {
     const model = models[i];
     const height = { maren: 1.58, osk: 1.76, ilva: 1.81, dorrin: 1.69, sefa: 1.6, teo: 1.86 }[who.body];
     const puppet = createHeroine({ scene: model }, { dress: (root, sway, stride) => outfit(root, CLOTHES[who.look || who.body], TONE[who.body], tex, CUT[who.body], sway, stride), style: { ...MANNER[who.body], step: who.path ? 0.76 : 1 }, seed: i * 7.3 + 2 });
+    if (who.cover) cover(model, who.cover, who.cover === 'scarf' ? [0.34, 0.46, 0.46] : [0.62, 0.59, 0.53]);
     scene.add(puppet.group);
     const p = { ...who, puppet, height, i, at: new THREE.Vector3(who.x, who.y, who.z), v: new THREE.Vector3(), yaw: who.yaw || 0, home: who.yaw || 0, r: 0.3,
       line: 0, near: false, hello: 0, talk: 0, beat: i, leg: 1, step: 1, wait: 1 + i, speed: 0, act: { L: [0, 0, 0, 0], R: [0, 0, 0, 0], sit: 0, bow: 0 }, owed: 0, look: [0, 0, 0, 0], words: 0 };
@@ -271,9 +326,9 @@ export function addPeople(scene, tex, bodies, quality) {
   /** Lips that follow the words for as long as the line takes to say, a smile for company, brows that join in. */
   function express(p, dt, talking, attentive) {
     p.words = talking ? Math.max(0, p.words - dt) : 0;
-    const t = time.value + p.i * 3.7, says = p.words > 0, pause = smooth(-0.75, -0.45, Math.sin(t * 1.9) + 0.25 * Math.sin(t * 5.3));
+    const t = time.value + p.i * 3.7, reads = p.does === 'read' && !talking, says = p.words > 0 || reads, pause = smooth(-0.75, -0.45, Math.sin(t * 1.9) + 0.25 * Math.sin(t * 5.3));
     const beat = says ? pause * Math.max(0, Math.sin(t * 15 + 2 * Math.sin(t * 3.1))) * (0.65 + 0.35 * Math.sin(t * 2.3)) : 0;
-    const want = [beat * 0.32, attentive ? (says ? 0.12 : 0.4) : 0.08, says ? pause * 0.45 * Math.max(0, Math.sin(t * 6.1 + 1)) : 0,
+    const want = [beat * (reads ? 0.14 : 0.32), attentive ? (says ? 0.12 : 0.4) : 0.08, says ? pause * 0.45 * Math.max(0, Math.sin(t * 6.1 + 1)) : 0,
       says ? 0.5 * smooth(0.2, 1, Math.sin(t * 1.3) * Math.sin(t * 0.7 + 1)) : attentive ? 0.18 : 0];
     for (let n = 0; n < 4; n++) p.look[n] += (want[n] - p.look[n]) * (1 - Math.exp(-(n === 0 || n === 2 ? 26 : 4) * dt));
   }
@@ -281,7 +336,8 @@ export function addPeople(scene, tex, bodies, quality) {
   function pose(p, dt, talking) {
     const t = time.value + p.i * 5.1, rest = REST[p.does] || REST.stand, k = 1 - Math.exp(-5 * dt), a = p.act;
     a.sit = rest.sit || 0;
-    a.bow += ((talking && !rest.sit ? 0 : rest.bow || 0) - a.bow) * k;
+    a.floor = rest.floor;
+    a.bow += ((talking && (!rest.sit || rest.floor) ? 0 : (rest.bow || 0) + (rest.floor ? 2.5 * Math.sin(t * 1.1) : 0)) - a.bow) * k;
     for (const side of 'LR') {
       let want = rest[side] || [0, 0, 0, 0];
       if (p.does === 'tend' && !talking) { // hands among the leaves
@@ -332,7 +388,7 @@ export function addPeople(scene, tex, bodies, quality) {
     for (const p of people) {
       const gap = Math.hypot(player.x - p.at.x, player.z - p.at.z, (player.y - p.at.y) * 2), seen = camera.position.distanceTo(p.at) < quality.crowd;
       p.puppet.group.visible = seen;
-      if (gap < best) { best = gap; closest = p; }
+      if (gap < best && p.lines.length) { best = gap; closest = p; }
       p.owed += dt;
       // People far away move in coarser steps, which nobody can see.
       const every = gap > 40 ? 3 : gap > 22 ? 2 : 1;
@@ -350,10 +406,10 @@ export function addPeople(scene, tex, bodies, quality) {
       if (!seen) continue;
       pose(p, step, talking);
       p.puppet.group.position.copy(p.at);
-      const attentive = gap < 6 && (p.waves || gap < 4.2 || talking);
+      const attentive = gap < 6 && (p.waves || gap < 4.2 || talking) && (p.does !== 'read' || talking), page = p.does === 'read' && !talking;
       express(p, step, talking, attentive);
       p.puppet.update(step, { look: p.look, speed: p.speed, velocity: p.path ? p.v : still, yaw: p.yaw, turn, grounded: true, rise: 0, ground: p.path ? floorAt(p) : null, act: p.act,
-        gaze: attentive ? v.copy(head).setY(head.y + 1.5 - p.height * (REST[p.does]?.sit ? 0.7 : 0.93)) : null });
+        gaze: page ? v.set(p.at.x + Math.sin(p.yaw) * 0.8, p.at.y + 1.05, p.at.z + Math.cos(p.yaw) * 0.8) : attentive ? v.copy(head).setY(head.y + 1.5 - p.height * (REST[p.does]?.floor ? 0.5 : REST[p.does]?.sit ? 0.7 : 0.93)) : null });
       if (p.waves && gap < 7 && !p.waved) { p.waved = true; p.hello = 2.4; }
     }
     if (closest !== speaking) {

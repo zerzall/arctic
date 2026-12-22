@@ -3,7 +3,7 @@
 // canopy are laid out here too, so that the sun reaches the places that matter.
 import * as THREE from 'three';
 import { FALLS, HALF, PATHS, PLACES, SIZE, fbm, heightAt, random, riverAt, smooth } from './world.js';
-import { BRIDGES, DECK, TREES } from './decks.js';
+import { BRIDGES, DECK, TERRACE, TREES, inHall, rim } from './decks.js';
 import { SUN, lampMap, patch } from './shading.js';
 
 const SLANT = { x: SUN.x / SUN.y, z: SUN.z / SUN.y };
@@ -99,7 +99,7 @@ export function paintLamps(more) {
   const n = 512, cell = SIZE / n, data = new Float32Array(n * n * 3 * 4), reach = 9;
   for (const [p, power] of [...pools, ...more.map(q => [q, 1])]) {
     for (let layer = 0; layer < 3; layer++) {
-      if (p.y < [-99, 21, 48][layer] - 7 || p.y > [21, 48, 999][layer] + 7) continue;
+      if (p.y < [-99, 21, 48][layer] - 7 || p.y > [28, 53, 999][layer]) continue;
       const cx = (p.x + HALF) / cell - 0.5, cz = (p.z + HALF) / cell - 0.5, w = Math.ceil(reach / cell);
       for (let j = Math.max(0, Math.floor(cz) - w); j <= Math.min(n - 1, cz + w); j++) for (let i = Math.max(0, Math.floor(cx) - w); i <= Math.min(n - 1, cx + w); i++) {
         const dx = (cx - i) * cell, dz = (cz - j) * cell, d2 = dx * dx + dz * dz, edge = Math.max(0, 1 - d2 / (reach * reach)), k = power * edge * edge / (d2 + 1.7), o = ((layer * n + j) * n + i) * 4;
@@ -153,14 +153,15 @@ export function bakeShade(renderer, scene, light, lights, stand) {
 export function townShade() {
   const m = new THREE.MeshBasicMaterial(), out = [];
   const add = (g, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.userData.big = true; o.updateMatrixWorld(); out.push(o); };
-  for (const t of Object.values(TREES)) add(new THREE.CylinderGeometry(DECK - 0.2, DECK - 0.2, 0.2, 24), t.x, t.y - 0.3, t.z);
+  for (const t of Object.values(TREES)) add(new THREE.CylinderGeometry(rim(t) - 0.2, rim(t) - 0.2, 0.2, 24), t.x, t.y - 0.3, t.z);
   for (const b of BRIDGES) {
-    const g = new THREE.BoxGeometry(2, 0.1, b.length - 2 * DECK);
+    const g = new THREE.BoxGeometry(2, 0.1, b.to - b.from);
     g.rotateY(Math.atan2(b.dx, b.dz));
-    add(g, (b.p.x + b.q.x) / 2, (b.p.y + b.q.y) / 2 - b.sag * 0.6, (b.p.z + b.q.z) / 2);
+    const s = (b.from + b.to) / 2;
+    add(g, b.p.x + b.dx * s, (b.p.y + b.q.y) / 2 - b.sag * 0.6, b.p.z + b.dz * s);
   }
-  const m2 = TREES.mosque;
-  add(new THREE.CylinderGeometry(6.4, 6.4, 6, 24), m2.x, m2.y + 3, m2.z);
-  add(new THREE.SphereGeometry(5, 24, 12), m2.x, m2.y + 9.6, m2.z);
+  const h = inHall(0, 0), P = TERRACE.apothem;
+  for (const [r, low, top] of [[P, -TERRACE.rise, 0], [9.3, 4.4, 5.1], [6.7, 0, 9]]) add(new THREE.CylinderGeometry(r, r, top - low, 24), h.x, h.y + (low + top) / 2, h.z);
+  add(new THREE.SphereGeometry(5.6, 24, 12), h.x, h.y + 13, h.z);
   return out;
 }

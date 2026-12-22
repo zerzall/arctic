@@ -11,6 +11,8 @@ export function byHour(change) { hourly.push(change); change(dusk.value); }
 export function turnHour(k) { dusk.value = k; for (const change of hourly) change(k); }
 /** Where lanterns shine: a map of the valley in three layers, each spot holding how much light falls there and where it comes from. */
 export const lampMap = { value: null }, lampPower = { value: 0 };
+/** Where lamps burn by day as well: inside the mosque. The middle of its floor. */
+export const litHall = { value: new THREE.Vector4(0, 1e6, 0, 1) }, hallTurn = { value: 0 }; // w and hallTurn: cosine and sine of the way it faces
 export const wind = { value: new THREE.Vector2(0.8, 0.45) };
 export const HAZE = new THREE.Color(0.2, 0.33, 0.35);
 export const GLOW = new THREE.Color(1.0, 0.74, 0.46);
@@ -61,8 +63,16 @@ export function installHaze() {
 }
 
 const LAMP_GLSL = /* glsl */`
-uniform highp sampler2D uLampMap; uniform float uLampPower;
+uniform highp sampler2D uLampMap; uniform float uLampPower; uniform vec4 uLitHall; uniform float uHallTurn;
+float indoors(vec3 at){ // eight walls, the drum above them, and the niche at the back
+  float high = at.y - uLitHall.y;
+  if (high < -.1 || high > 12.) return 0.;
+  vec2 d = at.xz - uLitHall.xz, q = vec2(d.x * uLitHall.w - d.y * uHallTurn, d.x * uHallTurn + d.y * uLitHall.w), a = abs(q);
+  if (high > 7.4) return step(length(d), 4.95);
+  return max(step(max(max(a.x, a.y), (a.x + a.y) * .7071), 6.15), step(a.x, 1.) * step(q.y, 0.) * step(a.y, 7.) * step(high, 3.7)); }
 vec3 lampLight(vec3 at, vec3 facing){
+  float power = max(uLampPower, 38. * indoors(at));
+  if (power <= 0.) return vec3(0.);
   float layer = at.y < 21. ? 0. : at.y < 48. ? 1. : 2., over = smoothstep(46., 50., at.y);
   vec2 spot = vec2(at.x / 400. + .5, clamp(at.z / 400. + .5, .002, .998));
   vec4 l = texture2D(uLampMap, vec2(spot.x, (spot.y + layer) / 3.));
@@ -70,13 +80,13 @@ vec3 lampLight(vec3 at, vec3 facing){
   if (l.x < .002) return vec3(0.);
   vec3 way = vec3(l.z, l.y, l.w) / l.x - vec3(0., at.y, 0.);
   float much = l.x / (1. + l.x * way.y * way.y);
-  much /= 1. + much * 1.6; // many lamps together must not dazzle
+  much /= 1. + much * 2.4; // many lamps together must not dazzle
   #ifdef OWN_LIGHT
-  vec3 lamp = vec3(.5, .33, .2) * min(much, .3); // kinder to faces
+  vec3 lamp = vec3(.47, .34, .23) * min(much, .26); // kinder to faces
   #else
   vec3 lamp = vec3(1., .52, .19) * much;
   #endif
-  return lamp * uLampPower * max(dot(facing, way / (length(way) + .25)) * .8 + .2, 0.);
+  return lamp * power * max(dot(facing, way / (length(way) + .25)) * .8 + .2, 0.);
 }
 `;
 
@@ -90,7 +100,9 @@ export function patch(material, key, edit) {
     if (!shader.fragmentShader.includes('#include <lights_fragment_end>')) return;
     shader.uniforms.uLampMap = lampMap;
     shader.uniforms.uLampPower = lampPower;
-    shader.fragmentShader = LAMP_GLSL + shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nif (uLampPower > 0.) reflectedLight.directDiffuse += lampLight(cameraPosition - vViewPosition * mat3(viewMatrix), normal * mat3(viewMatrix)) * material.diffuseColor * .3183;');
+    shader.uniforms.uLitHall = litHall;
+    shader.uniforms.uHallTurn = hallTurn;
+    shader.fragmentShader = LAMP_GLSL + shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(.55, .42, .34), indoors(cameraPosition - vViewPosition * mat3(viewMatrix)));\nreflectedLight.directDiffuse += lampLight(cameraPosition - vViewPosition * mat3(viewMatrix), normal * mat3(viewMatrix)) * material.diffuseColor * .3183;');
   };
   material.customProgramCacheKey = () => key;
   return material;

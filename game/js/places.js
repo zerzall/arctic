@@ -387,7 +387,7 @@ function roamingLights(scene, count) {
 }
 
 const FINDS = Object.values(PLACES).map(p => ({ name: p.name, near: at => at.y < 14 && Math.hypot(at.x - p.x, at.z - p.z) < p.r }));
-FINDS.unshift({ name: 'The Mosque of Highbough', near: at => at.y > 30 && Math.hypot(at.x - TREES.mosque.x, at.z - TREES.mosque.z) < DECK - 1 });
+FINDS.unshift({ name: 'The Mosque of Highbough', near: at => at.y > 30 && Math.hypot(at.x - TREES.mosque.x, at.z - TREES.mosque.z) < TREES.mosque.r - 1 });
 FINDS.unshift({ name: 'Highbough', near: at => at.y > 13 && Math.hypot(at.x - TREES.pad.x, at.z - TREES.pad.z) > DECK + 0.6 && deckAt(at.x, at.z, at.y + 2) > 12 });
 
 export function addPlaces(scene, tex, quality) {

@@ -2,13 +2,13 @@
 // rope bridges, a ramp from the forest floor, and lit homes far off among the giants.
 import * as THREE from 'three';
 import { heightAt, mix, pathAt, random, smooth, addSolid } from './world.js';
-import { CLOSE_GLSL, NOISE_GLSL, byHour, closeNormals, patch, time, SWAY_GLSL } from './shading.js';
-import { BRIDGE, BRIDGES, DECK, RAMP, TREES, bridgeHeight, rampHeight, WIDER, trunkRadius } from './decks.js';
+import { CLOSE_GLSL, NOISE_GLSL, byHour, closeNormals, dusk, patch, time, SWAY_GLSL } from './shading.js';
+import { BRIDGE, BRIDGES, DECK, RAMP, TREES, bridgeHeight, rampHeight, rim, WIDER, trunkRadius } from './decks.js';
 import { foliage, glowTexture, lamps } from './forest.js';
 import { scatter } from './scatter.js';
 import { Kit, vec } from './kit.js';
 import { addPool } from './light.js';
-import { HOLY, addMosque, mosqueMaterials } from './mosque.js';
+import { HOLY, addMosque, mosqueMaterials, turned } from './mosque.js';
 
 const TAU = Math.PI * 2;
 // Timber tints multiply a grey board, so they may go above one.
@@ -17,6 +17,7 @@ const TEAL = [0.09, 0.3, 0.32], RUST = [0.62, 0.2, 0.09], OCHRE = [0.86, 0.5, 0.
 const CLOTHS = [TEAL, RUST, OCHRE, CREAM, PLUM];
 const LAMP = [0.985, 0.985]; // the lamp-coloured corner of the glow picture
 const KINDS = ['timber', 'weave', 'cloth', 'glow', 'sign', ...HOLY];
+const CLAY = [0.62, 0.3, 0.19], PETALS = [[1.5, 0.62, 0.08], [1.35, 0.2, 0.32], [1.5, 1.35, 1.15], [0.72, 0.42, 1.35], [1.5, 1.05, 0.2]];
 const NAMES = ['Osk', 'Maren', 'Ilva', 'Dorrin', 'Sefa', 'Teo', 'Wren', 'Bram', 'Isa'];
 
 const shaded = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
@@ -149,6 +150,7 @@ class Yard {
     for (const k of KINDS) this[k] = new Kit(seed);
     this.halos = [];
     this.leaves = [];
+    this.smokes = []; // where smoke rises: [place, how much]
     this.props = {};
   }
   place(matrix) { for (const k of KINDS) this[k].at.copy(matrix); }
@@ -160,6 +162,54 @@ class Yard {
   haloAt(at) { this.halos.push(this.timber.world(at)); }
   /** Leaves in the world: a clump at a point. */
   bush(at, size, cards = 7, kind = 0) { this.leaves.push({ at: this.timber.world(at), size, cards, kind }); }
+
+  /** Open flowers, scattered over a clump of leaves of radius r. */
+  flowers(at, r, n, colour) {
+    const kit = this.cloth, rnd = this.rnd;
+    for (let k = 0; k < Math.round(n * Math.max(0.6, this.fine)); k++) {
+      const a = rnd() * TAU, h = 0.15 + rnd() * 0.85, w = Math.sqrt(1 - h * h), out = vec(Math.cos(a) * w, h, Math.sin(a) * w), c = at.clone().addScaledVector(out, r * (0.85 + rnd() * 0.3));
+      const side = vec(-Math.sin(a), 0, Math.cos(a)), up = vec().crossVectors(out, side), size = 0.05 + rnd() * 0.028, turn = rnd() * TAU, i = kit.count, tone = shaded(colour, 0.8 + rnd() * 0.35);
+      kit.vertex(c, out, 0, 0, [1.3, 0.85, 0.12]);
+      for (let q = 0; q < 15; q++) { // five round petals
+        const b = turn + q / 15 * TAU, l = size * (q % 3 ? 1 : 0.55);
+        kit.vertex(c.clone().addScaledVector(side, Math.cos(b) * l).addScaledVector(up, Math.sin(b) * l).addScaledVector(out, l * 0.3), out, 0, 0, tone);
+      }
+      for (let q = 0; q < 15; q++) kit.index.push(i, i + 1 + q, i + 1 + (q + 1) % 15);
+    }
+  }
+  /** A clay pot with something in flower. */
+  pot(at, size, colour) {
+    turned(this.stone, at, [[0.13, 0], [0.2, 0.3], [0.235, 0.31], [0.235, 0.38], [0.2, 0.38], [0.17, 0.33], [0.01, 0.33]].map(([r, y]) => [r * size, y * size]), 14, shaded(CLAY, 0.85 + this.rnd() * 0.35));
+    const top = at.clone().add(vec(0, 0.52 * size, 0));
+    this.bush(top, 0.36 * size, 7, 0);
+    this.flowers(top, 0.25 * size, 13, colour);
+  }
+
+  /** A washing line from a to b with the week's clothes on it. */
+  washing(a, b, sag = 0.16) {
+    const { cloth, rnd } = this, long = a.distanceTo(b), along = vec(b.x - a.x, 0, b.z - a.z).normalize(), front = vec(-along.z, 0, along.x);
+    const cord = t => a.clone().lerp(b, t).add(vec(0, -sag * 4 * t * (1 - t), 0));
+    this.timber.pole(Array.from({ length: 13 }, (_, i) => cord(i / 12)), 0.012, 4, ROPE);
+    const hues = [CREAM, TEAL, RUST, OCHRE, PLUM, CREAM];
+    let x = 0.35, kind = Math.floor(rnd() * 4);
+    while (x < long - 0.75) {
+      const wide = [0.62, 0.95, 0.42, 0.5][kind % 4], at = x + wide / 2, c = shaded(hues[Math.floor(rnd() * hues.length)], 0.85 + rnd() * 0.3), curl = rnd() * TAU;
+      const p = (s, drop) => cord((at + s) / long).add(vec(0, -drop, 0)).addScaledVector(front, 0.035 * Math.sin(s * 11 + curl + drop * 2) * Math.min(1, drop * 3));
+      if (kind % 4 === 0) { // a shirt
+        cloth.sheet((u, v) => p((u - 0.5) * (0.42 + 0.05 * v), 0.01 + v * 0.66 + (v < 0.01 ? 0.07 * Math.exp(-(((u - 0.5) * 7) ** 2)) : 0)), 8, 6, c, { trim: (u, v) => (v > 0.95 ? shaded(c, 0.6) : null) });
+        for (const s of [-1, 1]) cloth.sheet((u, v) => p(s * (0.2 + v * 0.2 - u * 0.02), 0.012 + v * 0.26 + u * 0.2), 2, 4, c, { trim: (u, v) => (v > 0.9 ? shaded(c, 0.6) : null) });
+      } else if (kind % 4 === 1) { // a sheet or a towel
+        const tall = 0.72 + rnd() * 0.16;
+        cloth.sheet((u, v) => p((u - 0.5) * 0.9, 0.005 + v * tall), 12, 6, c, { trim: (u, v) => (v > 0.7 && v < 0.9 ? shaded(OCHRE, 0.9) : null) });
+      } else if (kind % 4 === 2) { // trousers
+        cloth.sheet((u, v) => p((u - 0.5) * 0.36, v * 0.24), 6, 2, c);
+        for (const s of [-1, 1]) cloth.sheet((u, v) => p(s * (0.095 + 0.02 * v) + (u - 0.5) * (0.17 - 0.03 * v), 0.23 + v * 0.6), 3, 5, c);
+      } else for (const s of [-0.17, -0.05, 0.09, 0.2]) cloth.sheet((u, v) => p(s + (u - 0.5) * 0.085 + (v > 0.75 ? 0.05 : 0), v * 0.27), 2, 4, shaded(c, s < 0 ? 1 : 0.8), { trim: (u, v) => (v < 0.2 ? CREAM : null) }); // socks
+      for (const s of kind % 4 === 3 ? [-0.17, -0.05, 0.09, 0.2] : [-0.36, 0.36]) { const q = p(s * wide, 0); this.timber.beam(q.clone().add(vec(0, 0.035, 0)), q.clone().add(vec(0, -0.045, 0)), 0.018, 0.026, PALE); } // pegs
+      x += wide + 0.08 + rnd() * 0.16;
+      kind += 1 + Math.floor(rnd() * 2);
+    }
+  }
 
   /** A lantern of bent wood and amber skin hanging from `at`. */
   lantern(at, size = 0.2, drop = 0.45, light = true) {
@@ -245,7 +295,7 @@ class Yard {
  * A home shaped like a seed pod. Its floor is at y 0, its door faces +z.
  * R: radius. simple: for far-off homes.
  */
-function home(yard, R, { simple = false, door = true, windows = [1.5, -1.5, 2.55, -2.55], cloth = TEAL, tall = 1, wall: paint = [1.7, 1.5, 1.2], name } = {}) {
+function home(yard, R, { simple = false, door = true, windows = [1.5, -1.5, 2.55, -2.55], cloth = TEAL, tall = 1, wall: paint = [1.7, 1.5, 1.2], name, chimney = !!name } = {}) {
   const { timber, weave, glow, rnd, fine } = yard, round = simple ? 14 : Math.round(30 * Math.max(0.75, fine));
   const wall = y => { // the body's outline
     const knots = [[-1.25, 0.2], [-1.05, 0.55], [-0.6, 0.9], [0, 1.03], [0.7, 1.09], [1.4, 1.06], [2.0, 0.97], [2.45, 0.86]];
@@ -314,6 +364,14 @@ function home(yard, R, { simple = false, door = true, windows = [1.5, -1.5, 2.55
     for (let i = 0; i <= 6; i++) { const t = i / 6; curl.push(top.clone().add(vec(Math.sin(leanWay) * (0.5 * t + 0.35 * t * t), 0.75 * Math.sin(t * 2.1), Math.cos(leanWay) * (0.5 * t + 0.35 * t * t)))); }
     timber.pole(curl, [0.1, 0.085, 0.07, 0.055, 0.045, 0.035, 0.02], 6, OAK);
     yard.lantern(curl[6], 0.11, 0.12, false);
+    if (chimney) { // a clay flue through the shingles, with a little hat
+      const p = over(0.36, leanWay + Math.PI), at = h => p.clone().add(vec(0, h, 0));
+      yard.stone.pole([at(-0.4), at(0.25), at(1.0)], [0.2, 0.15, 0.135], 10, shaded(CLAY, 0.8));
+      for (const h of [0.14, 0.95]) turned(yard.stone, at(h), [[0.13, -0.05], [0.2, -0.04], [0.2, 0.04], [0.13, 0.05]], 10, CLAY);
+      for (let k = 0; k < 3; k++) { const a = k / 3 * TAU, d = vec(Math.sin(a) * 0.12, 0, Math.cos(a) * 0.12); timber.pole([at(0.98).add(d), at(1.2).add(d)], 0.014, 4, DARK); }
+      turned(yard.stone, at(1.2), [[0.24, 0], [0.13, 0.09], [0.01, 0.13]], 10, shaded(CLAY, 0.7));
+      yard.smokes.push([timber.world(at(1.12)), 1]);
+    }
   }
 
   const disc = (centre, out, r, uv) => { // a round pane
@@ -338,6 +396,8 @@ function home(yard, R, { simple = false, door = true, windows = [1.5, -1.5, 2.55
       const b = c.clone().addScaledVector(up, -r - 0.24).addScaledVector(out, 0.16), h = side.clone().multiplyScalar(0.42);
       timber.beam(b.clone().sub(h), b.clone().add(h), 0.24, 0.2, yard.tone(OAK));
       for (const k of [-0.55, 0, 0.55]) yard.bush(b.clone().addScaledVector(h, k).add(vec(0, 0.2, 0)), 0.3, 5, rnd() < 0.5 ? 1 : 0);
+      const petals = PETALS[Math.floor(rnd() * PETALS.length)];
+      for (const k of [-0.6, 0, 0.6]) yard.flowers(b.clone().addScaledVector(h, k).add(vec(0, 0.16, 0)), 0.17, 6, petals);
     }
   }
   if (door && !simple) addPool(yard.timber.world(vec(0, 1.5, wall(tall) + 1)), 0.9); // light falls out of the open door
@@ -348,6 +408,12 @@ function home(yard, R, { simple = false, door = true, windows = [1.5, -1.5, 2.55
     yard.sign.quad(p(-1, -0.15), p(1, -0.15), p(1, 0.15), p(-1, 0.15), [0, 1 - (row + 1) / rows, 1, 1 - row / rows], [1, 1, 1]);
     timber.pole([c.clone().add(vec(0, 0.5, 0)).addScaledVector(out, -0.12), c.clone().add(vec(0, 0.62, 0)).addScaledVector(out, 0.28)], 0.022, 5, POST);
     yard.lantern(c.clone().add(vec(0, 0.62, 0)).addScaledVector(out, 0.28), 0.085, 0.06, false);
+    const first = NAMES.indexOf(name); // pots by the door, each house with flowers of its own
+    [[-0.42, 1.15], [-0.66, 0.85], [-0.88, 1.05], [0.5, 0.8], [0.74, 1.1]].forEach(([a, size], i) => {
+      const at = on(a, 0, 0.34).setY(0), w = yard.timber.world(at);
+      yard.pot(at, size, PETALS[(first + (i % 2)) % PETALS.length]);
+      addSolid(w.x, w.z, 0.2, w.y - 0.5, w.y + 0.6);
+    });
   }
   if (door) {
     const r = wall(tall) + 0.05, w = 0.5, h = 1.45, i = glow.count, arch = [];
@@ -413,7 +479,7 @@ function deckRail(yard, t, y, gaps, R = DECK) {
 }
 
 function bridge(yard, b) {
-  const { timber, rnd, fine } = yard, side = vec(-b.dz, 0, b.dx), way = vec(b.dx, 0, b.dz), from = DECK - 0.42, to = b.length - from, gap = 0.29 / Math.max(0.75, fine);
+  const { timber, rnd, fine } = yard, side = vec(-b.dz, 0, b.dx), way = vec(b.dx, 0, b.dz), from = b.from + 0.08, to = b.to - 0.08, gap = 0.29 / Math.max(0.75, fine);
   const at = (s, o, h) => vec(b.p.x, bridgeHeight(b, s) + h, b.p.z).addScaledVector(way, s).addScaledVector(side, o);
   for (let s = from; s < to; s += gap) {
     const w = BRIDGE + 0.05 + rnd() * 0.1, s1 = s + gap - 0.05, skew = (rnd() - 0.5) * 0.05, h = (rnd() - 0.5) * 0.02;
@@ -436,7 +502,7 @@ function bridge(yard, b) {
     }
   }
   yard.gate(at(from + 0.1, 0, 0), way, BRIDGE + 0.3);
-  yard.gate(at(to - 0.1, 0, 0), way, BRIDGE + 0.3);
+  if (!b.q.apart) yard.gate(at(to - 0.1, 0, 0), way, BRIDGE + 0.3); // the mosque has a gate of its own
   // Lanterns on little poles along the middle, first on one side and then the other.
   const lit = Math.max(2, Math.round((to - from) / 9));
   for (let i = 1; i < lit; i++) {
@@ -518,15 +584,27 @@ export function addTown(scene, tex, models, forest, quality) {
     const at = { ...t, y: t.y + high }, R = 7.2 + WIDER, spots = cloths.map((_, i) => a + i * TAU / cloths.length);
     deck(y, at, at.y, { R, inner: 2.4, struts: 6, drop: 3.6 });
     deckRail(y, at, at.y, spots.map(s => [s, 0.34]), R);
-    spots.forEach((s, i) => settle(y, at, s, { cloth: cloths[i], tall: 1 + 0.12 * (i % 2), wall: [[1.7, 1.5, 1.2], [1.9, 1.3, 0.85], [1.5, 1.6, 1.35]][i % 3] }, 5.9, at.y, 1.75 + 0.2 * (i % 2)));
+    spots.forEach((s, i) => settle(y, at, s, { cloth: cloths[i], tall: 1 + 0.12 * (i % 2), wall: [[1.7, 1.5, 1.2], [1.9, 1.3, 0.85], [1.5, 1.6, 1.35]][i % 3], chimney: i < 2 }, 5.9, at.y, 1.75 + 0.2 * (i % 2)));
     for (const s of spots) y.lantern(onDeck(at, s + 0.6, 6.6, at.y + 2.3), 0.2, 0.12, false), y.timber.pole([onDeck(at, s + 0.6, 6.9, at.y), onDeck(at, s + 0.6, 6.9, at.y + 1.9), onDeck(at, s + 0.6, 6.6, at.y + 2.3)], 0.045, 6, POST);
+    line(y, at, spots[0] + 1.15, 0.2, 6.75);
+    line(y, at, spots[1] + 1.15, 0.17, 6.75);
+  };
+  /** A washing line on two posts beside the railing, round angle a. */
+  const line = (y, t, a, half, r) => {
+    const ends = [-1, 1].map(s => onDeck(t, a + s * half, r, t.y));
+    for (const p of ends) {
+      y.timber.pole([p, p.clone().add(vec(0, 2.2, 0))], [0.06, 0.045], 6, y.tone(POST));
+      addSolid(p.x, p.z, 0.12, t.y - 0.5, t.y + 2);
+    }
+    y.washing(...ends.map(p => p.clone().add(vec(0, 2.12, 0))));
   };
   /** A smaller deck higher up the same trunk, with its own home. */
   const upper = (y, t, a, high, options) => {
     const at = { ...t, y: t.y + high }, R = 7.4 + WIDER;
     deck(y, at, at.y, { R, inner: 2.4, struts: 6, drop: 3.4 });
     deckRail(y, at, at.y, [[a, 0.36], [a + 2.4, 0.36]], R);
-    settle(y, at, a, options, 5.9, at.y, 1.7);
+    settle(y, at, a, { ...options, chimney: true }, 5.9, at.y, 1.7);
+    line(y, at, a + 1.2, 0.2, 6.95);
     settle(y, at, a + 2.4, { ...options, cloth: OCHRE }, 5.9, at.y, 1.7);
     for (const s of [-0.05, 0.05]) y.timber.pole([onDeck(t, a - 1.2 + s, 4.6, t.y), onDeck(t, a - 1.2 + s, 4.45, at.y + 1)], 0.045, 6, OAK);
     for (let h = 0.35; h < high + 0.6; h += 0.36) y.timber.pole([onDeck(t, a - 1.255, 4.6, t.y + h), onDeck(t, a - 1.145, 4.6, t.y + h)], 0.028, 5, ROPE);
@@ -535,6 +613,8 @@ export function addTown(scene, tex, models, forest, quality) {
     const c = onDeck(t, a, r, t.y), h = vec(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.7);
     y.timber.beam(c.clone().sub(h).add(vec(0, 0.24, 0)), c.clone().add(h).add(vec(0, 0.24, 0)), 0.5, 0.46, y.tone(OAK));
     for (const k of [-0.7, -0.25, 0.25, 0.7]) y.bush(c.clone().addScaledVector(h, k).add(vec(0, 0.55, 0)), 0.42 + y.rnd() * 0.2, 6, y.rnd() < 0.5 ? 1 : 0);
+    const petals = PETALS[Math.floor(y.rnd() * PETALS.length)];
+    for (const k of [-0.7, -0.25, 0.25, 0.7]) y.flowers(c.clone().addScaledVector(h, k).add(vec(0, 0.55, 0)), 0.3, 9, petals);
     for (const k of [-0.6, 0.6]) addSolid(c.x + h.x * k, c.z + h.z * k, 0.36, t.y - 0.5, t.y + 1.4);
   };
   const bench = (y, t, a, r, half = 0.8) => {
@@ -586,6 +666,7 @@ export function addTown(scene, tex, models, forest, quality) {
     for (const s of [-0.7, 0, 0.7]) addSolid(spot(s, 0, 0).x, spot(s, 0, 0).z, 0.42, t.y - 0.5, t.y + 1.6);
     y.lantern(spot(0, -0.5, 2.2), 0.14, 0.1);
     bench(y, t, 1.32, 8.9);
+    line(y, t, 5.15, 0.15, 9.35);
     planter(y, t, 4.5, 8.9);
     stack(y, t, 3.08, 6.9, [['wicker_basket_01', 0, 1.8, 1.2], ['wooden_bucket_02', 0.02, 1.2, 1]]);
   }
@@ -607,6 +688,7 @@ export function addTown(scene, tex, models, forest, quality) {
       addSolid(s.x, s.z, 0.26, t.y - 0.5, t.y + 0.45);
     }
     bench(y, t, 0.3, 8.8);
+    line(y, t, 5.6, 0.16, 9.35);
     planter(y, t, 1.15, 9);
     stack(y, t, 5.0, 8.9, [['ceramic_vase_01', 0, 0, 1.4], ['ceramic_vase_01', 0.07, 0.1, 1.0], ['wicker_basket_01', -0.08, 0, 1.2]]);
   }
@@ -621,6 +703,7 @@ export function addTown(scene, tex, models, forest, quality) {
     upper(y, t, 3.0, 9, { cloth: RUST });
     for (const [a, r] of [[2.1, 8.9], [2.35, 8.9], [3.4, 9], [3.75, 9], [4.1, 9], [5.4, 8.9], [3.6, 6.4]]) planter(y, t, a, r);
     bench(y, t, 5.75, 8.8);
+    line(y, t, 1.72, 0.14, 9.35);
     stack(y, t, 2.62, 8.7, [['wooden_bucket_02', 0, 0, 1.1], ['wicker_basket_01', 0.06, -0.3, 1.2], ['wicker_basket_01', -0.06, 0.2, 1]]);
   }
   // -- the loft, highest of the five
@@ -638,21 +721,20 @@ export function addTown(scene, tex, models, forest, quality) {
     addSolid(c.x, c.z, 0.75, t.y - 0.5, t.y + 1);
     y.prop('ceramic_vase_01', c.clone().add(vec(0.1, 0.76, 0)), 0.55);
     for (const b of [0.4, 2.5, 4.6]) { const s = vec(c.x + Math.cos(b) * 1.15, t.y, c.z + Math.sin(b) * 1.15); y.prop('wooden_stool_01', s, 1); addSolid(s.x, s.z, 0.26, t.y - 0.5, t.y + 0.45); }
-    planter(y, t, 4.2, 9);
-    planter(y, t, 3.9, 9);
+    planter(y, t, 4.0, 9);
+    planter(y, t, 3.75, 9);
+    line(y, t, 4.88, 0.14, 9.35);
   }
 
   // -- the mosque, on its own tree beyond the loft
   {
-    const t = TREES.mosque, y = yard(13), b = BRIDGES.at(-1);
-    deck(y, t, t.y, { inner: 0.02, struts: 12, drop: 5 });
-    deckRail(y, t, t.y, gapsFor(t));
-    const { tub } = addMosque(y, t, Math.atan2(-b.dx, -b.dz), addPool);
-    for (const [x, z] of [[8.6, 10.2], [-8.6, 10.2], [12.6, 3.2], [-12.6, 3.2], [11.6, -7.4], [-11.6, -7.4], [4.6, -13], [-4.6, -13]]) {
+    const t = TREES.mosque, y = yard(13);
+    deck(y, t, t.y, { R: rim(t), inner: 6, struts: 12, drop: 9 });
+    deckRail(y, t, t.y, gapsFor(t), rim(t));
+    const { tub } = addMosque(y, t, addPool);
+    for (const [x, z] of [[4.4, 12.4], [-4.4, 12.4], [4.4, 16], [-4.4, 16], [10.5, 12.5], [-10.5, 12.5], [15.5, 7], [-15.5, 7], [18, -2], [-18, -2], [16, -11], [-16, -11]]) {
       const c = tub(x, z);
-      y.timber.lathe([[0.42, 0], [0.56, 0.5], [0.6, 0.56], [0.5, 0.56], [0.3, 0.5]].map(([r, h]) => [r, h]), 12, OAK, { tile: 0.8 });
-      const n = 12 * 0 + 5 * 13; // move the tub just turned to its place
-      for (let i = y.timber.count - n; i < y.timber.count; i++) { y.timber.position[i * 3] += c.x; y.timber.position[i * 3 + 1] += t.y; y.timber.position[i * 3 + 2] += c.z; }
+      turned(y.timber, vec(c.x, t.y, c.z), [[0.42, 0], [0.56, 0.5], [0.6, 0.56], [0.5, 0.56], [0.3, 0.5]], 12, OAK, { tile: 0.8 });
       for (const [h, s] of [[0.85, 0.62], [1.45, 0.5], [1.95, 0.34]]) y.bush(vec(c.x, t.y + h, c.z), s, 9, 0);
       addSolid(c.x, c.z, 0.55, t.y - 0.5, t.y + 1.6);
     }
@@ -666,7 +748,7 @@ export function addTown(scene, tex, models, forest, quality) {
     const y = yards[[0, 3, 4, 1, 2, 5][i]];
     if (!t.stump) for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.5 + i; y.garland(onDeck(t, a, 4.1, t.y + 4.4), onDeck(t, a + 0.5, 9.6, t.y + 2.9), 0.55); y.timber.pole([onDeck(t, a + 0.5, 9.75, t.y - 0.1), onDeck(t, a + 0.5, 9.6, t.y + 3)], [0.06, 0.04], 6, POST); }
     for (let k = 0; k < Math.round(34 * fine); k++) {
-      const a = rnd() * TAU, long = 0.8 + rnd() * 2.6, at = polar(t, a, DECK - 0.15 - rnd() * 0.4, t.y - 0.25);
+      const a = rnd() * TAU, long = 0.8 + rnd() * 2.6, at = polar(t, a, rim(t) - 0.15 - rnd() * 0.4, t.y - 0.25);
       for (let d = 0; d < long; d += 0.5) y.leaves.push({ at: at.clone().add(vec((rnd() - 0.5) * 0.1, -d, (rnd() - 0.5) * 0.1)), size: 0.5 * (1 - d / long * 0.55), cards: 3, kind: 1 });
     }
     if (!t.stump) for (let k = 0; k < 6; k++) { // lanterns on brackets all round the trunk
@@ -683,6 +765,7 @@ export function addTown(scene, tex, models, forest, quality) {
   finishYards(scene, yards, mats, models, forest);
   farHomes(scene, mats, forest, fine);
   addFire(scene, fires, yards.concat(farYards).flatMap(y => y.halos));
+  addSmoke(scene, [...yards, ...farYards].flatMap(y => y.smokes).concat(fires.map(f => [f.clone().add(vec(0, 1.1, 0)), 0.55])), fine);
   for (const f of fires) addPool(f.clone().add(vec(0, 0.9, 0)), 1.6);
   for (const h of farYards.flatMap(y => y.halos)) addPool(h, 1.4);
   return { fires };
@@ -758,10 +841,11 @@ function farHomes(scene, mats, forest, fine) {
   for (let k = 0; k < 5; k++) { const a = k * 1.32 + 0.6, r = 13; items.push({ x: e.x + Math.cos(a) * r, y: e.y + 19 + k * 4.4, z: e.z + Math.sin(a) * r, ry: a, s: 1.05 }); }
   for (const k of ['timber', 'weave', 'glow']) scatter(scene, y[k].geometry(), mats[k], items, { cell: 90, cast: k !== 'glow' && fine > 0.8 });
   const m = new THREE.Matrix4(), q = new THREE.Quaternion();
-  farYards.push({ halos: items.flatMap(i => y.halos.map(h => h.clone().applyMatrix4(m.compose(vec(i.x, i.y, i.z), q.setFromAxisAngle(vec(0, 1, 0), i.ry), vec(i.s, i.s, i.s))))) });
+  const top = vec(Math.cos(0.4) * 5.9, 5.1, Math.sin(0.4) * 5.9);
+  farYards.push({ smokes: items.filter((_, k) => k % 3 === 0).map(i => [top.clone().applyMatrix4(m.compose(vec(i.x, i.y, i.z), q.setFromAxisAngle(vec(0, 1, 0), i.ry), vec(i.s, i.s, i.s))), 1.5]), halos: items.flatMap(i => y.halos.map(h => h.clone().applyMatrix4(m.compose(vec(i.x, i.y, i.z), q.setFromAxisAngle(vec(0, 1, 0), i.ry), vec(i.s, i.s, i.s))))) });
 }
 
-/** The fire's flames and smoke, and a soft halo round every lantern. */
+/** The fire's flames, and a soft halo round every lantern. */
 function addFire(scene, fires, halos) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(halos.flatMap(h => [h.x, h.y, h.z]), 3));
@@ -785,4 +869,33 @@ function addFire(scene, fires, halos) {
     scene.add(f);
     for (let i = 0; i < 2; i++) lamps.push(at.clone().add(vec(i * 0.1, 0.55, 0)));
   }
+}
+
+/** Thin smoke from the chimneys: soft puffs that rise, spread and lean with the wind, all moved on the graphics chip. */
+function addSmoke(scene, from, fine) {
+  const each = fine > 0.8 ? 14 : 9, g = new THREE.InstancedBufferGeometry(), spot = [], seed = [], rnd = random(77);
+  for (const [p, much] of from) { const s = rnd(); for (let k = 0; k < each; k++) { spot.push(p.x, p.y, p.z, much); seed.push((k + rnd() * 0.5) / each, rnd(), s); } }
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('spot', new THREE.InstancedBufferAttribute(new Float32Array(spot), 4));
+  g.setAttribute('seed', new THREE.InstancedBufferAttribute(new Float32Array(seed), 3));
+  g.instanceCount = from.length * each;
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uTime: time, uDusk: dusk },
+    vertexShader: `attribute vec4 spot; attribute vec3 seed; uniform float uTime; varying vec2 vAt; varying float vLife, vSeed, vClear;
+      void main(){ float life = fract(uTime * .075 + seed.x + seed.z), size = (.12 + life * .8) * (.8 + seed.y * .4) * spot.w; vLife = life; vSeed = seed.y; vAt = position.xy;
+        vec3 at = spot.xyz + vec3(0., life * 4.6 * spot.w, 0.);
+        at.xz += (vec2(1.5, .7) * life * life + vec2(sin(life * 6. + uTime * .5 + seed.z * 40.), cos(life * 5. + uTime * .4 + seed.z * 60.)) * .28 * life) * spot.w;
+        vec4 eye = viewMatrix * vec4(at, 1.); eye.xy += position.xy * size;
+        vClear = smoothstep(1.2, 4., -eye.z) * smoothstep(190., 70., -eye.z); // never a wall of grey before the lens
+        gl_Position = projectionMatrix * eye; }`,
+    fragmentShader: `uniform float uTime, uDusk; varying vec2 vAt; varying float vLife, vSeed, vClear; ${NOISE_GLSL}
+      void main(){ float r = length(vAt), n = fbm2(vAt * 1.5 + vSeed * 37. + vec2(0., -uTime * .12));
+        float a = smoothstep(1., .1, r + (n - .5) * .9) * smoothstep(0., .08, vLife) * pow(1. - vLife, 1.4) * .52 * vClear;
+        vec3 c = mix(vec3(.5,.55,.55), mix(vec3(.42,.26,.17), vec3(.2,.2,.28), smoothstep(0., .4, vLife)), uDusk);
+        gl_FragColor = vec4(c * (.8 + .4 * n), a); }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  scene.add(mesh);
 }

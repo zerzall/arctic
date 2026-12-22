@@ -1,12 +1,19 @@
-// The mosque of Highbough: an eight-sided prayer hall of pale plaster and glazed tile under one
-// great turquoise dome, with two minarets, on the crown of a cut tree. Its doors stand open.
+// The mosque of Highbough, on the crown of a cut tree above the town. A tall gate where the bridge
+// arrives, a court with a fountain, steps up to a stone terrace, and there an eight-sided hall under
+// one great turquoise dome, with an arcade round it and four minarets. Its doors stand open.
+//
+// The words on it are real ones: "In the name of God, the Most Gracious, the Most Merciful" over the
+// door and the niche, "Enter it in peace, safe" (15:46) on the gate, and the first and the 112th
+// chapter in the open books. Keep them whole, the right way round, and off the floor.
 import * as THREE from 'three';
-import { patch, NOISE_GLSL } from './shading.js';
+import { hallTurn, litHall, patch, NOISE_GLSL } from './shading.js';
 import { addSolid, mix, random } from './world.js';
+import { READERS, TERRACE } from './decks.js';
 import { vec } from './kit.js';
 
 const TAU = Math.PI * 2;
-const PLASTER = [0.86, 0.79, 0.68], PALE = [0.95, 0.9, 0.8], SHADE = [0.62, 0.54, 0.45], TURQUOISE = [0.07, 0.72, 0.7], COBALT = [0.05, 0.16, 0.5], GOLD = [1, 0.72, 0.3], WHITE = [1, 1, 1], WOOD = [0.7, 0.5, 0.36];
+const PLASTER = [0.8, 0.7, 0.56], PALE = [0.88, 0.79, 0.65], SHADE = [0.62, 0.54, 0.45], TURQUOISE = [0.07, 0.72, 0.7], COBALT = [0.05, 0.16, 0.5], GOLD = [1, 0.72, 0.3], WHITE = [1, 1, 1], WOOD = [1.7, 1.2, 0.8], ROSE = [0.72, 0.4, 0.3];
+const shaded = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
 // -- its materials, painted here ------------------------------------------------------------------
 
@@ -86,7 +93,39 @@ const carpet = () => painted(256, 512, (c, w, h) => {
   for (let i = 0; i < 5000; i++) { c.fillStyle = `rgba(${rnd() < 0.5 ? '255,220,180' : '0,0,0'},.07)`; c.fillRect(rnd() * w, rnd() * h, 1.5, 4); }
 });
 
-export const HOLY = ['stone', 'tile', 'glaze', 'gold', 'screen', 'carpet'];
+/** Everything written, on one picture: each piece's place on it, in pixels from the top left. */
+const WORDS = { name: [0, 0, 1024, 170], gate: [0, 170, 1024, 170], god: [0, 350, 320, 320], prophet: [340, 350, 320, 320], first: [0, 684, 255, 340], last: [260, 684, 255, 340] };
+const script = () => painted(1024, 1024, c => {
+  const face = '"Geeza Pro", "Noto Naskh Arabic", Amiri, "Traditional Arabic", "DejaVu Sans", serif';
+  c.direction = 'rtl';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  const write = (text, x, y, wide, size) => { c.font = `700 ${size}px ${face}`; const w = c.measureText(text).width; if (w > wide) c.font = `700 ${size * wide / w}px ${face}`; c.fillText(text, x, y); };
+  for (const [key, text] of [['name', '\u0628\u0633\u0645 \u0627\u0644\u0644\u0647 \u0627\u0644\u0631\u062d\u0645\u0646 \u0627\u0644\u0631\u062d\u064a\u0645'], ['gate', '\u0627\u062f\u062e\u0644\u0648\u0647\u0627 \u0628\u0633\u0644\u0627\u0645 \u0622\u0645\u0646\u064a\u0646']]) {
+    const [x, y, w, h] = WORDS[key];
+    c.fillStyle = '#0f2c63'; c.fillRect(x, y, w, h);
+    c.strokeStyle = '#e2b65e'; c.lineWidth = 5; c.strokeRect(x + 9, y + 9, w - 18, h - 18);
+    for (const s of [70, w - 70]) { star(c, x + s, y + h / 2, 44); c.fillStyle = '#1d8f95'; c.fill(); c.lineWidth = 3; c.stroke(); star(c, x + s, y + h / 2, 20); c.fillStyle = '#e2b65e'; c.fill(); }
+    c.fillStyle = '#f6dfa2'; write(text, x + w / 2, y + h / 2, w - 270, 104);
+  }
+  for (const [key, text] of [['god', '\u0627\u0644\u0644\u0647'], ['prophet', '\u0645\u062d\u0645\u062f']]) {
+    const [x, y, w] = WORDS[key], m = w / 2;
+    c.fillStyle = '#0d3b36'; c.beginPath(); c.arc(x + m, y + m, m, 0, TAU); c.fill();
+    c.strokeStyle = '#e2b65e'; c.lineWidth = 9; c.beginPath(); c.arc(x + m, y + m, m - 14, 0, TAU); c.stroke();
+    c.fillStyle = '#f6dfa2'; write(text, x + m, y + m, w * 0.62, 150);
+  }
+  const pages = { first: ['\u0628\u0633\u0645 \u0627\u0644\u0644\u0647 \u0627\u0644\u0631\u062d\u0645\u0646 \u0627\u0644\u0631\u062d\u064a\u0645', '\u0627\u0644\u062d\u0645\u062f \u0644\u0644\u0647 \u0631\u0628 \u0627\u0644\u0639\u0627\u0644\u0645\u064a\u0646', '\u0627\u0644\u0631\u062d\u0645\u0646 \u0627\u0644\u0631\u062d\u064a\u0645', '\u0645\u0627\u0644\u0643 \u064a\u0648\u0645 \u0627\u0644\u062f\u064a\u0646', '\u0625\u064a\u0627\u0643 \u0646\u0639\u0628\u062f \u0648\u0625\u064a\u0627\u0643 \u0646\u0633\u062a\u0639\u064a\u0646', '\u0627\u0647\u062f\u0646\u0627 \u0627\u0644\u0635\u0631\u0627\u0637 \u0627\u0644\u0645\u0633\u062a\u0642\u064a\u0645', '\u0635\u0631\u0627\u0637 \u0627\u0644\u0630\u064a\u0646 \u0623\u0646\u0639\u0645\u062a \u0639\u0644\u064a\u0647\u0645', '\u063a\u064a\u0631 \u0627\u0644\u0645\u063a\u0636\u0648\u0628 \u0639\u0644\u064a\u0647\u0645 \u0648\u0644\u0627 \u0627\u0644\u0636\u0627\u0644\u064a\u0646'],
+    last: ['\u0628\u0633\u0645 \u0627\u0644\u0644\u0647 \u0627\u0644\u0631\u062d\u0645\u0646 \u0627\u0644\u0631\u062d\u064a\u0645', '\u0642\u0644 \u0647\u0648 \u0627\u0644\u0644\u0647 \u0623\u062d\u062f', '\u0627\u0644\u0644\u0647 \u0627\u0644\u0635\u0645\u062f', '\u0644\u0645 \u064a\u0644\u062f \u0648\u0644\u0645 \u064a\u0648\u0644\u062f', '\u0648\u0644\u0645 \u064a\u0643\u0646 \u0644\u0647 \u0643\u0641\u0648\u0627 \u0623\u062d\u062f'] };
+  for (const [key, lines] of Object.entries(pages)) {
+    const [x, y, w, h] = WORDS[key], gap = Math.min(34, (h - 70) / lines.length);
+    c.fillStyle = '#f7efda'; c.fillRect(x, y, w, h);
+    c.strokeStyle = '#14607a'; c.lineWidth = 9; c.strokeRect(x + 13, y + 13, w - 26, h - 26);
+    c.strokeStyle = '#c79a3e'; c.lineWidth = 3; c.strokeRect(x + 21, y + 21, w - 42, h - 42);
+    lines.forEach((text, i) => { c.fillStyle = i ? '#201a14' : '#14607a'; write(text, x + w / 2, y + h / 2 + (i - (lines.length - 1) / 2) * gap, w - 60, 24); });
+  }
+});
+
+export const HOLY = ['stone', 'tile', 'glaze', 'gold', 'screen', 'carpet', 'script'];
 export function mosqueMaterials() {
   const standard = extra => new THREE.MeshStandardMaterial({ vertexColors: true, ...extra });
   return {
@@ -101,6 +140,7 @@ export function mosqueMaterials() {
     glaze: patch(standard({ map: glazedBricks(), roughness: 0.27, envMapIntensity: 1.25 }), 'glaze', () => {}),
     gold: patch(standard({ metalness: 1, roughness: 0.3, envMapIntensity: 1.7, emissive: 0x3a1f06, emissiveIntensity: 0.35 }), 'gold', () => {}),
     screen: new THREE.MeshStandardMaterial({ color: 0x120a05, emissive: 0xffffff, emissiveMap: screen(), emissiveIntensity: 1.2, roughness: 0.6, side: THREE.DoubleSide }),
+    script: (map => patch(new THREE.MeshStandardMaterial({ vertexColors: true, map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.55 }), 'script', () => {}))(script()),
     carpet: patch(standard({ map: carpet(), roughness: 1 }), 'carpet', () => {}),
   };
 }
@@ -153,179 +193,431 @@ function dome(yard, at, R, ribs, sides, rows, colour) {
   finial(yard.gold, at.clone().add(vec(0, 1.4 * R, 0)), 0.3 + R * 0.17);
 }
 /** Something turned on a lathe away from the middle. */
-function turned(kit, at, ...rest) {
+export function turned(kit, at, ...rest) {
   const keep = kit.at.clone();
   kit.at.multiply(new THREE.Matrix4().makeTranslation(at.x, at.y, at.z));
   kit.lathe(...rest);
   kit.at.copy(keep);
 }
 
-const A = 6.4, S = 2 * A * Math.tan(Math.PI / 8), H = 5.6, CORNER = A / Math.cos(Math.PI / 8), WALL = 0.42; // the hall: middle to wall, side, height, middle to corner, thickness
 
-/** Builds it round the middle of the deck `t`, its door towards `way` (an angle, as for makeRotationY). */
-export function addMosque(yard, t, way, pool) {
-  const { stone, tile, glaze, gold, screen: glass, carpet: rug, timber, glow } = yard, fine = yard.fine, round = Math.round(56 * Math.max(0.6, fine));
-  const home = new THREE.Matrix4().makeRotationY(way).setPosition(t.x, t.y, t.z), none = new THREE.Matrix4();
-  yard.place(home);
-  const solid = (x, z, r, high) => { const p = vec(x, 0, z).applyMatrix4(home); addSolid(p.x, p.z, r, t.y - 0.6, t.y + high); };
-  const shine = (x, y, z, power) => pool(vec(x, y, z).applyMatrix4(home), power);
+/** Half the width of such an arch at a height above its spring. */
+const within = w => h => Math.max(0.01, Math.sqrt(Math.max(0, (w * 0.82) ** 2 - h * h)) - w * 0.32);
+/** Stones of two colours round an arch, standing on the plane z. */
+function voussoirs(kit, x, w, spring, grow, colours, z, n = 7) {
+  const a = arch(w, spring, spring, n).slice(1, -1), b = arch(w + grow, spring, spring, n).slice(1, -1), at = ([q, y]) => vec(q + x, y, z);
+  for (let i = 0; i < a.length - 1; i++) kit.quad(at(a[i]), at(a[i + 1]), at(b[i + 1]), at(b[i]), [0, 0, 0.3, 0.3], colours[i % 2]);
+}
+/**
+ * Honeycomb vaulting: tiers of little hollow cells, each tier reaching past the one below.
+ * profile(h) is the radius at height h above `at`. It closes over a niche, or, where the radius grows, carries a balcony.
+ */
+function muqarnas(yard, at, profile, height, tiers, cells, from = 0, sweep = TAU) {
+  const whole = sweep > 6.2, grows = profile(height) > profile(0), tone = [[yard.stone, PALE], [yard.glaze, TURQUOISE], [yard.stone, PALE], [yard.glaze, COBALT]];
+  for (let j = 0; j < tiers; j++) {
+    const y0 = height * j / tiers, y1 = height * (j + 1) / tiers, r0 = profile(y0), r1 = profile(y1), [kit, colour] = tone[j % 4], each = sweep / cells, odd = j % 2 / 2;
+    for (let i = whole ? 0 : -1; i < cells; i++) {
+      const a0 = Math.max(from, from + (i + odd) * each), a1 = Math.min(from + sweep, from + (i + 1 + odd) * each);
+      if (!whole && a1 - a0 < 0.01) continue;
+      const on = (a, v, edge) => { const r = r0 + (r1 - r0) * mix(v ** 2, v ** 0.7, edge); return vec(at.x + Math.sin(a) * r, at.y + mix(y0, y1, v), at.z + Math.cos(a) * r); };
+      // Each cell is a small pointed niche: hollow under its arch, standing forward beside and above it.
+      const front = (u, v) => { const k = (v - 0.92 * (1 - Math.abs(2 * u - 1) ** 1.7)) / 0.4; return Math.min(1, Math.max(0, k)); };
+      const cell = (u, v) => on(mix(whole ? from + (i + odd) * each : a0, whole ? from + (i + 1 + odd) * each : a1, u), v, front(u, v));
+      kit.sheet((u, v) => cell(u, grows ? 1 - v : v), 8, 6, colour, { trim: (u, v) => { const h = grows ? 1 - v : v, f = front(u, h); return shaded(colour, 0.5 + 0.25 * h * (1 - f) + 0.55 * f); } });
+      if (r1 > 0.05) yard.gold.pole([0, 0.3, 0.65, 1].map(v => on(whole ? from + (i + odd) * each : a0, v, 1.02)), 0.013, 4, GOLD);
+    }
+  }
+}
 
-  // -- the walls, with windows on six sides, a niche at the back and the door in front
+const A = 6.4, S = 2 * A * Math.tan(Math.PI / 8), H = 7.6, CORNER = A / Math.cos(Math.PI / 8), WALL = 0.42; // the hall: middle to wall, side, height, middle to corner, thickness
+const WALK = 9.3, WALK_CORNER = WALK / Math.cos(Math.PI / 8), WALK_SIDE = 2 * WALK * Math.tan(Math.PI / 8); // the arcade round it
+const words = key => { const [x, y, w, h] = WORDS[key]; return [x / 1024, 1 - (y + h) / 1024, (x + w) / 1024, 1 - y / 1024]; };
+
+/** Builds it on the deck of tree `t`; pool(at, power) sheds lamplight. */
+export function addMosque(yard, t, pool) {
+  const { rise, back, apothem: P, half, steps, tread, way } = TERRACE;
+  const { stone, tile, glaze, gold, screen: glass, carpet: rug, script: ink, timber, glow } = yard, fine = yard.fine, round = Math.round(56 * Math.max(0.6, fine));
+  const shift = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z), turn = a => new THREE.Matrix4().makeRotationY(a), none = new THREE.Matrix4();
+  const court = turn(way).setPosition(t.x, t.y, t.z), hall = court.clone().multiply(shift(0, rise, -back));
+  let base = court; // what everything is measured from
+  const place = (m = none) => yard.place(base.clone().multiply(m));
+  const solid = (x, z, r, high, m = none, low = -0.6) => { const p = vec(x, 0, z).applyMatrix4(m).applyMatrix4(base); addSolid(p.x, p.z, r, p.y + low, p.y + high); };
+  const shine = (x, y, z, power, m = none) => pool(vec(x, y, z).applyMatrix4(m).applyMatrix4(base), power);
+  const lamp = (at, size) => { // a glass lamp, standing or hanging
+    const start = glow.count;
+    turned(glow, at, [[0.03, -1], [0.62, -0.62], [0.8, 0], [0.5, 0.55], [0.6, 0.95], [0.04, 1]].map(([r, y]) => [r * size, y * size]), 10, WHITE);
+    for (let i = start; i < glow.count; i++) glow.uv.splice(i * 2, 2, 0.985, 0.985);
+  };
+  const label = (key, x, y, z, wide, high) => { const [w, h] = [wide / 2, high / 2]; ink.quad(vec(x - w, y - h, z), vec(x + w, y - h, z), vec(x + w, y + h, z), vec(x - w, y + h, z), words(key), WHITE); };
+  const panel = (kit, points, holes, depth, colour, size = 1, at = [0, 0, 0]) => kit.add(slab(points, holes, depth), shift(...at), colour, size);
+  const trim = (points, r, z, kit = gold, colour = GOLD, closed = false) => kit.pole(points.map(([a, b]) => vec(a, b, z)), r, 6, colour, { closed });
+  const hoop = (w, top) => [[-w, 0.72], [-w, top], [w, top], [w, 0.72]];
+  const merlons = (n, x0, x1, y, z) => { for (let i = 0; i < n; i++) panel(stone, arch((x1 - x0) / n * 0.92, 0, 0.16, 3), [], 0.16, PALE, 1, [mix(x0, x1, (i + 0.5) / n), y, z]); };
+  const column = (x, z, high, r = 0.17) => {
+    turned(stone, vec(x, 0, z), [[r * 1.9, 0], [r * 1.9, 0.14], [r * 1.35, 0.22], [r, 0.34], [r * 0.92, high - 0.55], [r * 1.15, high - 0.5], [r * 1.05, high - 0.42], [r * 1.9, high - 0.12], [r * 2.1, high - 0.08], [r * 2.1, high]], 12, PALE);
+    turned(gold, vec(x, high - 0.52, z), [[r * 0.98, -0.05], [r * 1.25, 0], [r * 1.12, 0.05]], 12, GOLD);
+    turned(glaze, vec(x, 0.36, z), [[r * 1.03, 0], [r * 1.02, 0.4]], 12, TURQUOISE);
+  };
+  const torch = (x, y, z, m = none) => { // a lamp on a post of stone
+    turned(stone, vec(x, y, z), [[0.24, 0], [0.24, 0.16], [0.15, 0.24], [0.13, 0.95], [0.24, 1.08], [0.24, 1.14], [0.05, 1.15]], 8, PALE);
+    lamp(vec(x, y + 1.34, z), 0.2);
+    turned(gold, vec(x, y + 1.54, z), [[0.17, -0.02], [0.1, 0.08], [0.02, 0.24]], 8, GOLD);
+    yard.halos.push(timber.world(vec(x, y + 1.34, z)));
+    shine(x, y + 1.34, z, 0.75, m);
+  };
+
+  // -- the terrace: eight walls with tiled recesses, a pierced parapet, and the steps
+  const PS = 2 * P * Math.tan(Math.PI / 8);
   for (let k = 0; k < 8; k++) {
-    const turn = new THREE.Matrix4().makeRotationY(k / 8 * TAU), face = (out = 0) => turn.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, A + out));
-    const place = m => { for (const kit of [stone, tile, glaze, gold, glass]) kit.at.multiplyMatrices(home, m); };
-    const windows = k % 4 ? [-1.22, 1.22] : [], W = 1.3, low = 1.15, spring = 2.95;
-    const holes = k === 0 ? [arch(2.6, -0.01, 2.6)] : windows.map(x => arch(W, low, spring).map(([a, b]) => [a + x, b]));
-    const outline = k === 0 ? [[-S / 2, 0], ...arch(2.6, 0, 2.6), [S / 2, 0], [S / 2, H], [-S / 2, H]] : box(-S / 2, 0, S / 2, H);
-    place(face(-WALL));
-    stone.add(slab(outline, k === 0 ? [] : holes, WALL), none, PLASTER);
-    place(face());
+    const m = shift(0, 0, -back).multiply(turn(k / 8 * TAU)), face = m.clone().multiply(shift(0, 0, P)), front = k === 0;
+    place(face);
+    const bays = front ? [[-3.95, 0.8], [3.95, 0.8]] : [[-3.15, 2], [0, 2], [3.15, 2]], holes = bays.map(([x, w]) => arch(w, 0.4, front ? 1.6 : 1.05).map(([a, b]) => [a + x, b]));
+    panel(stone, box(-PS / 2, -0.1, PS / 2, rise - 0.02), holes, 0.34, PLASTER, 1, [0, 0, -0.34]);
+    panel(tile, box(-PS / 2 + 0.2, 0.3, PS / 2 - 0.2, rise - 0.2), [], 0.02, WHITE, 0.9, [0, 0, -0.32]);
+    for (const h of holes) trim(h.map(([a, b]) => [a, b]), 0.045, 0.01, glaze, TURQUOISE);
+    if (!front) for (const [x, w] of bays) voussoirs(stone, x, w + 0.06, 1.05, 0.34, [PALE, ROSE], 0.006);
+    stone.beam(vec(-PS / 2 - 0.05, 0.12, 0.04), vec(PS / 2 + 0.05, 0.12, 0.04), 0.24, 0.26, SHADE);
+    stone.beam(vec(-PS / 2 - 0.05, rise - 0.12, 0.05), vec(PS / 2 + 0.05, rise - 0.12, 0.05), 0.34, 0.22, PALE);
+    place(m.clone().multiply(shift(0, rise, P - 0.3)));
+    for (const [x0, x1] of front ? [[-PS / 2, -half - 0.25], [half + 0.25, PS / 2]] : [[-PS / 2, PS / 2]]) {
+      const n = Math.round((x1 - x0) / 0.52), cut = Array.from({ length: n }, (_, i) => arch(0.3, 0.16, 0.5, 4).map(([a, b]) => [a + mix(x0, x1, (i + 0.5) / n), b]));
+      panel(stone, box(x0, 0, x1, 0.86), cut, 0.13, PALE);
+      stone.beam(vec(x0, 0.9, 0.065), vec(x1, 0.9, 0.065), 0.25, 0.1, PALE);
+    }
+    const c = vec(PS / 2, 0, P - 0.28);
+    place(m.clone().multiply(shift(0, rise, 0)));
+    torch(c.x - 0.12, 0, c.z, m.clone().multiply(shift(0, rise, 0)));
+    for (let x = -PS / 2; x <= PS / 2 + 0.01; x += PS / 12) if (!front || Math.abs(x) > half + 0.2) solid(x, P - 0.36, 0.4, rise + 3.2, m);
+  }
+  const octagon = r => Array.from({ length: 8 }, (_, k) => { const a = (k + 0.5) / 8 * TAU; return [Math.sin(a) * r, Math.cos(a) * r]; }), flat = y => new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, y, 0);
+  const floor = (kit, out, hole, y, colour, size) => kit.add(new THREE.ShapeGeometry(shape(octagon(out).reverse(), hole ? [octagon(hole)] : [])), flat(y), colour, size);
+  base = hall;
+  place();
+  floor(stone, P / Math.cos(Math.PI / 8) - 0.05, 0, 0, [0.8, 0.74, 0.64]);
+  floor(tile, WALK_CORNER + 0.95, WALK_CORNER + 0.35, 0.012, WHITE, 0.9);
+  floor(tile, CORNER + 1.35, CORNER + 0.55, 0.012, WHITE, 0.9);
+  for (let i = 0; i < steps - 1; i++) {
+    const y = -rise * (i + 1) / steps, z = P + i * tread;
+    panel(stone, box(-half, -rise - 0.05, half, y), [], tread + 0.02, i % 2 ? PALE : [0.88, 0.81, 0.7], 1, [0, 0, z]);
+    panel(tile, box(-half + 0.12, y - 0.215, half - 0.12, y - 0.035), [], 0.012, WHITE, 0.36, [0, 0, z + tread + 0.02]);
+  }
+  panel(tile, box(-half + 0.12, -0.215, half - 0.12, -0.035), [], 0.012, WHITE, 0.36, [0, 0, P]);
+  const foot = P + (steps - 1) * tread;
+  for (const s of [-1, 1]) { // the walls beside the steps
+    const side = turn(-Math.PI / 2).setPosition(s * (half + 0.18) + 0.17, 0, 0);
+    stone.add(slab([[P - 0.4, -rise], [foot + 0.35, -rise], [foot + 0.35, -rise + 0.85], [P - 0.1, 0.85], [P - 0.4, 0.85]], [], 0.34), side, PLASTER);
+    stone.beam(vec(s * (half + 0.18), 0.9, P - 0.1), vec(s * (half + 0.18), -rise + 0.9, foot + 0.4), 0.46, 0.12, PALE);
+    glaze.beam(vec(s * (half + 0.36), 0.42, P + 0.1), vec(s * (half + 0.36), -rise + 0.42, foot + 0.2), 0.03, 0.3, TURQUOISE);
+    turned(stone, vec(s * (half + 0.18), -rise, foot + 0.5), [[0.42, 0], [0.42, 0.18], [0.32, 0.26], [0.32, 1.02], [0.42, 1.12], [0.42, 1.2], [0.05, 1.2]], 8, PALE, { from: Math.PI / 8 });
+    torch(s * (half + 0.18), -rise + 1.2, foot + 0.5);
+    for (let z = P - 0.2; z < foot + 0.7; z += 0.4) solid(s * (half + 0.3), z, 0.3, 1.4, none, -rise - 0.6);
+  }
+
+  // -- the hall's walls, with windows in two rows, a niche at the back and the door in front
+  for (let k = 0; k < 8; k++) {
+    const m = turn(k / 8 * TAU), front = k === 0, W = 1.3, low = 1.15, spring = 2.95;
+    const windows = k % 4 ? [-1.22, 1.22] : [], high = front ? [] : [-1.5, 0, 1.5];
+    const holes = [...windows.map(x => arch(W, low, spring).map(([a, b]) => [a + x, b])), ...high.map(x => arch(0.8, 5.5, 6.05, 6).map(([a, b]) => [a + x, b]))];
+    const door = front ? arch(2.6, 0, 2.6) : k === 4 ? arch(1.7, 0, 2.3) : [];
+    place(m.clone().multiply(shift(0, 0, A - WALL)));
+    panel(stone, [[-S / 2, 0], ...door, [S / 2, 0], [S / 2, H], [-S / 2, H]], holes, WALL, PLASTER);
+    place(m.clone().multiply(shift(0, 0, A)));
+    const pane = (x, w, y0, y1, frame) => {
+      glass.add(new THREE.ShapeGeometry(shape(arch(w, y0, y1))), shift(x, 0, -0.24), WHITE, 0.62);
+      for (const [r, out, kit, colour] of [[0.075, 0.02, glaze, TURQUOISE], [0.035, 0.08, gold, GOLD], [0.05, -WALL - 0.01, gold, GOLD]]) trim(arch(w + 0.1, y0, y1).map(([a, b]) => [a + x, b]), r * frame, out, kit, colour);
+    };
     for (const x of windows) {
-      glass.add(new THREE.ShapeGeometry(shape(arch(W, low, spring))), new THREE.Matrix4().makeTranslation(x, 0, -0.24), WHITE, 0.62);
-      for (const [r, out, kit, colour] of [[0.075, 0.02, glaze, TURQUOISE], [0.035, 0.08, gold, GOLD], [0.05, -WALL - 0.01, gold, GOLD]]) kit.pole(arch(W + 0.1, low, spring).map(([a, b]) => vec(a + x, b, out)), r, 6, colour);
+      pane(x, W, low, spring, 1);
+      voussoirs(stone, x, W + 0.26, spring, 0.36, [PALE, ROSE], 0.012);
       stone.beam(vec(x - 0.85, low - 0.06, 0.06), vec(x + 0.85, low - 0.06, 0.06), 0.3, 0.12, PALE);
     }
-    const band = (y0, y1, out, x0 = -S / 2, x1 = S / 2) => tile.add(slab(box(x0, y0, x1, y1), [], out), none, WHITE, 0.92);
-    band(4.72, 5.42, 0.05);
-    if (k) band(0, 0.72, 0.05); else for (const s of [-1, 1]) band(0, 0.72, 0.05, s < 0 ? -S / 2 : 1.4, s < 0 ? -1.4 : S / 2);
-    for (const y of [0.76, 4.67, 5.47]) if (k || y > 1) stone.beam(vec(-S / 2 - 0.03, y, 0.05), vec(S / 2 + 0.03, y, 0.05), 0.2, 0.1, PALE);
+    for (const x of high) pane(x, 0.8, 5.5, 6.05, 0.7);
+    panel(tile, box(-S / 2, H - 0.86, S / 2, H - 0.16), [], 0.05, WHITE, 0.92);
+    for (const s of k % 4 ? [0] : [-1, 1]) panel(tile, box(s < 0 || !s ? -S / 2 : 1.4, 0, s > 0 || !s ? S / 2 : -1.4, 0.72), [], 0.05, WHITE, 0.92);
+    for (const y of [0.76, H - 0.9, H - 0.1]) if (k % 4 || y > 1) stone.beam(vec(-S / 2 - 0.03, y, 0.05), vec(S / 2 + 0.03, y, 0.05), 0.2, 0.1, PALE);
     // the tiles go on inside
-    place(turn.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0, 0, -(A - WALL))));
-    const inner = S / 2 - 0.16;
-    if (k) band(0.05, 0.95, 0.03, -inner, inner);
-    band(4.5, 5.2, 0.03, -inner, inner);
+    const inward = m.clone().multiply(shift(0, 0, A - WALL)).multiply(turn(Math.PI)), inner = S / 2 - 0.16;
+    place(inward);
+    if (!front && k !== 4) panel(tile, box(-inner, 0.05, inner, 0.95), [], 0.03, WHITE, 0.92);
+    panel(tile, box(-inner, 4.55, inner, 5.2), [], 0.03, WHITE, 0.92);
+    for (const y of [4.52, 5.23]) gold.beam(vec(-inner, y, 0.03), vec(inner, y, 0.03), 0.05, 0.05, GOLD);
     if (k === 4) { // the niche that shows which way to pray
-      tile.add(slab(box(-1.55, 0.05, 1.55, 4.3), [arch(1.7, 0.06, 2.3)], 0.13), none, WHITE, 0.6);
-      glaze.add(new THREE.ShapeGeometry(shape(arch(1.7, 0.05, 2.3))), new THREE.Matrix4().makeTranslation(0, 0, 0.02), COBALT, 0.7);
-      gold.pole(arch(1.76, 0.05, 2.3).map(([a, b]) => vec(a, b, 0.14)), 0.05, 6, GOLD);
-      gold.pole(box(-1.6, 0.05, 1.6, 4.35).map(([a, b]) => vec(a, b, 0.1)), 0.045, 6, GOLD, { closed: true });
-      yard.lantern(vec(0, 2.55, 0.32).applyMatrix4(new THREE.Matrix4().multiplyMatrices(home.clone().invert(), stone.at)), 0.12, 0.5);
+      for (const s of [-1, 1]) panel(tile, box(s < 0 ? -inner : 1.62, 0.05, s < 0 ? -1.62 : inner, 0.95), [], 0.03, WHITE, 0.92);
+      panel(tile, [[-1.55, 0.05], ...arch(1.7, 0.05, 2.3), [1.55, 0.05], [1.55, 4.4], [-1.55, 4.4]], [], 0.14, WHITE, 0.6);
+      const hollow = vec(0, 0, -0.02);
+      rug.lathe([[0.88, 0.04], [0.01, 0.041]], 18, [0.45, 0.4, 0.4], { from: Math.PI / 2, sweep: Math.PI });
+      glaze.lathe([[0.86, 0], [0.86, 2.3]], 18, COBALT, { inside: true, from: Math.PI / 2, sweep: Math.PI, tile: 0.7 });
+      stone.lathe([[1.15, 0], [1.15, 3.7], [0.5, 4.3], [0.01, 4.4]], 14, PLASTER, { from: Math.PI / 2, sweep: Math.PI });
+      muqarnas(yard, hollow.clone().setY(2.3), within(1.72), 1.29, 5, 9, Math.PI / 2, Math.PI);
+      trim(arch(1.76, 0.05, 2.3), 0.05, 0.15);
+      trim(box(-1.6, 0.05, 1.6, 4.45), 0.045, 0.12, gold, GOLD, true);
+      for (const s of [-1, 1]) turned(stone, vec(s * 1.0, 0, 0.2), [[0.13, 0], [0.13, 0.12], [0.075, 0.2], [0.07, 2.05], [0.14, 2.25], [0.14, 2.32]], 10, PALE);
+      yard.lantern(vec(0, 2.75, 0.1), 0.11, 0.35, false);
+      shine(0, 2.1, 0.7, 0.6, inward);
+      // the words above it, and a name on either side
+      label('name', 0, 6.05, 0.06, 4.1, 0.68);
+      trim(box(-2.07, 5.7, 2.07, 6.4), 0.035, 0.06, gold, GOLD, true);
+      for (const [key, x] of [['god', 2.08], ['prophet', -2.08]]) { // read from the right
+        const [u0, v0, u1, v1] = words(key), c = ink.count, n = 28, r = 0.44, y = 3.5;
+        ink.vertex(vec(x, y, 0.07), vec(0, 0, 1), (u0 + u1) / 2, (v0 + v1) / 2, WHITE);
+        for (let i = 0; i <= n; i++) { const a = i / n * TAU; ink.vertex(vec(x + Math.cos(a) * r, y + Math.sin(a) * r, 0.07), vec(0, 0, 1), mix(u0, u1, 0.5 + 0.5 * Math.cos(a)), mix(v0, v1, 0.5 + 0.5 * Math.sin(a)), WHITE); }
+        for (let i = 1; i <= n; i++) ink.index.push(c, c + i, c + i + 1);
+        gold.pole(Array.from({ length: 24 }, (_, i) => vec(x + Math.cos(i / 24 * TAU) * (r + 0.02), y + Math.sin(i / 24 * TAU) * (r + 0.02), 0.06)), 0.035, 6, GOLD, { closed: true });
+      }
     }
-    // battlements like a row of leaves
-    place(face(-0.2));
-    for (let i = 0; i < 8; i++) stone.add(slab(arch(0.5, 0, 0.14, 3), [], 0.16), new THREE.Matrix4().makeTranslation((i + 0.5) / 8 * S - S / 2, H + 0.05, 0), PALE);
-    yard.place(home);
+    place(m.clone().multiply(shift(0, 0, A - 0.2)));
+    if (!front) merlons(8, -S / 2, S / 2, H + 0.05, 0);
+    place();
     // a slim column with its own little dome on every corner
     const a = (k + 0.5) / 8 * TAU, c = vec(Math.sin(a) * CORNER, 0, Math.cos(a) * CORNER);
     turned(stone, c, [[0.4, 0], [0.4, 0.5], [0.27, 0.62], [0.25, H - 0.3], [0.36, H - 0.1], [0.4, H + 0.12], [0.3, H + 0.2], [0.26, H + 0.75], [0.34, H + 0.85]], 12, PALE);
-    glaze.pole([c.clone().setY(1.7), c.clone().setY(1.95)], 0.285, 12, TURQUOISE);
-    dome(yard, c.clone().setY(H + 0.85), 0.36, 0, 12, 10, TURQUOISE);
+    dome(yard, c.clone().setY(H + 0.85), 0.4, 0, 12, 10, TURQUOISE);
     // nobody walks through a wall
-    for (let x = -S / 2; x <= S / 2 + 0.01; x += S / 8) if (k || Math.abs(x) > 1.6) { const q = vec(x, 0, A - 0.2).applyMatrix4(turn); solid(q.x, q.z, 0.4, 8); }
+    for (let x = -S / 2; x <= S / 2 + 0.01; x += S / 8) if (!front || Math.abs(x) > 1.6) solid(x, A - 0.2, 0.4, 9, m);
   }
 
-  // -- the portal: a tall frame of tile round a pointed vault
-  const PW = 5, PH = 7.5, deep = 0.95, tall = arch(3.3, 0, 3.5, 12);
-  stone.add(slab([[-PW / 2, 0], ...tall, [PW / 2, 0], [PW / 2, PH], [-PW / 2, PH]], [], deep), new THREE.Matrix4().makeTranslation(0, 0, A - 0.05), PLASTER);
-  const front = A - 0.05 + deep, at = z => new THREE.Matrix4().makeTranslation(0, 0, z);
-  tile.add(slab([[-PW / 2 + 0.12, 0.7], [-PW / 2 + 0.62, 0.7], [-PW / 2 + 0.62, PH - 0.72], [PW / 2 - 0.62, PH - 0.72], [PW / 2 - 0.62, 0.7], [PW / 2 - 0.12, 0.7], [PW / 2 - 0.12, PH - 0.16], [-PW / 2 + 0.12, PH - 0.16]], [], 0.05), at(front), WHITE, 0.98);
-  glaze.add(slab([...arch(3.42, 3.3, 3.5, 12), [PW / 2 - 0.72, 3.3], [PW / 2 - 0.72, PH - 0.82], [-PW / 2 + 0.72, PH - 0.82], [-PW / 2 + 0.72, 3.3]], [], 0.03), at(front), COBALT, 0.8);
-  for (const s of [-1, 1]) for (const [y, r] of [[5.75, 0.36], [6.2, 0.15]]) { // two bosses above the arch
-    const x = s * (y > 6 ? 0.9 : 1.32);
-    tile.add(slab(Array.from({ length: 16 }, (_, k) => [x + Math.cos(k / 16 * TAU) * r, y + Math.sin(k / 16 * TAU) * r]), [], 0.05), at(front), WHITE, r * 2.4);
-    gold.pole(Array.from({ length: 16 }, (_, k) => vec(x + Math.cos(k / 16 * TAU) * r, y + Math.sin(k / 16 * TAU) * r, front + 0.05)), 0.03, 5, GOLD, { closed: true });
+  // -- the arcade: pointed arches of two colours on slim columns, small domes above
+  for (let k = 0; k < 8; k++) {
+    const m = turn(k / 8 * TAU), a = (k + 0.5) / 8 * TAU, bay = WALK_SIDE / 3, w = bay - 0.36, spring = 2.6;
+    place();
+    column(Math.sin(a) * WALK_CORNER, Math.cos(a) * WALK_CORNER, spring, 0.22);
+    solid(Math.sin(a) * WALK_CORNER, Math.cos(a) * WALK_CORNER, 0.3, 3);
+    if (!k) continue;
+    place(m.clone().multiply(shift(0, 0, WALK - 0.18)));
+    const line = [-1, 0, 1].flatMap(i => arch(w, spring, spring).slice(1, -1).map(([x, y]) => [x + i * bay, y]));
+    panel(stone, [[-WALK_SIDE / 2, spring], ...line, [WALK_SIDE / 2, spring], [WALK_SIDE / 2, 5.05], [-WALK_SIDE / 2, 5.05]], [], 0.36, PLASTER);
+    for (const i of [-1, 0, 1]) voussoirs(stone, i * bay, w, spring, 0.32, [PALE, ROSE], 0.366);
+    for (const i of [-1, 0, 1]) trim(arch(w - 0.02, spring, spring).slice(1, -1).map(([x, y]) => [x + i * bay, y]), 0.03, 0.37);
+    panel(tile, box(-WALK_SIDE / 2, 4.55, WALK_SIDE / 2, 4.95), [], 0.04, WHITE, 0.53, [0, 0, 0.36]);
+    stone.beam(vec(-WALK_SIDE / 2 - 0.1, 5.05, 0.34), vec(WALK_SIDE / 2 + 0.1, 5.05, 0.34), 0.36, 0.14, PALE);
+    merlons(12, -WALK_SIDE / 2, WALK_SIDE / 2, 5.1, 0.24);
+    for (const x of [-bay / 2, bay / 2]) { column(x, 0.18, spring); solid(x, WALK, 0.24, 3, m); }
+    yard.lantern(vec(0, 4.7, -1.35), 0.2, 0.7, false);
+    shine(0, 3.6, 7.8, 0.8, m);
+    place(m);
+    turned(stone, vec(0, 5.1, 7.85), [[1.02, 0], [1.02, 0.42], [1.12, 0.48], [1.12, 0.56], [0.95, 0.58]], 16, PLASTER);
+    turned(tile, vec(0, 5.24, 7.85), [[1.035, 0], [1.035, 0.24]], 16, WHITE, { tile: 0.36 });
+    dome(yard, vec(0, 5.66, 7.85), 0.92, 12, 36, 14, TURQUOISE);
   }
-  gold.pole(arch(3.34, 0.05, 3.5, 12).map(([a, b]) => vec(a, b, front + 0.05)), 0.055, 6, GOLD);
-  gold.pole(box(-PW / 2 + 0.66, 0.72, PW / 2 - 0.66, PH - 0.76).map(([a, b]) => vec(a, b, front + 0.05)), 0.03, 5, GOLD, { closed: true });
-  gold.pole(arch(2.66, 0.03, 2.6).map(([a, b]) => vec(a, b, A + 0.02)), 0.06, 6, GOLD);
-  tile.add(slab([...arch(2.8, 2.5, 2.6), [1.62, 2.5], [1.62, 4.6], [-1.62, 4.6], [-1.62, 2.5]], [], 0.04), at(A), WHITE, 0.6); // above the door, inside the vault
+  place();
+  stone.lathe([[WALK_CORNER + 0.1, 5.06], [CORNER, 5.3]], 7, SHADE, { from: Math.PI / 8, sweep: TAU * 7 / 8 });
+  stone.lathe([[CORNER - 0.1, 4.98], [WALK_CORNER, 4.98]].reverse(), 7, [0.7, 0.62, 0.52], { inside: true, from: Math.PI / 8, sweep: TAU * 7 / 8 });
+
+  // -- the great portal: a deep pointed vault, honeycombed above the door
+  const PW = 6.2, PH = 9.7, deep = 3.3, PA = 3.8, SPRING = 4.55, front = A - 0.05 + deep, vault = arch(PA, 0, SPRING, 12);
+  panel(stone, [[-PW / 2, 0], ...vault, [PW / 2, 0], [PW / 2, PH], [-PW / 2, PH]], [], deep, PLASTER, 1, [0, 0, A - 0.05]);
+  muqarnas(yard, vec(0, SPRING, A + 1.9), within(PA - 0.06), 2.8, 7, 14, Math.PI / 2, Math.PI);
+  panel(tile, [...arch(2.8, 2.5, 2.6), [1.86, 2.5], [1.86, SPRING + 0.1], [-1.86, SPRING + 0.1], [-1.86, 2.5]], [], 0.04, WHITE, 0.6, [0, 0, A]);
+  panel(tile, [[-PW / 2 + 0.12, 0.7], [-PW / 2 + 0.7, 0.7], [-PW / 2 + 0.7, PH - 0.86], [PW / 2 - 0.7, PH - 0.86], [PW / 2 - 0.7, 0.7], [PW / 2 - 0.12, 0.7], [PW / 2 - 0.12, PH - 0.2], [-PW / 2 + 0.12, PH - 0.2]], [], 0.05, WHITE, 1.1, [0, 0, front]);
+  panel(glaze, [...arch(PA + 0.12, 4.3, SPRING, 12), [PW / 2 - 0.8, 4.3], [PW / 2 - 0.8, PH - 0.96], [-PW / 2 + 0.8, PH - 0.96], [-PW / 2 + 0.8, 4.3]], [], 0.03, COBALT, 0.8, [0, 0, front]);
+  label('name', 0, 8.2, front + 0.06, 4.3, 0.72);
+  trim(box(-2.17, 7.83, 2.17, 8.57), 0.035, front + 0.06, gold, GOLD, true);
+  trim(arch(PA + 0.04, 0.05, SPRING, 12), 0.07, front + 0.05);
+  trim(hoop(PW / 2 - 0.75, PH - 0.9), 0.035, front + 0.06);
+  trim(arch(2.66, 0.03, 2.6), 0.06, A + 0.02);
+  for (const s of [-1, 1]) for (const [x, y, r] of [[1.9, 7.25, 0.3], [1.95, 6.6, 0.16]]) { // stars above the arch
+    panel(tile, Array.from({ length: 16 }, (_, k) => { const q = k % 2 ? r * 0.765 : r, a = k / 16 * TAU; return [s * x + Math.cos(a) * q, y + Math.sin(a) * q]; }), [], 0.05, WHITE, r * 2.4, [0, 0, front]);
+    trim(Array.from({ length: 16 }, (_, k) => { const q = k % 2 ? r * 0.8 : r * 1.05, a = k / 16 * TAU; return [s * x + Math.cos(a) * q, y + Math.sin(a) * q]; }), 0.025, front + 0.05, gold, GOLD, true);
+  }
   stone.beam(vec(-PW / 2 - 0.12, PH + 0.06, A + deep / 2), vec(PW / 2 + 0.12, PH + 0.06, A + deep / 2), deep + 0.25, 0.2, PALE);
-  for (let i = 0; i < 9; i++) stone.add(slab(arch(0.52, 0, 0.16, 3), [], 0.16), new THREE.Matrix4().makeTranslation((i + 0.5) / 9 * PW - PW / 2, PH + 0.15, front - 0.2), PALE);
+  merlons(11, -PW / 2, PW / 2, PH + 0.15, front - 0.2);
   for (const s of [-1, 1]) {
-    solid(s * 2.05, A + 0.5, 0.45, 8);
-    const leaf = new THREE.Matrix4().makeTranslation(s * 1.28, 0, A - WALL - 0.02).multiply(new THREE.Matrix4().makeRotationY(s * 1.35)); // the open doors
-    timber.at.multiplyMatrices(home, leaf);
-    gold.at.copy(timber.at);
+    // tall engaged columns, a bench of tile inside the vault, and the open doors
+    const x = s * (PW / 2 + 0.05);
+    turned(stone, vec(x, 0, front - 0.1), [[0.42, 0], [0.42, 0.6], [0.3, 0.72], [0.28, PH - 0.4], [0.42, PH - 0.1], [0.44, PH + 0.3], [0.34, PH + 0.36], [0.34, PH + 0.9], [0.42, PH + 0.98]], 14, PALE);
+    glaze.pole(Array.from({ length: 60 }, (_, k) => vec(x + Math.sin(k * 0.42) * 0.29, 0.8 + k * (PH - 1.4) / 59, front - 0.1 + Math.cos(k * 0.42) * 0.29)), 0.045, 5, TURQUOISE);
+    dome(yard, vec(x, PH + 0.98, front - 0.1), 0.48, 10, 24, 12, TURQUOISE);
+    place(shift(s * (PA / 2), 0, A + 1.62).multiply(turn(-s * Math.PI / 2)));
+    panel(tile, box(-1.55, 0.05, 1.55, 1.3), [], 0.03, WHITE, 0.8);
+    panel(glaze, arch(1.5, 1.6, 2.9), [], 0.03, COBALT, 0.7);
+    trim(arch(1.52, 1.6, 2.9), 0.035, 0.03);
+    place();
+    for (let z = A + 0.3; z < front; z += 0.6) solid(s * (PA / 2 + 0.42), z, 0.45, 9);
+    base = hall.clone().multiply(shift(s * 1.28, 0, A - WALL - 0.02)).multiply(turn(s * 1.35));
+    place();
     for (let i = 0; i < 4; i++) timber.beam(vec(-s * (0.16 + i * 0.3), 0.06, 0), vec(-s * (0.16 + i * 0.3), 3.15, 0), 0.06, 0.29, WOOD);
     for (const y of [0.5, 1.6, 2.8]) gold.beam(vec(-s * 0.02, y, 0), vec(-s * 1.2, y, 0), 0.1, 0.07, GOLD);
-    yard.place(home);
+    base = hall;
+    place();
   }
-  yard.lantern(vec(0, 5.3, A + 0.6), 0.26, 0.75);
+  yard.lantern(vec(0, 6.2, A + 1.9), 0.3, 1.1, false);
+  shine(0, 5.2, A + 2.1, 0.7);
 
   // -- roof, drum and dome
-  stone.lathe([[CORNER - 0.1, H + 0.02], [5.15, H + 0.75]], 8, SHADE, { from: Math.PI / 8 });
-  stone.lathe([[5.2, H + 0.6], [5.2, H + 0.95], [5.0, H + 1.0], [5.0, H + 2.5], [5.2, H + 2.6], [5.28, H + 2.85], [5.0, H + 2.9]], round, PLASTER);
-  tile.lathe([[5.03, H + 2.1], [5.03, H + 2.5]], round, WHITE, { tile: 0.92 });
+  stone.lathe([[CORNER - 0.1, H + 0.02], [5.45, H + 0.75]], 8, SHADE, { from: Math.PI / 8 });
+  stone.lathe([[5.6, H + 0.6], [5.6, H + 0.95], [5.4, H + 1.0], [5.4, H + 2.5], [5.6, H + 2.6], [5.68, H + 2.85], [5.4, H + 2.9]], round, PLASTER);
+  tile.lathe([[5.43, H + 2.1], [5.43, H + 2.5]], round, WHITE, { tile: 0.92 });
   const lights = 16;
   for (let k = 0; k < lights; k++) {
-    const m = new THREE.Matrix4().makeRotationY((k + 0.5) / lights * TAU).multiply(new THREE.Matrix4().makeTranslation(0, H, 5.02));
-    glass.add(new THREE.ShapeGeometry(shape(arch(0.72, 1.1, 1.55))), m, WHITE, 0.5);
-    glass.add(new THREE.ShapeGeometry(shape(arch(0.72, 1.1, 1.55))), new THREE.Matrix4().makeRotationY((k + 0.5) / lights * TAU).multiply(new THREE.Matrix4().makeTranslation(0, H, 4.66)), WHITE, 0.5);
-    glaze.at.multiplyMatrices(home, m);
-    glaze.pole(arch(0.8, 1.08, 1.55).map(([a, b]) => vec(a, b, 0.02)), 0.05, 5, TURQUOISE);
-    glaze.at.copy(home);
+    const m = turn((k + 0.5) / lights * TAU);
+    place(m);
+    for (const z of [5.42, 4.66]) glass.add(new THREE.ShapeGeometry(shape(arch(0.72, 1.1, 1.55))), shift(0, H, z), WHITE, 0.5);
+    trim(arch(0.8, H + 1.08, H + 1.55), 0.05, 5.44, glaze, TURQUOISE);
+    voussoirs(stone, 0, 0.9, H + 1.55, 0.2, [PALE, ROSE], 5.43, 4);
+    place(turn(k / lights * TAU));
+    turned(stone, vec(0, H + 0.95, 5.5), [[0.14, 0], [0.1, 0.1], [0.1, 1.35], [0.16, 1.5]], 8, PALE);
   }
-  dome(yard, vec(0, H + 2.85, 0), 5.0, 24, fine > 0.8 ? 144 : 96, fine > 0.8 ? 36 : 26, TURQUOISE);
-  gold.pole(Array.from({ length: 48 }, (_, k) => vec(Math.sin(k / 48 * TAU) * 5.06, H + 2.92, Math.cos(k / 48 * TAU) * 5.06)), 0.07, 6, GOLD, { closed: true });
+  place();
+  dome(yard, vec(0, H + 2.85, 0), 5.4, 24, fine > 0.8 ? 144 : 96, fine > 0.8 ? 36 : 26, TURQUOISE);
+  for (const [r, y] of [[5.47, 2.92]]) gold.pole(Array.from({ length: 48 }, (_, k) => vec(Math.sin(k / 48 * TAU) * r, H + y, Math.cos(k / 48 * TAU) * r)), 0.07, 6, GOLD, { closed: true });
 
-  // -- inside: carpet, the blue vault, a ring of lamps
-  rug.add(new THREE.ShapeGeometry(shape(Array.from({ length: 8 }, (_, k) => { const a = (k + 0.5) / 8 * TAU, r = CORNER - WALL; return [Math.sin(a) * r, Math.cos(a) * r]; }).reverse())),
-    new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0.055, 0), WHITE, [0.98, 1.9]);
-  stone.lathe([[4.75, H + 0.02], [CORNER, H - 0.12]].reverse(), 8, PALE, { inside: true, from: Math.PI / 8 });
+  // -- inside: carpet, honeycomb under the drum, a vault of blue with a star of gold ribs, a ring of lamps
+  floor(rug, CORNER - WALL, 0, 0.03, WHITE, [0.98, 1.9]);
+  stone.lathe([[5.7, H - 0.92], [CORNER, H - 0.96]].reverse(), 8, PALE, { inside: true, from: Math.PI / 8 });
+  muqarnas(yard, vec(0, H - 0.95, 0), h => 5.95 - 1.24 * h, 0.97, 2, 40);
   stone.lathe([[4.75, H - 0.02], [4.75, H + 2.6]], round, PALE, { inside: true });
   tile.lathe([[4.72, H + 0.1], [4.72, H + 0.8]], round, WHITE, { tile: 0.92, inside: true });
   glaze.lathe(Array.from({ length: 13 }, (_, k) => { const a = k / 12 * Math.PI / 2; return [Math.max(0.01, Math.cos(a) * 4.76), H + 2.6 + Math.sin(a) * 4.3]; }), round, COBALT, { inside: true, tile: 1.6 });
+  for (const sweep of [2.36, 1.57]) for (let k = 0; k < 16; k++) { // great circles that cross again and again
+    const from = k / 16 * TAU, lean = Math.atan(sweep > 2 ? 2.2 : 1.1);
+    gold.pole(Array.from({ length: 19 }, (_, i) => { const b = i / 18 * Math.PI, e = Math.asin(Math.sin(b) * Math.sin(lean)), a = from + Math.atan2(Math.sin(b) * Math.cos(lean), Math.cos(b)); return vec(Math.sin(a) * Math.cos(e) * 4.7, H + 2.6 + Math.sin(e) * 4.24, Math.cos(a) * Math.cos(e) * 4.7); }), 0.026, 4, GOLD);
+  }
   const ring = (r, y, n) => Array.from({ length: n }, (_, k) => vec(Math.sin(k / n * TAU) * r, y, Math.cos(k / n * TAU) * r));
-  for (const [r, y, n] of [[1.75, 3.75, 32], [0.95, 4.35, 24]]) {
+  for (const [r, y, n] of [[1.9, 4.5, 32], [1.05, 5.2, 24]]) {
     gold.pole(ring(r, y, n), 0.045, 6, GOLD, { closed: true });
-    ring(r, y - 0.02, n / 2 > 12 ? 12 : 8).forEach(p => {
-      const start = glow.count;
-      turned(glow, p, [[0.03, -0.2], [0.075, -0.12], [0.085, 0], [0.05, 0.08], [0.06, 0.12]], 8, WHITE);
-      for (let i = start; i < glow.count; i++) glow.uv.splice(i * 2, 2, 0.985, 0.985);
-    });
-    for (const p of ring(r, y, 6)) gold.pole([p, vec(0, 6.4, 0)], 0.012, 4, GOLD);
+    ring(r, y - 0.05, n > 24 ? 12 : 8).forEach(p => lamp(p, 0.13));
+    for (const p of ring(r, y, 6)) gold.pole([p, vec(0, 7.4, 0)], 0.012, 4, GOLD);
   }
-  gold.pole([vec(0, 6.4, 0), vec(0, H + 6.6, 0)], 0.02, 5, GOLD);
-  for (const p of ring(2.2, 3.6, 4)) shine(p.x, p.y, p.z, 1.7);
-  yard.haloAt(vec(0, 3.8, 0));
+  gold.pole([vec(0, 7.4, 0), vec(0, H + 6.6, 0)], 0.02, 5, GOLD);
+  for (const p of ring(2.6, 2.3, 6)) shine(p.x, p.y, p.z, 1.1);
+  for (const p of ring(3.4, H + 1.6, 4)) shine(p.x, p.y, p.z, 0.8);
+  yard.haloAt(vec(0, 4.6, 0));
+  { // the pulpit, right of the niche: seven steps of carved wood under a little dome
+    const x = 2.95, z0 = -2.5, n = 7;
+    for (let i = 0; i < n; i++) timber.beam(vec(x - 0.45, (i + 1) * 0.12, z0 - 0.15 - i * 0.3), vec(x + 0.45, (i + 1) * 0.12, z0 - 0.15 - i * 0.3), 0.3, (i + 1) * 0.24, WOOD);
+    for (const s of [-1, 1]) {
+      timber.beam(vec(x + s * 0.47, 0.95, z0), vec(x + s * 0.47, 2.65, z0 - 2.0), 0.07, 0.1, WOOD);
+      gold.beam(vec(x + s * 0.49, 0.78, z0), vec(x + s * 0.49, 2.48, z0 - 2.0), 0.03, 0.04, GOLD);
+      for (let i = 0; i < 8; i++) { const q = i / 7; timber.beam(vec(x + s * 0.47, 0.24 + q * 1.4, z0 - 0.05 - q * 1.95), vec(x + s * 0.47, 0.95 + q * 1.66, z0 - 0.05 - q * 1.95), 0.05, 0.05, WOOD); }
+      for (const z of [z0, z0 - 1.55, z0 - 2.15]) timber.pole([vec(x + s * 0.47, 0, z), vec(x + s * 0.47, z === z0 ? 2.5 : 3.75, z)], 0.05, 6, WOOD);
+    }
+    timber.beam(vec(x - 0.55, 2.52, z0), vec(x + 0.55, 2.52, z0), 0.14, 0.16, WOOD);
+    turned(timber, vec(x, 3.72, z0 - 1.85), [[0.62, 0], [0.62, 0.14], [0.45, 0.18]], 8, WOOD, { from: Math.PI / 8 });
+    dome(yard, vec(x, 3.88, z0 - 1.85), 0.42, 0, 16, 10, TURQUOISE);
+    for (const z of [0, -0.6, -1.2, -1.8]) solid(x, z0 + z, 0.46, 3);
+  }
+  for (const k of [2, 6]) { // low shelves of books under the windows
+    const m = turn(k / 8 * TAU);
+    place(m);
+    for (const y of [0.06, 0.5, 0.94]) timber.beam(vec(-1.9, y, 5.72), vec(1.9, y, 5.72), 0.36, 0.05, WOOD);
+    for (const x of [-1.9, -0.63, 0.63, 1.9]) timber.beam(vec(x, 0, 5.72), vec(x, 0.96, 5.72), 0.36, 0.05, WOOD);
+    const covers = [[0.05, 0.2, 0.13], [0.3, 0.05, 0.06], [0.05, 0.1, 0.28], [0.32, 0.18, 0.06]];
+    for (const y of [0.09, 0.53]) for (let x = -1.8; x < 1.8; x += 0.085) if (Math.abs(Math.abs(x) - 0.63) > 0.07 && yard.rnd() < 0.86) {
+      const h = 0.26 + yard.rnd() * 0.07, c = covers[Math.floor(yard.rnd() * 4)];
+      stone.beam(vec(x, y, 5.68), vec(x, y + h, 5.68), 0.23, 0.065, c);
+      gold.beam(vec(x, y + h * 0.75, 5.563), vec(x, y + h * 0.75 + 0.02, 5.563), 0.004, 0.05, GOLD);
+    }
+    for (let x = -1.8; x < 2; x += 0.6) solid(x, 5.62, 0.3, 1.2, m);
+  }
+  READERS.forEach(([x, z, a], i) => { // an open book on a folding stand before each reader
+    place(shift(x, 0, z).multiply(turn(a)));
+    const near = 0.56, far = 0.86, y = 0.36, up = 0.13;
+    for (const s of [-1, 1]) timber.plank(vec(s * 0.2, y + 0.075, near), vec(s * 0.2 - 0.02, y + 0.055, near), vec(s * 0.2 - 0.02, y + 0.055 + up, far), vec(s * 0.2, y + 0.075 + up, far), 0.02, WOOD);
+    for (const s of [-1, 1]) timber.beam(vec(s * 0.21, y + 0.13, (near + far) / 2), vec(-s * 0.17, 0.05, (near + far) / 2), 0.26, 0.022, WOOD);
+    const p = (q, lift, v) => vec(q, y + 0.03 + lift + up * v, mix(near, far, v));
+    for (const s of [-1, 1]) { // the reader's right hand is towards -x, and the book begins there
+      const [l, r] = s < 0 ? [0, -0.185] : [0.185, 0], h = q => Math.abs(q) * 0.24;
+      ink.quad(p(l, h(l), 0), p(r, h(r), 0), p(r, h(r), 1), p(l, h(l), 1), words(s < 0 ? 'first' : 'last'), WHITE);
+      stone.plank(p(l * 1.04, h(l) - 0.008, -0.02), p(r * 1.04, h(r) - 0.008, -0.02), p(r * 1.04, h(r) - 0.008, 1.02), p(l * 1.04, h(l) - 0.008, 1.02), 0.022, [0.04, 0.2, 0.12]);
+    }
+    const c = vec(0, 0, 0.7).applyMatrix4(turn(a)).add(vec(x, 0, z));
+    solid(c.x, c.z, 0.24, 0.7);
+  });
+  place();
+  for (const [x, z] of [[-4.6, 0.8], [4.5, 0.9]]) { // cushions along the walls
+    for (let i = 0; i < 3; i++) turned(stone, vec(x + (i % 2) * 0.1, 0.03, z + i * 0.62), [[0.02, 0], [0.26, 0.02], [0.29, 0.07], [0.26, 0.13], [0.02, 0.15]], 14, [[0.3, 0.06, 0.08], [0.05, 0.16, 0.24], [0.42, 0.26, 0.09]][i]);
+  }
 
-  // -- two minarets
+  // -- four minarets, on feet of their own beside the terrace
+  base = court.clone().multiply(shift(0, 0, -back));
+  place();
+  for (const [sx, sz] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) {
+    const q = (P + 0.75) * Math.SQRT1_2, m = vec(sx * q, 0, sz * q), n = fine > 0.8 ? 24 : 14, one = 11.2, two = 16.8;
+    turned(stone, m, [[1.36, 0], [1.36, 0.35], [1.2, 0.42], [1.2, 4.1], [1.32, 4.2], [1.32, 4.42], [0.86, 4.8]], 8, PLASTER, { from: Math.PI / 8 });
+    turned(tile, m, [[1.22, 0.9], [1.22, 3.6]], 8, WHITE, { from: Math.PI / 8, tile: 0.92 });
+    turned(stone, m, [[0.86, 4.7], [0.78, one - 0.75]], n, PLASTER);
+    turned(stone, m, [[0.72, one], [0.64, two - 0.7]], n, PLASTER);
+    turned(stone, m, [[0.5, two], [0.5, two + 0.2]], n, PLASTER);
+    for (const [y, r] of [[one, 0.78], [two, 0.64]]) {
+      muqarnas(yard, m.clone().setY(y - 0.8), h => r + 0.62 * (h / 0.72) ** 1.15, 0.72, 3, 14);
+      turned(stone, m, [[r + 0.6, y - 0.09], [r + 0.68, y - 0.05], [r + 0.68, y + 0.06], [0.3, y + 0.07]], n, PALE);
+      const posts = 14, R = r + 0.58;
+      for (let k = 0; k < posts; k++) { const a = k / posts * TAU, p = m.clone().add(vec(Math.sin(a) * R, y, Math.cos(a) * R)); stone.pole([p, p.clone().add(vec(0, 0.64, 0))], 0.035, 5, PALE); }
+      stone.pole(ring(R, y + 0.66, n).map(p => p.add(m)), 0.05, 5, PALE, { closed: true });
+      shine(m.x * 1.14, y - 1.1, m.z * 1.14, 1);
+      shine(m.x * 0.87, y - 1.1, m.z * 0.87, 0.8);
+    }
+    for (const phase of [0, Math.PI]) for (const [y0, y1, r0, r1] of [[5.1, one - 1, 0.85, 0.79], [one + 0.3, two - 1, 0.71, 0.65]]) { // glazed bands that climb it
+      glaze.pole(Array.from({ length: 48 }, (_, k) => { const v = k / 47, a = phase + v * 7, r = mix(r0, r1, v); return m.clone().add(vec(Math.sin(a) * r, mix(y0, y1, v), Math.cos(a) * r)); }), 0.07, 5, TURQUOISE);
+    }
+    for (let k = 0; k < 8; k++) { const a = k / 8 * TAU, p = m.clone().add(vec(Math.sin(a) * 0.5, two + 0.1, Math.cos(a) * 0.5)); stone.pole([p, p.clone().add(vec(0, 1.85, 0))], 0.055, 6, PALE); }
+    lamp(m.clone().setY(two + 1.05), 0.42);
+    yard.haloAt(m.clone().setY(two + 1.05));
+    turned(stone, m, [[0.5, two + 1.9], [0.76, two + 2.05], [0.76, two + 2.2], [0.62, two + 2.26]], n, PALE);
+    dome(yard, m.clone().setY(two + 2.25), 0.7, 12, n * 2, 16, TURQUOISE);
+    solid(m.x, m.z, 1.36, 20);
+  }
+
+  // -- the gate, where the bridge arrives
+  base = court;
+  const GZ = 17.9, thick = 1.5, GW = 7.6, GH = 8.3, GA = 3.7, GS = 2.95; // the arch ends well below the words
+  place(shift(0, 0, GZ));
+  panel(stone, [[-GW / 2, 0], ...arch(GA, 0, GS, 12), [GW / 2, 0], [GW / 2, GH], [-GW / 2, GH]], [], thick, PLASTER);
+  for (const f of [0, Math.PI]) {
+    const m = shift(0, 0, GZ + thick / 2).multiply(turn(f)).multiply(shift(0, 0, thick / 2));
+    place(m);
+    panel(tile, [[-GW / 2 + 0.2, 0.7], [-GW / 2 + 0.95, 0.7], [-GW / 2 + 0.95, GH - 0.95], [GW / 2 - 0.95, GH - 0.95], [GW / 2 - 0.95, 0.7], [GW / 2 - 0.2, 0.7], [GW / 2 - 0.2, GH - 0.2], [-GW / 2 + 0.2, GH - 0.2]], [], 0.05, WHITE, 1.25);
+    panel(glaze, [...arch(GA + 0.75, 2.75, GS, 12), [GW / 2 - 1.05, 2.75], [GW / 2 - 1.05, GH - 1.05], [-GW / 2 + 1.05, GH - 1.05], [-GW / 2 + 1.05, 2.75]], [], 0.03, COBALT, 0.8);
+    voussoirs(stone, 0, GA, GS, 0.72, [PALE, ROSE], 0.035, 13);
+    label('gate', 0, 6.95, 0.075, 3.9, 0.65);
+    trim(box(-1.98, 6.61, 1.98, 7.29), 0.035, 0.07, gold, GOLD, true);
+    trim(arch(GA + 0.02, 0.05, GS, 12), 0.06, 0.04);
+    trim(arch(GA + 0.75, GS, GS, 12).slice(1, -1), 0.045, 0.05);
+    trim(hoop(GW / 2 - 1, GH - 1), 0.035, 0.06);
+    merlons(13, -GW / 2, GW / 2, GH + 0.2, -0.18);
+    shine(0, 5.6, 1.3, 0.45, m);
+  }
+  place(shift(0, 0, GZ + thick / 2));
+  stone.beam(vec(-GW / 2 - 0.15, GH + 0.1, 0), vec(GW / 2 + 0.15, GH + 0.1, 0), thick + 0.3, 0.2, PALE);
+  dome(yard, vec(0, GH + 0.2, 0), 0.62, 12, 32, 14, TURQUOISE);
+  yard.lantern(vec(0, 5.6, 0), 0.26, 0.9, false);
   for (const s of [-1, 1]) {
-    const m = vec(s * 5.7, 0, 7.5), n = fine > 0.8 ? 24 : 14;
-    turned(stone, m, [[1.12, 0], [1.12, 0.3], [1.0, 0.36], [1.0, 2.7], [1.1, 2.78], [1.1, 2.95], [0.8, 3.2]], 8, PLASTER, { from: Math.PI / 8 });
-    turned(tile, m, [[1.02, 0.7], [1.02, 2.3]], 8, WHITE, { from: Math.PI / 8, tile: 0.8 });
-    const balcony = (y, r) => [[r, y - 0.75], [r + 0.12, y - 0.55], [r + 0.16, y - 0.5], [r + 0.3, y - 0.28], [r + 0.34, y - 0.24], [r + 0.52, y], [r + 0.52, y + 0.1], [r - 0.05, y + 0.12]];
-    turned(stone, m, [[0.8, 3.1], ...balcony(8.7, 0.73), [0.68, 8.9], ...balcony(13.1, 0.62), [0.5, 13.3]], n, PLASTER);
-    for (const [y, r] of [[8.8, 1.2], [13.2, 1.09]]) {
-      const posts = 12;
-      for (let k = 0; k < posts; k++) { const a = k / posts * TAU, q = m.clone().add(vec(Math.sin(a) * r, y, Math.cos(a) * r)); stone.pole([q, q.clone().add(vec(0, 0.62, 0))], 0.035, 5, PALE); }
-      stone.pole(Array.from({ length: n }, (_, k) => m.clone().add(vec(Math.sin(k / n * TAU) * r, y + 0.64, Math.cos(k / n * TAU) * r))), 0.05, 5, PALE, { closed: true });
-      const lamp = m.clone().setY(y - 0.95);
-      shine(lamp.x + s * 1.2, lamp.y, lamp.z, 1);
-    }
-    for (const phase of [0, Math.PI]) for (const [y0, y1, r0, r1] of [[3.4, 7.8, 0.8, 0.75], [9.1, 12.2, 0.69, 0.64]]) { // glazed bands that climb it
-      const path = Array.from({ length: 40 }, (_, k) => { const v = k / 39, a = phase + v * 7, r = mix(r0, r1, v); return m.clone().add(vec(Math.sin(a) * r, mix(y0, y1, v), Math.cos(a) * r)); });
-      glaze.pole(path, 0.075, 5, TURQUOISE);
-    }
-    for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, q = m.clone().add(vec(Math.sin(a) * 0.47, 13.2, Math.cos(a) * 0.47)); stone.pole([q, q.clone().add(vec(0, 1.75, 0))], 0.065, 6, PALE); }
-    const start = glow.count;
-    turned(glow, m.clone().setY(14.1), [[0.05, -0.6], [0.2, -0.35], [0.24, 0], [0.18, 0.35], [0.05, 0.55]], 10, WHITE);
-    for (let i = start; i < glow.count; i++) glow.uv.splice(i * 2, 2, 0.985, 0.985);
-    yard.haloAt(m.clone().setY(14.1));
-    turned(stone, m, [[0.5, 14.9], [0.72, 15.02], [0.72, 15.16], [0.6, 15.22]], n, PALE);
-    dome(yard, m.clone().setY(15.2), 0.66, 12, n * 2, 16, TURQUOISE);
-    solid(m.x, m.z, 1.12, 14);
+    const x = s * (GW / 2 + 0.45);
+    turned(stone, vec(x, 0, 0), [[0.95, 0], [0.95, 0.5], [0.8, 0.62], [0.74, GH - 0.5], [0.95, GH - 0.1], [0.95, GH + 0.25], [0.6, GH + 0.3], [0.6, GH + 1.3], [0.76, GH + 1.42], [0.76, GH + 1.55], [0.6, GH + 1.6]], 8, PLASTER, { from: Math.PI / 8 });
+    turned(tile, vec(x, 0, 0), [[0.79, 3.2], [0.775, 4.4]], 8, WHITE, { from: Math.PI / 8, tile: 0.6 });
+    dome(yard, vec(x, GH + 1.6, 0), 0.66, 12, 32, 14, TURQUOISE);
+    // low arcaded walls that close the court
+    const x0 = s < 0 ? -9.7 : GW / 2 + 1.1, x1 = s < 0 ? -GW / 2 - 1.1 : 9.7, bay = (x1 - x0) / 3;
+    panel(stone, box(x0, 0, x1, 2.5), [0, 1, 2].map(i => arch(bay - 0.5, 0.75, 1.3).map(([a, b]) => [a + x0 + (i + 0.5) * bay, b])), 0.3, PLASTER, 1, [0, 0, -0.15]);
+    for (const z of [-0.156, 0.156]) for (const i of [0, 1, 2]) trim(arch(bay - 0.48, 0.75, 1.3).map(([a, b]) => [a + x0 + (i + 0.5) * bay, b]), 0.045, z, glaze, TURQUOISE, true);
+    stone.beam(vec(x0 - 0.1, 2.55, 0), vec(x1, 2.55, 0), 0.46, 0.14, PALE);
+    merlons(8, x0, x1, 2.6, -0.08);
+    const m = shift(0, 0, GZ + thick / 2);
+    for (const z of [-0.4, 0.4]) for (const d of [0.45, 1.15, 1.85]) solid(s * (GA / 2 + d), z, 0.46, 9, m);
+    for (let d = GW / 2 + 0.5; d < 9.8; d += 0.5) solid(s * d, 0, 0.36, 3, m);
   }
 
-  // -- the forecourt: a basin for washing, lanterns, a string of lights between the minarets
-  const b = vec(0, 0, 11.4), B = TAU / 16;
-  turned(stone, b, [[1.2, 0], [1.2, 0.12], [1.02, 0.16], [1.02, 0.5], [1.14, 0.56], [1.14, 0.64], [0.94, 0.64], [0.9, 0.44]], 8, PALE, { from: B });
-  turned(tile, b, [[1.035, 0.17], [1.035, 0.49]], 8, WHITE, { from: B, tile: 0.42 });
-  turned(glaze, b, [[0.96, 0.5], [0.01, 0.501]], 8, [0.03, 0.16, 0.18], { from: B, tile: 9 });
-  turned(stone, b, [[0.16, 0.45], [0.1, 0.6], [0.09, 0.95], [0.34, 1.08], [0.36, 1.14], [0.28, 1.14], [0.02, 1.08]], 14, PALE);
-  finial(gold, b.clone().setY(1.12), 0.2);
-  solid(b.x, b.z, 1.16, 1.3);
-  const post = (x, z) => {
-    const f = vec(x, 0, z);
-    timber.pole([f, f.clone().setY(2.1), vec(x * 0.985, 2.6, z * 0.985), vec(x * 0.95, 2.72, z * 0.95)], [0.07, 0.055, 0.045, 0.035], 6, WOOD);
-    yard.lantern(vec(x * 0.95, 2.72, z * 0.95), 0.2, 0.14);
-    solid(x, z, 0.14, 2);
-  };
-  for (const [x, z] of [[3.6, 12.6], [-3.6, 12.6], [11.6, 7.6], [-11.6, 7.6], [13.4, -3], [-13.4, -3], [8.6, -11], [-8.6, -11], [0, -13.6]]) post(x, z);
-  const p0 = vec(-5.7, 8.7, 8.7), p1 = vec(5.7, 8.7, 8.7), cord = q => p0.clone().lerp(p1, q).add(vec(0, -1.1 * 4 * q * (1 - q), 0.25));
-  timber.pole(Array.from({ length: 15 }, (_, i) => cord(i / 14)), 0.014, 4, [1.6, 1.36, 0.98]);
-  for (let i = 1; i < 10; i++) yard.lantern(cord(i / 10), i % 2 ? 0.1 : 0.14, 0.12, false);
-  for (let k = 0; k < 10; k++) { const a = (k + 0.5) / 10 * TAU; shine(Math.sin(a) * 7.4, H + 3.4, Math.cos(a) * 7.4, 0.8); } // lamps along the roof, turned up to the dome
+  // -- the court: a tiled way to the steps round a basin for washing
+  place();
+  const b = vec(0, 0, 13.9), B = TAU / 16;
+  tile.add(new THREE.ShapeGeometry(shape([[-2.5, -GZ - thick - 0.4], [2.5, -GZ - thick - 0.4], [2.5, -10.9], [-2.5, -10.9]])), flat(0.034), WHITE, 0.95);
+  for (const s of [-1, 1]) stone.beam(vec(s * 2.62, 0.02, 10.9), vec(s * 2.62, 0.02, GZ), 0.26, 0.08, PALE);
+  turned(stone, b, [[1.35, 0], [1.35, 0.14], [1.14, 0.18], [1.14, 0.54], [1.28, 0.6], [1.28, 0.68], [1.06, 0.68], [1.02, 0.46]], 8, PALE, { from: B });
+  turned(tile, b, [[1.155, 0.19], [1.155, 0.53]], 8, WHITE, { from: B, tile: 0.42 });
+  turned(glaze, b, [[1.08, 0.53], [0.01, 0.531]], 8, [0.03, 0.16, 0.18], { from: B, tile: 9 });
+  turned(stone, b, [[0.18, 0.45], [0.11, 0.6], [0.1, 1.0], [0.42, 1.14], [0.45, 1.21], [0.36, 1.21], [0.02, 1.14]], 14, PALE);
+  finial(gold, b.clone().setY(1.2), 0.22);
+  solid(b.x, b.z, 1.32, 1.4);
+  for (const [x, z] of [[8, 14.2], [-8, 14.2], [13.5, 13], [-13.5, 13], [17.5, 3.4], [-17.5, 3.4], [18, -7], [-18, -7], [12.5, -16], [-12.5, -16], [0, -20.4]]) { torch(x, 0, z); solid(x, z, 0.24, 2); }
+  const q = (P + 0.75) * Math.SQRT1_2, p0 = vec(-q + 0.8, 10.6, q - back + 0.9), p1 = vec(q - 0.8, 10.6, q - back + 0.9), cord = v => p0.clone().lerp(p1, v).add(vec(0, -1.3 * 4 * v * (1 - v), 0.9 * 4 * v * (1 - v)));
+  timber.pole(Array.from({ length: 21 }, (_, i) => cord(i / 20)), 0.014, 4, [1.6, 1.36, 0.98]);
+  for (let i = 1; i < 16; i++) yard.lantern(cord(i / 16), i % 2 ? 0.1 : 0.14, 0.12, false);
+
+  // -- lamps turned up to the great dome
+  base = hall;
+  for (let k = 0; k < 10; k++) { const a = (k + 0.5) / 10 * TAU; shine(Math.sin(a) * 7.8, H + 3.4, Math.cos(a) * 7.8, 0.85); }
   yard.place(none);
-  return { tub: (x, z) => vec(x, 0, z).applyMatrix4(home) };
+  litHall.value.set(hall.elements[12], hall.elements[13], hall.elements[14], Math.cos(way));
+  hallTurn.value = Math.sin(way);
+  return { tub: (x, z) => vec(x, 0, z).applyMatrix4(court) };
 }

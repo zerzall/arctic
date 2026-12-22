@@ -236,6 +236,7 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
    * ground: optional, the height of the ground at x, z. gaze: optional world point to look at.
    * portrait: 0 to 1, how far she tilts her head for a close-up.
    * act: for the townspeople. sit: 0 to 1; bow: degrees; L and R: where an arm goes, [forward, out, elbow, how much].
+   * act.floor: kneels on the floor instead of sitting on a stool.
    * look: optional [mouth open, smile, lips rounded, brows raised], each 0 to 1.
    */
   function update(dt, { speed, velocity, yaw, turn, grounded, rise, ground, gaze, portrait = 0, act = null, look = null }) {
@@ -293,6 +294,7 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
       for (const side of 'LR') {
         const s = side === 'L' ? 1 : -1, left = side === 'L';
         const pose = (name, x, y = 0, z = 0) => bone[name + side].quaternion.slerp(turned(x, y, z, q), loose);
+        if (act?.floor) { pose('thigh', -80, s * 7); pose('shin', 150); pose('foot', 42); continue; } // on the heels
         pose('thigh', sit ? (left ? -87 : -84) : (left ? -42 : 4), sit ? s * 9 : 0);
         pose('shin', sit ? (left ? 78 : 88) : (left ? 62 : 30));
         pose('foot', sit ? (left ? 9 : -4) : 22);
@@ -301,6 +303,7 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
         group.updateMatrixWorld(true);
         let low = 1e9;
         for (const side of 'LR') low = Math.min(low, bone[`foot${side}`].localToWorld(v.set(0, -0.078, -0.045)).y, bone[`toe${side}`].localToWorld(v.set(0, -0.034, 0.055)).y);
+        if (act.floor) for (const side of 'LR') low = Math.min(low, bone[`shin${side}`].getWorldPosition(v).y - 0.055, bone[`foot${side}`].getWorldPosition(v).y - 0.045);
         model.position.y = (group.position.y - low) * sit;
       }
     }
