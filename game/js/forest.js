@@ -501,6 +501,28 @@ export function addForest(scene, tex, quality) {
   const over = mergeGeometries([veil.geometry(), crownOf({ clumps: tufts, drapes: [] }, 6, 17, { ivy: false })]);
   scatter(scene, over, leaves, hung, { far: 200, cell: 80 });
 
+  // A crest of trees and bushes along the top of the falls' cliffs, so that they end in green against the sky.
+  {
+    const r = random(808), crest = slim.map(() => []), tuft = mounds.map(() => []);
+    for (let tries = 0, n = 0; tries < 6000 && n < 150; tries++) {
+      const f = FALLS[r() < 0.8 ? 0 : 1], side = (r() - 0.5) * 170, back = 2 + r() ** 1.5 * 46;
+      const x = f.x - f.dx * back + f.dz * side, z = f.z - f.dz * back + f.dx * side;
+      if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 1 || Math.abs(side) < f.width * 0.62) continue;
+      const y = heightAt(x, z), steep = Math.hypot(heightAt(x + 1.5, z) - heightAt(x - 1.5, z), heightAt(x, z + 1.5) - heightAt(x, z - 1.5)) / 3;
+      if (y < f.high * 0.62 || steep > 1.1) continue;
+      n++;
+      const s = 0.2 + r() * 0.26, colour = new THREE.Color().setHSL(0.18 + r() * 0.16, 0.32, 0.72 + r() * 0.2);
+      if (n % 3 === 0) crest[n % 2].push({ x, y: y - 0.3, z, ry: r() * TAU, s, tilt: (r() - 0.5) * 0.12, colour });
+      else tuft[n % 4].push({ x, y: y - 0.5, z, ry: r() * TAU, s: 1.8 + r() * 2.6, sy: 1.6 + r() * 2.4, colour });
+    }
+    slim.forEach((tree, i) => {
+      if (!crest[i].length) return;
+      scatter(scene, plain(...slimOf([5, 9][i], i)).trunk, bark, bare(crest[i]), { cell: 120 });
+      scatter(scene, crownOf(tree, Math.ceil(cards * 0.8), 51 + i, { kind: i ? 1 : 0, deep: 1.7, lite: true }), leaves, crest[i], { cell: 120 });
+    });
+    mounds.forEach((g, i) => tuft[i].length && scatter(scene, g, leaves, tuft[i], { cell: 120 }));
+  }
+
   // Beyond the valley walls: a ring of giants fading into the haze.
   const ring = [];
   for (let i = 0; i < 130; i++) {

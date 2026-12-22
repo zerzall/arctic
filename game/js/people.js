@@ -189,10 +189,41 @@ function levelHems(root) {
   }
 }
 
+/** How close each point of the scalp and brow is to the hair, so the skin can darken into the roots rather than end at a hard edge. */
+function findRoots(root) {
+  const hair = [], skins = [];
+  root.traverse(o => { if (o.isSkinnedMesh) (o.material.name === 'hair' ? hair : ['face', 'skin'].includes(o.material.name) ? skins : []).push(o); });
+  if (!hair.length || skins.some(o => o.geometry.attributes.rooted)) return;
+  const cell = 0.03, grid = new Map(), key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + z + 512;
+  for (const h of hair) {
+    const p = h.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const at = [p.getX(i), p.getY(i), p.getZ(i)], k = key(...at.map(v => Math.floor(v / cell)));
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(at);
+    }
+  }
+  let top = -Infinity;
+  for (const s of skins) { const p = s.geometry.attributes.position; for (let i = 0; i < p.count; i++) top = Math.max(top, p.getY(i)); }
+  for (const s of skins) {
+    const p = s.geometry.attributes.position, out = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      if (y < top - 0.13) continue; // not the cheeks and neck, where hair only hangs by
+      let best = cell * cell;
+      const cx = Math.floor(x / cell), cy = Math.floor(y / cell), cz = Math.floor(z / cell);
+      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const q of grid.get(key(cx + a, cy + b, cz + c)) || []) best = Math.min(best, (q[0] - x) ** 2 + (q[1] - y) ** 2 + (q[2] - z) ** 2);
+      out[i] = (1 - smooth(0.007, 0.026, Math.sqrt(best))) * smooth(top - 0.13, top - 0.095, y);
+    }
+    s.geometry.setAttribute('rooted', new THREE.BufferAttribute(out, 1));
+  }
+}
+
 /** Joins the many small pieces of a person into a few, and gives them their colours. */
 function outfit(root, colours, tone, tex, cut, sway, stride) {
   const byKind = new Map(), linear = new THREE.Color();
   levelHems(root);
+  findRoots(root);
   root.traverse(o => {
     if (!o.isSkinnedMesh) return;
     const kind = FABRICS.includes(o.material.name) ? 'fabric' : o.material.name;
@@ -209,12 +240,13 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
       for (const [n, size] of Object.entries(shape)) data[n] = n === 'skinIndex' ? new Uint16Array(points * size) : new Float32Array(points * size);
       let p = 0, c = 0;
       for (const m of meshes) {
+        const proud = m.name.startsWith('cape') ? 0.008 : 0, shy = m.name === 'tunic' ? 0.012 : 0; // the cape lies over the tunic, never in it
         const g = m.geometry, count = g.attributes.position.count, tint = linear.copy(colours[FABRICS.indexOf(m.material.name)]).toArray();
         for (const [n, size] of Object.entries(shape)) {
           const a = g.attributes[n];
           for (let i = 0; i < count; i++) for (let k = 0; k < size; k++) {
             const v = a ? a.getComponent(i, k) : 1;
-            data[n][(p + i) * size + k] = n === 'color' && k < 3 ? v * tint[k] : v;
+            data[n][(p + i) * size + k] = n === 'color' && k < 3 ? v * tint[k] : n === 'position' && (proud || (shy && g.attributes.position.getY(i) > cut.chest - 0.2)) ? v + (proud - shy) * g.attributes.normal.getComponent(i, k) : v;
           }
         }
         // Leggings high under a long skirt are never seen, except where a stride would push them through it: leave them out.
@@ -280,7 +312,15 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
       slack(m, 0.03);
       m.roughness = 0.46;
       m.color.setScalar(tone);
+      const roots = { value: colours[8] };
       patch(m, 'townskin', shader => {
+        shader.uniforms.uRoots = roots;
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float rooted; varying float vRooted;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRooted = rooted;');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRoots; varying float vRooted;')
+          .replace('#include <opaque_fragment>', `{ // fair skin keeps its colour in full sun
+              float bright = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+              if (bright > .3) outgoingLight *= (.3 + (bright - .3) / (1. + (bright - .3) * 2.6 * (1. - uDusk))) / bright; }
+            #include <opaque_fragment>`);
         trueColour(shader, 0.45, '1.03, 1., .95');
         // Deep skin keeps its warmth and shape in the shade of the trees.
         shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float deep = 1. - smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33))); diffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.8, .8, .8)), deep); }');
@@ -292,6 +332,7 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
               float shine = max(dot(normalize(normal), key) * .85 + .15, 0.), lum = dot(diffuseColor.rgb, vec3(.33));
               totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .77, .58) * shine * uDusk * mix(.62, .22, smoothstep(.04, .34, lum)) * smoothstep(16., 5., length(vViewPosition));
             }`);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .25 + uRoots * .5, vRooted * .8 * (1. - smoothstep(.05, .45, uRoots.g)));');
         shader.fragmentShader = 'uniform float uDusk;\n' + shader.fragmentShader;
       });
     }

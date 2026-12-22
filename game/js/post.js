@@ -48,7 +48,7 @@ export function createPost(renderer, { samples, steps, sun }) {
     void main(){ vec3 c = vec3(0.); float w = 0.; for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { float k = exp(-float(i * i + j * j) * .3); c += texture2D(t, vUv + vec2(i, j) * px).rgb * k; w += k; } gl_FragColor = vec4(c / w, 1.); }`,
   { t: { value: null }, px: { value: new THREE.Vector2() } });
   // Soft shadow in nooks and where things touch: how much of the sky each spot can see, from the depth picture.
-  const nook = pass(/* glsl */`varying vec2 vUv; uniform highp sampler2D depth; uniform vec2 span, clip;
+  const nook = pass(/* glsl */`varying vec2 vUv; uniform highp sampler2D depth; uniform vec2 span, clip; uniform vec3 head;
     float far(vec2 uv){ float z = texture2D(depth, uv).r * 2. - 1.; return 2. * clip.x * clip.y / (clip.y + clip.x - z * (clip.y - clip.x)); }
     vec3 at(vec2 uv){ float d = far(uv); return vec3((uv * 2. - 1.) * span * d, d); }
     void main(){ vec3 p = at(vUv);
@@ -64,8 +64,9 @@ export function createPost(renderer, { samples, steps, sun }) {
         vec3 v = at(to) - p; float l = length(v);
         float over = dot(v, n); sum += max(over / max(l, 1e-3) - .12 - .004 * p.z, 0.) * smoothstep(.012, .05, over) * smoothstep(reach * 1.5, reach * .3, l); }
       float sure = smoothstep(.035, .16, abs(n.z)) * (1. - smoothstep(25., 60., p.z)); // between blades of grass there is no surface to shade
+      sure *= smoothstep(.17, .3, length((p - head) * vec3(1., .8, 1.))); // nor between strands of her hair
       gl_FragColor = vec4(vec3(mix(1., clamp(1. - sum / 11. * 2.6, .24, 1.), sure)), 1.); }`,
-  { depth: { value: null }, span: { value: new THREE.Vector2() }, clip: { value: new THREE.Vector2() } });
+  { depth: { value: null }, span: { value: new THREE.Vector2() }, clip: { value: new THREE.Vector2() }, head: { value: new THREE.Vector3() } });
   const finish = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t, glow, rays, nooks; uniform vec2 dot2; uniform float aspect, fade, seed, mood, beams, uDusk, lens;
     vec3 tame(vec2 at){ vec3 c = clamp(texture2D(t, at).rgb, vec3(0.), vec3(40.)); return c / (1. + c); }
     vec3 film(vec3 x){ // ACES, fitted by Stephen Hill
@@ -183,6 +184,8 @@ export function createPost(renderer, { samples, steps, sun }) {
         nook.uniforms.depth.value = frame.depthTexture;
         nook.uniforms.span.value.set(tall * eye.aspect, tall);
         nook.uniforms.clip.value.set(eye.near, eye.far);
+        nook.uniforms.head.value.copy(mood.head).setY(mood.head.y + 0.04).applyMatrix4(eye.matrixWorldInverse);
+        nook.uniforms.head.value.z *= -1;
         run(nook, shade);
       }
       finish.uniforms.dot2.value.set(dark ? 1 / shade.width : 0, 1 / shade.height);

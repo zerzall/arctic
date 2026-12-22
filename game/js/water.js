@@ -60,30 +60,31 @@ export function addWater(scene) {
         vec3 ripple; float foam, deepness, calm;
         float swell(vec2 p){ return vnoise(p) * .55 + vnoise(p * 2.3 + 4.) * .3 + vnoise(p * 5.3 + 9.) * .15; }
         vec3 slope(vec2 p){ float e = .11, a = swell(p); return vec3(a - swell(p + vec2(e, 0.)), a - swell(p + vec2(0., e)), a); }
-        float web(vec2 p){ p += (vec2(vnoise(p * .9 + 3.), vnoise(p * .9 + 17.)) - .5) * 1.1; float a = 1. - abs(2. * vnoise(p) - 1.), b = 1. - abs(2. * vnoise(p * 2.1 + 8.) - 1.); return a * a * .62 + b * b * .38; } // threads, as foam leaves them`)
+        float web(vec2 p){ p += (vec2(vnoise(p * .9 + 3.), vnoise(p * .9 + 17.)) - .5) * 1.1; float a = 1. - abs(2. * vnoise(p) - 1.), b = 1. - abs(2. * vnoise(p * 2.1 + 8.) - 1.); return a * a * .62 + b * b * .38; } // threads, as foam leaves them
+        float streaks(vec2 p, vec2 way){ float q = 0.; for (int k = 0; k < 5; k++) q += vnoise((p + way * (float(k) - 2.) * .3) * 3.4); return clamp((q / 5. - .5) * 1.9 + .5, 0., 1.); } // smeared along the current`)
       .replace('#include <map_fragment>', `
         float land = landHeight(vAt), depth = -land;
         if (depth < -.05) discard;
         vec2 drift = (texture2D(uFlow, (vAt + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)}).xy - .5) * 2.;
         float quick = length(drift), away = length(vViewPosition);
-        vec2 way = drift / max(quick, .01), across = vec2(-way.y, way.x);
+        vec2 way = drift / max(quick, .01);
         float churn = 0.;
         ${FALLS.map(f => `{ vec2 q = vAt - vec2(${f.x.toFixed(1)}, ${f.z.toFixed(1)}); churn = max(churn, smoothstep(${(f.width * 1.35).toFixed(1)}, 2., length(q * ${f.dx ? 'vec2(1., .8)' : 'vec2(.8, 1.)'}))); }`).join('\n        ')}
         // Ripples ride the current, drawn out along it; a second set of slow swells keeps them from repeating.
-        vec2 stretch = vec2(dot(vAt, way) * .62, dot(vAt, across) * 1.15) * 1.3;
+        // Everything that drifts does so in two short runs that fade into each other: the current differs from place to place and would tear a pattern apart in time.
         float p0 = fract(uTime * .2), p1 = fract(uTime * .2 + .5), w = abs(p0 * 2. - 1.);
         vec3 s = mix(slope(vAt * 1.05 - drift * (p0 - .5) * 6.), slope(vAt * 1.05 + 31. - drift * (p1 - .5) * 6.), w);
         s.xy += slope(vAt * .23 + uTime * vec2(.11, .07)).xy * 1.1 + slope(vAt * 2.6 + vec2(0., -uTime * 1.6)).xy * churn * 1.4;
         // Small quick wavelets where one stands close enough to see them.
         float near = smoothstep(26., 3., away);
-        if (near > 0.) { vec2 q = vAt * 4.3 - drift * uTime * 1.1; s.xy += (slope(q + vec2(uTime * .35, 0.)).xy + slope(q * .63 - vec2(0., uTime * .42) + 11.).xy) * .34 * near; }
+        if (near > 0.) s.xy += mix(slope(vAt * 4.3 - drift * (p0 - .5) * 5.5 + vec2(uTime * .35, 0.)).xy, slope(vAt * 3.4 - drift * (p1 - .5) * 4.4 - vec2(0., uTime * .42) + 11.).xy, w) * .55 * near;
         calm = 1. / (1. + away * .018);
         ripple = vec3(s.x, 0., s.y) * (.95 + churn * 2.8) * smoothstep(-.02, .3, depth);
         float edge = 1. - smoothstep(.0, .2 + .16 * s.z, depth + .02);
-        float threads = web(vAt * 1.9 - drift * uTime * .5), lace = smoothstep(.5, .95, threads + edge * .28 - .1);
+        float threads = mix(web(vAt * 1.9 - drift * (p0 - .5) * 2.5), web(vAt * 1.9 + 23. - drift * (p1 - .5) * 2.5), w), lace = smoothstep(.5, .95, threads + edge * .28 - .1);
         // White water where the bed is shallow or the banks close in, in streaks that run with the river.
-        float run = vnoise(vec2(dot(vAt, way) * .5 - uTime * 1.5, dot(vAt, across) * 2.3)) * .6 + vnoise(vec2(dot(vAt, way) * 1.3 - uTime * 2.6, dot(vAt, across) * 5.) + 7.) * .4;
-        float riffle = smoothstep(.75, .3, depth) * smoothstep(.52, .7, vnoise(vAt * .13 + 5.)) * quick;
+        float riffle = smoothstep(.75, .3, depth) * smoothstep(.52, .7, vnoise(vAt * .13 + 5.)) * quick, run = 0.;
+        if (riffle > .01) run = mix(streaks(vAt - drift * (p0 - .5) * 5., way), streaks(vAt + 9. - drift * (p1 - .5) * 5., way), w);
         foam = clamp(lace * edge * .75 + churn * smoothstep(.42, .78, s.z * .6 + threads * .45 + churn * .42) + riffle * smoothstep(.55, .78, run) * (.35 + .65 * threads) * .75, 0., 1.);
         deepness = smoothstep(.05, 1.2, depth);
         diffuseColor.rgb = mix(vec3(.06,.12,.085), vec3(.008,.045,.043), deepness);

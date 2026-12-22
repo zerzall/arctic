@@ -82,7 +82,7 @@ export function addTerrain(scene, tex) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vLand; varying vec3 vUpward;
-        uniform sampler2D uGround, t_moss, t_litter, t_path, t_cliff, n_moss, n_litter, n_path, n_cliff;
+        uniform float uDusk; uniform sampler2D uGround, t_moss, t_litter, t_path, t_cliff, n_moss, n_litter, n_path, n_cliff;
         ${NOISE_GLSL}
         ${CLOSE_GLSL}
         vec3 bump = vec3(0.); float damp = 0.;`)
@@ -108,6 +108,7 @@ export function addTerrain(scene, tex) {
         moss *= closeUp(t_moss, a * 3.7 + .31, closeBy * .75); litter *= closeUp(t_litter, a * 3.3 + .31, closeBy * .6); trail *= closeUp(t_path, a * 3.5 + .31, closeBy * .7);
         vec3 col = mix(moss, litter, wLitter);
         vec3 nor = mix(texture2D(n_moss, a).xyz, texture2D(n_litter, a * 1.2).xyz, wLitter);
+        trail = mix(trail, mix(vec3(dot(trail, vec3(.3, .5, .2))) * vec3(1.02, .98, .9), trail, .42), uDusk); // the red of old leaves fades with the light
         col = mix(col, trail, max(wTrail, wShore));
         nor = mix(nor, texture2D(n_path, a).xyz, max(wTrail, wShore)) * 2. - 1.;
         if (closeBy > 0.) nor.xy += (mix(texture2D(n_moss, a * 3.7 + .31).xy, texture2D(n_path, a * 3.5 + .31).xy, max(max(wTrail, wShore), wLitter)) * 2. - 1.) * closeBy * .7;
