@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, PLACES, SIZE, addSolid, fbm, heightAt, noise, pathAt, random, riverAt, slopeAt, solidsNear } from './world.js';
-import { NOISE_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 import { fields, scatter } from './scatter.js';
 
@@ -231,7 +231,7 @@ export function addPlants(scene, models, quality) {
   const rock = (x, z, s, sink = 0.22) => {
     const k = Math.floor(rnd() * rocks.length), r = rocks[k];
     const scale = s / r.width;
-    sets[k].push({ x, y: heightAt(x, z) - r.height * scale * sink, z, ry: rnd() * TAU, s: scale, tilt: (rnd() - 0.5) * 0.3, roll: (rnd() - 0.5) * 0.3 });
+    sets[k].push({ x, y: heightAt(x, z) - r.height * scale * sink - 0.2 * s * Math.min(1.2, slopeAt(x, z)), z, ry: rnd() * TAU, s: scale, tilt: (rnd() - 0.5) * 0.3, roll: (rnd() - 0.5) * 0.3 });
     if (s > 0.9) addSolid(x, z, s * 0.4, -Infinity, heightAt(x, z) + s);
   };
   place(150, (x, z) => { const d = riverAt(x, z).d; return d > 2.2 && d < 7 && z > -138 && Math.hypot(x + 8, z - 9) > 9; }).forEach(p => rock(p.x, p.z, 0.5 + rnd() ** 2 * 2.6));
@@ -270,12 +270,14 @@ function mossy(material) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vRock = (instanceMatrix * vec4(position, 1.)).xyz; vSky = normalize(mat3(instanceMatrix) * normal).y;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vRock; varying float vSky; float wet = 0.;\n${NOISE_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRock; varying float vSky; float wet = 0.;\n${NOISE_GLSL}\n${CLOSE_GLSL}\nfloat speck(vec3 p){ return (vnoise(p.xy) + vnoise(p.yz + 9.) + vnoise(p.zx + 4.)) / 3.; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-        float grain = dot(diffuseColor.rgb, vec3(.33));
-        diffuseColor.rgb = mix(vec3(grain), diffuseColor.rgb, .45) * vec3(1.02, 1.06, 1.05) * 1.25;
+        float closeBy = nearness(9.), grain = dot(diffuseColor.rgb, vec3(.33));
+        diffuseColor.rgb = mix(vec3(grain), diffuseColor.rgb, .45) * vec3(1.04, 1.05, 1.) * 1.7; // fine grain in space, not on the skin, where it would tear at the seams
+        if (closeBy > 0.) diffuseColor.rgb *= mix(1., clamp(.2 + 1.6 * speck(vRock * 19.) * (.45 + 1.1 * speck(vRock * 61. + 7.)), .3, 1.9), closeBy * .8);
+        float lichen = smoothstep(.6, .68, fbm2(vRock.xy * 3.1 + vRock.z * 2.7)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.33, .35, .25) * (.5 + grain * 2.), lichen * .45);
         float patchy = fbm2(vRock.xz * 1.7 + vRock.y * .8) + (grain - .2) * .5, moss = smoothstep(.62, .95, vSky * .75 + patchy * .75);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .125, .042) * (.6 + patchy * 1.3), moss);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .125, .042) * (.6 + patchy * 1.3) * mix(1., .55 + .9 * vnoise(vRock.xz * 46. + vRock.y * 31.), closeBy), moss);
         wet = smoothstep(.34, .02, vRock.y); diffuseColor.rgb *= mix(1., .42, wet);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(roughness, .97, moss), .3, wet);');
   });
