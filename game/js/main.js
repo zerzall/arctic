@@ -5,7 +5,7 @@ import { FALLS, PLACES, buildLand, clamp, heightAt, mix, riverAt, slopeAt, smoot
 import { SUN, installHaze, lampPower, time, turnHour } from './shading.js';
 import { bakeShade, farSun, installSun, layOpenings, paintLamps, townShade } from './light.js';
 import { addSky } from './sky.js';
-import { addForest, lamps } from './forest.js';
+import { addForest, barkNear, inBark, lamps } from './forest.js';
 import { addTerrain, paintGround } from './terrain.js';
 import { addFallen, addGrass, addPlants, addSpores, eye, feet } from './plants.js';
 import { cullScatter } from './scatter.js';
@@ -394,9 +394,10 @@ async function start() {
     const home = houseAt(player.at.x, player.at.z, player.at.y, -0.2), caged = player.at.y < LIFT.top - 2.5 && player.at.y > LIFT.low - 0.5 && Math.hypot(player.at.x - LIFT.x, player.at.z - LIFT.z) < 1.7;
     if (caged) reach = Math.min(reach, 1.95 / Math.max(cp, 0.5)); // on the lift the eye stays between the roots
     indoorsy += ((home || caged ? 1 : 0) - indoorsy) * (1 - Math.exp(-3 * dt));
+    const barks = player.at.y < 60 ? barkNear(player.at.x, player.at.z, reach) : [];
     for (let d = 0.6; d < reach; d += 0.18) {
       const x = target.x + dir.x * d, y = target.y + dir.y * d, z = target.z + dir.z * d;
-      if (y < Math.max(footing(x, z, Math.max(y, target.y) - 0.3).y, 0) + 0.22 || underDeck(x, y, z) || walled(x, y, z, home) || inWood(x, y, z) || inRock(x, y, z) || boxed(x, y, z) || solidsNear(x, z, y).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15)) { reach = Math.max(0.55, d - 0.2); break; }
+      if (y < Math.max(footing(x, z, Math.max(y, target.y) - 0.3).y, 0) + 0.22 || underDeck(x, y, z) || walled(x, y, z, home) || inWood(x, y, z) || inRock(x, y, z) || inBark(barks, x, y, z) || boxed(x, y, z) || solidsNear(x, z, y).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15)) { reach = Math.max(0.55, d - 0.2); break; }
     }
     look.reach += (reach - look.reach) * (1 - Math.exp(-(reach < look.reach ? 18 : 3) * dt));
     pose.chase.copy(target).addScaledVector(dir, look.reach);

@@ -13,6 +13,7 @@ import { CYAN, GOLD, Nook, VIOLET, nookMaterials, ownMaterial } from './nook.js'
 import { crystals, mushroom } from './ancients.js';
 import { guests } from './rooms.js';
 import { cafe, cafeTable, posts, turn } from './cafes.js';
+import { addSmoke } from './town.js';
 import { hangMap, shopSign, signpost } from './signs.js';
 
 const TAU = Math.PI * 2, { x: X, z: Z, y: F, high: H } = CAVE;
@@ -108,17 +109,27 @@ const archOf = (w, n = 16) => { // from the left foot over the crown to the righ
   return [...out, [w.half, w.spring * 0.7], [w.half, w.spring * 0.35], [w.half, -0.3]];
 };
 /** The rough walls and crown of a way. */
-function tunnel(kit, w, line, colour) {
+function tunnel(kit, w, line, colour, meet) {
   const arch = archOf(w), n = arch.length - 1, rows = line.length - 1, long = line.at(-1)[4] - line[0][4], girth = w.spring * 2 + w.half * 3;
   kit.sheet((u, v) => {
     const [s, h] = arch[Math.round(u * n)], [x, z, sx, sz, on] = line[Math.round(v * rows)], l = Math.hypot(s, h - w.spring * 0.6) || 1;
     const r = 0.04 + (0.5 * noise(on * 0.75 + w.half * 9, u * 7 + 3) + 0.28 * noise(on * 1.9, u * 15 + 8)) * Math.min(1, Math.max(0, h + 0.2) * 2) * smooth(0, 0.8, Math.min(on - line[0][4], line.at(-1)[4] - on) + 0.15);
-    return vec(x + sx * (s + s / l * r), w.y + h + (h > w.spring * 0.5 ? r * 0.6 : 0), z + sz * (s + s / l * r));
+    const p = vec(x + sx * (s + s / l * r), w.y + h + (h > w.spring * 0.5 ? r * 0.6 : 0), z + sz * (s + s / l * r));
+    if (meet) { const left = meet.end ? rows - Math.round(v * rows) : Math.round(v * rows), k = 1 - left / 4; if (k > 0) p.add(meet(p).multiplyScalar(k)); }
+    return p;
   }, n, rows, colour, { uv: [girth / 3, long / 3], tile: 1 });
 }
+/** How much further a way's skin has to go, at a point of its mouth, to come out through the cavern's wall; it may meet it at a slant. */
+function meeting(line, end) {
+  const [a, b] = end ? [line.at(-2), line.at(-1)] : [line[1], line[0]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l;
+  const meet = p => { let t = 0; while (t < 4.5 && Math.hypot(p.x + dx * t - X, p.z + dz * t - Z) > caveWall(Math.atan2(p.z + dz * t - Z, p.x + dx * t - X), p.y) - 0.06) t += 0.05; return vec(dx * t, 0, dz * t); };
+  meet.end = end;
+  return meet;
+}
 /** Boulders grown together round an opening: at a spot of a way, thicker towards its foot. */
-function lip(kit, w, [x, z, sx, sz], thick, colour, seed) {
+function lip(kit, w, [x, z, sx, sz], thick, colour, seed, meet) {
   const arch = archOf(w, 14), pts = arch.map(([s, h], i) => { const l = Math.hypot(s, h - w.spring * 0.5) || 1, o = thick * 0.62; return vec(x + sx * (s + s / l * o), w.y + h + (h - w.spring * 0.5) / l * o, z + sz * (s + s / l * o)); });
+  if (meet) for (const p of pts) p.add(meet(p).multiplyScalar(0.92));
   kit.pole(pts, arch.map(([, h], i) => thick * (0.72 + 0.62 * noise(i * 0.9 + seed, 3) + 0.35 * smooth(1.2, -0.2, h))), 9, colour, { grain: 0.35 });
 }
 
@@ -147,7 +158,7 @@ export function dressLedges(yard) {
     yard.lantern(at(0.35, s * 2.25, 3.75), 0.26, 0.3);
     timber.pole([at(0.95, s * 2.2, 3.75), at(0.35, s * 2.25, 3.78)], 0.04, 6, DARK);
     const p = at(0.9, s * 2.25, 0); addSolid(p.x, p.z, 0.3, F - 1, F + 4);
-    yard.cloth.sheet((u, v) => at(0.62 - 0.05 * Math.sin(v * 3 + u * 4), s * (2.25 + (u - 0.5) * 0.62 * (v > 0.8 ? 1 - Math.abs(u - 0.5) * 0 : 1)), 3.05 - v * 1.75 - (v > 0.98 ? 0.22 * (1 - Math.abs(u - 0.5) * 2) : 0)), 16, 34, RUST, { trim: (u, v) => (Math.abs(u - 0.5) > 0.4 || v > 0.86 ? OCHRE : Math.abs(v - 0.42) < 0.12 && Math.abs(u - 0.5) < 0.2 ? CREAM : null) });
+    yard.cloth.sheet((u, v) => at(0.62 - 0.05 * Math.sin(v * 3 + u * 4), s * (2.25 + (u - 0.5) * 0.62 * (v > 0.8 ? 1 - Math.abs(u - 0.5) * 0 : 1)), 3.05 - v * 1.75 - (v > 0.98 ? 0.22 * (1 - Math.abs(u - 0.5) * 2) : 0)), 28, 48, RUST, { trim: (u, v) => (Math.abs(u - 0.5) > 0.4 || v > 0.86 ? OCHRE : [[0.5, 0.36, 0.115, 0.17], [0.32, 0.46, 0.08, 0.11], [0.68, 0.46, 0.08, 0.11]].some(([a, b, w, h]) => Math.abs(u - a) / w + Math.abs(v - b) / h < 1) ? CREAM : null) });
     yard.pot(at(-1.4, s * 2.7, 0), 1.35, s > 0 ? [1.5, 0.85, 0.2] : [1.35, 0.25, 0.4]);
     const q = at(-1.4, s * 2.7, 0); addSolid(q.x, q.z, 0.34, F - 1, F + 1.5);
   }
@@ -183,6 +194,19 @@ function scenery() {
   g.strokeStyle = '#d99a3a'; g.lineWidth = 12; g.strokeRect(9, 9, W - 18, H - 18); g.lineWidth = 3; g.strokeRect(24, 24, W - 48, H - 48);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; map.flipY = false;
   return map;
+}
+
+/** How wide a shadow each thing throws straight down, for its size. */
+const ROUND = { wooden_stool_01: 0.42, round_wooden_table_01: 1.05, wine_barrel_01: 0.75, wooden_crate_02: 0.72, potted_plant_04: 0.55, wooden_bucket_02: 0.36, wicker_basket_01: 0.45, throw_pillows_01: 0.7, spinning_wheel_01: 0.6, fern_02: 0.8, calathea_orbifolia_01: 0.6, wooden_lantern_01: 0.35 };
+/** Soft dark rounds under whatever stands on the floor: a hundred lamps cast no sharp shadows. */
+function underfoot(list) {
+  const kit = new Kit(12);
+  for (const [x, y, z, r] of list) kit.quad(vec(x - r, y + 0.042, z + r), vec(x + r, y + 0.042, z + r), vec(x + r, y + 0.042, z - r), vec(x - r, y + 0.042, z - r), [0, 0, 1, 1], [1, 1, 1]);
+  const mesh = new THREE.Mesh(kit.geometry(), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+    vertexShader: 'varying vec2 vAt; void main(){ vAt = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'varying vec2 vAt; void main(){ float k = max(0., 1. - length(vAt)); gl_FragColor = vec4(.035, .015, .01, .62 * k * k * (3. - 2. * k)); }' }));
+  mesh.matrixAutoUpdate = false; mesh.renderOrder = 1;
+  return mesh;
 }
 
 export function addMountain(scene, tex, forest, quality) {
@@ -226,7 +250,8 @@ export function addMountain(scene, tex, forest, quality) {
   }
 
   // -- inside: everything shares the light of the same lamps
-  const hall = new Nook(909, fine), ways = new Nook(910, fine), rock = new Kit(6), tubes = new Kit(7), backdrop = new Kit(8), props = {};
+  const hall = new Nook(909, fine), ways = new Nook(910, fine), rock = new Kit(6), tubes = new Kit(7), backdrop = new Kit(8), props = {}, feet = []; // feet: where posts and counters meet the floor, and how wide
+  hall.smokes = [];
   ways.lamps = hall.lamps;
   for (const n of [hall, ways]) { n.prop = (name, at, size = 1, spin = rnd() * TAU) => (props[name] ||= []).push({ x: at.x, y: at.y, z: at.z, ry: spin, s: size }); n.rock = rock; }
   const { timber, cloth, stone, brass, glow } = hall, lampAt = (p, power = 1, reach = true) => { if (reach) addPool(p, power); return p; };
@@ -249,13 +274,13 @@ export function addMountain(scene, tex, forest, quality) {
   // The pool under the open sky, and the great crystal in it.
   const P = vec(POOL.x, F, POOL.z), ringAt = (a, r, h = 0) => vec(P.x + Math.cos(a) * r, F + h, P.z + Math.sin(a) * r);
   for (let k = 0; k < 26; k++) { // the kerb, stone by stone
-    const a0 = k / 26 * TAU, a1 = a0 + TAU / 26 - 0.018, h = 0.4 + rnd() * 0.05, c = hall.tone([0.3, 0.25, 0.2], 0.35), [i, o] = [POOL.r - 0.1, POOL.rim];
-    stone.quad(ringAt(a1, i, h), ringAt(a1, o, h), ringAt(a0, o, h), ringAt(a0, i, h), [0, 0, 1, 1], c);
-    stone.quad(ringAt(a1, o, 0), ringAt(a0, o, 0), ringAt(a0, o, h), ringAt(a1, o, h), [0, 0, 1, 1], dim(c, 0.75), [0.6, 0.6, 1, 1]);
-    stone.quad(ringAt(a0, i, -0.5), ringAt(a1, i, -0.5), ringAt(a1, i, h), ringAt(a0, i, h), [0, 0, 1, 1], dim(c, 0.6));
+    const a0 = k / 26 * TAU, a1 = a0 + TAU / 26 - 0.018, h = 0.4 + rnd() * 0.05, c = hall.tone([2.0, 1.9, 1.85], 0.4), [i, o] = [POOL.r - 0.1, POOL.rim];
+    rock.quad(ringAt(a1, i, h), ringAt(a1, o, h), ringAt(a0, o, h), ringAt(a0, i, h), [0, 0, 1, 1], c);
+    rock.quad(ringAt(a1, o, 0), ringAt(a0, o, 0), ringAt(a0, o, h), ringAt(a1, o, h), [0, 0, 1, 1], dim(c, 0.85), [0.6, 0.6, 1, 1]);
+    rock.quad(ringAt(a0, i, -0.5), ringAt(a1, i, -0.5), ringAt(a1, i, h), ringAt(a0, i, h), [0, 0, 1, 1], dim(c, 0.7));
   }
   addSolid(P.x, P.z, POOL.rim, F - 1, F + 0.9);
-  for (let ring = 0; ring < 3; ring++) for (let k = 0, n = 30 + ring * 6; k < n; k++) { const r = POOL.rim + 0.06 + ring * 0.82, a0 = (k + ring * 0.5) / n * TAU, a1 = a0 + TAU / n - 0.05 / r, h = 0.012 + rnd() * 0.02; stone.quad(ringAt(a1, r, h), ringAt(a1, r + 0.77, h), ringAt(a0, r + 0.77, h), ringAt(a0, r, h), [0, 0, 1, 1], hall.tone(SAND, 0.45), [0.85, 1, 0.95, 0.8]); }
+  for (let ring = 0; ring < 3; ring++) for (let k = 0, n = 30 + ring * 6; k < n; k++) { const r = POOL.rim + 0.06 + ring * 0.82, a0 = (k + ring * 0.5) / n * TAU, a1 = a0 + TAU / n - 0.05 / r, h = 0.012 + rnd() * 0.02; rock.quad(ringAt(a1, r, h), ringAt(a1, r + 0.77, h), ringAt(a0, r + 0.77, h), ringAt(a0, r, h), [0, 0, 1, 1], hall.tone([2.1, 2.1, 2.1], 0.45), [0.85, 1, 0.95, 0.8]); }
   crystals(hall, ringAt(0, 0, -0.1), vec(0.06, 1, 0.04), 3.1, CYAN, big ? 13 : 9);
   for (const [a, r, s, c] of [[0.8, 1.9, 0.8, VIOLET], [2.6, 2.2, 0.65, CYAN], [4.2, 1.8, 0.9, [0.5, 0.75, 1]], [5.4, 2.5, 0.5, VIOLET]]) crystals(hall, ringAt(a, r, -0.1), vec(Math.cos(a) * 0.35, 1, Math.sin(a) * 0.35), s, c, 6);
   for (const a of [0.3, 1.5, 2.9, 4.4, 5.8]) hall.shine(ringAt(a, 2.6, 0.55), 0.22, [0.45, 0.95, 1], false);
@@ -282,6 +307,7 @@ export function addMountain(scene, tex, forest, quality) {
     const t = GALLERY.from + gap * k / bays, foot = wallTo(t, GALLERY.wide - 0.1, F), n = inward(t), side = vec(-n.z, 0, n.x);
     timber.pole([foot, foot.clone().setY(UP + 1.12)], [0.17, 0.12], 9, hall.tone(POST));
     timber.pole([foot.clone().setY(F), foot.clone().setY(F + 0.3)], 0.23, 9, DARK);
+    feet.push([foot.x, F, foot.z, 0.55]);
     timber.beam(wallTo(t, -0.6, UP - 0.2), wallTo(t, GALLERY.wide + 0.25, UP - 0.2), 0.2, 0.22, DARK);
     timber.pole([wallTo(t, 0.2, F + 2.7), wallTo(t, 1.3, UP - 0.35)], 0.09, 7, OAK);
     for (const s of [-1, 1]) timber.pole([0, 0.35, 0.7, 1].map(q => foot.clone().setY(UP - 1.15 + 0.95 * Math.sin(q * TAU / 4)).addScaledVector(side, s * (1 - Math.cos(q * TAU / 4)) * 0.9)), 0.065, 6, OAK);
@@ -313,6 +339,7 @@ export function addMountain(scene, tex, forest, quality) {
     timber.plank(vec(-w - 0.08, 0.92, 0.62), vec(w + 0.08, 0.92, 0.62), vec(w + 0.08, 0.92, -0.12), vec(-w - 0.08, 0.92, -0.12), 0.07, PALE);
     cloth.sheet((u, v) => vec((u - 0.5) * 2 * (w + 0.02), 0.935 - Math.max(0, v - 0.55) * 1.05 - (v > 0.97 ? 0.05 * Math.abs(Math.sin(u * TAU * 5)) : 0), 0.1 + Math.min(v, 0.55) / 0.55 * 0.535 + Math.max(0, v - 0.55) * 0.05 * Math.sin(u * 40)), 40, 9, stripe, { trim: (u, v) => (v > 0.88 ? CREAM : Math.floor(u * 9) % 2 && v > 0.55 ? dim(stripe, 0.6) : null) });
     { const p = world(vec(0, 0, 0.25)); addBox(p.x, p.z, w + 0.08, 0.36, -a, F - 1, F + 1.3); }
+    for (const x of [-1, -0.33, 0.33, 1]) { const p = world(vec(x, 0, 0.3)); feet.push([p.x, F, p.z, 0.95]); }
     for (const s of [-1, 1]) { timber.pole([vec(s * (w + 0.12), 0, 0.72), vec(s * (w + 0.12), 2.32, 0.72)], 0.05, 7, POST); timber.pole([vec(s * (w + 0.12), 0, -1.35), vec(s * (w + 0.12), 2.75, -1.35)], 0.05, 7, POST); solid(s * (w + 0.12), 0.72, 0.09); }
     cloth.sheet((u, v) => vec((u - 0.5) * 2 * (w + 0.22), 2.78 - v * 0.55 - 0.07 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) - (v > 0.93 ? 0.07 * (1 + Math.cos(u * TAU * 7)) : 0), mix(-1.4, 1.02, Math.min(1, v * 1.07))), 56, 8, stripe, { trim: u => (Math.floor(u * 11) % 2 ? CREAM : null) });
     shopSign(hall, vec(0, 2.0, 0.86), vec(1, 0, 0), name, { high: 0.165 });
@@ -433,7 +460,7 @@ export function addMountain(scene, tex, forest, quality) {
   { // where one comes in: a signpost and a map on the wall
     const p = spot(2.62, 5.1), to = (x, z) => Math.atan2(z - p.z, x - p.x);
     signpost(hall, vec(p.x, F, p.z), [['Market', to(X - 3, Z - 14)], ['Cantina', to(X + 11, Z)], ['Coffee', to(X, Z + 14)], ['Gallery', to(X - 17, Z - 4)], ['Highbough', to(121, 163.6)]], { lamp: false });
-    const m = spot(2.5, 0.75); hangMap(vec(m.x, F + 1.75, m.z), vec(-Math.sin(2.5) * -1, 0, Math.cos(2.5) * -1), vec(0, 1, 0), 1.5);
+    const m = spot(2.5, 0.75); hangMap(vec(m.x, F + 1.75, m.z), vec(-Math.sin(2.5), 0, Math.cos(2.5)), vec(0, 1, 0), 1.5);
     const o = vec(-Math.cos(2.5), 0, -Math.sin(2.5)), r = vec(Math.sin(2.5), 0, -Math.cos(2.5)), at = (s, h, d = -0.04) => vec(m.x, F + 1.75 + h, m.z).addScaledVector(r, s).addScaledVector(o, d);
     for (const s of [-0.8, 0.8]) timber.beam(at(s, -1.75), at(s, 0.95), 0.1, 0.1, POST); for (const h of [-0.8, 0.8]) timber.beam(at(-0.9, h), at(0.9, h), 0.1, 0.1, OAK);
     timber.quad(at(-0.8, -0.8, -0.05), at(0.8, -0.8, -0.05), at(0.8, 0.8, -0.05), at(-0.8, 0.8, -0.05), [0, 0, 1.6, 1.6], DARK);
@@ -441,15 +468,43 @@ export function addMountain(scene, tex, forest, quality) {
   }
   { // sit where the light falls: rugs and cushions by the water
     for (const [a, c] of [[2.2, PLUM], [3.6, TEAL]]) { const o = ringAt(a, 6.6, 0.036); cloth.sheet((u, v) => { const q = -u * TAU; return vec(o.x + Math.cos(q) * v * 1.25, o.y, o.z + Math.sin(q) * v * 1.25); }, 40, 6, c, { trim: (u, v) => (v > 0.9 ? CREAM : v > 0.62 && v < 0.74 ? OCHRE : null) }); hall.prop('throw_pillows_01', o.clone().add(vec(0.2, 0, 0.1)), 0.9); addSolid(o.x + 0.2, o.z + 0.1, 0.4, F - 1, F + 0.8); }
-    for (const [t, g, n, s] of [[5.62, 1.1, 'wooden_crate_02', 1], [2.86, 1.2, 'wine_barrel_01', 0.9], [2.95, 2.0, 'wooden_crate_02', 0.9]]) { const p = spot(t, g); hall.prop(n, vec(p.x, F, p.z), s); addSolid(p.x, p.z, 0.45, F - 1, F + 1.2); }
+    for (const [t, g, n, s] of [[5.62, 1.1, 'wooden_crate_02', 1], [3.11, 0.95, 'wine_barrel_01', 0.9], [3.16, 1.0, 'wooden_crate_02', 0.9]]) { const p = spot(t, g); hall.prop(n, vec(p.x, F, p.z), s); addSolid(p.x, p.z, 0.45, F - 1, F + 1.2); }
+  }
+
+  { // the street: broad old stones from the way in, round the water, past the shops to the stage, and by the coffee
+    const laid = [], clear = (x, z) => Math.hypot(x - P.x, z - P.z) > POOL.rim + 2.75 && Math.hypot(x - X, z - Z) < oval(Math.atan2(z - Z, x - X)) + 0.4 && !(x > X + from - 0.75 && Math.abs(z - Z) < half + 0.6) && laid.every(q => Math.hypot(q[0] - x, q[1] - z) > 0.66);
+    const street = (points, wide) => {
+      const line = new THREE.CatmullRomCurve3(points.map(([x, z]) => vec(x, 0, z))), long = line.getLength(), n = Math.round(long / 0.92), m = Math.round(wide * 2 / 0.88);
+      for (let i = 0; i < n; i++) {
+        const a = line.getPointAt(i / n), b = line.getPointAt((i + 1) / n), side = d => { const t = line.getTangentAt(d / n); return vec(-t.z, 0, t.x); }, sa = side(i), sb = side(i + 1), slip = (i % 2) * 0.4 + rnd() * 0.12;
+        for (let k = 0; k < m; k++) {
+          const at = (w, l) => a.clone().addScaledVector(sa, w).lerp(b.clone().addScaledVector(sb, w), l), w0 = -wide + (k + slip) * wide * 2 / m, w1 = w0 + wide * 2 / m - 0.045 - rnd() * 0.03, mid = at((w0 + w1) / 2, 0.5);
+          if (!clear(mid.x, mid.z) || (k === 0 || k === m - 1) && rnd() < 0.22) continue;
+          laid.push([mid.x, mid.z]);
+          const h = 0.008 + rnd() * 0.02, q = (w, l) => at(w + (rnd() - 0.5) * 0.05, l + (rnd() - 0.5) * 0.05).setY(F + h), c = hall.tone([2.5, 2.25, 2.0], 0.55);
+          rock.quad(q(w0, 0.95), q(w1, 0.95), q(w1, 0.02), q(w0, 0.02), [0, 0, 1, 1], c, [0.84, 0.92, 1, 0.9]);
+        }
+      }
+    };
+    const in_ = door.at(-1);
+    street([[in_[0], in_[1]], [126.4, 159.6], [130.2, 152.2], [135.2, 148.6], [141, 147.9], [145.4, 150.4], [147.4, 155.5]], 1.5);
+    street([[in_[0] + 1, in_[1]], [127.4, 163.2], [131.8, 167], [137.4, 168.3], [143, 166.4], [147.3, 161]], 1.35);
+  }
+  { // what stands about in a market: casks and crates between the stalls, runners before the counters, green things in pots
+    const put = (name, t, g, size = 1, r = 0, high = 1.2) => { const p = spot(t, g); hall.prop(name, vec(p.x, F, p.z), size); if (r) addSolid(p.x, p.z, r, F - 1, F + high); return p; };
+    for (const [name, t, g, s, r] of [['wine_barrel_01', 4.235, 0.75, 0.95, 0.42], ['wooden_crate_02', 4.5, 0.6, 0.95, 0.42], ['wicker_basket_01', 4.475, 1.35, 1.1, 0], ['wooden_crate_02', 5.045, 0.55, 1, 0.42], ['potted_plant_04', 5.3, 1.1, 1.5, 0.35], ['potted_plant_04', 3.96, 1.0, 1.4, 0.35],
+      ['potted_plant_04', 2.3, 0.9, 1.5, 0.35], ['potted_plant_04', 1.44, 1.2, 1.3, 0.3], ['wine_barrel_01', 1.78, 0.9, 0.9, 0.42], ['wooden_crate_02', 1.85, 1.0, 0.8, 0.4], ['wooden_bucket_02', 1.8, 1.8, 1, 0], ['calathea_orbifolia_01', 2.2, 0.6, 1.2, 0], ['fern_02', 2.06, 0.55, 1.1, 0], ['fern_02', 3.0, 0.8, 1.2, 0], ['fern_02', 5.42, 0.6, 1.2, 0], ['calathea_orbifolia_01', 3.9, 0.6, 1.1, 0]]) put(name, t, g, s, r);
+    for (const [t, c] of [[4.09, RUST], [4.35, OCHRE], [4.63, PLUM], [4.91, TEAL], [5.17, RUST]]) inPlace(t, 1.75, F, () => cloth.sheet((u, v) => vec((u - 0.5) * 1.9, 0.034, 0.98 + v * 0.8), 44, 16, c, { trim: (u, v) => { const q = Math.abs(v - 0.5) * 2, w = Math.abs(u - 0.5) * 2; return w > 0.95 ? CREAM : q > 0.78 || w > 0.88 ? dim(c, 0.55) : Math.abs((u * 6) % 1 - 0.5) * 2 + q * 1.25 < 0.72 ? CREAM : null; } }));
+    for (let k = 0; k < 22; k++) { const t = [2.15, 2.95, 5.4, 5.95, 1.0][k % 5] + (rnd() - 0.5) * 0.16, p = spot(t, 0.35 + rnd() * 0.6); mushroom(hall, vec(p.x, F - 0.02, p.z), 0.12 + rnd() * 0.34, k % 5 === 2 ? VIOLET : CYAN, (rnd() - 0.5) * 0.3); }
   }
 
   // -- the ways through the rock
-  tunnel(tubes, WAYS.door, door, WALL); tunnel(tubes, WAYS.passage, passage, WALL); tunnel(tubes, WAYS.crawl, crawl, [1.1, 1, 1.2]);
-  lip(tubes, WAYS.door, door.at(-1), 0.6, WALL, 4); lip(tubes, WAYS.passage, passage[0], 0.42, WALL, 5); lip(tubes, WAYS.crawl, crawl[0], 0.3, WALL, 6); lip(tubes, WAYS.crawl, crawl.at(-1), 0.34, WALL, 8);
+  const inDoor = meeting(door, true), inPassage = meeting(passage, false);
+  tunnel(tubes, WAYS.door, door, WALL, inDoor); tunnel(tubes, WAYS.passage, passage, WALL, inPassage); tunnel(tubes, WAYS.crawl, crawl, [1.1, 1, 1.2]);
+  lip(tubes, WAYS.door, door.at(-1), 0.6, WALL, 4, inDoor); lip(tubes, WAYS.passage, passage[0], 0.42, WALL, 5, inPassage); lip(tubes, WAYS.crawl, crawl[0], 0.3, WALL, 6); lip(tubes, WAYS.crawl, crawl.at(-1), 0.34, WALL, 8);
   for (const [w, line] of [[WAYS.door, lineOf(WAYS.door)], [WAYS.passage, lineOf(WAYS.passage)], [WAYS.crawl, lineOf(WAYS.crawl)]]) {
     tubes.sheet((u, v) => { const [x, z, sx, sz] = line[Math.round(v * (line.length - 1))], s = (0.5 - u) * 2 * (w.half + 0.35); return vec(x + sx * s, w.y - 0.006, z + sz * s); }, 4, line.length - 1, [1.2, 1.02, 0.85], { uv: [1.2, line.at(-1)[4] / 3], tile: 1 });
-    for (let i = 1; i < line.length - 1; i += 2) for (const k of [-1, 0, 1]) { const [x, z, sx, sz] = line[i], s = k * w.half * 0.62, o = w.half * 0.28, a = line[i + 1], q = (s, l) => vec(mix(x, a[0], l) + sx * s, w.y + 0.012 + noise(i, k + 3) * 0.02, mix(z, a[1], l) + sz * s); if (w === WAYS.passage && i < 6) continue; ways.stone.quad(q(s - o, 0), q(s - o, 1.7), q(s + o, 1.7), q(s + o, 0), [0, 0, 1, 1], ways.tone(SAND, 0.45)); }
+    for (let i = 1; i < line.length - 1; i += 2) for (const k of [-1, 0, 1]) { const [x, z, sx, sz] = line[i], s = k * w.half * 0.62, o = w.half * 0.28, a = line[i + 1], q = (s, l) => vec(mix(x, a[0], l) + sx * s, w.y + 0.012 + noise(i, k + 3) * 0.02, mix(z, a[1], l) + sz * s); if (w === WAYS.passage && i < 6) continue; tubes.quad(q(s - o, 0), q(s - o, 1.7), q(s + o, 1.7), q(s + o, 0), [0, 0, 1, 1], ways.tone([2.5, 2.25, 2.0], 0.5)); }
   }
   for (let i = 3, k = 0; i < door.length - 2; i += 5, k++) { const [x, z, sx, sz] = door[i], s = (k % 2 ? 1 : -1) * 1.32, p = vec(x + sx * s, F + 2.9, z + sz * s); addPool(ways.lantern(p, 0.17, 0.3, 1.5), 0.8); }
   for (let i = 5, k = 0; i < passage.length - 3; i += 9, k++) { const [x, z, sx, sz] = passage[i], s = (k % 2 ? 1 : -1) * 0.7; addPool(ways.lantern(vec(x + sx * s, UP + 2.4, z + sz * s), 0.12, 0.2, 0.9, k % 2 ? CYAN : GOLD), 0.5); }
@@ -496,6 +551,8 @@ export function addMountain(scene, tex, forest, quality) {
   const materials = nookMaterials(tex), inner = new THREE.Group(), near = new THREE.Group();
   const walls = new THREE.Mesh(hall.bake(rock, shade), own('cave', opening([piece(WAYS.door, 4, 2), piece(WAYS.passage, 0, 0, 1)]))), pipes = new THREE.Mesh(hall.bake(tubes, shade), own('tube', opening([piece(WAYS.crawl, 0), piece(WAYS.crawl, 1)])));
   delete hall.rock; delete ways.rock;
+  if (hall.smokes.length) addSmoke(inner, hall.smokes, fine);
+  inner.add(underfoot([...Object.entries(props).flatMap(([name, list]) => list.filter(it => it.y < S + 0.1 && ROUND[name]).map(it => [it.x, it.y, it.z, ROUND[name] * it.s])), ...feet]));
   { const m = ownMaterial(new THREE.MeshStandardMaterial({ map: scenery(), side: THREE.DoubleSide, roughness: 1 }), 'scenery'), o = new THREE.Mesh(hall.bake(backdrop, shade), m); o.matrixAutoUpdate = false; inner.add(o); }
   hall.build(materials, shade, inner); ways.build(materials, shade, near);
   for (const [o, g] of [[walls, inner], [pipes, near]]) { o.matrixAutoUpdate = false; g.add(o); }

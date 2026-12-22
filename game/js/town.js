@@ -1142,7 +1142,7 @@ function addFire(scene, fires, halos) {
 }
 
 /** Thin smoke from the chimneys: soft puffs that rise, spread and lean with the wind, all moved on the graphics chip. */
-function addSmoke(scene, from, fine) {
+export function addSmoke(scene, from, fine) {
   const each = fine > 0.8 ? 14 : 9, g = new THREE.InstancedBufferGeometry(), spot = [], seed = [], rnd = random(77);
   for (const [p, much] of from) { const s = rnd(); for (let k = 0; k < each; k++) { spot.push(p.x, p.y, p.z, much); seed.push((k + rnd() * 0.5) / each, rnd(), s); } }
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));

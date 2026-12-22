@@ -139,7 +139,7 @@ export function addLift(scene, yard, pool, quality) {
   return {
     /** Called by the town once its materials are at hand. */
     dress(mats) { for (const k in kits) { const m = new THREE.Mesh(kits[k].geometry(), mats[k]); m.receiveShadow = true; m.castShadow = k === 'stone'; moving.add(m); } },
-    update(dt, eye) { moving.position.y = LIFT.y; tank.show(Math.hypot(eye.x - LIFT.x, eye.z - LIFT.z, (eye.y - top) * 0.6) < (quality.town < 1 ? 70 : 130)); },
+    update(dt, eye) { moving.position.y = LIFT.y; tank.show(Math.hypot(eye.x - LIFT.x, eye.z - LIFT.z, (eye.y - top) * 0.6) < (quality.town < 1 ? 70 : 130), eye.y > 150); },
   };
 }
 
@@ -353,6 +353,5 @@ function aquarium(scene, frame, quality, high, a0, a1) {
   group.add(volume, glass, pane);
   scene.add(group);
   group.updateMatrixWorld(true);
-  return { show(on) { group.visible = true; reefDetail(on); } };
-  function reefDetail(on) { for (const m of [fish, bubbles]) m.visible = on; }
+  return { show(on, up) { group.visible = on || up; for (const m of [fish, bubbles]) m.visible = on; } };
 }

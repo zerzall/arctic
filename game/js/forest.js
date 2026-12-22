@@ -54,6 +54,12 @@ function limb(points, radii, sides) {
  * branches, and those carry plates of leaves with vines hanging from them.
  * All heights and reaches are in metres for a tree of scale 1.
  */
+/** The bark of each great trunk that stands on the ground, as it is seen: how far it reaches at an angle and a height. */
+const barks = [];
+const barkOf = (tree, at, r) => barks.push({ x: at.x, z: at.z, r, skin: (a, y) => { const p = tree.on(a + at.ry, Math.max(0, (y - at.y) / (at.sy || at.s))); return Math.hypot(p.x, p.z) * at.s; } });
+export const barkNear = (x, z, far) => barks.filter(b => Math.hypot(b.x - x, b.z - z) < b.r * 2.4 + far);
+export const inBark = (near, x, y, z) => near.some(b => { const d = Math.hypot(x - b.x, z - b.z); return d < b.r * 2.4 && d < b.skin(Math.atan2(z - b.z, x - b.x), y) + 0.28; });
+
 function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: spread = 1, straight = false, cut = 1, detail = 2, roots = 2.6, ivy = 6 }) {
   const rnd = random(seed), parts = [], clumps = [], drapes = [], climbers = [];
   const lean = straight ? 0 : (rnd() - 0.5) * 0.05, bend = rnd() * TAU, wander = straight ? 0.12 : 0.6;
@@ -457,6 +463,7 @@ export function addForest(scene, tex, quality) {
   const elderAt = { x: e.x, y: heightAt(e.x, e.z) - 0.6, z: e.z, ry: 1.1, s: 1 };
   placed.push({ x: e.x, z: e.z, gap: 23 });
   addSolid(e.x, e.z, 17);
+  barkOf(elder, elderAt, 13);
 
   const tint = () => new THREE.Color().setHSL(0.15 + rnd() * 0.2, 0.26 + rnd() * 0.16, 0.7 + rnd() * 0.2);
   // The five great trees of the town, then giants that frame the paths, then the rest of the wood.
@@ -482,6 +489,7 @@ export function addForest(scene, tex, quality) {
     const it = { x, y: heightAt(x, z) - 0.5, z, ry: rnd() * TAU + (HOUSES.some(h => Math.hypot(h.x - x, h.z - z) < 24) ? 0.7 : 0), s, sy: s * (0.92 + rnd() * 0.25), colour: tint(), kind };
     if (crowded(x, z, 8.2 * s)) return;
     sets.giants[kind].push(it);
+    barkOf(giants[kind], it, 5.9 * s);
     addSolid(x, z, 8.2 * s);
   };
   chosen.forEach(([x, z, s]) => plant(x, z, s));
