@@ -134,7 +134,9 @@ function lip(kit, w, [x, z, sx, sz], thick, colour, seed, meet) {
 }
 
 /** The rails, lamps and signs on the two ledges outside. They belong to the town, so its own kit makes them. */
+let gateFlags; // the two at the cave's gate
 export function dressLedges(yard) {
+  gateFlags = new Kit(3);
   const b = BRIDGES.find(q => q.b === 'cave'), back = Math.atan2(-b.dz, -b.dx), { timber, stone, rnd } = yard;
   for (const [l, gap] of [[LEDGE, back], [LOOKOUT, null]]) {
     let run = [];
@@ -158,7 +160,8 @@ export function dressLedges(yard) {
     yard.lantern(at(0.35, s * 2.25, 3.75), 0.26, 0.3);
     timber.pole([at(0.95, s * 2.2, 3.75), at(0.35, s * 2.25, 3.78)], 0.04, 6, DARK);
     const p = at(0.9, s * 2.25, 0); addSolid(p.x, p.z, 0.3, F - 1, F + 4);
-    yard.cloth.sheet((u, v) => at(0.62 - 0.05 * Math.sin(v * 3 + u * 4), s * (2.25 + (u - 0.5) * 0.62 * (v > 0.8 ? 1 - Math.abs(u - 0.5) * 0 : 1)), 3.05 - v * 1.75 - (v > 0.98 ? 0.22 * (1 - Math.abs(u - 0.5) * 2) : 0)), 28, 48, RUST, { trim: (u, v) => (Math.abs(u - 0.5) > 0.4 || v > 0.86 ? OCHRE : [[0.5, 0.36, 0.115, 0.17], [0.32, 0.46, 0.08, 0.11], [0.68, 0.46, 0.08, 0.11]].some(([a, b, w, h]) => Math.abs(u - a) / w + Math.abs(v - b) / h < 1) ? CREAM : null) });
+    pennant(gateFlags, 0, (u, v) => at(0.6 - 0.05 * Math.sin(v * 3 + u * 4), s * 2.25 + (u - 0.5) * 0.78, 3.12 - v * 2.2));
+    timber.pole([at(0.6, s * 2.25 - 0.45, 3.13), at(0.6, s * 2.25 + 0.45, 3.13)], 0.025, 7, OAK);
     yard.pot(at(-1.4, s * 2.7, 0), 1.35, s > 0 ? [1.5, 0.85, 0.2] : [1.35, 0.25, 0.4]);
     const q = at(-1.4, s * 2.7, 0); addSolid(q.x, q.z, 0.34, F - 1, F + 1.5);
   }
@@ -212,6 +215,47 @@ export function scenery() {
   g.strokeStyle = '#d99a3a'; g.lineWidth = 12; g.strokeRect(9, 9, W - 18, H - 18); g.lineWidth = 3; g.strokeRect(24, 24, W - 48, H - 48);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; map.flipY = false;
   return map;
+}
+
+/** Four long banners side by side: the peaks with their fire, a crystal, a lute, a cup. */
+function pennants() {
+  const c = document.createElement('canvas'), W = c.width = 1024, H = c.height = 768, g = c.getContext('2d'), rnd = random(31), cream = '#f1dfb4', gilt = '#e0a540';
+  [['#8d2c12', '#64190a'], ['#0f4c55', '#07323a'], ['#b8741b', '#8a500d'], ['#5a1f4c', '#3b1033']].forEach(([base, deep], k) => {
+    g.save(); g.translate(k * 256, 0); g.beginPath(); g.rect(0, 0, 256, H); g.clip();
+    const fall = g.createLinearGradient(0, 0, 0, H); fall.addColorStop(0, base); fall.addColorStop(1, deep); g.fillStyle = fall; g.fillRect(0, 0, 256, H);
+    for (const [x, w, colour] of [[0, 20, gilt], [24, 5, cream], [236, 20, gilt], [227, 5, cream]]) { g.fillStyle = colour; g.fillRect(x, 0, w, H); }
+    const band = y => { g.fillStyle = cream; g.fillRect(30, y, 196, 5); g.fillRect(30, y + 47, 196, 5); g.fillStyle = gilt; for (let i = 0; i < 7; i++) { const x = 44 + i * 28; g.beginPath(); g.moveTo(x - 11, y + 26); g.lineTo(x, y + 12); g.lineTo(x + 11, y + 26); g.lineTo(x, y + 40); g.fill(); } g.fillStyle = deep; for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(44 + i * 28, y + 26, 3.5, 0, TAU); g.fill(); } };
+    band(46); band(560);
+    g.translate(128, 330); g.lineJoin = g.lineCap = 'round';
+    g.strokeStyle = gilt; g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 86, 0, TAU); g.stroke(); g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 76, 0, TAU); g.stroke();
+    for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, r = i % 2 ? 103 : 112; g.fillStyle = i % 2 ? cream : gilt; g.beginPath(); g.moveTo(Math.cos(a - 0.07) * 93, Math.sin(a - 0.07) * 93); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); g.lineTo(Math.cos(a + 0.07) * 93, Math.sin(a + 0.07) * 93); g.fill(); }
+    const shape = (colour, ...p) => { g.fillStyle = colour; g.beginPath(); p.forEach(q => q.length > 2 ? g.quadraticCurveTo(...q) : g.lineTo(...q)); g.closePath(); g.fill(); };
+    if (k === 0) { // three peaks and the fire under them
+      shape(gilt, [-62, 36], [-32, -14], [-4, 36]); shape(gilt, [62, 36], [32, -14], [4, 36]); shape(cream, [-40, 36], [0, -54], [40, 36]); shape(base, [-14, 36], [-20, 14, 0, -12], [20, 14, 14, 36]); shape(gilt, [-8, 36], [-11, 22, 0, 6], [11, 22, 8, 36]);
+      g.strokeStyle = cream; g.lineWidth = 5; g.beginPath(); g.moveTo(-60, 45); g.lineTo(60, 45); g.stroke();
+    } else if (k === 1) { // a crystal
+      for (const [x, y, s, a] of [[-26, 16, 0.62, -0.5], [27, 18, 0.58, 0.55], [0, 0, 1, 0]]) { g.save(); g.translate(x, y); g.rotate(a); g.scale(s, s); shape(cream, [0, -62], [20, -34], [16, 46], [0, 56], [-16, 46], [-20, -34]); shape('#8fd6d4', [0, -62], [20, -34], [16, 46], [0, 56]); shape(gilt, [0, -62], [5, -28], [0, 56], [-5, -28]); g.restore(); }
+    } else if (k === 2) { // a lute
+      g.save(); g.rotate(0.62); shape(cream, [0, -20], [40, 0, 30, 38], [16, 62, 0, 60], [-16, 62, -30, 38], [-40, 0, 0, -20]); g.fillStyle = cream; g.fillRect(-6, -62, 12, 50); shape(cream, [-11, -76], [11, -76], [7, -56], [-7, -56]); g.fillStyle = deep; g.beginPath(); g.arc(0, 20, 9, 0, TAU); g.fill(); g.strokeStyle = deep; g.lineWidth = 1.6; for (const x of [-3, 0, 3]) { g.beginPath(); g.moveTo(x, -66); g.lineTo(x, 46); g.stroke(); } g.fillRect(-12, 44, 24, 4); g.restore();
+    } else { // a cup, still hot
+      shape(cream, [-34, -8], [34, -8], [32, 34, 12, 44], [-12, 44], [-32, 34, -34, -8]); g.strokeStyle = cream; g.lineWidth = 8; g.beginPath(); g.arc(36, 10, 14, -1.4, 1.7); g.stroke(); g.fillStyle = gilt; g.beginPath(); g.ellipse(0, 52, 44, 6, 0, 0, TAU); g.fill();
+      g.strokeStyle = gilt; g.lineWidth = 6; for (const x of [-16, 0, 16]) { g.beginPath(); g.moveTo(x, -20); g.quadraticCurveTo(x - 9, -32, x, -42); g.quadraticCurveTo(x + 9, -52, x, -62); g.stroke(); }
+    }
+    g.restore();
+  });
+  g.globalAlpha = 0.09; for (let y = 0; y < H; y += 3) { g.fillStyle = rnd() < 0.5 ? '#000' : '#fff'; g.fillRect(0, y, W, 1.5); } for (let x = 0; x < W; x += 3) { g.fillStyle = rnd() < 0.5 ? '#000' : '#fff'; g.fillRect(x, 0, 1.5, H); } // the weave
+  g.globalAlpha = 0.16; for (let i = 0; i < 40; i++) { const x = rnd() * W, y = rnd() * H, r = 30 + rnd() * 90, s = g.createRadialGradient(x, y, 0, x, y, r); s.addColorStop(0, '#1a0c06'); s.addColorStop(1, 'rgba(26,12,6,0)'); g.fillStyle = s; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; map.flipY = false;
+  return map;
+}
+/** Hangs the `k`th of them: spot(across, down) says where; a slow ripple, and a point at the foot. */
+function pennant(kit, k, spot) {
+  const n = 10, rows = 20, first = kit.count, e = 0.02;
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= n; i++) {
+    const u = i / n, v = j / rows, tail = v > 0.85 ? (v - 0.85) / 0.15 : 0, down = q => v * (1 - 0.13 * tail * Math.abs(q - 0.5) * 2), p = spot(u, down(u)), a = spot(u + e, v).sub(spot(u - e, v)), b = spot(u, v + e).sub(spot(u, v - e));
+    kit.vertex(p, b.cross(a).normalize(), (k + 0.004 + u * 0.992) / 4, down(u), [1, 1, 1]);
+  }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) { const a = first + j * (n + 1) + i, b = a + n + 1; kit.index.push(a, b, a + 1, a + 1, b, b + 1); }
 }
 
 /** How wide a shadow each thing throws straight down, for its size. */
@@ -268,7 +312,7 @@ export function addMountain(scene, tex, forest, quality) {
   }
 
   // -- inside: everything shares the light of the same lamps
-  const hall = new Nook(909, fine), ways = new Nook(910, fine), rock = new Kit(6), tubes = new Kit(7), backdrop = new Kit(8), props = {}, feet = []; // feet: where posts and counters meet the floor, and how wide
+  const hall = new Nook(909, fine), ways = new Nook(910, fine), rock = new Kit(6), tubes = new Kit(7), backdrop = new Kit(8), flags = new Kit(9), props = {}, feet = []; // feet: where posts and counters meet the floor, and how wide
   hall.smokes = [];
   ways.lamps = hall.lamps;
   for (const n of [hall, ways]) { n.prop = (name, at, size = 1, spin = rnd() * TAU) => (props[name] ||= []).push({ x: at.x, y: at.y, z: at.z, ry: spin, s: size }); n.rock = rock; }
@@ -333,8 +377,10 @@ export function addMountain(scene, tex, forest, quality) {
     if (k < bays) for (let i = 1; i < 6; i++) { const q = t + gap / bays * i / 6; timber.pole([wallTo(q, GALLERY.wide - 0.08, UP), wallTo(q, GALLERY.wide - 0.08, UP + 1.0)], 0.024, 5, OAK); }
     if (k % 2) hang(foot.clone().setY(UP - 0.3).addScaledVector(n, 0.3), 0.2, 0.35, 1.5);
     else if (k > 0 && k < bays) { // a long banner from the rail
-      const c = [RUST, TEAL, OCHRE, PLUM, TEAL][k / 2 % 5 | 0], o = foot.clone().addScaledVector(n, 0.24);
-      cloth.sheet((u, v) => o.clone().setY(UP + 1.0 - v * 1.9 - (v > 0.97 ? 0.26 * (1 - Math.abs(u - 0.5) * 2) : 0)).addScaledVector(side, (u - 0.5) * 0.7).addScaledVector(n, 0.04 * Math.sin(v * 5 + u * 3)), 20, 50, c, { trim: (u, v) => (Math.abs(u - 0.5) > 0.41 || (v > 0.8 && v < 0.88) ? CREAM : Math.hypot((u - 0.5) * 0.7, (v - 0.42) * 1.9) < 0.17 ? OCHRE : null) });
+      const o = foot.clone().addScaledVector(n, 0.42);
+      pennant(flags, [1, 3, 2, 0][k / 2 % 4 | 0], (u, v) => o.clone().setY(UP + 1.02 - v * 2.35).addScaledVector(side, (0.5 - u) * 0.8).addScaledVector(n, 0.05 * Math.sin(v * 5 + u * 3) * v));
+      timber.pole([-1, 1].map(q => o.clone().setY(UP + 1.03).addScaledVector(side, q * 0.47)), 0.026, 7, OAK);
+      for (const q of [-0.3, 0.3]) timber.pole([o.clone().setY(UP + 1.03).addScaledVector(side, q), foot.clone().setY(UP + 1.03).addScaledVector(side, q)], 0.016, 5, DARK);
     }
   }
   for (let i = 0; i < STAIR.steps; i++) {
@@ -360,7 +406,7 @@ export function addMountain(scene, tex, forest, quality) {
     for (const x of [-1, -0.33, 0.33, 1]) { const p = world(vec(x, 0, 0.3)); feet.push([p.x, F, p.z, 0.95]); }
     for (const s of [-1, 1]) { timber.pole([vec(s * (w + 0.12), 0, 0.72), vec(s * (w + 0.12), 2.32, 0.72)], 0.05, 7, POST); timber.pole([vec(s * (w + 0.12), 0, -1.35), vec(s * (w + 0.12), 2.75, -1.35)], 0.05, 7, POST); solid(s * (w + 0.12), 0.72, 0.09); }
     cloth.sheet((u, v) => vec((u - 0.5) * 2 * (w + 0.22), 2.78 - v * 0.55 - 0.07 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) - (v > 0.93 ? 0.07 * (1 + Math.cos(u * TAU * 7)) : 0), mix(-1.4, 1.02, Math.min(1, v * 1.07))), 56, 8, stripe, { trim: u => (Math.floor(u * 11) % 2 ? CREAM : null) });
-    shopSign(hall, vec(0, 2.0, 0.86), vec(1, 0, 0), name, { high: 0.165 });
+    shopSign(hall, vec(0, 2.0, 0.86), vec(1, 0, 0), name, { high: 0.165, hang: 0.12 });
     hang(vec(-w + 0.3, 2.35, 0.35), 0.13, 0.1, 1.1, GOLD, 0.35); hang(vec(w - 0.3, 2.35, 0.35), 0.13, 0.1, 1.1, GOLD, 0.35);
     for (const h of [0.6, 1.1, 1.6]) timber.plank(vec(-w, h, -1.28), vec(w, h, -1.28), vec(w, h, -1.62), vec(-w, h, -1.62), 0.04, OAK);
     for (const x of [-w, 0, w]) timber.beam(vec(x, 0, -1.6), vec(x, 1.95, -1.6), 0.06, 0.06, DARK);
@@ -576,6 +622,9 @@ export function addMountain(scene, tex, forest, quality) {
   delete hall.rock; delete ways.rock;
   if (hall.smokes.length) addSmoke(inner, hall.smokes, fine);
   inner.add(underfoot([...Object.entries(props).flatMap(([name, list]) => list.filter(it => it.y < S + 0.1 && ROUND[name]).map(it => [it.x, it.y, it.z, ROUND[name] * it.s])), ...feet]));
+  const heraldry = pennants();
+  if (gateFlags) { const o = new THREE.Mesh(gateFlags.geometry(), new THREE.MeshStandardMaterial({ map: heraldry, side: THREE.DoubleSide, roughness: 1 })); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; scene.add(o); }
+  { const o = new THREE.Mesh(hall.bake(flags, shade), ownMaterial(new THREE.MeshStandardMaterial({ map: heraldry, side: THREE.DoubleSide, roughness: 1 }), 'pennants')); o.matrixAutoUpdate = false; inner.add(o); }
   { const m = ownMaterial(new THREE.MeshStandardMaterial({ map: scenery(), side: THREE.DoubleSide, roughness: 1 }), 'scenery'), o = new THREE.Mesh(hall.bake(backdrop, shade), m); o.matrixAutoUpdate = false; inner.add(o); }
   hall.build(materials, shade, inner); ways.build(materials, shade, near);
   for (const [o, g] of [[walls, inner], [pipes, near]]) { o.matrixAutoUpdate = false; g.add(o); }

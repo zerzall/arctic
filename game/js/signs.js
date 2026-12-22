@@ -168,7 +168,7 @@ export function shopSign(yard, at, right, text, { high = 0.2, hang = true, fancy
   for (const s of [-1, 1]) timber.beam(p(s * w / 2, -h / 2), p(s * w / 2, h / 2), 0.075, 0.045, PALE);
   write(text, p(0, 0, 0.026), right, high, { fancy, within: timber });
   if (both) write(back, p(0, 0, -0.026), right.clone().negate(), high, { fancy, within: timber });
-  if (hang) for (const s of [-0.38, 0.38]) iron.pole([p(s * w, h / 2), p(s * w, h / 2 + 0.28)], 0.01, 4, IRON);
+  if (hang) for (const s of [-0.38, 0.38]) iron.pole([p(s * w, h / 2), p(s * w, h / 2 + (hang === true ? 0.28 : hang))], 0.01, 4, IRON); // or as long as there is room for
   return { w, h };
 }
 

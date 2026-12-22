@@ -65,13 +65,6 @@ function paintings(big) {
   c.fillStyle = '#a3391a'; for (const [x, y] of [[96, 196], [152, 180], [128, 226], [172, 224]]) { c.beginPath(); c.moveTo(x - 13, y + 10); c.lineTo(x, y - 12); c.lineTo(x + 13, y + 10); c.fill(); }
   c.strokeStyle = '#f0cf86'; c.lineWidth = 6; c.beginPath(); c.ellipse(128, 88, 74, 17, -0.2, 0, TAU); c.stroke();
   c.restore();
-  // -- the ceiling: a night with every star the town has named, 512 x 512
-  c.save(); c.translate(256, 768);
-  { const g = c.createRadialGradient(0, 0, 10, 0, 0, 256); g.addColorStop(0, '#2f4f96'); g.addColorStop(0.5, '#152a63'); g.addColorStop(1, '#0a1234'); c.fillStyle = g; c.fillRect(-256, -256, 512, 512); }
-  c.strokeStyle = 'rgba(226,180,92,.8)'; c.lineWidth = 2.5; for (const r of [60, 118, 176, 236]) { c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke(); }
-  for (let k = 0; k < 11; k++) { let a = k * 2.4 + 0.3, r = 70 + k * 15; c.strokeStyle = 'rgba(240,214,150,.7)'; c.lineWidth = 1.6; const p = Array.from({ length: 5 }, () => { a += 0.1 + rnd() * 0.16; r += (rnd() - 0.5) * 44; return [Math.cos(a) * r, Math.sin(a) * r]; }); c.beginPath(); p.forEach(q => c.lineTo(...q)); c.stroke(); c.fillStyle = '#fff0c4'; for (const [x, y] of p) { c.beginPath(); c.arc(x, y, 3 + rnd() * 3, 0, TAU); c.fill(); } }
-  for (let k = 0; k < 420; k++) { c.fillStyle = `rgba(255,${225 + rnd() * 30},${170 + rnd() * 80},${0.25 + rnd() * 0.7})`; const a = rnd() * TAU, r = Math.sqrt(rnd()) * 250; c.beginPath(); c.arc(Math.cos(a) * r, Math.sin(a) * r, 0.7 + rnd() * 1.3, 0, TAU); c.fill(); }
-  c.restore();
   // -- the wall behind the chairs: how the town began, 512 x 512
   c.save(); c.translate(512, 512); c.beginPath(); c.rect(0, 0, 512, 512); c.clip();
   { const g = c.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, '#2c4d63'); g.addColorStop(0.5, '#c98a45'); g.addColorStop(1, '#5a3418'); c.fillStyle = g; c.fillRect(0, 0, 512, 512); }
@@ -85,6 +78,41 @@ function paintings(big) {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
+  return map;
+}
+/** The ceiling: a night with every star the town has named, on a sheet of its own so that each stays sharp. */
+function firmament(big) {
+  const canvas = document.createElement('canvas'), c = canvas.getContext('2d'), rnd = random(212), S = canvas.width = canvas.height = big ? 1536 : 768;
+  c.scale(S / 1536, S / 1536); c.translate(768, 768); c.lineCap = c.lineJoin = 'round';
+  { const g = c.createRadialGradient(0, 0, 20, 0, 0, 768); g.addColorStop(0, '#34569f'); g.addColorStop(0.45, '#182e6a'); g.addColorStop(1, '#0b1438'); c.fillStyle = g; c.fillRect(-768, -768, 1536, 1536); }
+  for (let k = 0; k < 260; k++) { // a river of far stars across it
+    const q = rnd() * 2 - 1, x = q * 760, y = 210 * Math.sin(q * 2.2) + (rnd() + rnd() - 1) * 150, r = 24 + rnd() * 80, g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, ['rgba(150,160,230,.085)', 'rgba(226,170,190,.07)', 'rgba(120,200,220,.06)'][k % 3]); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let k = 0; k < 1900; k++) { const near = k % 2, q = rnd() * 2 - 1, a = rnd() * TAU, d = Math.sqrt(rnd()) * 750, x = near ? q * 760 : Math.cos(a) * d, y = near ? 210 * Math.sin(q * 2.2) + (rnd() + rnd() - 1) * 170 : Math.sin(a) * d; c.fillStyle = `rgba(${[255, 226, 255][k % 3]},${225 + rnd() * 30 | 0},${190 + rnd() * 65 | 0},${(0.25 + rnd() * 0.7).toFixed(2)})`; c.beginPath(); c.arc(x, y, 0.8 + rnd() ** 4 * 2.6, 0, TAU); c.fill(); }
+  // Gilded circles, ticked like a compass.
+  for (const [r, w] of [[178, 4], [190, 1.6], [360, 4], [372, 1.6], [540, 4], [552, 1.6], [712, 6], [728, 2]]) { c.strokeStyle = 'rgba(224,176,92,.85)'; c.lineWidth = w; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke(); }
+  for (let k = 0; k < 144; k++) { const a = k / 144 * TAU, l = k % 12 ? (k % 3 ? 6 : 11) : 22; c.strokeStyle = 'rgba(224,176,92,.8)'; c.lineWidth = k % 12 ? 1.6 : 4; c.beginPath(); c.moveTo(Math.cos(a) * 552, Math.sin(a) * 552); c.lineTo(Math.cos(a) * (552 + l), Math.sin(a) * (552 + l)); c.stroke(); }
+  const star = (x, y, r) => { const g = c.createRadialGradient(x, y, 0, x, y, r * 4); g.addColorStop(0, 'rgba(255,226,160,.55)'); g.addColorStop(1, 'rgba(255,226,160,0)'); c.fillStyle = g; c.fillRect(x - r * 4, y - r * 4, r * 8, r * 8); c.fillStyle = '#fff1c8'; c.beginPath(); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, d = i % 2 ? r * 0.42 : r * 1.7; c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } c.fill(); };
+  // The figures: points in a box of their own, and which are joined.
+  const figures = [
+    ['The Swallow', [[-60, -30], [-22, -6], [0, -34], [22, -6], [62, -26], [0, 18], [-16, 58], [16, 60]], [[0, 1], [1, 2], [2, 3], [3, 4], [1, 5], [3, 5], [5, 6], [5, 7]]],
+    ['The Lantern', [[0, -62], [-26, -28], [26, -28], [-34, 14], [34, 14], [-16, 46], [16, 46]], [[0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [3, 5], [4, 6], [5, 6]]],
+    ['The Old Tree', [[0, 64], [2, 14], [-30, -10], [34, -14], [-56, -38], [-14, -48], [22, -56], [62, -34]], [[0, 1], [1, 2], [1, 3], [2, 4], [2, 5], [3, 6], [3, 7]]],
+    ['The Fish', [[-62, 0], [-24, -26], [22, -20], [44, 2], [18, 22], [-26, 24], [70, -24], [72, 28]], [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [3, 6], [3, 7], [6, 7]]],
+    ['The Lute', [[-46, 50], [-60, 14], [-26, -4], [-8, 30], [18, -24], [42, -50], [60, -44]], [[0, 1], [1, 2], [2, 3], [3, 0], [2, 4], [4, 5], [5, 6]]],
+    ['The Ladder', [[-34, 60], [2, 64], [-24, 14], [10, 18], [-14, -28], [20, -24], [-6, -66], [30, -62]], [[0, 2], [2, 4], [4, 6], [1, 3], [3, 5], [5, 7], [0, 1], [2, 3], [4, 5], [6, 7]]],
+  ];
+  figures.forEach(([name, points, lines], k) => {
+    const a = k / 6 * TAU + 0.3, x = Math.cos(a) * 452, y = Math.sin(a) * 452;
+    c.save(); c.translate(x, y); c.rotate(a - Math.PI / 2); c.scale(1.12, 1.12);
+    c.strokeStyle = 'rgba(240,214,150,.75)'; c.lineWidth = 2.2; for (const [i, j] of lines) { c.beginPath(); c.moveTo(...points[i]); c.lineTo(...points[j]); c.stroke(); }
+    points.forEach(([px, py], i) => star(px, py, 4 + (i * 7 + k) % 5));
+    c.restore();
+    [...name].forEach((letter, i) => { const b = a + 0.0 - (i - (name.length - 1) / 2) * 0.034; c.save(); c.rotate(b - Math.PI / 2); c.translate(0, 640); c.fillStyle = '#ecc77c'; c.font = 'italic 700 33px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(letter, 0, 0); c.restore(); });
+  });
+  for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + 0.7, x = Math.cos(a) * 275, y = Math.sin(a) * 275; k === 2 ? 0 : star(x, y, 9 + k); } // the wanderers, and Oru among them
+  c.save(); c.translate(Math.cos(2 / 5 * TAU + 0.7) * 272, Math.sin(2 / 5 * TAU + 0.7) * 272); c.rotate(0.5); { const g = c.createRadialGradient(-12, -14, 4, 0, 0, 44); g.addColorStop(0, '#ffe2a0'); g.addColorStop(0.6, '#e08a3c'); g.addColorStop(1, '#8e3a1c'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 42, 0, TAU); c.fill(); } c.strokeStyle = '#ffe9b8'; c.lineWidth = 6; c.beginPath(); c.ellipse(0, 0, 80, 18, 0, -0.35, Math.PI + 0.35); c.stroke(); c.restore();
+  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   return map;
 }
 const spot = (x, y, w, h) => [x / 1024, 1 - (y + h) / 1024, (x + w) / 1024, 1 - y / 1024];
@@ -124,7 +152,7 @@ function roof(yard, m, { r0, y0, r1, y1, rows, lift = 0.5, hollowed = 0.62, each
 
 export function addTownHall(scene, yard, tex, quality) {
   const t = TREES.hall, fine = quality.town, base = new THREE.Matrix4().makeTranslation(t.x, t.y, t.z), nook = new Nook(808, fine), picture = paintings(fine >= 1);
-  const { a: A, sill, walk, step, door } = HALL, W = A * T8, EAVE = 5.3, side = k => base.clone().multiply(new THREE.Matrix4().makeRotationY(k / 8 * TAU)), glass = new Kit(4), face = new Kit(5);
+  const { a: A, sill, walk, step, door } = HALL, W = A * T8, EAVE = 5.3, side = k => base.clone().multiply(new THREE.Matrix4().makeRotationY(k / 8 * TAU)), glass = new Kit(4), face = new Kit(5), night = new Kit(6);
   const { stone, timber, gold, carved, cedar } = yard, sides = [0, 1, 2, 3, 4, 5, 6, 7], isDoor = k => k === 0 || k === 4;
   const put = (kits, m) => { for (const k of kits) k.at.copy(m); }, both = m => { yard.place(m); nook.place(m); put([glass, face], m); };
   const box = (m, x, z, along, across, low, high, a) => { const p = vec(x, 0, z).applyMatrix4(m); addBox(p.x, p.z, along, across, -a, t.y + low, t.y + high); };
@@ -254,7 +282,7 @@ export function addTownHall(scene, yard, tex, quality) {
 
   // -- inside: boards, a dado, the painted sky, beams that meet in a ring of lamps
   nook.place(base); put([glass, face], base);
-  const inside = A - 0.33, { rnd } = nook;
+  const inside = A - 0.33, { rnd } = nook, dome = r => 4.75 + 3.1 * Math.sin(Math.acos(Math.min(1, r / (inside * 1.06)))) ** 1.25; // how high the painted sky is, that far from the middle: always under the roof
   for (let z = -inside; z < inside; z += 0.27) { // boards as long as the eight walls leave room for
     const edge = Math.min(inside, (inside * (1 + T8) - Math.max(Math.abs(z), Math.abs(z + 0.27))) * 1), e = Math.min(inside, edge + 0.35);
     for (let x = -e; x < e; x += 2.1) nook.timber.plank(vec(x, sill, z + 0.264), vec(Math.min(e, x + 2.09), sill, z + 0.264), vec(Math.min(e, x + 2.09), sill, z), vec(x, sill, z), 0.04, nook.tone(OAK, 0.35));
@@ -274,7 +302,7 @@ export function addTownHall(scene, yard, tex, quality) {
     turned(nook.brass, vec(w - 0.05, 4.02, inside - 0.16), [[0.15, -0.05], [0.2, 0], [0.15, 0.05]], 12, [0.9, 0.6, 0.26]);
     { const p = vec(w - 0.05, 0, inside - 0.16).applyMatrix4(m); addSolid(p.x, p.z, 0.24, t.y - 0.5, t.y + 3); }
     const corner = 1 / Math.cos(Math.PI / 8), o = vec(T8, 0, 1).normalize();
-    nook.timber.pole(Array.from({ length: 9 }, (_, i) => { const q = i / 8; return o.clone().multiplyScalar(corner * mix(inside - 0.16, 1.1, q)).setY(4.4 + 3.6 * Math.sin(q * TAU / 4) ** 0.8); }), [0.15, 0.14, 0.13, 0.12, 0.115, 0.11, 0.1, 0.1, 0.1], 8, DARK);
+    nook.timber.pole(Array.from({ length: 13 }, (_, i) => { const r = mix(corner * (inside - 0.16), 1.12, (i / 12) ** 0.8); return o.clone().multiplyScalar(r).setY(Math.max(4.4 + i * 0.05, dome(r) - 0.12)); }), [0.15, 0.145, 0.14, 0.135, 0.13, 0.125, 0.12, 0.12, 0.115, 0.115, 0.11, 0.11, 0.11], 8, DARK);
     nook.timber.beam(vec(-w, 4.55, inside - 0.1), vec(w, 4.55, inside - 0.1), 0.26, 0.3, DARK);
     upper.push(m);
     if (k % 2) { // banners between the posts, on the slanting sides
@@ -284,9 +312,12 @@ export function addTownHall(scene, yard, tex, quality) {
   }
   nook.place(base); put([face], base);
   { // the painted night over it all
-    const [u0, v0, u1, v1] = spot(0, 512, 512, 512), n = 40, rows = 8, i = face.count, dome = q => [inside * 1.06 * Math.cos(q * TAU / 4), 4.75 + 3.4 * Math.sin(q * TAU / 4)];
-    for (let j = 0; j <= rows; j++) for (let q = 0; q <= n; q++) { const [r, y] = dome(j / rows), b = q / n * TAU, f = (1 - j / rows) * 0.49; face.vertex(vec(Math.cos(b) * r, y, Math.sin(b) * r), vec(-Math.cos(b) * 0.7, -0.7, -Math.sin(b) * 0.7), mix(u0, u1, 0.5 + Math.cos(b) * f), mix(v0, v1, 0.5 + Math.sin(b) * f), [0.8, 0.8, 0.8]); }
-    for (let j = 0; j < rows; j++) for (let q = 0; q < n; q++) { const a = i + j * (n + 1) + q, b = a + n + 1; face.index.push(a, a + 1, b, a + 1, b + 1, b); }
+    const n = 48, rows = 12;
+    night.at.copy(base);
+    for (let j = 0; j <= rows; j++) for (let q = 0; q <= n; q++) { const r = inside * 1.06 * Math.cos(j / rows * TAU / 4), b = q / n * TAU, f = (1 - j / rows) * 0.49; night.vertex(vec(Math.cos(b) * r, dome(r), Math.sin(b) * r), vec(-Math.cos(b) * 0.7, -0.7, -Math.sin(b) * 0.7), 0.5 + Math.cos(b) * f, 0.5 + Math.sin(b) * f, [0.95, 0.95, 0.95]); }
+    for (let j = 0; j < rows; j++) for (let q = 0; q < n; q++) { const a = j * (n + 1) + q, b = a + n + 1; night.index.push(a, a + 1, b, a + 1, b + 1, b); }
+    nook.timber.pole(Array.from({ length: 32 }, (_, i) => vec(Math.cos(i / 32 * TAU) * 1.12, dome(1.12) - 0.13, Math.sin(i / 32 * TAU) * 1.12)), 0.13, 8, OAK, { closed: true }); // the ribs meet in a ring
+    nook.brass.pole(Array.from({ length: 32 }, (_, i) => vec(Math.cos(i / 32 * TAU) * 1.0, dome(1.0) - 0.16, Math.sin(i / 32 * TAU) * 1.0)), 0.035, 6, [0.9, 0.6, 0.26], { closed: true });
   }
   { // a wheel of lamps on three chains
     const y = 4.1;
@@ -349,6 +380,7 @@ export function addTownHall(scene, yard, tex, quality) {
   const paint = new THREE.Mesh(nook.bake(face, shade), art), panes = new THREE.MeshBasicMaterial({ map: picture, vertexColors: true, side: THREE.DoubleSide }), windows = new THREE.Mesh(glass.geometry(), panes);
   byHour(k => panes.color.setScalar(k ? 1.5 : 0.95));
   for (const o of [paint, windows]) o.matrixAutoUpdate = false;
+  { const sky = new THREE.Mesh(nook.bake(night, shade), ownMaterial(new THREE.MeshStandardMaterial({ map: firmament(fine >= 1), vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), 'art')); sky.matrixAutoUpdate = false; rooms.add(sky); }
   rooms.add(paint);
   scene.add(rooms, windows);
   return { show(eye) { rooms.visible = Math.hypot(eye.x - t.x, eye.z - t.z) < (fine < 1 ? 60 : 110) && eye.y > 14 && eye.y < 90; } };

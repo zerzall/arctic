@@ -101,7 +101,7 @@ export function cafe(yard, { name, stripe = [0.62, 0.2, 0.09], wide = 2.9, angle
     cloth.sheet((u, v) => vec((u - 0.5) * (wide + 0.75), 2.92 - v * 0.62 - 0.1 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) - (v > 0.94 ? 0.075 * (1 + Math.cos(u * TAU * 9)) + 0.05 : 0), mix2(back - 0.3, 1.32, Math.min(1, v * 1.06))), 72, 9, stripe, { trim: u => (Math.floor(u * 14) % 2 ? CREAM : null) });
   }
   const signAt = vec(0, 2.02, 1.0);
-  shopSign(yard, signAt, vec(1, 0, 0), name, { high: 0.19 });
+  shopSign(yard, signAt, vec(1, 0, 0), name, { high: 0.19, hang: 0.14 });
   for (const s of [-1, 1]) yard.lantern(vec(s * (w - 0.08), 2.28, 0.86), 0.125, 0.12);
   yard.lantern(vec(0, 2.62, -0.6), 0.13, 0.12);
   { // the board with the day's coffees, leaning by the counter
