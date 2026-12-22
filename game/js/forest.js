@@ -56,9 +56,15 @@ function limb(points, radii, sides) {
  */
 /** The bark of each great trunk that stands on the ground, as it is seen: how far it reaches at an angle and a height. */
 const barks = [];
-const barkOf = (tree, at, r) => barks.push({ x: at.x, z: at.z, r, skin: (a, y) => { const p = tree.on(a + at.ry, Math.max(0, (y - at.y) / (at.sy || at.s))); return Math.hypot(p.x, p.z) * at.s; } });
+const barkOf = (tree, at, r, top = Infinity) => barks.push({ x: at.x, z: at.z, r, top, skin: (a, y) => { const p = tree.on(a + at.ry, Math.max(0, (y - at.y) / (at.sy || at.s))); return Math.hypot(p.x, p.z) * at.s; } });
+export const allBarks = () => barks;
+/** How far from the middle of tree `t` a timber must start to stand in the wood: never further than `r`, and inside every hollow of the bark. */
+export function rooted(t, a, y, r) {
+  const b = barks.find(q => Math.hypot(q.x - t.x, q.z - t.z) < 1);
+  return b ? Math.min(r, ...[-0.05, 0, 0.05].map(d => b.skin(a + d, y) - 0.6)) : r;
+}
 export const barkNear = (x, z, far) => barks.filter(b => Math.hypot(b.x - x, b.z - z) < b.r * 2.4 + far);
-export const inBark = (near, x, y, z) => near.some(b => { const d = Math.hypot(x - b.x, z - b.z); return d < b.r * 2.4 && d < b.skin(Math.atan2(z - b.z, x - b.x), y) + 0.28; });
+export const inBark = (near, x, y, z) => near.some(b => { const d = Math.hypot(x - b.x, z - b.z); return y < b.top && d < b.r * 2.4 && d < b.skin(Math.atan2(z - b.z, x - b.x), y) + 0.28; });
 
 function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: spread = 1, straight = false, cut = 1, detail = 2, roots = 2.6, ivy = 6 }) {
   const rnd = random(seed), parts = [], clumps = [], drapes = [], climbers = [];
@@ -472,9 +478,11 @@ export function addForest(scene, tex, quality) {
   let riser;
   Object.values(TREES).filter(t => !t.old).forEach((t, i) => {
     const at = { x: t.x, y: heightAt(t.x, t.z) - 0.6, z: t.z, ry: 1.3 + i * 1.9, s: 1, colour: tint() };
-    if (t.stump) stumps.push({ ...at, sy: (t.y - at.y - 0.12) / (t === TREES.mosque ? high : cut), colour: undefined, kind: t === TREES.mosque ? mast : stump });
-    else if (t === TREES.loft) riser = at; // hollow, see rise.js
-    else town[i % 2].push(at);
+    if (t.stump) {
+      const it = { ...at, sy: (t.y - at.y - 0.12) / (t === TREES.mosque ? high : cut), colour: undefined, kind: t === TREES.mosque ? mast : stump };
+      stumps.push(it); barkOf(it.kind, it, TRUNK.r, t.y - 0.5);
+    } else if (t === TREES.loft) { riser = at; barkOf(homes[0], at, TRUNK.r, RISE.foot - 2); } // hollow, see rise.js
+    else { town[i % 2].push(at); barkOf(homes[i % 2], at, TRUNK.r); }
     placed.push({ x: t.x, z: t.z, gap: 18 });
     addSolid(t.x, t.z, TRUNK.r * 1.36, -Infinity, 9);
     addSolid(t.x, t.z, trunkRadius(t.y) + 0.2, 9, t.stump ? t.y - 1 : t === TREES.loft ? RISE.foot - 1.4 : Infinity);

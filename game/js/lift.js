@@ -2,7 +2,8 @@
 // top of the wood, and a round stage of tile rides up between them. From where it stops, a bridge with
 // a floor of glass leads to the gate, between two walls of water full of fish and coral.
 import * as THREE from 'three';
-import { BRIDGES, LIFT, bridgeHeight, mastRadius, trunkRadius } from './decks.js';
+import { BRIDGES, LIFT, TREES, bridgeHeight, mastRadius, trunkRadius } from './decks.js';
+import { rooted } from './forest.js';
 import { NOISE_GLSL, byHour, patch } from './shading.js';
 import { addSolid, clamp, mix, random, smooth } from './world.js';
 import { Kit, vec } from './kit.js';
@@ -40,7 +41,7 @@ export function addLift(scene, yard, pool, quality) {
   // Arms from the loft's trunk.
   for (const y of [low - 4, 58, 92, 130, 170, 215, 262, 310, 352]) {
     hoop(y, girdle, 0.16, timber, ROOT);
-    for (const s of [-1, 1]) timber.pole([vec(-LIFT.gap + trunkRadius(y - 3) - 0.4, y - top - 3.2, s * 2.4), vec(-LIFT.gap * 0.5, y - top - 0.9, s * 2.5), vec(-girdle * 0.6, y - top, s * girdle * 0.8)], [0.34, 0.25, 0.17], 7, ROOT);
+    for (const s of [-1, 1]) timber.pole([vec(-LIFT.gap + rooted(TREES.loft, Math.atan2(LIFT.z - TREES.loft.z, LIFT.x - TREES.loft.x) + s * 0.2, y - 3.2, trunkRadius(y - 3)) - 0.6, y - top - 3.2, s * 2.4), vec(-LIFT.gap * 0.5, y - top - 0.9, s * 2.5), vec(-girdle * 0.6, y - top, s * girdle * 0.8)], [0.34, 0.25, 0.17], 7, ROOT);
   }
 
   // -- the landing at the top: a ring of pale stone on ribs that open like a flower

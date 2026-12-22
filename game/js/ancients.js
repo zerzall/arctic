@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { PLACES, addSolid, heightAt, mix, noise, pathAt, random, smooth } from './world.js';
 import { NOISE_GLSL, SWAY_GLSL, byHour, patch } from './shading.js';
 import { LOG, OLD, WIND, addBox } from './hollows.js';
-import { cutsOf, glowTexture, lamps } from './forest.js';
+import { allBarks, cutsOf, glowTexture, lamps } from './forest.js';
 import { addPool } from './light.js';
 import { Kit, vec } from './kit.js';
 import { scatter } from './scatter.js';
@@ -130,6 +130,7 @@ export function addAncients(scene, tex, forest, quality) {
     lips(bark, t);
   }
   fallen(scene, tex, forest, finish, lampAt);
+  emberShelves(scene, quality);
   const glow = gloamcaps(scene, quality), wishes = wishField(scene, quality);
   function lampAt(p) { lamps.push(p); }
 
@@ -267,6 +268,47 @@ function gloamcaps(scene, quality) {
   for (let k = 0; k < 150 * quality.plants + 60; k++) { const a = rnd() * TAU, d = Math.sqrt(rnd()) * (place.r + 6), x = place.x + Math.cos(a) * d, z = place.z + Math.sin(a) * d; if (pathAt(x, z) > 0.8) put(x, z, 0.2 + rnd() * 0.6, (rnd() - 0.5) * 0.5); }
   kinds.forEach((g, i) => scatter(scene, g, m, sets[i], { far: 130, cast: quality.plantShadows, cell: 60 }));
   return (dt, at) => { near.value += ((Math.hypot(at.x - place.x, at.z - place.z) < place.r + 3 ? 1 : 0) - near.value) * (1 - Math.exp(-1.1 * dt)); };
+}
+
+/** Shelves of fungus on the great trunks, wherever a way passes near: by night they show where to walk. */
+function emberShelves(scene, quality) {
+  const rnd = random(616), few = quality.plants < 1, kinds = [0, 1].map(k => { // half a plate, thick at the bark, with a glowing underside
+    const kit = new Kit(3), n = few ? 9 : 14, at = (a, r, y) => vec(Math.cos(a) * r, y, Math.sin(a) * r * (0.82 + k * 0.2)), rim = a => 1 + 0.09 * Math.sin(a * (5 + k * 2) + k) + 0.05 * Math.sin(a * 11);
+    const top = [[0.02, 0.3], [0.45, 0.25], [0.8, 0.12], [1, 0.0]], low = [[1, 0.0], [0.93, -0.06], [0.5, -0.12], [0.02, -0.3]];
+    for (const [ring, part] of [[top, [1, 0, 0]], [low, [0, 1, 0]]]) kit.sheet((u, v) => { const a = (part[0] ? 1 - u : u) * Math.PI, f = v * 3, i = Math.min(2, Math.floor(f)), [r0, y0] = ring[i], [r1, y1] = ring[i + 1], q = f - i; return at(a, mix(r0, r1, q) * rim(a), mix(y0, y1, q) + 0.04 * Math.sin(a * 5) * mix(r0, r1, q)); }, n, 3, part);
+    return kit.geometry();
+  });
+  const m = patch(new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide }), 'ember-shelf', shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 color; varying vec3 vPart; varying vec3 vLocal; varying float vSeed;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = color; vLocal = position; vSeed = fract(instanceMatrix[3].x * .37 + instanceMatrix[3].y * .53 + instanceMatrix[3].z * .71);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPart; varying vec3 vLocal; varying float vSeed; uniform float uTime, uDusk;\n${NOISE_GLSL}`)
+      .replace('#include <color_fragment>', `
+        float r = length(vLocal.xz), a = atan(vLocal.z, vLocal.x), band = .5 + .5 * sin(r * 21. + vSeed * 9. + vnoise(vec2(a * 3., r * 4.)) * 3.);
+        vec3 hue = mix(vec3(1., .5, .16), vec3(1., .68, .3), vSeed);
+        diffuseColor.rgb = mix(vec3(.9, .55, .3), mix(vec3(.3, .13, .06), vec3(.62, .36, .16), band) * (.7 + .5 * vnoise(vLocal.xz * 9.)), vPart.r);`)
+      .replace('#include <emissivemap_fragment>', `
+        float gills = .7 + .3 * sin(a * 70.), edge = smoothstep(.72, 1., r);
+        totalEmissiveRadiance += hue * (vPart.g * gills * (.55 + .5 * r) + vPart.r * edge * .5) * (.86 + .14 * sin(uTime * .7 + vSeed * 40.)) * mix(.22, 1.15, uDusk);`);
+  });
+  const sets = [[], []];
+  for (const b of allBarks()) {
+    const spots = [];
+    for (let k = 0; k < 40; k++) { const a = k / 40 * TAU, r = b.skin(a, heightAt(b.x, b.z) + 1.5), x = b.x + Math.cos(a) * (r + 1), z = b.z + Math.sin(a) * (r + 1); spots.push([a, pathAt(x, z), heightAt(x, z)]); }
+    spots.sort((p, q) => p[1] - q[1]);
+    const taken = [];
+    for (const [a, far, y] of spots) {
+      if (far > 13 || y < 0.3 || taken.length >= 3 || taken.some(q => Math.abs(Math.atan2(Math.sin(a - q), Math.cos(a - q))) < 0.75)) continue;
+      taken.push(a);
+      const n = (few ? 5 : 8) + Math.floor(rnd() * 4), way = rnd() < 0.5 ? -1 : 1, high = 0.5 + rnd() * 0.7;
+      for (let i = 0; i < n; i++) {
+        const up = y + high + i * 0.42 + rnd() * 0.25, t = a + way * (i / n - 0.4) * 3.2 / b.r + (rnd() - 0.5) * 1.3 / b.r, s = (0.24 + rnd() ** 1.5 * 0.5) * (1.15 - i / n * 0.6), r = b.skin(t, up) - 0.05;
+        sets[Math.floor(rnd() * 2)].push({ x: b.x + Math.cos(t) * r, y: up, z: b.z + Math.sin(t) * r, ry: Math.PI / 2 - t + (rnd() - 0.5) * 0.3, s });
+      }
+      const r = b.skin(a, y + 2) + 0.7, p = vec(b.x + Math.cos(a) * r, y + 1.9, b.z + Math.sin(a) * r);
+      addPool(p, 0.75);
+    }
+  }
+  kinds.forEach((g, i) => scatter(scene, g, m, sets[i], { far: few ? 90 : 140, cell: 60 }));
 }
 
 /** Paper wishes on threads, rising and sinking, with a still pool in the middle. */

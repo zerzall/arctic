@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { heightAt, mix, pathAt, random, smooth, addSolid } from './world.js';
 import { CLOSE_GLSL, NOISE_GLSL, byHour, closeNormals, dusk, patch, time, SWAY_GLSL } from './shading.js';
 import { BRIDGE, BRIDGES, DECK, RAMP, TREES, FLOORS, HOUSE, HOUSES, UPPER, bridgeHeight, rampHeight, rim, treadHeight, WIDER, mastRadius, trunkRadius } from './decks.js';
-import { foliage, glowTexture, lamps } from './forest.js';
+import { foliage, glowTexture, lamps, rooted } from './forest.js';
 import { scatter } from './scatter.js';
 import { Kit, vec } from './kit.js';
 import { addPool } from './light.js';
@@ -533,7 +533,7 @@ function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stou
     timber.beam(at(inner, 0.018), at(tip - 0.02, 0.018), 0.2, 0.05, yard.tone(PALE)); // a cover strip over each mitre
     timber.beam(at(inner - 0.4, -0.22), at(tip + (split(k) ? 0 : 0.25), -0.22), 0.17, 0.26, yard.tone(DARK)); // and a joist below it
     if (k % (sides / struts) === 0 && !split(k) && !framed) {
-      const root = girth(y - drop) - 0.25;
+      const root = rooted(t, b, y - drop, girth(y - drop) - 0.25);
       timber.pole([at(root, -drop), at(mix(root, R, 0.45), -drop * 0.62), at(R - 1.1, -0.34)], [0.24 * stout, 0.19 * stout, 0.14 * stout], 7, yard.tone(POST, 0.3));
       timber.pole([at(R - 2.6, -0.3), at(mix(root, R, 0.42), -drop * 0.63)], 0.08 * stout, 5, yard.tone(POST));
       timber.pole([at(mix(root, R, 0.2), -0.3), at(mix(root, R, 0.4), -drop * 0.65)], 0.08 * stout, 5, yard.tone(POST));
@@ -631,7 +631,7 @@ function ramp(yard) {
     if (y - ground < 5.5) {
       for (const r of [RAMP.in + 0.15, RAMP.out - 0.15]) { const top = at(a, r, -0.2); timber.pole([top.clone().setY(heightAt(top.x, top.z) - 0.3), top], [0.15, 0.11], 6, yard.tone(POST, 0.3)); }
     } else {
-      const root = trunkRadius(y - 5) - 0.2;
+      const root = rooted(t, RAMP.from + a, y - 5, trunkRadius(y - 5) - 0.2);
       timber.pole([at(a, root, -5), at(a, mix(root, mid, 0.5), -2.9), at(a, RAMP.out - 0.3, -0.26)], [0.22, 0.17, 0.12], 7, yard.tone(POST, 0.3));
       timber.beam(at(a, RAMP.in - 0.2, -0.24), at(a, RAMP.out + 0.1, -0.24), 0.14, 0.16, yard.tone(DARK));
     }
@@ -707,8 +707,7 @@ export function addTown(scene, tex, models, forest, quality) {
     home(y, R, options);
     y.place(new THREE.Matrix4());
     addSolid(c.x, c.z, R + 0.12, floor - 1.4, floor + 5);
-    const root = trunkRadius(floor - 4) - 0.2; // struts to the trunk
-    for (const s of [-0.16, 0.16]) y.timber.pole([polar(t, a + s * 0.6, root, floor - 4.4), onDeck(t, a + s, reach - 1.2, floor - 1.9), onDeck(t, a + s * 1.25, reach + 0.6, floor - 0.95)], [0.24, 0.18, 0.13], 7, y.tone(POST));
+    for (const s of [-0.16, 0.16]) y.timber.pole([polar(t, a + s * 0.6, rooted(t, a + s * 0.6, floor - 4.4, trunkRadius(floor - 4) - 0.2), floor - 4.4), onDeck(t, a + s, reach - 1.2, floor - 1.9), onDeck(t, a + s * 1.25, reach + 0.6, floor - 0.95)], [0.24, 0.18, 0.13], 7, y.tone(POST));
   };
   /** A house one can walk into, with everything in it: see HOUSES in decks.js. */
   const house = (h, i) => {
@@ -717,8 +716,7 @@ export function addTown(scene, tex, models, forest, quality) {
     y.place(m);
     home(y, R, { name: h.name, cloth, wall, tall, open: shut });
     y.place(new THREE.Matrix4());
-    const root = trunkRadius(h.y - 4) - 0.2;
-    for (const s of [-0.13, 0.13]) y.timber.pole([polar(t, h.a + s * 0.6, root, h.y - 4.4), polar(t, h.a + s, h.reach - 1.6, h.y - 2.1), polar(t, h.a + s * 1.3, h.reach + 0.7, h.y - 1.05)], [0.25, 0.2, 0.14], 7, y.tone(POST));
+    for (const s of [-0.13, 0.13]) y.timber.pole([polar(t, h.a + s * 0.6, rooted(t, h.a + s * 0.6, h.y - 4.4, trunkRadius(h.y - 4) - 0.2), h.y - 4.4), polar(t, h.a + s, h.reach - 1.6, h.y - 2.1), polar(t, h.a + s * 1.3, h.reach + 0.7, h.y - 1.05)], [0.25, 0.2, 0.14], 7, y.tone(POST));
     const room = new Yard(700 + i, fine), world = p => p.clone().applyMatrix4(m);
     for (const k of ['pane', 'brass', 'art']) room[k] = new Kit(i);
     room.place = q => { for (const k of [...KINDS, 'pane', 'brass', 'art']) room[k].at.copy(q); };
