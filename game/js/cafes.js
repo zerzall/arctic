@@ -7,7 +7,7 @@ import { addBox } from './hollows.js';
 import { shopSign, write } from './signs.js';
 
 const TAU = Math.PI * 2, OAK = [1.15, 0.85, 0.58], PALE = [1.7, 1.36, 0.96], DARK = [0.5, 0.37, 0.27], POST = [0.9, 0.7, 0.52];
-const CREAM = [0.95, 0.86, 0.68], CUP = [0.92, 0.88, 0.78], CLAY = [0.5, 0.2, 0.1], BRASS = [0.95, 0.62, 0.26], COPPER = [0.85, 0.4, 0.2], COFFEE = [0.05, 0.022, 0.01], SACK = [0.62, 0.48, 0.3];
+const CREAM = [0.95, 0.86, 0.68], CUP = [0.92, 0.88, 0.78], CLAY = [0.5, 0.2, 0.1], BRASS = [0.72, 0.46, 0.18], COPPER = [0.6, 0.27, 0.13], COFFEE = [0.05, 0.022, 0.01], SACK = [0.62, 0.48, 0.3];
 const dim = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
 /** A shape turned on a lathe, standing at `at`. */

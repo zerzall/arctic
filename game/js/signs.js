@@ -3,8 +3,9 @@
 import * as THREE from 'three';
 import { Kit, vec } from './kit.js';
 import { byHour, patch } from './shading.js';
-import { HALF, PATHS, PLACES, SIZE, addSolid, clamp, fbm, heightAt, pathAt, random } from './world.js';
+import { HALF, PATHS, PLACES, SIZE, addSolid, clamp, fbm, heightAt, mix, pathAt, random, smooth } from './world.js';
 import { BRIDGES, TREES, rim } from './decks.js';
+import { ROCK } from './deep.js';
 
 const TAU = Math.PI * 2, OAK = [1.15, 0.9, 0.66], PALE = [1.7, 1.38, 1.0], DARK = [0.55, 0.42, 0.32], IRON = [0.16, 0.15, 0.15], POST = [0.95, 0.74, 0.55];
 
@@ -49,14 +50,15 @@ let chart;
 /** The valley as it is, drawn from the land itself. */
 export function valleyMap(big = true) {
   if (chart) return chart;
-  const n = big ? 1024 : 512, canvas = document.createElement('canvas'), c = canvas.getContext('2d'), k = n / SIZE, at = (x, z) => [(x + HALF) * k, (z + HALF) * k], half = document.createElement('canvas'), m = 256;
+  const n = big ? 1024 : 512, canvas = document.createElement('canvas'), c = canvas.getContext('2d'), k = n / SIZE, at = (x, z) => [(x + HALF) * k, (z + HALF) * k], half = document.createElement('canvas'), m = big ? 400 : 256;
   canvas.width = canvas.height = n;
   half.width = half.height = m;
   const h = half.getContext('2d'), image = h.createImageData(m, m);
   for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
     const x = (i + 0.5) / m * SIZE - HALF, z = (j + 0.5) / m * SIZE - HALF, y = heightAt(x, z), slope = heightAt(x + 2, z + 2) - y, stain = 0.86 + 0.24 * fbm(x * 0.03 + 5, z * 0.03, 3);
-    let rgb = y < 0.05 ? [72, 128, 132] : y < 0.7 ? [122, 142, 112] : y > 12 ? [128, 104, 76] : [196, 172, 118];
-    if (y >= 0.7 && y < 12) { const wood = fbm(x * 0.09, z * 0.09, 3); if (wood > 0.5) rgb = [150, 150, 88]; }
+    const paper = [206, 178, 122], wood = smooth(0.4, 0.66, fbm(x * 0.05, z * 0.05, 3)) * 0.55, hill = smooth(9, 20, y) * 0.5;
+    const wet = 1 - smooth(-0.1, 0.55, y), bank = 1 - 1.7 * wet * (1 - wet);
+    const rgb = paper.map((v, q) => mix(mix(mix(v, [164, 160, 100][q], wood), [150, 112, 74][q], hill), [92, 140, 140][q], wet) * bank);
     const light = stain * (1 + clamp(slope * 0.09, -0.35, 0.3)), o = (j * m + i) * 4;
     for (let q = 0; q < 3; q++) image.data[o + q] = rgb[q] * light;
     image.data[o + 3] = 255;
@@ -67,6 +69,25 @@ export function valleyMap(big = true) {
   c.scale(n / 1024, n / 1024);
   const K = 1024 / SIZE, put = (x, z) => [(x + HALF) * K, (z + HALF) * K];
   c.lineCap = c.lineJoin = 'round';
+  { // a hand-drawn wood: a small tree for every stand of great ones, hills at the edge, and the mountain
+    const rnd = random(515), far = (x, z) => pathAt(x, z) > 6 && Object.values(TREES).every(t => Math.hypot(t.x - x, t.z - z) > 24) && Object.values(PLACES).every(p => Math.hypot(p.x - x, p.z - z) > 11) && Math.hypot(ROCK.x - x, ROCK.z - z) > 34, marks = [];
+    for (let k = 0; k < 2600 && marks.length < 420; k++) { const x = (rnd() - 0.5) * 384, z = (rnd() - 0.5) * 384, y = heightAt(x, z); if (y > 0.8 && far(x, z) && fbm(x * 0.05, z * 0.05, 3) > 0.42 && marks.every(m => Math.hypot(m[0] - x, m[1] - z) > 9)) marks.push([x, z, y, rnd()]); }
+    marks.sort((a, b) => a[1] - b[1]);
+    for (const [x, z, y, r] of marks) {
+      const [a, b] = put(x, z), s = 0.85 + r * 0.5;
+      c.strokeStyle = '#4b2a12'; c.lineWidth = 2;
+      if (y > 14) { c.fillStyle = 'rgba(170,130,84,.95)'; c.beginPath(); c.moveTo(a - 20 * s, b + 9); c.quadraticCurveTo(a - 5, b - 22 * s, a + 2, b - 17 * s); c.quadraticCurveTo(a + 9, b - 12 * s, a + 20 * s, b + 9); c.fill(); c.stroke(); for (let k = 1; k < 4; k++) { c.beginPath(); c.moveTo(a + 3 * k, b - 14 * s + k * 5); c.lineTo(a + 5 * k, b + 5); c.stroke(); } continue; }
+      c.fillStyle = ['#7f8a4c', '#8d9152', '#6f7f48'][Math.floor(r * 3)];
+      c.beginPath(); c.moveTo(a - 2, b + 12 * s); c.lineTo(a - 1, b); c.moveTo(a + 2, b + 12 * s); c.lineTo(a + 1, b); c.stroke();
+      c.beginPath(); for (let k = 0; k <= 6; k++) { const t = Math.PI + k / 6 * Math.PI, q = 9.5 * s; k ? c.quadraticCurveTo(a + Math.cos(t - 0.26) * q * 1.35, b + Math.sin(t - 0.26) * q * 1.75, a + Math.cos(t) * q, b + Math.sin(t) * q * 1.35) : c.moveTo(a - q, b); } c.quadraticCurveTo(a, b + 5, a - 9.5 * s, b); c.fill(); c.stroke();
+    }
+    for (const [dx, dz, s] of [[14, -12, 0.75], [-16, 6, 0.8], [2, 0, 1.45], [20, 14, 0.8]]) { // peaks, with snow
+      const [a, b] = put(ROCK.x + dx, ROCK.z + dz), w = 46 * s, h = 82 * s; c.lineWidth = 3; c.strokeStyle = '#3f2110';
+      c.fillStyle = '#b99566'; c.beginPath(); c.moveTo(a - w, b + 20); c.lineTo(a - w * 0.42, b - h * 0.5); c.lineTo(a - w * 0.28, b - h * 0.45); c.lineTo(a, b - h); c.lineTo(a + w * 0.34, b - h * 0.42); c.lineTo(a + w * 0.5, b - h * 0.34); c.lineTo(a + w, b + 20); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = 'rgba(80,44,22,.42)'; c.beginPath(); c.moveTo(a, b - h); c.lineTo(a + w * 0.34, b - h * 0.42); c.lineTo(a + w * 0.5, b - h * 0.34); c.lineTo(a + w, b + 20); c.lineTo(a + w * 0.12, b + 20); c.lineTo(a - w * 0.1, b - h * 0.3); c.fill();
+      c.fillStyle = '#f6e8c8'; c.beginPath(); c.moveTo(a, b - h); c.lineTo(a - w * 0.19, b - h * 0.66); c.lineTo(a - w * 0.05, b - h * 0.72); c.lineTo(a + w * 0.04, b - h * 0.6); c.lineTo(a + w * 0.2, b - h * 0.65); c.closePath(); c.fill(); c.stroke();
+    }
+  }
   c.strokeStyle = '#5b2f14'; c.lineWidth = 4; c.setLineDash([12, 9]);
   for (const line of PATHS) { c.beginPath(); line.forEach(q => c.lineTo(...put(...q))); c.stroke(); }
   c.setLineDash([]);
@@ -80,7 +101,9 @@ export function valleyMap(big = true) {
   const { pad, garden, loft, stair, hearth, mosque, library, hall } = TREES;
   for (const [text, t, dy] of [['Landing', pad, 0], ['Garden', garden, 0], ['Loft', loft, 0], ['Stair', stair, 0], ['Hearth', hearth, 0], ['Mosque', mosque, 0], ['Library', library, 0], ['Town Hall', hall, 0]]) label(text, t.x, t.z, dy);
   for (const p of Object.values(PLACES)) if (p !== PLACES.landing) label(p.name, clamp(p.x, -135, 135), p.z, 34, 19);
+  label('Emberdeep', ROCK.x - 2, ROCK.z, 38, 25);
   for (const [text, x, z] of more) label(text, x, z, 0, 21);
+  { const g = c.createRadialGradient(512, 512, 380, 512, 512, 720); g.addColorStop(0, 'rgba(90,48,18,0)'); g.addColorStop(1, 'rgba(80,40,14,.62)'); c.fillStyle = g; c.fillRect(0, 0, 1024, 1024); }
   c.save(); c.translate(120, 900); c.strokeStyle = '#4b200b'; c.fillStyle = '#4b200b'; c.lineWidth = 3; // north
   c.beginPath(); c.arc(0, 0, 44, 0, TAU); c.stroke();
   for (let q = 0; q < 4; q++) { c.rotate(TAU / 4); c.beginPath(); c.moveTo(0, -60); c.lineTo(9, -9); c.lineTo(-9, -9); c.fill(); }
