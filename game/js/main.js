@@ -21,7 +21,7 @@ import { addRise, createRide } from './rise.js';
 import { addLibrary } from './library.js';
 import { addTown, setOut } from './town.js';
 import { placeModel, roomLamps, showRooms } from './rooms.js';
-import { FACES, addPeople } from './people.js';
+import { FACES, addPeople, addScarf } from './people.js';
 import { addBirds } from './birds.js';
 import { createHeroine, paleHair } from './heroine.js';
 import { createControls } from './controls.js';
@@ -194,7 +194,7 @@ async function start() {
   setHour(1);
 
   scene.traverse(o => { if (o.isMesh && !o.renderOrder && o.material.alphaTest > 0 && !o.material.transparent) o.renderOrder = 0.5; }); // leaves after the solid things that hide many of them
-  const crowd = addPeople(scene, tex, QUALITY), her = createHeroine(heroine);
+  const crowd = addPeople(scene, tex, QUALITY), her = createHeroine(heroine), scarf = addScarf(her);
   scene.add(her.group);
   her.group.traverse(o => o.layers.set(1));
   for (const l of [sun, deep, fill, key]) l.layers.enable(1);
@@ -523,6 +523,7 @@ async function start() {
     eye.value.set(player.at.x, player.at.z);
     followSun();
     turnMirrors(dt, player.at);
+    { const m = TREES.mosque, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); scarf.update(dt, player.at.y > m.y - 7 && d < (scarf.worn ? 35 : 31)); }
     town.gates.update(dt, player.at, playing ? audio.creak : null);
     library.update(dt, player.at, playing ? audio.creak : null);
     ancients.update(dt, player.at);

@@ -15,6 +15,8 @@ const sun = `vec3(${SUN.toArray().map(v => v.toFixed(4)).join(',')})`;
 // The colour of light that comes through her hair: gold by day, pale in a portrait.
 const GOLD = new THREE.Vector3(1.2, 0.97, 0.7), PALE = new THREE.Vector3(1.45, 1.18, 1.0);
 const rim = { value: GOLD.clone() }, sheen = { value: 0.5 };
+/** How far down her scarf has come: above this height her hair is under it. */
+export const veil = { value: 9 };
 export function paleHair(k) {
   rim.value.lerpVectors(GOLD, PALE, k);
   sheen.value = 0.5 + 0.5 * k;
@@ -37,6 +39,7 @@ function dressUp(root, sway, stride) {
       m.alphaToCoverage = true;
       patch(m, m.name, shader => {
         shader.uniforms.uSway = sway;
+        shader.uniforms.uVeil = veil;
         shader.uniforms.uRim = rim;
         shader.uniforms.uSheen = sheen;
         shader.vertexShader = shader.vertexShader
@@ -46,7 +49,8 @@ function dressUp(root, sway, stride) {
             float flutter = sin(uTime * 2.3 + position.x * 14. + position.y * 9.) * .5 + sin(uTime * 4.1 + position.z * 21.) * .25;
             transformed += loose * (uSway + vec3(.006, .002, .006) * flutter);
             vLock = position;`);
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock; uniform vec3 uRim; uniform float uSheen; ${NOISE_GLSL}`).replace('#include <emissivemap_fragment>', `
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock; uniform vec3 uRim; uniform float uSheen, uVeil; ${NOISE_GLSL}`).replace('#include <emissivemap_fragment>', `
+            if (vLock.y > uVeil) discard;
             vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sun}, 0.)).xyz);
             float rim = pow(1. - abs(dot(normalize(vNormal), toEye)), 2.5);
             totalEmissiveRadiance += diffuseColor.rgb * uRim * (rim * .55 + .2) * (.5 + .5 * max(dot(-toEye, sunDir), 0.));

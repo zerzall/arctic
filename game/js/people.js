@@ -1,7 +1,7 @@
 // The people of Highbough: who they are, where they spend their days, and what they say.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { createHeroine } from './heroine.js';
+import { createHeroine, veil } from './heroine.js';
 import { BRIDGES, HOUSES, HOUSE, READERS, STEP, TERRACE, TREES, WIDER, deckAt, inHall } from './decks.js';
 import { Kit } from './kit.js';
 import { drape, trueColour } from './cloth.js';
@@ -72,13 +72,15 @@ const readers = () => [['Yusuf', 'osk', 'yusuf'], ['Karim', 'dorrin', 'karim', [
   .map(([name, body, look, lines = []], i) => { const [x, z, face] = READERS[i]; return { name, body, look, lines, does: 'read', ...inHall(x, z), yaw: face + TERRACE.way, cover: body === 'maren' ? 'scarf' : 'cap' }; });
 
 /** A cap, or a scarf over head and shoulders, cut to the head it is for and carried by it. */
-function cover(model, kind, colour) {
+function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit = () => {}, cut = null, band = null } = {}) {
   model.updateMatrixWorld(true);
   const p = new THREE.Vector3(), points = [];
   let head = null, hair = null, shoulders = null;
+  const body = [];
   model.traverse(o => {
     if (o.isBone && o.name === 'head') head = o;
     if (o.isBone && o.name === 'upperChest') shoulders = o;
+    if (cut && o.isSkinnedMesh && ['tee', 'skin'].includes(o.material.name)) { const at = o.geometry.attributes.position; for (let i = 0; i < at.count; i++) if (Math.abs(at.getX(i)) < 0.205 && at.getY(i) > 1.1) body.push(p.fromBufferAttribute(at, i).clone()); }
     if (!o.isSkinnedMesh || !['hair', 'face', 'skin'].includes(o.material.name)) return;
     if (o.material.name === 'hair') { hair = o; if (kind === 'scarf') return; } // it goes under the scarf
     const at = o.geometry.attributes.position;
@@ -93,23 +95,46 @@ function cover(model, kind, colour) {
     if (hair) hair.visible = false;
     // From the crown over the brow, close along the cheeks, together under the chin, then out over the shoulders.
     // Each row: how far below the crown, how wide and how deep beside the head, how far open for the face.
-    const rows = [[0.022, 0.001, 0.001, 0], [0.018, 0.45, 0.45, 0], [0.002, 0.82, 0.82, 0], [-0.026, 1.03, 1.04, 0], [-0.046, 1.09, 1.1, 0.5], [-0.09, 1.13, 1.13, 0.9], [-0.14, 1.11, 1.12, 0.97], [-0.19, 1.05, 1.06, 0.84], [-0.225, 1.0, 1.02, 0.4], [-0.234, 1.14, 1.24, 0],
+    const rows = cut || [[0.022, 0.001, 0.001, 0], [0.018, 0.45, 0.45, 0], [0.002, 0.82, 0.82, 0], [-0.026, 1.03, 1.04, 0], [-0.046, 1.09, 1.1, 0.5], [-0.09, 1.13, 1.13, 0.9], [-0.14, 1.11, 1.12, 0.97], [-0.19, 1.05, 1.06, 0.84], [-0.225, 1.0, 1.02, 0.4], [-0.234, 1.14, 1.24, 0],
       [-0.237, 1.68, 1.66, 0], [-0.244, 2.2, 1.86, 0], [-0.264, 2.66, 1.95, 0], [-0.302, 2.98, 1.98, 0], [-0.355, 3.14, 1.98, 0], [-0.41, 3.2, 2.04, 0]];
-    const down = (rows.length - 1) * 3, turn = Math.PI * 2;
+    const down = (rows.length - 1) * each, turn = Math.PI * 2;
     const row = v => { const f = v * (rows.length - 1), k = Math.min(rows.length - 2, Math.floor(f)), q = f - k, [a, b, c, d] = [-1, 0, 1, 2].map(n => rows[clamp(k + n, 0, rows.length - 1)]);
       return b.map((y, n) => y + 0.5 * q * (c[n] - a[n] + q * (2 * a[n] - 5 * y + 4 * c[n] - d[n] + q * (3 * (y - c[n]) + d[n] - a[n])))); };
+    // Cut to someone's own shoulders: how far out they reach on every side, never less than what lies above.
+    const ways = 48, levels = 26, from = -0.222, long = 0.24, reach = [];
+    if (cut) for (let j = 0; j < levels; j++) reach.push(Array.from({ length: ways }, (_, i) => {
+      const a = i / ways * turn, y = top + from - j / (levels - 1) * long;
+      let r = j ? reach[j - 1][i] : 0;
+      for (const q of body) { const dx = q.x - cx, dz = q.z - cz; if (Math.abs(q.y - y) < 0.012 && Math.cos(Math.atan2(dx, dz) - a) > 0.985) r = Math.max(r, Math.hypot(dx, dz)); }
+      return r;
+    }));
+    const lies = (a, h) => {
+      const j = clamp((from - h) / long) * (levels - 1), k = Math.min(levels - 2, Math.floor(j)), f = (a / turn % 1 + 1) % 1 * ways;
+      let sum = 0;
+      for (let d = -3; d <= 3; d++) { const i = Math.floor(f) + d, t = f - Math.floor(f), g = n => mix(reach[k][(n + ways) % ways], reach[k + 1][(n + ways) % ways], j - k); sum += mix(g(i), g(i + 1), t); }
+      return sum / 7;
+    };
+    if (band) kit.sheet((u, v) => { // the close cap under it, which keeps every hair in
+      const a = (u - 0.5) * 3.7, h = mix(-0.034, -0.063, v), k = mix(1.0, 1.045, smooth(0, 0.7, v));
+      return new THREE.Vector3(cx + Math.sin(a) * rx * k, top + h - 0.012 * v * Math.abs(Math.sin(a)) ** 2, cz - 0.002 + Math.cos(a) * rz * k);
+    }, 40, 8, band);
     kit.sheet((u, v) => {
       const [h, wide, deep, open] = row(v), a = Math.max(open, 0) + u * (turn - 2 * Math.max(open, 0)), low = smooth(-0.236, -0.27, h), side = Math.min(u, 1 - u) * 2;
       // Folds: fine ones that run from the chin up behind the ear, broad ones where it lies over the shoulders.
       const up = h * 34 + side * 9, tuck = Math.sin(up) * 0.5 + Math.sin(up * 1.9 + 2) * 0.3 + noise(side * 7, h * 40 + 3) - 0.5;
       const fold = 1 + tuck * 0.05 * smooth(0.0, -0.08, h) * smooth(0, 0.1, side) * (1 - low) + low * (0.055 * Math.sin(a * 6 + h * 26 + 1) + 0.03 * Math.sin(a * 13 - h * 40));
       const hem = side < 0.03 && open > 0.1 ? 1.03 : 1; // the edge round the face is folded over
+      if (cut && low > 0) {
+        const r = Math.max(Math.hypot(Math.sin(a) * rx * wide, Math.cos(a) * rz * deep), lies(a, h) + 0.013) * (1 + 0.5 * Math.max(0, fold - 1)) + 0.006 * low * (1 + Math.sin(a * 9 + h * 60));
+        const x = Math.sin(a) * rx * wide * fold, z = Math.cos(a) * rz * deep * fold;
+        return new THREE.Vector3(cx + mix(x, Math.sin(a) * r, low), top + h - low * 0.05 * Math.max(Math.cos(a), 0) ** 2, cz - 0.004 + mix(z, Math.cos(a) * r, low));
+      }
       return new THREE.Vector3(cx + Math.sin(a) * rx * wide * fold * hem, top + h - low * 0.04 * Math.max(Math.cos(a), 0) ** 2, cz - 0.004 - low * 0.012 + Math.cos(a) * rz * deep * fold * hem);
-    }, 72, down, colour);
+    }, across, down, colour);
   }
   const g = kit.geometry();
   g.computeVertexNormals();
-  const cloth = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, defines: { STANDARD: '', OWN_LIGHT: '' } }), 'cover', () => {});
+  const cloth = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, defines: { STANDARD: '', OWN_LIGHT: '' } }), key, edit);
   slack(cloth, 0.2);
   let mesh;
   if (kind === 'scarf') { // the upper part goes with the head, what lies on the shoulders stays with them
@@ -129,6 +154,43 @@ function cover(model, kind, colour) {
     head.attach(mesh);
   }
   mesh.castShadow = mesh.receiveShadow = true;
+  return { mesh, top };
+}
+
+/** Tamsin's own scarf, for the mosque: it comes down over her hair as she draws near and lifts off when she has gone. */
+export function addScarf(her) {
+  const { mesh, top } = cover(her.group, 'scarf', [0.5, 0.235, 0.25], { across: 128, each: 5, key: 'hijab', band: [0.36, 0.16, 0.18],
+    cut: [[0.03, 0.001, 0.001, 0], [0.025, 0.4, 0.4, 0], [0.011, 0.72, 0.72, 0], [-0.013, 0.97, 0.97, 0], [-0.048, 1.11, 1.1, 0.42], [-0.09, 1.17, 1.13, 0.6], [-0.135, 1.14, 1.11, 0.66], [-0.175, 1.06, 1.06, 0.56], [-0.2, 0.98, 1.05, 0.26], [-0.212, 0.95, 1.03, 0],
+      [-0.228, 1.0, 1.0, 0], [-0.245, 1.35, 1.12, 0], [-0.27, 1.7, 1.25, 0], [-0.31, 2.1, 1.4, 0], [-0.36, 2.35, 1.5, 0], [-0.43, 2.5, 1.6, 0]], edit: shader => {
+    shader.uniforms.uVeil = veil;
+    trueColour(shader, 0.4, '1., 1., .99');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; uniform float uVeil, uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vCut = position;
+        transformed += normalize(position - vec3(0., position.y - .02, .03)) * .02 * exp(-max(position.y - uVeil, 0.) / .035); // its edge stands off while it settles
+        transformed += normal * sin(uTime * 1.6 + position.x * 19. + position.y * 23.) * .0016 * smoothstep(1.36, 1.24, position.y);`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; uniform float uVeil;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float below = vCut.y - uVeil - .012 * sin(atan(vCut.x, vCut.z) * 5. + vCut.y * 30.);
+        if (below < 0.) discard;
+        diffuseColor.rgb *= gl_FrontFacing ? 1. : .55;
+        { float near_ = smoothstep(1.6, .5, length(vViewPosition)); diffuseColor.rgb *= 1. + .07 * near_ * sin(vCut.y * 2100.) * sin(atan(vCut.x, vCut.z) * 190.); } // the weave`)
+      .replace('#include <emissivemap_fragment>', `
+        { float edge = 1. - max(dot(normalize(vNormal) * faceDirection, normalize(vViewPosition)), 0.); totalEmissiveRadiance += diffuseColor.rgb * edge * edge * .3; } // the bloom of soft cloth`);
+  } });
+  const hair = [];
+  her.group.traverse(o => { if (o.isMesh && o.material.name.startsWith('hair')) hair.push(o); });
+  mesh.visible = false;
+  let worn = 0;
+  return {
+    get worn() { return worn; },
+    update(dt, wear) {
+      worn = clamp(worn + (wear ? dt : -dt) / 1.3);
+      veil.value = worn ? mix(top + 0.045, top - 0.48, smooth(0, 1, worn)) : 9;
+      mesh.visible = worn > 0;
+      for (const h of hair) h.visible = worn < 1;
+    },
+  };
 }
 
 /** Everyone, in the order that matters: phones leave the last ones out. */
