@@ -258,7 +258,7 @@ export function addMosque(yard, t, pool) {
   const shine = (x, y, z, power, m = none) => pool(vec(x, y, z).applyMatrix4(m).applyMatrix4(base), power);
   const lamp = (at, size) => { // a glass lamp, standing or hanging
     const start = glow.count;
-    turned(glow, at, [[0.03, -1], [0.62, -0.62], [0.8, 0], [0.5, 0.55], [0.6, 0.95], [0.04, 1]].map(([r, y]) => [r * size, y * size]), 10, WHITE);
+    turned(glow, at, [[0.03, -1], [0.62, -0.62], [0.8, 0], [0.5, 0.55], [0.6, 0.95], [0.04, 1]].map(([r, y]) => [r * size, y * size]), 16, WHITE);
     for (let i = start; i < glow.count; i++) glow.uv.splice(i * 2, 2, 0.985, 0.985);
   };
   const label = (key, x, y, z, wide, high) => { const [w, h] = [wide / 2, high / 2]; ink.quad(vec(x - w, y - h, z), vec(x + w, y - h, z), vec(x + w, y + h, z), vec(x - w, y + h, z), words(key), WHITE); };
@@ -486,9 +486,10 @@ export function addMosque(yard, t, pool) {
     gold.pole(Array.from({ length: 19 }, (_, i) => { const b = i / 18 * Math.PI, e = Math.asin(Math.sin(b) * Math.sin(lean)), a = from + Math.atan2(Math.sin(b) * Math.cos(lean), Math.cos(b)); return vec(Math.sin(a) * Math.cos(e) * 4.7, H + 2.6 + Math.sin(e) * 4.24, Math.cos(a) * Math.cos(e) * 4.7); }), 0.026, 4, GOLD);
   }
   const ring = (r, y, n) => Array.from({ length: n }, (_, k) => vec(Math.sin(k / n * TAU) * r, y, Math.cos(k / n * TAU) * r));
-  for (const [r, y, n] of [[1.9, 4.5, 32], [1.05, 5.2, 24]]) {
-    gold.pole(ring(r, y, n), 0.045, 6, GOLD, { closed: true });
-    ring(r, y - 0.05, n > 24 ? 12 : 8).forEach(p => lamp(p, 0.13));
+  for (const [r, y, n] of [[1.9, 4.5, 12], [1.05, 5.2, 8]]) { // two hoops one above the other, held apart by pins, with the lamps between them
+    for (const [up, thick] of [[0.13, 0.028], [-0.13, 0.034]]) gold.pole(ring(r, y + up, n * 7), thick, 6, GOLD, { closed: true });
+    ring(r, y, n * 4).forEach((p, k) => { if (k % 4) gold.pole([p.clone().setY(y - 0.13), p.clone().setY(y + 0.13)], 0.011, 4, GOLD); });
+    ring(r + 0.02, y - 0.02, n).forEach(p => lamp(p, 0.13));
     for (const p of ring(r, y, 6)) gold.pole([p, vec(0, 7.4, 0)], 0.012, 4, GOLD);
   }
   gold.pole([vec(0, 7.4, 0), vec(0, H + 6.6, 0)], 0.02, 5, GOLD);

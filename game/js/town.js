@@ -17,7 +17,7 @@ const TEAL = [0.09, 0.3, 0.32], RUST = [0.62, 0.2, 0.09], OCHRE = [0.86, 0.5, 0.
 const CLOTHS = [TEAL, RUST, OCHRE, CREAM, PLUM];
 const LAMP = [0.985, 0.985]; // the lamp-coloured corner of the glow picture
 const KINDS = ['timber', 'weave', 'cloth', 'glow', 'sign', ...HOLY];
-const CLAY = [0.62, 0.3, 0.19], PETALS = [[1.5, 0.62, 0.08], [1.35, 0.2, 0.32], [1.5, 1.35, 1.15], [0.72, 0.42, 1.35], [1.5, 1.05, 0.2]];
+const CLAY = [0.5, 0.215, 0.115], PETALS = [[1.5, 0.62, 0.08], [1.35, 0.2, 0.32], [1.5, 1.35, 1.15], [0.72, 0.42, 1.35], [1.5, 1.05, 0.2]];
 const NAMES = ['Osk', 'Maren', 'Ilva', 'Dorrin', 'Sefa', 'Teo', 'Wren', 'Bram', 'Isa'];
 
 const shaded = (c, k) => [c[0] * k, c[1] * k, c[2] * k];

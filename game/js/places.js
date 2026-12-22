@@ -169,7 +169,7 @@ function addStones(scene, tex) {
         float wear = fbm2(lay * 2.3 + 4.), vein = 1. - abs(2. * fbm2(turned * vec2(1.1, 3.1) + wear * .8) - 1.), rain = vnoise(vec2(lay.x * 13., lay.y * .8));
         diffuseColor.rgb *= mix(vec3(.13, .145, .135), vec3(.3, .31, .28), wear) * (.55 + grit * 2.1) * (1. - .45 * smoothstep(.9, .99, vein)) * (.78 + .4 * rain);
         float lichen = smoothstep(.6, .66, fbm2(lay * 5.3 + 21.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .37, .27) * (.6 + grit), lichen * .5);
-        float moss = smoothstep(.5, .7, fbm2(vSign.xy * vec2(3., 7.) + vSign.z * 9.) + vUp * .45 + smoothstep(.35, 0., vSign.y) * .3);
+        float moss = smoothstep(.56, .8, fbm2(lay * vec2(2.6, 3.4) + 9.) + vUp * .45 + smoothstep(.35, 0., vSign.y) * .3);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.1,.17,.07), moss * .85);
         vec2 cell = vec2(clamp(vSign.x * .5 + .5, 0., 1.), clamp((vSign.y - .16) / .68, 0., 1.));
         float on = step(-1., vSign.x) * step(vSign.x, 1.) * step(.16, vSign.y) * step(vSign.y, .84) * step(0., vSign.z);

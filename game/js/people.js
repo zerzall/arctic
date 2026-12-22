@@ -7,7 +7,7 @@ import { Kit } from './kit.js';
 import { drape, trueColour } from './cloth.js';
 import { SUN, patch, time, byHour } from './shading.js';
 import { slack } from './light.js';
-import { mix, smooth } from './world.js';
+import { clamp, mix, noise, smooth } from './world.js';
 
 export const FACES = ['maren', 'osk', 'ilva', 'dorrin', 'sefa', 'teo'];
 const FABRICS = ['shirt', 'trousers', 'tunic', 'cape', 'belt', 'trim', 'boot', 'sole'];
@@ -71,9 +71,10 @@ const readers = () => [['Yusuf', 'osk', 'yusuf'], ['Karim', 'dorrin', 'karim', [
 function cover(model, kind, colour) {
   model.updateMatrixWorld(true);
   const p = new THREE.Vector3(), points = [];
-  let head = null, hair = null;
+  let head = null, hair = null, shoulders = null;
   model.traverse(o => {
     if (o.isBone && o.name === 'head') head = o;
+    if (o.isBone && o.name === 'upperChest') shoulders = o;
     if (!o.isSkinnedMesh || !['hair', 'face', 'skin'].includes(o.material.name)) return;
     if (o.material.name === 'hair') { hair = o; if (kind === 'scarf') return; } // it goes under the scarf
     const at = o.geometry.attributes.position;
@@ -86,20 +87,44 @@ function cover(model, kind, colour) {
     kit.sheet((u, v) => { const j = Math.min(rows.length - 1, Math.round(v * (rows.length - 1))); return ring(...rows[j])(u * Math.PI * 2); }, 28, rows.length - 1, colour);
   } else {
     if (hair) hair.visible = false;
-    // From the crown over the brow, close along the cheeks, together under the chin and down into the collar.
-    const rows = [[0.02, 0.001, 0], [0.014, 0.5, 0], [-0.004, 0.85, 0], [-0.03, 1.04, 0], [-0.046, 1.08, 0.5], [-0.09, 1.1, 0.92], [-0.14, 1.07, 0.98], [-0.19, 1.0, 0.86], [-0.225, 0.92, 0.42], [-0.245, 0.86, 0], [-0.27, 0.88, 0], [-0.3, 0.97, 0], [-0.33, 1.04, 0]];
+    // From the crown over the brow, close along the cheeks, together under the chin, then out over the shoulders.
+    // Each row: how far below the crown, how wide and how deep beside the head, how far open for the face.
+    const rows = [[0.022, 0.001, 0.001, 0], [0.018, 0.45, 0.45, 0], [0.002, 0.82, 0.82, 0], [-0.026, 1.03, 1.04, 0], [-0.046, 1.09, 1.1, 0.5], [-0.09, 1.13, 1.13, 0.9], [-0.14, 1.11, 1.12, 0.97], [-0.19, 1.05, 1.06, 0.84], [-0.225, 1.0, 1.02, 0.4], [-0.234, 1.14, 1.24, 0],
+      [-0.237, 1.68, 1.66, 0], [-0.244, 2.2, 1.86, 0], [-0.264, 2.66, 1.95, 0], [-0.302, 2.98, 1.98, 0], [-0.355, 3.14, 1.98, 0], [-0.41, 3.2, 2.04, 0]];
+    const down = (rows.length - 1) * 3, turn = Math.PI * 2;
+    const row = v => { const f = v * (rows.length - 1), k = Math.min(rows.length - 2, Math.floor(f)), q = f - k, [a, b, c, d] = [-1, 0, 1, 2].map(n => rows[clamp(k + n, 0, rows.length - 1)]);
+      return b.map((y, n) => y + 0.5 * q * (c[n] - a[n] + q * (2 * a[n] - 5 * y + 4 * c[n] - d[n] + q * (3 * (y - c[n]) + d[n] - a[n])))); };
     kit.sheet((u, v) => {
-      const [h, k, open] = rows[Math.round(v * (rows.length - 1))], a = open + u * (Math.PI * 2 - 2 * open), low = Math.max(0, -h - 0.24), fold = 1 + 0.035 * Math.sin(a * 7 + h * 30) * Math.min(1, low * 14);
-      return new THREE.Vector3(cx + Math.sin(a) * rx * k * fold, top + h, cz - 0.004 - low * 0.1 + Math.cos(a) * rz * Math.min(k, 1.75) * fold);
-    }, 40, rows.length - 1, colour);
+      const [h, wide, deep, open] = row(v), a = Math.max(open, 0) + u * (turn - 2 * Math.max(open, 0)), low = smooth(-0.236, -0.27, h), side = Math.min(u, 1 - u) * 2;
+      // Folds: fine ones that run from the chin up behind the ear, broad ones where it lies over the shoulders.
+      const up = h * 34 + side * 9, tuck = Math.sin(up) * 0.5 + Math.sin(up * 1.9 + 2) * 0.3 + noise(side * 7, h * 40 + 3) - 0.5;
+      const fold = 1 + tuck * 0.05 * smooth(0.0, -0.08, h) * smooth(0, 0.1, side) * (1 - low) + low * (0.055 * Math.sin(a * 6 + h * 26 + 1) + 0.03 * Math.sin(a * 13 - h * 40));
+      const hem = side < 0.03 && open > 0.1 ? 1.03 : 1; // the edge round the face is folded over
+      return new THREE.Vector3(cx + Math.sin(a) * rx * wide * fold * hem, top + h - low * 0.04 * Math.max(Math.cos(a), 0) ** 2, cz - 0.004 - low * 0.012 + Math.cos(a) * rz * deep * fold * hem);
+    }, 72, down, colour);
   }
   const g = kit.geometry();
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, defines: { STANDARD: '', OWN_LIGHT: '' } }), 'cover', () => {}));
+  const cloth = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, defines: { STANDARD: '', OWN_LIGHT: '' } }), 'cover', () => {});
+  slack(cloth, 0.2);
+  let mesh;
+  if (kind === 'scarf') { // the upper part goes with the head, what lies on the shoulders stays with them
+    const at = g.attributes.position, bones = [], weights = [];
+    for (let i = 0; i < at.count; i++) { const w = smooth(-0.275, -0.2, at.getY(i) - top); bones.push(0, 1, 0, 0); weights.push(w, 1 - w, 0, 0); }
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bones, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+    mesh = new THREE.SkinnedMesh(g, cloth);
+    mesh.frustumCulled = false;
+    model.add(mesh);
+    mesh.updateMatrixWorld();
+    mesh.bind(new THREE.Skeleton([head, shoulders]));
+  } else {
+    mesh = new THREE.Mesh(g, cloth);
+    model.add(mesh);
+    mesh.updateMatrixWorld();
+    head.attach(mesh);
+  }
   mesh.castShadow = mesh.receiveShadow = true;
-  model.add(mesh);
-  mesh.updateMatrixWorld();
-  head.attach(mesh);
 }
 
 /** Everyone, in the order that matters: phones leave the last ones out. */
