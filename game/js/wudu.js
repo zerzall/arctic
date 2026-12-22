@@ -122,7 +122,7 @@ export function addWashing(scene, yard, court, mats, pool, quality) {
       stone.beam(vec(s * (H + 0.1), 0.02, -L), vec(s * (H + 0.1), 0.02, L), 0.2, 0.14, PALE);
       gold.beam(vec(s * (H + 0.02), 0.075, -L), vec(s * (H + 0.02), 0.075, L), 0.03, 0.03, GOLD);
       glaze.beam(vec(s * (H + 0.13), 0.092, -L + 0.05), vec(s * (H + 0.13), 0.092, L - 0.05), 0.09, 0.008, TURQUOISE);
-      cedar.beam(vec(s * H * 0.34, 0.03, -L), vec(s * H * 0.34, 0.03, L), 0.035, 0.03, WALNUT);
+      cedar.beam(vec(s * H * 0.34, 0.034, -L), vec(s * H * 0.34, 0.034, L), 0.035, 0.026, WALNUT);
     }
     const bars = fine < 1 ? 62 : 84;
     for (let k = 0; k <= bars; k++) { // each bar has a wave in it
@@ -342,7 +342,7 @@ function bringToLife(scene, { pavilion, walk, seat, lilies, mats, fine }) {
 
   // Under the grating the channel glows, brighter round whoever walks on it.
   const { long: L, half: H } = WASH.walk;
-  put(new THREE.Mesh(new THREE.PlaneGeometry(H * 2, L * 2).rotateX(-TAU / 4).translate(0, 0.014, 0), new THREE.ShaderMaterial({ uniforms: { uTime: time, uHer: her, uWarm: warm, uDusk: dusk },
+  put(new THREE.Mesh(new THREE.PlaneGeometry(H * 2, L * 2).rotateX(-TAU / 4).translate(0, 0.036, 0), new THREE.ShaderMaterial({ uniforms: { uTime: time, uHer: her, uWarm: warm, uDusk: dusk },
     vertexShader: 'varying vec3 vAt, vW; void main(){ vAt = position; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `varying vec3 vAt, vW; uniform vec3 uHer; uniform float uTime, uWarm, uDusk; ${NOISE_GLSL}
       void main(){ float n = fbm2(vec2(vAt.x * 3.2, vAt.z * 1.5 - uTime * .8)), wave = pow(.5 + .5 * sin(vAt.z * 3. - uTime * 2.4 + n * 3.), 5.), near = exp(-dot(vW.xz - uHer.xz, vW.xz - uHer.xz) * 2.4) * uWarm;
@@ -386,7 +386,10 @@ function bringToLife(scene, { pavilion, walk, seat, lilies, mats, fine }) {
 
   let next = 0, foot = 1, near = 0, told = 0, open = 0, blown = 0;
   const bend = lilies.map(() => 0), seatAt = vec(0, 0, 0.5).applyMatrix4(seat);
+  const middle = vec(0, 0, 0).applyMatrix4(pavilion);
   return {
+    /** How far off the running water is. */
+    gap: at => at.distanceTo(middle),
     /** `player` has at and yaw; `stepped` is true as a foot comes down; say(text) shows a line of words. */
     update(dt, player, stepped, say) {
       const at = player.at, d = Math.hypot(at.x - TREES.mosque.x, at.z - TREES.mosque.z);

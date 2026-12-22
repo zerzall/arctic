@@ -12,7 +12,7 @@ import { cullScatter } from './scatter.js';
 import { addFalling, addMist } from './air.js';
 import { addWater, pictureMirrors, seen, turnMirrors } from './water.js';
 import { addPlaces, crossesRail, footing, layDeck } from './places.js';
-import { DECK, LIFT, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled, inWashroom } from './decks.js';
+import { DECK, LIFT, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled, inWashroom, keepWashroom } from './decks.js';
 import { boxed, inWood, keepHollow, keepOffBoxes } from './hollows.js';
 import { RISE, hollowGap } from './old.js';
 import { addAncients } from './ancients.js';
@@ -341,6 +341,8 @@ async function start() {
       if (clear) [p.at.x, p.at.z] = clear;
       const beside = keepOffBoxes(p.at.x, p.at.z, p.at.y + 0.6, 0.24);
       if (beside) [p.at.x, p.at.z] = beside;
+      const washed = keepWashroom(p.at.x, p.at.z, p.at.y, 0.24, { x: x0, z: z0 });
+      if (washed) [p.at.x, p.at.z] = washed;
       for (const s of crowd.people) {
         const ox = p.at.x - s.at.x, oz = p.at.z - s.at.z, d = Math.hypot(ox, oz) || 1e-3, r = s.r + 0.24;
         if (d >= r || Math.abs(p.at.y - s.at.y) > 1.5) continue;
@@ -552,7 +554,7 @@ async function start() {
     crowd.update(dt, player.at, head, camera, playing && !closeUp ? speak : () => {});
     if (playing) visit(dt, player.at, onFind);
     audio.update({
-      river: Math.hypot(riverAt(player.at.x, player.at.z).d, Math.max(0, player.at.y - 3) * 1.5),
+      river: Math.min(Math.hypot(riverAt(player.at.x, player.at.z).d, Math.max(0, player.at.y - 3) * 1.5), 1.5 + town.washing.gap(player.at) * 2.2),
       falls: Math.min(...FALLS.map((f, i) => Math.hypot(player.at.x - f.x, player.at.z - f.z) * (i ? 1.5 : 1))),
       fire: Math.min(...town.fires.map(f => f.distanceTo(player.at))),
       height: player.at.y,

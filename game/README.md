@@ -48,6 +48,7 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `gates.js`: the mosque's carved doors, which open as she walks up.
 - `mosque.js`: the mosque on its own tree: gate, court, terrace, arcade, hall with its ring of columns and minarets, its carved wood (drawn in code), and the writing on it (real verses: read the note at the top before changing it).
 - `gardens.js`: the garden round the mosque, and its butterflies.
+- `wudu.js`: beside the mosque, the wudu fountain, the Breezeway that dries her feet as she walks, and the comfort room with its bidet seat.
 - `townhall.js`, `cafes.js`: the town hall and the coffee shops. `signs.js`: signposts, shop names and painted maps.
 - `deep.js`: the mountain, its cave and the ways through it as plain numbers. `mountain.js` builds them. `song.js`: the tune the band plays,
   which the sound, the players' hands and the singer's lips all follow.

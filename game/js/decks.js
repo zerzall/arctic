@@ -66,6 +66,21 @@ export const inCourt = (x, z) => { const s = Math.sin(TERRACE.way), c = Math.cos
 /** The same, seen from the middle of the washing place or the walk: x across, z along the walk. */
 export const alongWalk = (q, o) => { const s = Math.sin(WASH.turn), c = Math.cos(WASH.turn), x = q.x - o.x, z = q.z - o.z; return { x: x * c - z * s, z: x * s + z * c }; };
 export const inWashroom = (x, z, y) => { const R = WASH.room; if (y < TREES.mosque.y - 0.5 || y > TREES.mosque.y + 2.9) return false; const q = inCourt(x, z); return Math.abs(q.x - R.x) < R.hx && Math.abs(q.z - R.z) < R.hz; };
+/** The washroom's walls: a better spot for someone of a certain girth who was at `before`, or null if this one is fine. */
+export function keepWashroom(x, z, y, girth, before) {
+  const R = WASH.room, m = TREES.mosque;
+  if (y < m.y - 0.5 || y > m.y + 2.9 || Math.hypot(x - m.x, z - m.z) > m.r) return null;
+  const q = inCourt(x, z), b = inCourt(before.x, before.z), lx = q.x - R.x, lz = q.z - R.z, most = girth + 0.18, inX = R.hx - most, inZ = R.hz - most, gap = R.wide / 2 - girth, ajar = Math.abs(lz - R.door) < gap + 0.12;
+  if (Math.abs(lx) > R.hx + girth || Math.abs(lz) > R.hz + girth) return null;
+  let nx = lx, nz = lz;
+  if (lx < -inX && ajar) nz = Math.max(R.door - gap, Math.min(R.door + gap, lz)); // in the doorway
+  else if (Math.abs(b.x - R.x) < R.hx - 0.1 && Math.abs(b.z - R.z) < R.hz - 0.1) { nx = Math.max(-inX, Math.min(inX, lx)); nz = Math.max(-inZ, Math.min(inZ, lz)); }
+  else if (R.hx - Math.abs(lx) < R.hz - Math.abs(lz)) nx = Math.sign(lx) * (R.hx + girth);
+  else nz = Math.sign(lz) * (R.hz + girth);
+  if (nx === lx && nz === lz) return null;
+  const s = Math.sin(TERRACE.way), c = Math.cos(TERRACE.way), X = R.x + nx, Z = R.z + nz;
+  return [m.x + X * c + Z * s, m.z - X * s + Z * c];
+}
 // The town hall in the middle of everything: eight-sided, on a low plinth, with a door to the south and one to the north.
 export const HALL = { a: 5.7, walk: 7.5, step: 7.86, sill: 0.36, door: 1.15 }; // from the middle to: its walls, the edge of its porch, the edge of the step; heights; half a doorway
 const eight = (x, z) => { let out = 0; for (let k = 0; k < 8; k++) out = Math.max(out, x * Math.sin(k * TAU / 8) + z * Math.cos(k * TAU / 8)); return out; };
