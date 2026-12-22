@@ -95,8 +95,10 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
       c += texture2D(rays, vUv).rgb * beams;
       vec2 p = (vUv - .5) * vec2(min(aspect, 1.3), 1.);
       c *= mix(1., .5, smoothstep(.35, 1.05, length(p) * 1.25));
+      { float top = max(c.r, max(c.g, c.b)), over = max(top - .5, 0.); // sunlit wood, cloth and leaves keep their colour and grain instead of burning out
+        c *= mix((top - over + over / (1. + over * .5)) / max(top, 1e-4), 1., lens); }
       c = film(c * mix(mix(1.86, 1.85, uDusk), mix(mix(1.58, 1.85, uDusk), 1.38, mood), lens));
-      c = mix(c, c * c * (3. - 2. * c), .4 * (1. - mood)); // a little more body by day; portraits keep their softness
+      c = mix(c, c * c * (3. - 2. * c), .4 * (1. - mood) * (1. - .75 * (1. - lens) * smoothstep(.45, .9, max(c.r, max(c.g, c.b))))); // a little more body by day; portraits keep their softness
       float l = dot(c, vec3(.2126, .7152, .0722));
       c = mix(c, c * vec3(.93, 1.0, 1.05) + vec3(.002, .006, .011), (1. - smoothstep(.0, .5, l)) * mix(.75, .12, mood));
       c = mix(c, c * vec3(.95, .99, 1.07) + vec3(.002, .005, .012), (1. - smoothstep(.0, .45, l)) * late * .7);

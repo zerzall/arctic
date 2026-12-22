@@ -95,6 +95,12 @@ export function addHalos(scene) {
   scene.add(all);
 }
 
+/** The paper of a lantern: round, brightest round its middle, with a hoop under the skin at every fold. */
+export function paper(kit, size, sides, rows, [r, g, b]) {
+  const round = Array.from({ length: rows + 1 }, (_, i) => { const h = i / rows * 2 - 1; return [size * (0.42 + 0.6 * Math.sqrt(Math.max(0, 1 - Math.abs(h) ** 2.3))) * (i % 2 ? 1.012 : 0.985), h * size * 1.2]; });
+  const from = kit.count; kit.lathe(round, sides, [1, 1, 1]);
+  for (let i = from; i < kit.count; i++) { const row = Math.floor((i - from) / (sides + 1)), h = Math.abs(row / rows * 2 - 1), k = (row % 2 ? 1.04 : 0.86) * (1 - 0.34 * h * h), deep = 0.5 * h * h; kit.colour.splice(i * 3, 3, r * k, g * k * (1 - deep * 0.55), b * k * (1 - deep)); }
+}
 const KINDS = ['heart', 'rind', 'timber', 'cloth', 'stone', 'brass', 'glow', 'books', 'art', 'gem'];
 export class Nook {
   constructor(seed, fine = 1) {
@@ -118,7 +124,7 @@ export class Nook {
     const y = at.y - drop - size * 1.4, spot = new THREE.Matrix4().makeTranslation(at.x, y, at.z), was = this.glow.at.clone();
     this.timber.pole([at, vec(at.x, y + size * 1.35, at.z)], 0.011, 4, [0.6, 0.45, 0.3]);
     for (const k of ['glow', 'timber']) this[k].at.multiply(spot);
-    this.glow.lathe([[0.42, -1.2], [0.86, -0.75], [1, 0], [0.86, 0.75], [0.42, 1.2]].map(([r, h]) => [r * size, h * size]), 10, [colour[0], colour[1] * 0.92, colour[2] * 0.85], { shade: h => 1 - 0.3 * Math.abs(h / size) });
+    paper(this.glow, size, this.fine < 1 ? 10 : 16, this.fine < 1 ? 6 : 12, [colour[0], colour[1] * 0.92, colour[2] * 0.85]);
     for (const h of [-1.2, 1.2]) this.timber.lathe([[0.3 * size, h * size - 0.02], [0.47 * size, h * size - 0.02], [0.47 * size, h * size + 0.03], [0.1 * size, h * size + 0.05]], 10, [0.5, 0.36, 0.26]);
     for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; this.timber.pole([-1.2, -0.7, 0, 0.7, 1.2].map(h => vec(Math.sin(a) * size * (1.03 - 0.4 * (h / 1.2) ** 2 * 1.4), h * size, Math.cos(a) * size * (1.03 - 0.4 * (h / 1.2) ** 2 * 1.4))), 0.009, 4, [0.55, 0.4, 0.28]); }
     for (const k of ['glow', 'timber']) this[k].at.copy(was);

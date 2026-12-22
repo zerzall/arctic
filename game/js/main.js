@@ -408,7 +408,7 @@ async function start() {
       leanTo = home || caged ? 0 : clamp(way * (tall ? 0.28 : 0.75), -Math.max(0, left - 0.15) - aside, Math.max(0, right - 0.15 - aside));
     }
     leaning += (leanTo - leaning) * (1 - Math.exp(-2.6 * dt));
-    const shoulder = aside + leaning;
+    const most = look.reach * (tall ? 0.13 : 0.3), shoulder = clamp(aside + leaning, -most, most); // she never leaves the picture
     pose.chaseAim.copy(target);
     for (const v of [pose.chase, pose.chaseAim]) v.add(aim.set(-Math.cos(look.yaw) * shoulder, 0, Math.sin(look.yaw) * shoulder));
 
