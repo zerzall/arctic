@@ -2,7 +2,7 @@
 // lamplight. Light from every lamp is worked out once, corner by corner, and kept in the shapes.
 import * as THREE from 'three';
 import { mix, noise, random, smooth } from './world.js';
-import { byHour, dusk, time } from './shading.js';
+import { NOISE_GLSL, byHour, dusk, patch, time } from './shading.js';
 import { cutting, glowTexture } from './forest.js';
 import { Kit, vec } from './kit.js';
 
@@ -42,10 +42,42 @@ export function nookMaterials(tex, cuts) {
     stone: ownMaterial(S({ roughness: 0.7 }), 'stone'),
     brass: ownMaterial(S({ roughness: 0.3, metalness: 0.8 }), 'brass'),
     glow: glowing(),
+    gem: gemstone(),
   };
 }
 let lamplike;
 const glowing = () => lamplike ||= (() => { const m = new THREE.MeshBasicMaterial({ vertexColors: true }); byHour(k => m.color.setScalar(1.5 + 0.6 * k)); return m; })();
+
+/** Crystal: every face shows a different depth, with cloudy veins inside that slide as one walks past, bright edges, and a light that slowly breathes. */
+let crystalline;
+const gemstone = () => crystalline ||= (() => {
+  const bright = { value: 1 }, m = patch(new THREE.MeshBasicMaterial({ vertexColors: true }), 'gem', shader => {
+    shader.uniforms.uBright = bright;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGem; varying vec2 vFace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGem = (modelMatrix * vec4(position, 1.)).xyz; vFace = uv;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vGem; varying vec2 vFace; uniform float uBright, uTime;\n${NOISE_GLSL}`)
+      .replace('#include <color_fragment>', `
+        vec3 eye = normalize(cameraPosition - vGem), face = normalize(cross(dFdx(vGem), dFdy(vGem))); if (dot(face, eye) < 0.) face = -face;
+        vec3 tone = vColor.rgb; float most = max(tone.r, max(tone.g, tone.b)), away = 1. - max(dot(face, eye), 0.), far = length(cameraPosition - vGem);
+        vec3 hue = tone / max(most, 1e-3), into = refract(-eye, face, .68), cloud = vec3(0.);
+        for (int i = 0; i < 3; i++) { // veins at three depths
+          vec3 q = vGem + into * (.06 + .16 * float(i)); float a = vnoise(vec2(q.x * 5. + q.z * 3.7, q.y * 2.6 + float(i) * 7.)), b = vnoise(vec2(q.z * 6.3 - q.x * 4., q.y * 3.4 + 11. * float(i)));
+          cloud += (smoothstep(.12, 0., abs(a - b)) * .55 + smoothstep(.55, .95, a) * .5) / (1. + float(i) * .7); }
+        float side = min(vFace.x, 1. - vFace.x), line = smoothstep(.0, 1., 1. - side / max(fwidth(vFace.x) * 1.6, .035)) * smoothstep(26., 6., far);
+        float breath = .88 + .12 * sin(uTime * .9 + vGem.x + vGem.z * 1.3);
+        vec3 back = reflect(-eye, face); float sheen = pow(max(back.y, 0.), 6.) * .5 + pow(max(dot(back, normalize(vec3(.6, .5, .6))), 0.), 24.) * .9;
+        diffuseColor.rgb = (hue * hue * (.1 + most * .75) + hue * cloud * (.14 + most * .4) + mix(hue, vec3(1.), .55) * (line * .3 + pow(away, 3.) * .4 + sheen * .35)) * breath * uBright;`);
+  });
+  byHour(k => { bright.value = 1.1 + 0.35 * k; });
+  return m;
+})();
+
+/** Still water with light in it: nets of brightness that wander over a dark deep. */
+export const springWater = r => new THREE.Mesh(new THREE.CircleGeometry(r, 48).rotateX(-TAU / 4), new THREE.ShaderMaterial({ uniforms: { uTime: time, uDusk: dusk }, vertexShader: 'varying vec3 vAt; void main(){ vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `varying vec3 vAt; uniform float uTime, uDusk; ${NOISE_GLSL}
+        void main(){ vec2 p = vAt.xz * ${(4.1 / r).toFixed(3)}; float r = length(p); vec2 q = p * 1.5 + vec2(vnoise(p * 1.3 + uTime * .22), vnoise(p * 1.3 - uTime * .19 + 7.)) * 1.4;
+          float net = pow(1. - abs(vnoise(q + uTime * .1) - .5) * 2., 7.) + .6 * pow(1. - abs(vnoise(q * 2.1 - uTime * .13) - .5) * 2., 9.), ring = .5 + .5 * sin(r * 9. - uTime * 1.6);
+          vec3 c = mix(vec3(.03, .42, .46), vec3(.004, .06, .1), smoothstep(.4, 4., r)); c += vec3(.35, 1., .95) * net * (.1 + .5 * smoothstep(4., .6, r)) + vec3(.5, .9, 1.) * ring * .05 * smoothstep(3., .5, r);
+          c = mix(c, vec3(1., .78, .5), .16 * smoothstep(.55, .8, vnoise(p * vec2(3., 1.1) + uTime * .3))); gl_FragColor = vec4(c, 1.); }` }));
 
 const halos = [];
 /** Soft light round every lamp of these places, all in one draw. */
@@ -60,15 +92,16 @@ export function addHalos(scene) {
   scene.add(all);
 }
 
+const KINDS = ['heart', 'rind', 'timber', 'cloth', 'stone', 'brass', 'glow', 'books', 'art', 'gem'];
 export class Nook {
   constructor(seed, fine = 1) {
     this.rnd = random(seed);
     this.fine = fine;
     this.lamps = [];
     this.sets = {};
-    for (const k of ['heart', 'rind', 'timber', 'cloth', 'stone', 'brass', 'glow', 'books', 'art']) this[k] = new Kit(seed);
+    for (const k of KINDS) this[k] = new Kit(seed);
   }
-  place(m) { for (const k of ['heart', 'rind', 'timber', 'cloth', 'stone', 'brass', 'glow', 'books', 'art']) this[k].at.copy(m); }
+  place(m) { for (const k of KINDS) this[k].at.copy(m); }
   tone(c, spread = 0.18) { const k = 1 - spread / 2 + this.rnd() * spread; return [c[0] * k, c[1] * k, c[2] * k]; }
   /** Something that shines, at a spot in the place's own measure. */
   shine(at, power = 1, colour = GOLD, halo = true) {
@@ -117,7 +150,7 @@ export class Nook {
   build(materials, shade, group = new THREE.Group()) {
     for (const [k, material] of Object.entries(materials)) {
       if (!this[k]?.count) continue;
-      const mesh = new THREE.Mesh(k === 'glow' ? this[k].geometry() : this.bake(this[k], shade), material);
+      const mesh = new THREE.Mesh(k === 'glow' || k === 'gem' ? this[k].geometry() : this.bake(this[k], shade), material);
       mesh.receiveShadow = false;
       mesh.matrixAutoUpdate = false;
       group.add(mesh);

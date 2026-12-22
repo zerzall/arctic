@@ -9,7 +9,7 @@ import { foliage } from './forest.js';
 import { addBox } from './hollows.js';
 import { Kit, vec } from './kit.js';
 import { addPool } from './light.js';
-import { CYAN, GOLD, Nook, VIOLET, nookMaterials, ownMaterial } from './nook.js';
+import { CYAN, GOLD, Nook, VIOLET, nookMaterials, ownMaterial, springWater } from './nook.js';
 import { crystals, mushroom } from './ancients.js';
 import { guests } from './rooms.js';
 import { cafe, cafeTable, posts, turn } from './cafes.js';
@@ -24,13 +24,13 @@ const dim = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 export const deepFolk = [];
 
 /** GLSL: true inside one of the ways, given as short straight pieces. */
-function opening(list) {
+function opening(list, low = -0.04) {
   const n = list.length;
   return {
     uniforms: { uWayA: { value: list.map(([a, b]) => new THREE.Vector4(a[0], a[1], b[0], b[1])) }, uWayB: { value: list.map(([, , w]) => new THREE.Vector4(w.half, w.spring, w.tall, w.y)) } },
     glsl: `uniform vec4 uWayA[${n}], uWayB[${n}];
       bool cutAway(vec3 at){ for (int i = 0; i < ${n}; i++) { vec4 a = uWayA[i], w = uWayB[i]; vec2 d = a.zw - a.xy; float l = length(d); d /= l; vec2 p = at.xz - a.xy; float on = dot(p, d), side = abs(p.x * d.y - p.y * d.x) / w.x, up = at.y - w.w;
-        if (on > 0. && on < l && side < 1. && up > -.04 && up < w.y + sqrt(1. - side * side) * (w.z - w.y)) return true; } return false; }`,
+        if (on > 0. && on < l && side < 1. && up > ${low.toFixed(3)} && up < w.y + sqrt(1. - side * side) * (w.z - w.y)) return true; } return false; }`,
   };
 }
 const piece = (w, i, before = 0, after = 0) => {
@@ -501,9 +501,9 @@ export function addMountain(scene, tex, forest, quality) {
   // -- the ways through the rock
   const inDoor = meeting(door, true), inPassage = meeting(passage, false);
   tunnel(tubes, WAYS.door, door, WALL, inDoor); tunnel(tubes, WAYS.passage, passage, WALL, inPassage); tunnel(tubes, WAYS.crawl, crawl, [1.1, 1, 1.2]);
-  lip(tubes, WAYS.door, door.at(-1), 0.6, WALL, 4, inDoor); lip(tubes, WAYS.passage, passage[0], 0.42, WALL, 5, inPassage); lip(tubes, WAYS.crawl, crawl[0], 0.3, WALL, 6); lip(tubes, WAYS.crawl, crawl.at(-1), 0.34, WALL, 8);
+  lip(tubes, WAYS.door, door.at(-1), 0.6, WALL, 4, inDoor); lip(tubes, WAYS.passage, passage[0], 0.42, WALL, 5, inPassage); lip(tubes, WAYS.crawl, crawl[0], 0.46, WALL, 6); lip(tubes, WAYS.crawl, crawl.at(-1), 0.5, WALL, 8);
   for (const [w, line] of [[WAYS.door, lineOf(WAYS.door)], [WAYS.passage, lineOf(WAYS.passage)], [WAYS.crawl, lineOf(WAYS.crawl)]]) {
-    tubes.sheet((u, v) => { const [x, z, sx, sz] = line[Math.round(v * (line.length - 1))], s = (0.5 - u) * 2 * (w.half + 0.35); return vec(x + sx * s, w.y - 0.006, z + sz * s); }, 4, line.length - 1, [1.2, 1.02, 0.85], { uv: [1.2, line.at(-1)[4] / 3], tile: 1 });
+    tubes.sheet((u, v) => { const [x, z, sx, sz] = line[Math.round(v * (line.length - 1))], s = (0.5 - u) * 2 * (w.half + 1); return vec(x + sx * s, w.y - 0.006 - 0.0015 * v, z + sz * s); }, 4, line.length - 1, [1.2, 1.02, 0.85], { uv: [1.2, line.at(-1)[4] / 3], tile: 1 });
     for (let i = 1; i < line.length - 1; i += 2) for (const k of [-1, 0, 1]) { const [x, z, sx, sz] = line[i], s = k * w.half * 0.62, o = w.half * 0.28, a = line[i + 1], q = (s, l) => vec(mix(x, a[0], l) + sx * s, w.y + 0.012 + noise(i, k + 3) * 0.02, mix(z, a[1], l) + sz * s); if (w === WAYS.passage && i < 6) continue; tubes.quad(q(s - o, 0), q(s - o, 1.7), q(s + o, 1.7), q(s + o, 0), [0, 0, 1, 1], ways.tone([2.5, 2.25, 2.0], 0.5)); }
   }
   for (let i = 3, k = 0; i < door.length - 2; i += 5, k++) { const [x, z, sx, sz] = door[i], s = (k % 2 ? 1 : -1) * 1.32, p = vec(x + sx * s, F + 2.9, z + sz * s); addPool(ways.lantern(p, 0.17, 0.3, 1.5), 0.8); }
@@ -516,7 +516,12 @@ export function addMountain(scene, tex, forest, quality) {
     for (let k = 0; k < 16; k++) mushroom(ways, at(rnd() * TAU, 2.6 + rnd() * 0.9, -0.02), 0.14 + rnd() * 0.3, [CYAN, VIOLET, ROSE][k % 3], (rnd() - 0.5) * 0.4);
     ways.prop('treasure_chest', at(0.62, 2.5), 0.9, -2.2); { const p = at(0.62, 2.5); addSolid(p.x, p.z, 0.5, UP - 1, UP + 1); }
     addPool(at(0, 0, 1.5), 0.7);
-    for (let k = 0; k < 7; k++) { const [x, z, sx, sz] = crawl[0], s = (k / 6 - 0.5) * 1.5, l = 1.1 + noise(k, 2) * 0.9; ways.cloth.sheet((u, v) => vec(x + sx * (s + (u - 0.5) * 0.17 * (1 - v * 0.5) + 0.03 * Math.sin(v * 9 + k)), UP + 2.35 - v * l, z + sz * s), 2, 9, [0.1, 0.2, 0.05], { trim: (u, v) => (Math.floor(v * 9) % 2 ? [0.16, 0.3, 0.07] : null) }); }
+    for (let k = 0; k < 11; k++) { // a curtain of trailing green half hides the way in
+      const [x, z, sx, sz] = crawl[0], s = (k / 10 - 0.5) * 1.6, l = 0.45 + Math.abs(s) * 0.8 + noise(k, 2) * 0.5, at = v => vec(x + sx * (s + 0.05 * Math.sin(v * 7 + k * 2)), UP + 2.42 - v * l - 0.25 * s * s, z + sz * (s + 0.05 * Math.sin(v * 7 + k * 2)));
+      ways.timber.pole(Array.from({ length: 5 }, (_, i) => at(i / 4)), 0.008, 4, [0.3, 0.42, 0.16]);
+      for (let v = 0.06; v < 1.02; v += 0.07 / l) for (const side of [-1, 1]) { const p = at(v), w = 0.034 + 0.026 * noise(k * 3 + v * 9, side), dir = vec(sx * side, -0.75, sz * side).normalize(), wide = vec(-sz, 0.2, sx).multiplyScalar(w * 0.55), tone = 0.7 + 0.6 * noise(v * 13, k + side), tip = p.clone().addScaledVector(dir, w * 2.1), mid = p.clone().addScaledVector(dir, w);
+        ways.cloth.quad(p, mid.clone().sub(wide), tip, mid.clone().add(wide), [0, 0, 0.02, 0.02], [0.17 * tone, 0.3 * tone, 0.09 * tone]); }
+    }
   }
 
   // -- one skin for the walls, cut where the ways come through; daylight reaches only the mouths and what lies under the open roof
@@ -549,7 +554,7 @@ export function addMountain(scene, tex, forest, quality) {
     return Math.min(1, s);
   };
   const materials = nookMaterials(tex), inner = new THREE.Group(), near = new THREE.Group();
-  const walls = new THREE.Mesh(hall.bake(rock, shade), own('cave', opening([piece(WAYS.door, 4, 2), piece(WAYS.passage, 0, 0, 1)]))), pipes = new THREE.Mesh(hall.bake(tubes, shade), own('tube', opening([piece(WAYS.crawl, 0), piece(WAYS.crawl, 1)])));
+  const walls = new THREE.Mesh(hall.bake(rock, shade), own('cave', opening([piece(WAYS.door, 4, 2), piece(WAYS.passage, 0, 0, 1)]))), pipes = new THREE.Mesh(hall.bake(tubes, shade), own('tube', opening([piece(WAYS.crawl, 0), piece(WAYS.crawl, 1)], 0.036)));
   delete hall.rock; delete ways.rock;
   if (hall.smokes.length) addSmoke(inner, hall.smokes, fine);
   inner.add(underfoot([...Object.entries(props).flatMap(([name, list]) => list.filter(it => it.y < S + 0.1 && ROUND[name]).map(it => [it.x, it.y, it.z, ROUND[name] * it.s])), ...feet]));
@@ -558,12 +563,7 @@ export function addMountain(scene, tex, forest, quality) {
   for (const [o, g] of [[walls, inner], [pipes, near]]) { o.matrixAutoUpdate = false; g.add(o); }
 
   { // the water, the light that falls into it, and the bright sky at the end of the shaft
-    const pool = new THREE.Mesh(new THREE.CircleGeometry(POOL.r, 48).rotateX(-TAU / 4), new THREE.ShaderMaterial({ uniforms: { uTime: time, uDusk: dusk }, vertexShader: 'varying vec3 vAt; void main(){ vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 vAt; uniform float uTime, uDusk; ${NOISE_GLSL}
-        void main(){ vec2 p = vAt.xz; float r = length(p); vec2 q = p * 1.5 + vec2(vnoise(p * 1.3 + uTime * .22), vnoise(p * 1.3 - uTime * .19 + 7.)) * 1.4;
-          float net = pow(1. - abs(vnoise(q + uTime * .1) - .5) * 2., 7.) + .6 * pow(1. - abs(vnoise(q * 2.1 - uTime * .13) - .5) * 2., 9.), ring = .5 + .5 * sin(r * 9. - uTime * 1.6);
-          vec3 c = mix(vec3(.03, .42, .46), vec3(.004, .06, .1), smoothstep(.4, 4., r)); c += vec3(.35, 1., .95) * net * (.1 + .5 * smoothstep(4., .6, r)) + vec3(.5, .9, 1.) * ring * .05 * smoothstep(3., .5, r);
-          c = mix(c, vec3(1., .78, .5), .16 * smoothstep(.55, .8, vnoise(p * vec2(3., 1.1) + uTime * .3))); gl_FragColor = vec4(c, 1.); }` }));
+    const pool = springWater(POOL.r);
     pool.position.set(P.x, F + 0.24, P.z);
     const R0 = CAVE.sky * 0.92, top = F + H + 7, long = top - F, beam = new THREE.Mesh(new THREE.CylinderGeometry(R0, 3.3, long, 40, 1, true), new THREE.ShaderMaterial({ uniforms: { uTime: time, uDusk: dusk }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       vertexShader: 'varying vec3 vAt, vN, vE; varying float vH; void main(){ vAt = position; vH = uv.y; vec4 e = modelViewMatrix * vec4(position, 1.); vE = -e.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * e; }',

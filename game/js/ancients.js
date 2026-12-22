@@ -8,7 +8,7 @@ import { allBarks, cutsOf, glowTexture, lamps } from './forest.js';
 import { addPool } from './light.js';
 import { Kit, vec } from './kit.js';
 import { scatter } from './scatter.js';
-import { CYAN, GOLD, Nook, VIOLET, hollow, nookMaterials, passage } from './nook.js';
+import { CYAN, GOLD, Nook, VIOLET, hollow, nookMaterials, passage, springWater } from './nook.js';
 
 const TAU = Math.PI * 2;
 const WOOD = [1.2, 0.95, 0.7], DARK = [0.62, 0.48, 0.36], PALE = [1.6, 1.3, 0.96], ROPE = [1.6, 1.34, 0.95];
@@ -24,8 +24,8 @@ export function crystals(nook, at, up, size, colour, n = 7) {
     const low = ring(0, wide * 0.8), mid = ring(long * 0.78, wide), tip = foot.clone().addScaledVector(dir, long);
     for (let i = 0; i < 6; i++) {
       const j = (i + 1) % 6, f = [0.32, 0.16, 0.42, 0.22, 0.5, 0.26][i], c = [colour[0] * f, colour[1] * f, colour[2] * f];
-      nook.glow.quad(low[i], low[j], mid[j], mid[i], [0, 0, 1, 1], c, [0.25, 0.25, 1, 1]);
-      nook.glow.quad(mid[i], mid[j], tip, tip, [0, 0, 1, 1], c, [1.2, 1.2, 2.2, 2.2]);
+      nook.gem.quad(low[i], low[j], mid[j], mid[i], [0, 0, 1, 1], c, [0.25, 0.25, 1, 1]);
+      nook.gem.quad(mid[i], mid[j], tip, tip, [0, 0, 1, 1], c, [1.2, 1.2, 2.2, 2.2]);
     }
   }
   nook.shine(at.clone().addScaledVector(up, size * 0.6), size * 0.8, colour);
@@ -64,7 +64,7 @@ export function addAncients(scene, tex, forest, quality) {
   const fine = quality.town, nooks = [], details = [];
   /** Build what a nook holds. The walls always stand, for an opening shows them from afar; small things only close by. */
   const finish = (nook, t, materials, shade, far) => {
-    const group = nook.build({ heart: materials.heart, rind: materials.rind, timber: materials.timber }, shade), small = nook.build({ stone: materials.stone, cloth: materials.cloth, brass: materials.brass, glow: materials.glow }, shade);
+    const group = nook.build({ heart: materials.heart, rind: materials.rind, timber: materials.timber }, shade), small = nook.build({ stone: materials.stone, cloth: materials.cloth, brass: materials.brass, glow: materials.glow, gem: materials.gem }, shade);
     scene.add(group, small);
     details.push({ group: small, x: t.x, z: t.z, y: t.level, far });
     nooks.push(nook);
@@ -114,15 +114,21 @@ export function addAncients(scene, tex, forest, quality) {
     if (key === 'well') winding(nook, t, bark, runs[2], lampAt);
     if (key === 'library') { // under the library: a pool that shines, with roots coming down to drink
       const c = vec(t.x, foot, t.z), R = 2.5;
-      nook.glow.lathe([[R - 0.25, foot + 0.18], [0.01, foot + 0.18]].map(([r, h]) => [r, h]), 30, [0.05, 0.3, 0.32], { inside: false });
       nook.glow.at.makeTranslation(c.x, 0, c.z); nook.stone.at.makeTranslation(c.x, 0, c.z);
-      nook.glow.lathe([[R - 0.25, foot + 0.2], [1.2, foot + 0.2], [0.01, foot + 0.2]], 36, [0.07, 0.42, 0.44], { shade: (h, a) => 0.7 + 0.5 * noise(a * 3, 4) });
+      const spring = springWater(R - 0.22); spring.position.set(t.x, foot + 0.2, t.z); scene.add(spring);
       nook.stone.lathe([[R, foot - 0.4], [R - 0.05, foot + 0.24], [R - 0.27, foot + 0.24], [R - 0.3, foot]], 26, [0.1, 0.11, 0.09]); // the stones round it are laid in plants.js
       nook.glow.at.identity(); nook.stone.at.identity();
       addPool(vec(t.x, foot + 1.2, t.z), 0.8);
       nook.shine(c.clone().add(vec(0, 2.2, 0)), 2.2, CYAN, false);
       addSolid(t.x, t.z, R + 0.3, foot - 1, foot + 1);
-      for (let k = 0; k < 11; k++) { const a = k * 2.4, r = 0.4 + (k % 4) * 0.75, long = 2.6 + (k * 7 % 5); nook.rind.pole(Array.from({ length: 7 }, (_, i) => { const h = i / 6; return polar(t, a + h * 0.7, r * (1.6 - 0.8 * h) + 0.15 * Math.sin(h * 9 + k), foot + t.dome - 0.6 - h * (t.dome - 0.9 - (k % 3 ? long * 0.4 : 0.1))); }), Array.from({ length: 7 }, (_, i) => 0.26 - 0.19 * i / 6), 6, WOOD, { grain: 0.32 }); }
+      const hung = quality.town < 1 ? 13 : 22;
+      for (let k = 0; k < hung; k++) { // each winds down from the dome to a fine tip; some hold a drop of light
+        const a = k * 2.4, r = 0.35 + (k % 5) * 0.62, long = 2.6 + (k * 7 % 5), drop = t.dome - 0.9 - (k % 3 ? long * 0.4 : 0.1), wide = 0.13 + (k * 5 % 4) * 0.045, n = 12;
+        const at = h => polar(t, a + h * 0.7, r * (1.6 - 0.8 * h) + (0.1 + 0.12 * h) * Math.sin(h * 9 + k) + 0.05 * Math.sin(h * 21 + k * 2), foot + t.dome - 0.6 - h * drop);
+        nook.rind.pole(Array.from({ length: n + 1 }, (_, i) => at(i / n)), Array.from({ length: n + 1 }, (_, i) => wide * (1.7 - 1.2 * Math.min(1, i / 3)) * (1 - i / n) ** 0.7 + 0.012), 7, WOOD, { grain: 0.32 });
+        for (const h of [0.45, 0.62, 0.78]) { const p = at(h), b = a + k + h * 9; nook.rind.pole([0, 1, 2, 3].map(i => p.clone().add(vec(Math.cos(b) * 0.13 * i, -0.17 * i * i * 0.6, Math.sin(b) * 0.13 * i))), [0.035, 0.025, 0.014, 0.004], 5, WOOD, { grain: 0.32 }); }
+        if (k % 3) { const p = at(1); nook.glow.at.makeTranslation(p.x, p.y - 0.05, p.z); nook.glow.lathe([[0.004, 0.07], [0.022, 0.01], [0.03, -0.03], [0.018, -0.055], [0.002, -0.062]], 8, [0.35, 1, 0.92]); nook.glow.at.identity(); nook.shine(p, 0.4, [0.08, 0.32, 0.3]); }
+      }
       for (let k = 0; k < 9; k++) { const a = k / 9 * TAU + 0.2; if (t.doors.some(o => Math.cos(a - o.a) > 0.9)) continue; const p = polar(t, a, t.room - 0.15, foot - 0.05); k % 2 ? crystals(nook, p, vec(-Math.cos(a), 1.2, -Math.sin(a)).normalize(), 0.9 + (k % 3) * 0.35, CYAN) : [0.9, 0.6, 1.2].forEach((s, i) => mushroom(nook, p.clone().add(vec(-Math.cos(a) * 0.4 * i, 0, -Math.sin(a) * 0.4 * i + 0.3 * (i - 1))), s, GOLD)); addSolid(p.x, p.z, 0.7, foot - 1, foot + 1.5); }
       for (let k = 0; k < 7; k++) { const a = k / 7 * TAU; lampAt(nook.lantern(polar(t, a, 5.6, foot + 8), 0.22, 2.2 + (k % 3) * 0.8, 1.0)); }
     }
