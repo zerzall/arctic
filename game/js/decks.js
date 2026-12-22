@@ -55,7 +55,85 @@ export const layRamp = () => {
 };
 export const rampHeight = t => mix(RAMP.foot, RAMP.tree.y, Math.min(1, Math.max(0, t)));
 
+// Above the four house trees' decks are two more floors. A stair climbs to each through an opening in its outer edge,
+// two sides of the twelve wide; angles count from the first side of the opening above the main deck.
+export const UPPER = { rise: 9, r: 15, cut: 11.75, in: 12.3, out: 14.1, sweep: TAU / 6, steps: 45 };
+const OPENING = { stair: 8, hearth: 2, garden: 6, loft: 4 };
+export const FLOORS = Object.entries(OPENING).flatMap(([name, side]) => [1, 2].map(level => {
+  const tree = TREES[name], cut = (side + (level - 1) * 5) % 12;
+  return { name, tree, level, cut, from: cut * TAU / 12, y: tree.y + UPPER.rise * level, start: side * TAU / 12 };
+}));
+/** Angle past the start of a floor's opening, 0 to a full turn. */
+const past = (f, dx, dz) => ((Math.atan2(dz, dx) - f.from) % TAU + TAU) % TAU;
+/** Height of the stair's treads up to a floor, at an angle past its foot. */
+export const treadHeight = (f, a) => f.y - UPPER.rise + UPPER.rise * Math.min(1, Math.max(0, Math.floor(a / UPPER.sweep * UPPER.steps) + 1) / UPPER.steps);
+
+// Houses one can walk into. a: the angle on the tree; the door looks at the trunk. floor: 0 is the main deck.
+export const HOUSE = { r: 2.9, tall: 1.12, door: 0.62, reach: 15, sill: 0.065 };
+const at = (tree, level, a, name, theme) => {
+  const t = TREES[tree], reach = level ? HOUSE.reach - 0.4 : HOUSE.reach, base = level ? OPENING[tree] * TAU / 12 : 0;
+  return { tree, level, a: a + base, name, theme, reach, x: t.x + Math.cos(a + base) * reach, y: t.y + level * UPPER.rise, z: t.z + Math.sin(a + base) * reach, in: 2.84, out: 3.14, dx: -Math.cos(a + base), dz: -Math.sin(a + base) };
+};
+export const HOUSES = [
+  at('stair', 0, 2.62, 'Dorrin', 'rope'), at('stair', 0, 3.55, 'Sefa', 'letters'),
+  at('hearth', 0, 2.42, 'Maren', 'wool'), at('hearth', 0, 4.42, 'Isa', 'kitchen'),
+  at('garden', 0, 0.15, 'Ilva', 'garden'), at('garden', 0, 1.15, 'Wren', 'music'),
+  at('loft', 0, -0.35, 'Teo', 'stars'), at('loft', 0, 0.6, 'Bram', 'carving'), at('loft', 0, 5.13, 'Osk', 'harbour'),
+  at('stair', 1, 4.35, 'Tea room', 'tea'), at('hearth', 1, 4.35, 'Book nook', 'books'), at('garden', 1, 4.35, 'Looms', 'loom'), at('loft', 1, 4.35, 'Games', 'games'),
+  at('stair', 2, 6.0, 'Map room', 'maps'), at('hearth', 2, 6.0, 'Star loft', 'stars'), at('garden', 2, 6.0, 'Seed store', 'garden'), at('loft', 2, 6.0, 'Treasury', 'treasure'),
+];
+/** The house at a spot, counting its walls; y is where the feet are. */
+export const houseAt = (x, z, y, more = 0) => HOUSES.find(h => y > h.y - 1.2 && y < h.y + 4.6 && Math.hypot(x - h.x, z - h.z) < h.out + more);
+/** Where the doorway is seen from the middle of the house: how far towards the trunk, and how far to the side. */
+const doorway = (h, x, z) => { const ox = x - h.x, oz = z - h.z; return { on: ox * h.dx + oz * h.dz, side: -ox * h.dz + oz * h.dx }; };
+/** Keeps someone of a certain girth out of the walls, on the side they were (`inside`): gives a better spot, or null if this one is fine. */
+export function keepOut(x, z, y, girth, inside) {
+  const h = houseAt(x, z, y, girth);
+  if (!h) return null;
+  const ox = x - h.x, oz = z - h.z, d = Math.hypot(ox, oz) || 1e-3;
+  if (d < h.in - girth) return null;
+  const { on, side } = doorway(h, x, z), half = HOUSE.door;
+  if (on > 0 && Math.abs(side) < half) {
+    const s = Math.max(girth - half, Math.min(half - girth, side)) - side;
+    return Math.abs(s) < 1e-4 ? null : [x - h.dz * s, z + h.dx * s];
+  }
+  const r = inside ? h.in - girth : h.out + girth;
+  return [h.x + ox / d * r, h.z + oz / d * r];
+}
+/** True where a wall or roof would stand in the camera's way, seen from inside or outside. */
+export function walled(x, y, z, inside) {
+  const h = houseAt(x, z, y, 0.15);
+  if (inside) {
+    const near = h === inside, d = near ? Math.hypot(x - h.x, z - h.z) : 9;
+    if (d < h?.in - 0.22) return y > inside.y + 2.62 + (h.in - d) * 0.5;
+    const { on, side } = doorway(inside, x, z);
+    return !(on > 0 && Math.abs(side) < HOUSE.door - 0.12 && y < inside.y + 2);
+  }
+  if (!h) return false;
+  const { on, side } = doorway(h, x, z);
+  return !(on > 0 && Math.abs(side) < HOUSE.door - 0.12 && y < h.y + 2);
+}
+
 const surfaces = [];
+for (const f of FLOORS) {
+  const { x, z } = f.tree, half = TAU / 24;
+  surfaces.push({
+    x, z, r: UPPER.r, at(dx, dz, inset) {
+      const d = Math.hypot(dx, dz), a = past(f, dx, dz);
+      if (d > UPPER.r - 0.5 - inset) return null;
+      if (a < UPPER.sweep) return d * Math.cos(a % (2 * half) - half) < UPPER.cut - inset ? f.y : null;
+      if (d > UPPER.cut - inset && (TAU - a) * d < inset) return null; // the drop where the opening starts
+      return d > UPPER.out - inset && (a - UPPER.sweep) * d < inset ? null : f.y;
+    },
+  });
+  surfaces.push({
+    x, z, r: UPPER.out, at(dx, dz, inset) {
+      const d = Math.hypot(dx, dz), a = past(f, dx, dz);
+      return d > UPPER.in + inset && d < UPPER.out - inset && a < UPPER.sweep + 0.04 ? treadHeight(f, a) : null;
+    },
+  });
+}
+for (const h of HOUSES) surfaces.push({ x: h.x, z: h.z, r: h.in + 0.1, at: () => h.y + HOUSE.sill }); // its walls hold her, not a railing
 for (const t of Object.values(TREES)) {
   surfaces.push({ x: t.x, z: t.z, r: rim(t), at: (dx, dz, inset) => Math.hypot(dx, dz) < rim(t) - 0.5 - inset ? t.y : null });
 }

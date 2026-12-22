@@ -11,8 +11,9 @@ import { addGrass, addPlants, addSpores, eye, feet } from './plants.js';
 import { cullScatter } from './scatter.js';
 import { addWater, pictureMirrors, turnMirrors } from './water.js';
 import { addPlaces, crossesRail, footing, layDeck } from './places.js';
-import { DECK, RAIL, STEP, TREES, deckAt, layRamp } from './decks.js';
-import { addTown } from './town.js';
+import { DECK, RAIL, STEP, TREES, deckAt, houseAt, keepOut, layRamp, walled } from './decks.js';
+import { addTown, setOut } from './town.js';
+import { placeModel, roomLamps, showRooms } from './rooms.js';
 import { FACES, addPeople } from './people.js';
 import { addBirds } from './birds.js';
 import { createHeroine, paleHair } from './heroine.js';
@@ -23,11 +24,14 @@ import { createPost } from './post.js';
 const $ = id => document.getElementById(id);
 const phone = matchMedia('(pointer: coarse)').matches;
 const QUALITY = phone
-  ? { mounds: 800, town: 0.7, people: 7, crowd: 46, cards: 5, sides: 28, giants: 125, shade: 2048, steps: 16, slim: 105, grass: 30000, grassReach: 17, meadow: 14000, meadowReach: 52, plants: 0.5, plantShadows: false, shadow: 1024, spread: 30, samples: 2, ratio: 1.5, lights: 2, spores: 220 }
-  : { mounds: 2500, town: 1, people: 9, crowd: 85, cards: 8, sides: 56, giants: 165, shade: 4096, steps: 28, slim: 190, grass: 84000, grassReach: 27, meadow: 60000, meadowReach: 85, plants: 1, plantShadows: true, shadow: 2048, spread: 36, samples: 4, ratio: 1.75, lights: 4, spores: 500 };
+  ? { mounds: 800, town: 0.7, people: 9, crowd: 46, cards: 5, sides: 28, giants: 125, shade: 2048, steps: 16, slim: 105, grass: 30000, grassReach: 17, meadow: 14000, meadowReach: 52, plants: 0.5, plantShadows: false, shadow: 1024, spread: 30, samples: 2, ratio: 1.5, lights: 2, spores: 220 }
+  : { mounds: 2500, town: 1, people: 12, crowd: 85, cards: 8, sides: 56, giants: 165, shade: 4096, steps: 28, slim: 190, grass: 84000, grassReach: 27, meadow: 60000, meadowReach: 85, plants: 1, plantShadows: true, shadow: 2048, spread: 36, samples: 4, ratio: 1.75, lights: 4, spores: 500 };
 const TEXTURES = ['bark', 'moss', 'litter', 'path', 'cliff', 'timber', 'weave', 'cloth'];
 const MODELS = ['fern_02', 'calathea_orbifolia_01', 'anthurium_botany_01', 'shrub_sorrel_01', 'weed_plant_02', 'shrub_04', 'rock_moss_set_01', 'dead_tree_trunk',
   'wicker_basket_01', 'wooden_crate_02', 'wooden_bucket_02', 'ceramic_vase_01', 'wooden_stool_01', 'round_wooden_table_01'];
+
+const HOUSEHOLD = ['tea_set_01', 'brass_pot_01', 'brass_vase_03', 'jug_01', 'wooden_bowl_02', 'wine_barrel_01', 'wooden_lantern_01', 'Ukulele_01', 'Rockingchair_01', 'painted_wooden_cabinet',
+  'painted_wooden_chair_02', 'spinning_wheel_01', 'treasure_chest', 'chess_set', 'watering_can_metal_01', 'carved_wooden_elephant', 'throw_pillows_01', 'croissant', 'potted_plant_04', 'wooden_axe_02', 'vintage_suitcase']; // these come once the game is open
 
 // -- loading ------------------------------------------------------------------------
 
@@ -56,8 +60,16 @@ function loadAll(onProgress) {
     part = Math.min(9.5, e.loaded / 1.1e6);
     tick(0);
   }).then(g => { part = 0; tick(10); return g; });
+  const thing = name => gltf.loadAsync(`assets/models/${name}.glb`).then(g => {
+    if (name === 'tea_set_01') g.scene.traverse(o => { // it comes in two rows; set it out as for guests
+      if (!o.isMesh) return;
+      const p = o.position, back = p.z < 0, [x, z] = p.x < -0.2 ? [0, 0] : p.x < 0 ? [0.03, -0.21] : p.x < 0.3 ? [-0.23, 0.13] : [0.24, 0.12];
+      p.set(x, p.y + (back ? 0 : 0.014), z);
+    });
+    return g;
+  }).catch(() => null);
   return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), phone ? null : texture('leaves_n'), ...MODELS.map(model)])
-    .then(([heroine]) => ({ heroine, tex, models, body }));
+    .then(([heroine]) => ({ heroine, tex, models, body, thing }));
 }
 const breathe = () => new Promise(r => setTimeout(r, 0)); // let the loading bar draw
 
@@ -74,7 +86,7 @@ async function start() {
     say('The picture stopped. Reload the page to carry on.', true);
   });
 
-  const { heroine, tex, models, body } = await loadAll(p => { $('bar').style.width = `${clamp(p) * 86}%`; });
+  const { heroine, tex, models, body, thing } = await loadAll(p => { $('bar').style.width = `${clamp(p) * 86}%`; });
   const faces = FACES.map(name => [name, body(name)]); // the neighbours are fetched while the valley is made, and join when they come
   const stage = async (label, width) => { $('status').textContent = label; $('bar').style.width = `${width}%`; await breathe(); };
 
@@ -92,6 +104,7 @@ async function start() {
   const forest = addForest(scene, tex, QUALITY);
   await stage('Building the town', 93);
   const town = addTown(scene, tex, models, forest, QUALITY);
+  for (const name of MODELS) for (const [things, where] of placeModel(name, models[name])) where.add(things);
   await stage('Planting', 94);
   const visit = addPlaces(scene, tex, QUALITY);
   addPlants(scene, models, QUALITY);
@@ -155,6 +168,7 @@ async function start() {
   sun.shadow.camera.updateProjectionMatrix();
   bakeShade(renderer, scene, deep, [sun, deep, fill, key], townShade());
   paintLamps(lamps);
+  lamps.push(...roomLamps); // these light only who stands under them
   /** Day (0) or evening (1): colours, lamps and what the water mirrors. */
   function setHour(k) {
     evening = k;
@@ -230,6 +244,7 @@ async function start() {
   function blocked(x, z) {
     const y = player.at.y, here = footing(player.at.x, player.at.z, y), f = footing(x, z, y);
     if (here.deck && y - here.y < 2) { // up in the town, railings on every side
+      if (deckAt(x, z, y + 1.75) > y + STEP) return true; // no room to stand, as under the foot of a stair
       if (deckAt(x, z, y + STEP, RAIL) > here.y - 0.8) return false;
       if (f.deck && room(x, z, y, here.y - 0.8) > room(player.at.x, player.at.z, y, here.y - 0.8)) return false; // stepping in from the side
       return f.deck || Math.abs(f.y - here.y) > STEP; // except where the ramp meets the ground
@@ -278,6 +293,7 @@ async function start() {
     const parts = Math.max(1, Math.ceil(speed * dt / 0.12));
     for (let i = 0; i < parts; i++) {
       step.set(p.v.x, 0, p.v.z).multiplyScalar(dt / parts);
+      const indoors = houseAt(p.at.x, p.at.z, p.at.y, -0.2);
       for (const [dx, dz] of [[step.x, 0], [0, step.z]]) {
         const x = p.at.x + dx, z = p.at.z + dz;
         if (blocked(x, z) || (p.at.y < 9 && footing(p.at.x, p.at.z).wood && crossesRail(p.at.x, p.at.z, x, z))) {
@@ -294,6 +310,8 @@ async function start() {
           p.at.z = s.z + oz / d * r;
         }
       }
+      const free = keepOut(p.at.x, p.at.z, p.at.y, 0.24, indoors);
+      if (free) [p.at.x, p.at.z] = free;
       for (const s of crowd.people) {
         const ox = p.at.x - s.at.x, oz = p.at.z - s.at.z, d = Math.hypot(ox, oz) || 1e-3, r = s.r + 0.24;
         if (d >= r || Math.abs(p.at.y - s.at.y) > 1.5) continue;
@@ -332,6 +350,7 @@ async function start() {
   // -- the camera: behind her as she walks, in front of her for a portrait
   const head = new THREE.Vector3(), target = new THREE.Vector3(), from = new THREE.Vector3(), aim = new THREE.Vector3(), smoothY = { v: player.at.y };
   const pose = { chase: new THREE.Vector3(), chaseAim: new THREE.Vector3(), face: new THREE.Vector3(), faceAim: new THREE.Vector3() };
+  let indoorsy = 0; // a wider look in small rooms
   function film(dt, input) {
     look.yaw -= input.lookX;
     look.pitch = clamp(look.pitch + input.lookY, -0.5, 1.15);
@@ -342,9 +361,11 @@ async function start() {
     target.set(player.at.x, smoothY.v + 1.42, player.at.z);
     const cp = Math.cos(look.pitch), dir = from.set(-Math.sin(look.yaw) * cp, Math.sin(look.pitch), -Math.cos(look.yaw) * cp);
     let reach = look.far * (tall ? 1.12 : 1);
+    const home = houseAt(player.at.x, player.at.z, player.at.y, -0.2);
+    indoorsy += ((home ? 1 : 0) - indoorsy) * (1 - Math.exp(-3 * dt));
     for (let d = 0.6; d < reach; d += 0.18) {
       const x = target.x + dir.x * d, y = target.y + dir.y * d, z = target.z + dir.z * d;
-      if (y < Math.max(footing(x, z, Math.max(y, target.y) - 0.3).y, 0) + 0.22 || underDeck(x, y, z) || solidsNear(x, z, y).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15)) { reach = Math.max(0.55, d - 0.2); break; }
+      if (y < Math.max(footing(x, z, Math.max(y, target.y) - 0.3).y, 0) + 0.22 || underDeck(x, y, z) || walled(x, y, z, home) || solidsNear(x, z, y).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15)) { reach = Math.max(0.55, d - 0.2); break; }
     }
     look.reach += (reach - look.reach) * (1 - Math.exp(-(reach < look.reach ? 18 : 3) * dt));
     pose.chase.copy(target).addScaledVector(dir, look.reach);
@@ -370,7 +391,7 @@ async function start() {
     camera.position.lerpVectors(pose.face, pose.chase, k);
     aim.lerpVectors(pose.faceAim, pose.chaseAim, k);
     camera.position.y = Math.max(camera.position.y, footing(camera.position.x, camera.position.z, camera.position.y - 0.3).y + 0.2, 0.2);
-    camera.fov = mix(wide ? (tall ? 34 : 30) : (tall ? 15 : 13), tall ? 64 : 52, k);  // a long lens up close, as portraits are taken
+    camera.fov = mix(wide ? (tall ? 34 : 30) : (tall ? 15 : 13), (tall ? 64 : 52) + 10 * indoorsy, k);  // a long lens up close, as portraits are taken
     camera.updateProjectionMatrix();
     camera.lookAt(aim);
     if (wide) key.position.copy(camera.position).add(target.set(Math.cos(a) * 0.9, 0.75, -Math.sin(a) * 0.9));
@@ -494,6 +515,7 @@ async function start() {
   let drawn = 0;
   function draw() {
     renderer.info.reset();
+    showRooms(camera.position);
     cullScatter(camera.position, fine ? 1 : 0.75, camera);
     // On a phone the shadows near by are drawn again every other picture: nobody can tell, and it saves a quarter of the work.
     sun.shadow.autoUpdate = !phone;
@@ -531,7 +553,13 @@ async function start() {
   };
   if (hot?.ready) hot.ready(resume); else if (hot?.data) resume(hot.data);
 
-  const met = (async () => { for (const [name, coming] of faces) { const g = await coming; if (g) await crowd.join(name, g, group => post.prepare(group, camera, scene)); } })();
+  const met = (async () => { for (const [name, coming] of faces) { const g = await coming; if (g) await crowd.join(name, g, group => post.prepare(group, camera, scene)); }
+    for (const name of HOUSEHOLD) { // then what they own, a thing at a time
+      const g = await thing(name);
+      if (!g) continue;
+      for (const [things, where] of [...placeModel(name, g), setOut(scene, name, g)].filter(Boolean)) { await post.prepare(things, camera, scene); where.add(things); }
+    }
+  })();
   if (window.starboughTest) await met;
   if (window.starboughTest) window.starboughTest({ THREE, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);

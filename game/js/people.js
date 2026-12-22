@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createHeroine } from './heroine.js';
-import { BRIDGES, READERS, STEP, TERRACE, TREES, WIDER, deckAt, inHall } from './decks.js';
+import { BRIDGES, HOUSES, HOUSE, READERS, STEP, TERRACE, TREES, WIDER, deckAt, inHall } from './decks.js';
 import { Kit } from './kit.js';
 import { drape, trueColour } from './cloth.js';
 import { SUN, patch, time, byHour } from './shading.js';
@@ -24,6 +24,9 @@ const CLOTHES = {
   // The same builds in other clothes, for neighbours farther round the ring.
   wren: wear('#b9c2b4', '#51473c', '#4d5f7a', '#a8573a', '#4b3324', '#d6c08a', '#4a3324', '#1a1410', '#5a3a24'),
   bram: wear('#d6c49a', '#3f433f', '#7d4a5c', '#7d4a5c', '#4a3020', '#cfa75a', '#4f3826', '#1a1410', '#6b4a30'),
+  pela: wear('#d8ccb0', '#4c4a44', '#9a4a2c', '#9a4a2c', '#4a2f1f', '#e2bf74', '#5a3d28', '#1d1612', '#7a5a3a'),
+  corin: wear('#d3c8ac', '#454238', '#4f6350', '#36485a', '#3f2a1c', '#d2b67a', '#453124', '#191411', '#8a7a66'),
+  juno: wear('#d9ceb2', '#4b4338', '#3f5c78', '#8d3f45', '#53351f', '#dcc08a', '#54392a', '#1b1512', '#3a261a'),
   isa: wear('#d9cdb4', '#54483b', '#a8502f', '#3e6f69', '#50321f', '#ead3a0', '#5e4029', '#1c1511', '#3a2a1e'),
 };
 
@@ -131,9 +134,14 @@ function cover(model, kind, colour) {
 function cast() {
   const { pad, garden, loft, stair, hearth } = TREES;
   const fire = polar(hearth, 3.5, 7.3), stool = b => ({ x: fire.x + Math.cos(b) * 1.75, z: fire.z + Math.sin(b) * 1.75 });
-  const table = polar(loft, 2.35, 8.1), seat = b => ({ x: table.x + Math.cos(b) * 1.15, z: table.z + Math.sin(b) * 1.15 });
+  const table = polar(loft, 3.62, 8.1), seat = b => ({ x: table.x + Math.cos(b) * 1.15, z: table.z + Math.sin(b) * 1.15 });
   const at = (tree, spot, face, does) => ({ ...spot, y: tree.y, yaw: typeof face === 'number' ? face : facing(spot, face), does });
   const greet = { x: pad.x - 3.2, z: pad.z - 8.6 };
+  /** A spot in a house: s to the side and o towards the door from its middle, facing another such spot. */
+  const inside = (name, s, o, toS, toO, does, up = 0) => {
+    const h = HOUSES.find(q => q.name === name), spot = (s, o) => ({ x: h.x + h.dx * o + h.dz * s, z: h.z + h.dz * o - h.dx * s }), here = spot(s, o);
+    return { ...here, y: h.y + HOUSE.sill + up, yaw: facing(here, spot(toS, toO)), does };
+  };
   return [
     { name: 'Osk', body: 'osk', ...at(pad, greet, { x: pad.x - 4.6, z: pad.z - 6 }, 'stand'), waves: true, lines: [
       'You put her down on the old stump. Nobody has managed that in nine years.',
@@ -162,6 +170,13 @@ function cast() {
     { name: 'Wren', body: 'sefa', look: 'wren', does: 'walk', path: route(['garden', 5.0], ['loft', 1.9]), lines: [
       'Mind the third board. It complains.',
       'You are the one from the ship. The whole town heard you coming.'] },
+    { name: 'Pela', body: 'maren', look: 'pela', ...inside('Tea room', 0.75, -1.75, 0, 1.5, 'stand'), lines: [
+      'Up two flights, and still you came. Sit. It is the red kettle today.',
+      'Everyone in Highbough has argued in this room, and nobody has stayed angry.',
+      'There is another floor above. The hammocks are free after sundown.'] },
+    { name: 'Juno', body: 'teo', look: 'juno', ...inside('Games', 0.746, -0.49, 0, -0.9, 'sit'), lines: [
+      'You may take the white ones. They always look brave at the start.',
+      'I have been about to win since Tuesday.'] },
     { name: 'Bram', body: 'osk', look: 'bram', ...at(loft, polar(loft, 1.75, 9.35), outward(1.75), 'rail'), lines: [
       'Best view in Highbough. Do not tell the others.',
       'My daughter wants to fly now. That is your fault, I think.'] },
@@ -397,7 +412,7 @@ export function addPeople(scene, tex, quality) {
     if (who.cover) cover(model, who.cover, who.cover === 'scarf' ? [0.34, 0.46, 0.46] : [0.62, 0.59, 0.53]);
     const p = { ...who, puppet, height, i, at: new THREE.Vector3(who.x, who.y, who.z), v: new THREE.Vector3(), yaw: who.yaw || 0, home: who.yaw || 0, r: 0.3,
       line: 0, near: false, hello: 0, talk: 0, beat: i, leg: 1, step: 1, wait: 1 + i, speed: 0, act: { L: [0, 0, 0, 0], R: [0, 0, 0, 0], sit: 0, bow: 0 }, owed: 0, look: [0, 0, 0, 0], words: 0 };
-    if (p.path) { p.at.set(p.path[0].x, 0, p.path[0].z); p.at.y = deckAt(p.at.x, p.at.z); p.yaw = facing(p.path[0], p.path[1]); }
+    if (p.path) { p.at.set(p.path[0].x, 0, p.path[0].z); p.at.y = deckAt(p.at.x, p.at.z, 43); /* a main deck, not a floor above */ p.yaw = facing(p.path[0], p.path[1]); }
     come.push(p);
    });
    for (const p of come) await prepare(p.puppet.group);

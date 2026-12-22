@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, slopeAt, smooth, solidsNear } from './world.js';
-import { TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
+import { HOUSES, TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
 import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, byHour, patch, time } from './shading.js';
 import { barkShade, leafShade } from './light.js';
 import { scatter, scatterTrees } from './scatter.js';
@@ -436,7 +436,7 @@ export function addForest(scene, tex, quality) {
   const plant = (x, z, s) => {
     const kind = Math.floor(rnd() * giants.length);
     placed.push({ x, z, gap: 7.6 * s + 2 });
-    sets.giants[kind].push({ x, y: heightAt(x, z) - 0.5, z, ry: rnd() * TAU, s, sy: s * (0.92 + rnd() * 0.25), colour: tint(), kind });
+    sets.giants[kind].push({ x, y: heightAt(x, z) - 0.5, z, ry: rnd() * TAU + (HOUSES.some(h => Math.hypot(h.x - x, h.z - z) < 24) ? 0.7 : 0), s, sy: s * (0.92 + rnd() * 0.25), colour: tint(), kind });
     addSolid(x, z, 8.2 * s);
   };
   chosen.forEach(([x, z, s]) => plant(x, z, s));
@@ -451,7 +451,9 @@ export function addForest(scene, tex, quality) {
     const x = (rnd() - 0.5) * 366, z = (rnd() - 0.5) * 366, s = 0.5 + rnd() * 0.75;
     if (riverAt(x, z).d < 5.5 || pathAt(x, z) < 2.6 || blocksSky(x, z, 3) || inClearing(x, z, 0) || slopeAt(x, z) > 0.8 || !clearOf(x, z, 1.6) || crowdsTown(x, z, 6)) continue;
     placed.push({ x, z, gap: 1.4 });
-    sets.slim[Math.floor(rnd() * slim.length)].push({ x, y: heightAt(x, z) - 0.15, z, ry: rnd() * TAU, s, tilt: (rnd() - 0.5) * 0.14, colour: tint() });
+    const kind = Math.floor(rnd() * slim.length), tree = { x, y: heightAt(x, z) - 0.15, z, ry: rnd() * TAU, s, tilt: (rnd() - 0.5) * 0.14, colour: tint() };
+    if (HOUSES.some(h => Math.hypot(h.x - x, h.z - z) < 5.5 + s * 5)) continue; // its leaves would grow into a room
+    sets.slim[kind].push(tree);
     addSolid(x, z, s);
   }
 
@@ -467,6 +469,7 @@ export function addForest(scene, tex, quality) {
     scatterTrees(scene, crown(false), crown(true), leaves, sets.slim[i], { near: fineness > 1 ? 90 : 55, shade, reach: 230 });
   });
   homes.forEach((tree, i) => {
+    tree.drapes = tree.drapes.map(d => ({ ...d, long: Math.min(d.long, d.at.y - 68) })).filter(d => d.long > 3); // vines end above the highest roofs
     scatter(scene, tree.trunk, bark, bare(town[i]), { ...dark, cell: 60 });
     scatter(scene, crownOf(tree, Math.ceil(cards * 1.25), 81 + i), leaves, town[i], { ...big, shade, cell: 60 });
   });

@@ -28,6 +28,13 @@ const MODELS = {
   rock_moss_set_01: [0.12, 1024], dead_tree_trunk: [0.05, 1024, 0.05],
   wicker_basket_01: [0.12, 512, 0.05], ceramic_vase_01: [0.25, 512], wooden_bucket_02: [0.4, 512, 0.03],
   wooden_crate_02: [1, 512], wooden_stool_01: [0.3, 512, 0.03], round_wooden_table_01: [0.4, 512, 0.03],
+  // household things, fetched by the game once it is running
+  tea_set_01: [0.08, 512, 0.03], brass_pot_01: [0.4, 256, 0.03], brass_vase_03: [0.5, 256, 0.03],
+  jug_01: [0.3, 256, 0.03], wooden_bowl_02: [0.35, 256, 0.03], wine_barrel_01: [0.22, 512, 0.03], wooden_lantern_01: [0.3, 512, 0.03],
+  Ukulele_01: [0.3, 512, 0.03], Rockingchair_01: [0.3, 512, 0.03], painted_wooden_cabinet: [1, 512],
+  painted_wooden_chair_02: [1, 512], spinning_wheel_01: [0.12, 512, 0.03], treasure_chest: [0.05, 512, 0.05], chess_set: [0.08, 512, 0.03],
+  watering_can_metal_01: [0.25, 256, 0.03], carved_wooden_elephant: [0.6, 256, 0.03], throw_pillows_01: [0.4, 512, 0.03], croissant: [0.6, 256, 0.03],
+  potted_plant_04: [0.3, 512, 0.03], wooden_axe_02: [0.7, 256, 0.03], vintage_suitcase: [0.2, 512, 0.03],
 };
 
 async function fetchCached(url, file) {
