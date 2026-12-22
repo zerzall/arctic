@@ -32,13 +32,13 @@ const MODELS = ['fern_02', 'calathea_orbifolia_01', 'anthurium_botany_01', 'shru
 // -- loading ------------------------------------------------------------------------
 
 function loadAll(onProgress) {
-  const total = (TEXTURES.length * 2 + 1) * 0.35 + MODELS.length * 0.3 + FACES.length + 10;
+  const total = (TEXTURES.length * 2 + 1) * 0.35 + MODELS.length * 0.3 + 10;
   let done = 0, part = 0;
   const tick = weight => { done += weight; onProgress((done + part) / total); };
   const gltf = new GLTFLoader();
   // Plain image loading works in more places than fetching blobs.
   gltf.register(parser => { parser.textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
-  const images = new THREE.TextureLoader(), tex = {}, models = {}, bodies = {};
+  const images = new THREE.TextureLoader(), tex = {}, models = {};
   const texture = async name => {
     const t = await images.loadAsync(`assets/textures/${name}.webp`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -51,16 +51,13 @@ function loadAll(onProgress) {
     models[name] = await gltf.loadAsync(`assets/models/${name}.glb`);
     tick(0.3);
   };
-  const body = async name => {
-    bodies[name] = await gltf.loadAsync(`assets/people/${name}.glb`).catch(() => null); // the valley can do without one neighbour
-    tick(1);
-  };
+  const body = name => gltf.loadAsync(`assets/people/${name}.glb`).catch(() => null); // the valley can do without one neighbour
   const her = gltf.loadAsync('assets/heroine.glb', e => {
     part = Math.min(9.5, e.loaded / 1.1e6);
     tick(0);
   }).then(g => { part = 0; tick(10); return g; });
-  return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), phone ? null : texture('leaves_n'), ...MODELS.map(model), ...FACES.map(body)])
-    .then(([heroine]) => ({ heroine, tex, models, bodies }));
+  return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), phone ? null : texture('leaves_n'), ...MODELS.map(model)])
+    .then(([heroine]) => ({ heroine, tex, models, body }));
 }
 const breathe = () => new Promise(r => setTimeout(r, 0)); // let the loading bar draw
 
@@ -77,7 +74,8 @@ async function start() {
     say('The picture stopped. Reload the page to carry on.', true);
   });
 
-  const { heroine, tex, models, bodies } = await loadAll(p => { $('bar').style.width = `${clamp(p) * 86}%`; });
+  const { heroine, tex, models, body } = await loadAll(p => { $('bar').style.width = `${clamp(p) * 86}%`; });
+  const faces = FACES.map(name => [name, body(name)]); // the neighbours are fetched while the valley is made, and join when they come
   const stage = async (label, width) => { $('status').textContent = label; $('bar').style.width = `${width}%`; await breathe(); };
 
   installHaze();
@@ -168,7 +166,7 @@ async function start() {
   setHour(1);
 
   scene.traverse(o => { if (o.isMesh && !o.renderOrder && o.material.alphaTest > 0 && !o.material.transparent) o.renderOrder = 0.5; }); // leaves after the solid things that hide many of them
-  const crowd = addPeople(scene, tex, bodies, QUALITY), her = createHeroine(heroine);
+  const crowd = addPeople(scene, tex, QUALITY), her = createHeroine(heroine);
   scene.add(her.group);
   her.group.traverse(o => o.layers.set(1));
   for (const l of [sun, deep, fill, key]) l.layers.enable(1);
@@ -517,7 +515,7 @@ async function start() {
 
   await stage('Nearly there', 98);
   advance(0.016);
-  await renderer.compileAsync(scene, camera).catch(() => {});
+  await post.prepare(scene, camera);
   $('bar').style.width = '100%';
   document.body.classList.add('ready');
 
@@ -533,6 +531,8 @@ async function start() {
   };
   if (hot?.ready) hot.ready(resume); else if (hot?.data) resume(hot.data);
 
+  const met = (async () => { for (const [name, coming] of faces) { const g = await coming; if (g) await crowd.join(name, g, group => post.prepare(group, camera, scene)); } })();
+  if (window.starboughTest) await met;
   if (window.starboughTest) window.starboughTest({ THREE, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }

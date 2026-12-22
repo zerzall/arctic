@@ -155,6 +155,14 @@ export function createPost(renderer, { samples, steps, sun }) {
   let nooks = false;
   return {
     fade: finish.uniforms.fade,
+    /** Have the graphics card make its programs ready beforehand, for the very picture they will draw into: otherwise the first steps stutter. */
+    prepare(what, eye, world = null) {
+      const was = renderer.getRenderTarget();
+      renderer.setRenderTarget(frame);
+      const ready = renderer.compileAsync(what, eye, world).catch(() => {});
+      renderer.setRenderTarget(was);
+      return ready;
+    },
     /** Contact shadows: the plainer setting goes without. */
     nooks(on) {
       if (on === nooks) return;

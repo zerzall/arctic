@@ -9,7 +9,7 @@ import { SUN, patch, time, byHour } from './shading.js';
 import { slack } from './light.js';
 import { clamp, mix, noise, smooth } from './world.js';
 
-export const FACES = ['maren', 'osk', 'ilva', 'dorrin', 'sefa', 'teo'];
+export const FACES = ['osk', 'maren', 'dorrin', 'sefa', 'teo', 'ilva']; // in the order one meets them
 const FABRICS = ['shirt', 'trousers', 'tunic', 'cape', 'belt', 'trim', 'boot', 'sole'];
 
 // shirt, trousers, tunic, cape, belt, trim, boot, sole, then hair
@@ -383,21 +383,27 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
 // How each of them walks: how wide the steps are, and how much the hips and arms move.
 const MANNER = { maren: { width: 0.7, hips: 0.9 }, osk: { width: 0.95, hips: 0.55 }, ilva: { width: 0.6 }, dorrin: { width: 1, hips: 0.6, arms: 0.85 }, sefa: { width: 0.7, hips: 0.95 }, teo: { width: 0.9, hips: 0.6, arms: 0.9 } };
 
-export function addPeople(scene, tex, bodies, quality) {
+/** Nobody is there at first; `join` brings in everyone who shares a body, once that has been fetched. */
+export function addPeople(scene, tex, quality) {
   const people = [], v = new THREE.Vector3(), still = new THREE.Vector3();
-  const here = [...cast().slice(0, quality.people), ...readers()].filter(who => bodies[who.body]);
-  const models = here.map(who => SkeletonUtils.clone(bodies[who.body].scene)); // all copied before any is dressed
-  here.forEach((who, i) => {
-    const model = models[i];
+  const all = [...cast().slice(0, quality.people), ...readers()].map((who, i) => ({ ...who, i }));
+  const join = async (name, body, prepare) => {
+   const come = [];
+   const here = all.filter(who => who.body === name), models = here.map(() => SkeletonUtils.clone(body.scene)); // all copied before any is dressed
+   here.forEach((who, k) => {
+    const model = models[k], i = who.i;
     const height = { maren: 1.58, osk: 1.76, ilva: 1.81, dorrin: 1.69, sefa: 1.6, teo: 1.86 }[who.body];
     const puppet = createHeroine({ scene: model }, { dress: (root, sway, stride) => outfit(root, CLOTHES[who.look || who.body], TONE[who.body], tex, CUT[who.body], sway, stride), style: { ...MANNER[who.body], step: who.path ? 0.76 : 1 }, seed: i * 7.3 + 2 });
     if (who.cover) cover(model, who.cover, who.cover === 'scarf' ? [0.34, 0.46, 0.46] : [0.62, 0.59, 0.53]);
-    scene.add(puppet.group);
     const p = { ...who, puppet, height, i, at: new THREE.Vector3(who.x, who.y, who.z), v: new THREE.Vector3(), yaw: who.yaw || 0, home: who.yaw || 0, r: 0.3,
       line: 0, near: false, hello: 0, talk: 0, beat: i, leg: 1, step: 1, wait: 1 + i, speed: 0, act: { L: [0, 0, 0, 0], R: [0, 0, 0, 0], sit: 0, bow: 0 }, owed: 0, look: [0, 0, 0, 0], words: 0 };
     if (p.path) { p.at.set(p.path[0].x, 0, p.path[0].z); p.at.y = deckAt(p.at.x, p.at.z); p.yaw = facing(p.path[0], p.path[1]); }
-    people.push(p);
-  });
+    come.push(p);
+   });
+   for (const p of come) await prepare(p.puppet.group);
+   for (const p of come) { p.puppet.group.position.copy(p.at); scene.add(p.puppet.group); people.push(p); }
+   people.sort((a, b) => a.i - b.i);
+  };
 
   /** Lips that follow the words for as long as the line takes to say, a smile for company, brows that join in. */
   function express(p, dt, talking, attentive) {
@@ -498,5 +504,5 @@ export function addPeople(scene, tex, bodies, quality) {
       } else say(null);
     }
   }
-  return { update, people, speaking: () => speaking };
+  return { update, join, people, speaking: () => speaking };
 }
