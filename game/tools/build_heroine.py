@@ -2,7 +2,8 @@
 """Build the heroine, Tamsin Vale, as a skinned GLB.
 
 Body, face parts, base hair and shoes come from CC0 MakeHuman data. Her face
-shape, colouring, dress, choker, boots and skeleton layout are defined here.
+shape, colouring, clothes and skeleton layout are defined here. `--outfit dress` puts
+her back in the white dress, pearls and boots.
 
     python3 game/tools/build_heroine.py [--cache DIR] [--out game/assets/heroine.glb]
 """
@@ -608,6 +609,218 @@ def loft(hero, name, rings, cloud, cloud_weights, material):
     hero.add(name, points, vertex_normals(points, tris), uv, cloud_weights[nearest(points, cloud)], tris, material)
 
 
+# -- sports clothes ------------------------------------------------------------------
+
+def cut(polygons, data, field):
+    """Trim faces cleanly along field = 0, keeping the positive side. `data` holds one row per vertex."""
+    rows, extra, between, out = list(data), [], {}, []
+    value = list(field)
+
+    def crossing(a, b):
+        key = (min(a, b), max(a, b))
+        if key not in between:
+            t = value[a] / (value[a] - value[b])
+            between[key] = len(rows)
+            rows.append(rows[a] + (rows[b] - rows[a]) * t)
+            value.append(0.0)
+        return between[key]
+
+    for poly in polygons:
+        kept = []
+        for a, b in zip(poly, np.roll(poly, -1)):
+            if value[a] >= 0:
+                kept.append(a)
+            if (value[a] >= 0) != (value[b] >= 0):
+                kept.append(crossing(a, b))
+        if len(kept) > 2:
+            out.append(kept)
+    return out, np.array(rows)
+
+
+def relax(points, quads, rounds, much=0.6):
+    ends = np.stack([quads, np.roll(quads, -1, axis=1)], axis=2).reshape(-1, 2)
+    count = np.bincount(ends.ravel(), minlength=len(points))[:, None]
+    for _ in range(rounds):
+        total = np.zeros_like(points)
+        np.add.at(total, ends[:, 0], points[ends[:, 1]])
+        np.add.at(total, ends[:, 1], points[ends[:, 0]])
+        points = np.where(count > 0, points * (1 - much) + total / np.maximum(count, 1) * much, points)
+    return points
+
+
+def tee_edges(b, joint):
+    """For each point of the body, how far inside the shirt it lies: from its hem and sleeves, and from its neck."""
+    x, y, z = b.pos.T
+    hem = y - (0.792 - 0.012 * np.clip(-z / 0.1, -1, 1))
+    sleeve = np.full(len(y), 1.0)
+    for side in "LR":
+        a, e = joint[f"upperArm.{side}"], joint[f"foreArm.{side}"]
+        long = np.linalg.norm(e - a)
+        arm = (b.share("upperArm", "foreArm", "hand", "finger") > 0.5) & (x * a[0] > 0)
+        sleeve[arm] = (0.6 * long - (b.pos - a) @ (e - a) / long)[arm]
+    # A round neck: everything farther than a hand's breadth from the line up through the throat.
+    base = joint["neck"] + [0, 0.004, 0.004]
+    neck = np.sqrt(x ** 2 + (z - base[2]) ** 2 + np.minimum(y - base[1], 0) ** 2) - 0.079
+    return np.minimum(hem, sleeve), neck
+
+
+def leg_edges(b, joint):
+    """How far inside the leggings: from the ankle, and from the waist."""
+    return b.pos[:, 1] - 0.128, 0.955 - b.pos[:, 1]
+
+
+def sew(hero, name, points, quads, fields, uv, material):
+    """Trim a lifted surface to its edges and add it. The game draws seams and trim from `uv`, which is in metres."""
+    b = hero.body
+    tris = np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]])
+    normals = vertex_normals(points, tris)
+    data = np.hstack([points, normals, uv, b.weights, np.stack(fields, axis=1)])
+    polygons = [list(q) for q in quads]
+    for k in range(len(fields)):
+        polygons, data = cut(polygons, data, data[:, data.shape[1] - len(fields) + k])
+    tris = np.array([(p[0], p[k], p[k + 1]) for p in polygons for k in range(1, len(p) - 1)])
+    used, tris = np.unique(tris, return_inverse=True)
+    data, tris = data[used], tris.reshape(-1, 3)
+    joints = len(b.names)
+    normals = data[:, 3:6] / np.linalg.norm(data[:, 3:6], axis=1, keepdims=True)
+    hero.add(name, data[:, :3], normals, data[:, 6:8], data[:, 8:8 + joints], tris, material)
+
+
+def make_tee(hero, material):
+    """A short-sleeved running shirt that hangs from the chest and shoulders."""
+    b, joint = hero.body, hero.joint
+    edge, neck = tee_edges(b, joint)
+    limb = b.share("upperArm", "foreArm", "hand", "finger")
+    chosen = b.used & (edge > -0.06) & (neck > -0.035) & (b.share("head") < 0.5)
+    quads = b.faces[chosen[b.faces].all(axis=1)]
+    x, y, z = b.pos.T
+
+    # Sleeves and shoulders lie close and open a little towards the cuff.
+    smoothed = relax(b.pos.copy(), quads, 14)
+    lift = ((smoothed - b.pos) * b.normals).sum(axis=1)
+    off = 0.0055 + 0.0085 * smooth(limb, 0.3, 0.9) * smooth(-edge, -0.14, 0.0)
+    points = smoothed + b.normals * (np.maximum(lift, off) - lift)[:, None]
+
+    # Below the arms it falls round the body in one sweep.
+    trunk = b.used & (limb < 0.3) & (b.share("hips", "spine", "chest", "upperChest", "thigh") > 0.6)
+    cloud = b.pos[trunk]
+    columns = 72
+    theta = np.linspace(-np.pi, np.pi, columns, endpoint=False)
+    direction = np.stack([np.sin(theta), np.cos(theta)], axis=1)
+    heights = np.arange(0.745, 1.26, 0.01)
+    reach, middle = np.zeros((len(heights), columns)), np.zeros(len(heights))
+    for i, h in enumerate(heights):
+        flat = cloud[np.abs(cloud[:, 1] - h) < 0.012][:, [0, 2]]
+        middle[i] = (flat[:, 1].min() + flat[:, 1].max()) / 2
+    for _ in range(12):
+        middle[1:-1] = middle[1:-1] * 0.5 + (middle[:-2] + middle[2:]) * 0.25
+    for i, h in enumerate(heights):
+        flat = cloud[np.abs(cloud[:, 1] - h) < 0.012][:, [0, 2]]
+        reach[i] = ray_to_hull(hull(flat), np.array([0, middle[i]]), direction)
+    for c in range(columns):  # it skims the waist rather than following it
+        line = np.array([reach[i, c] for i in range(len(heights))])
+        taut = np.array([max(line[i], max(((line[p] * (q - i) + line[q] * (i - p)) / (q - p))
+                         for p in range(0, i, 3) for q in range(i + 1, len(line), 3))) if 0 < i < len(line) - 1 else line[i]
+                         for i in range(len(line))])
+        reach[:, c] = line + (taut - line) * 0.5
+    for _ in range(14):
+        reach = reach * 0.5 + (np.roll(reach, 1, axis=1) + np.roll(reach, -1, axis=1)) * 0.25
+        reach[1:-1] = reach[1:-1] * 0.5 + (reach[:-2] + reach[2:]) * 0.25
+    reach += (0.009 + 0.004 * smooth(1.12 - heights, 0, 0.3))[:, None]
+    row = np.clip((y - heights[0]) / 0.01, 0, len(heights) - 1.001)
+    i, f = row.astype(int), row % 1
+    mid = middle[i] * (1 - f) + middle[i + 1] * f
+    turn = (np.arctan2(x, z - mid) + np.pi) / (2 * np.pi) * columns
+    c, g = np.floor(turn).astype(int), turn % 1
+    def at(r):
+        return reach[r, c % columns] * (1 - g) + reach[r, (c + 1) % columns] * g
+    far = at(i) * (1 - f) + at(i + 1) * f
+    angle = turn / columns * 2 * np.pi - np.pi
+    hung = np.stack([np.sin(angle) * far, y, mid + np.cos(angle) * far], axis=1)
+    k = (smooth(1.235 - y, 0, 0.07) * (1 - smooth(limb, 0.1, 0.5)))[:, None]
+    points = relax(points * (1 - k) + hung * k, quads, 5, 0.5)
+    near = ((points - b.pos) * b.normals).sum(axis=1)
+    points = points + b.normals * np.clip(0.0035 - near, 0, 0.02)[:, None] * (1 - k)
+    sew(hero, "tee", points, quads, [edge, neck], np.stack([edge, neck], axis=1), material)
+
+
+def make_leggings(hero, material):
+    """Full-length running tights, with a stripe down the outside of each leg."""
+    b, joint = hero.body, hero.joint
+    ankle, waist = leg_edges(b, joint)
+    chosen = b.used & (ankle > -0.06) & (waist > -0.05) & (b.share("hips", "spine", "chest", "thigh", "shin", "foot") > 0.6)
+    quads = b.faces[chosen[b.faces].all(axis=1)]
+    x, y, z = b.pos.T
+    seat = smooth(y, 0.70, 0.78)[:, None]
+    smoothed = relax(b.pos.copy(), quads, 5) * (1 - seat) + relax(b.pos.copy(), quads, 26) * seat
+    lift = ((smoothed - b.pos) * b.normals).sum(axis=1)
+    off = 0.0036 + 0.003 * smooth(0.24 - y, 0, 0.1)
+    points = smoothed + b.normals * (np.maximum(lift, off) - lift)[:, None]
+    line = np.array([joint["foot.L"], joint["shin.L"], joint["thigh.L"], joint["thigh.L"] + [0.02, 0.2, 0]])
+    stripe = z - np.interp(y, line[:, 1], line[:, 2])  # how far in front of the leg's middle; the game keeps the outer side
+    sew(hero, "leggings", points, quads, [ankle, waist], np.stack([ankle, stripe], axis=1), material)
+
+
+def running_shoe(image):
+    """The source photograph of a running shoe, made white with grey-blue shading and no maker's marks."""
+    rgb = np.asarray(image.convert("RGB").resize((1024, 1024), Image.LANCZOS), dtype=np.float32).copy()
+    for u0, v0, u1, v1, du, dv in ((0.40, 0.765, 0.51, 0.85, 0, 0.0), (0.46, 0.38, 0.60, 0.47, 0.0, 0.0)):
+        a, b_, c, d = (int(t * 1024) for t in (u0, v0, u1, v1))
+        patch = rgb[b_:d, a:c]
+        w, h_ = c - a, d - b_
+        tx, ty = np.linspace(0, 1, w)[None, :, None], np.linspace(0, 1, h_)[:, None, None]
+        across = patch[:, :3].mean(axis=1, keepdims=True) * (1 - tx) + patch[:, -3:].mean(axis=1, keepdims=True) * tx
+        down = patch[:3].mean(axis=0, keepdims=True) * (1 - ty) + patch[-3:].mean(axis=0, keepdims=True) * ty
+        rgb[b_:d, a:c] = (across + down) / 2 + np.random.default_rng(3).normal(0, 3, (h_, w, 1))
+    light = rgb.max(axis=-1, keepdims=True) / 255
+    blue = np.clip((rgb[..., 2:] - rgb[..., :1] - 25) / 60, 0, 1)
+    sole = np.zeros((1024, 1024, 1), dtype=np.float32)
+    sole[:300, 230:] = 1
+    white = np.array([232, 232, 230]) * (0.58 + 0.5 * np.clip(light * 1.35, 0, 1) ** 0.7)
+    trim = np.array([92, 112, 138]) * (0.55 + 0.6 * light)
+    out = white * blue + trim * (1 - blue)
+    out = np.where(light < 0.1, np.array([150, 154, 160]), out)
+    out[880:, 770:] = np.array([226, 226, 224]) * (0.86 + 0.16 * light[880:, 770:])  # the sock
+    return Image.fromarray(np.clip(out, 0, 255).astype("u1"))
+
+
+def make_trainers(hero, shoes, texture):
+    """Running shoes and short socks, on a thick pale sole."""
+    b, glb = hero.body, hero.glb
+    quads = np.array([list(f) if len(f) == 4 else [*f, f[-1]] for f in shoes["faces"]], dtype=np.int64)
+    uvs = np.array([list(f) if len(f) == 4 else [*f, f[-1]] for f in shoes["face_uvs"]], dtype=np.int64)
+    keep = shoes["pos"][quads][:, :, 1].max(axis=1) < 0.165
+    pos, faces, face_uvs, coords, (weights,) = catmull_clark(shoes["pos"], quads[keep], uvs[keep], shoes["uvs"], [shoes["weights"]])
+    used = np.unique(faces)
+    pos[:, 1] = np.where(pos[:, 1] < 0.09, np.maximum(pos[:, 1], 0.006), pos[:, 1])
+    tris = np.concatenate([faces[:, [0, 1, 2]], faces[:, [0, 2, 3]]])
+    normals = vertex_normals(pos, tris)
+    vertex, coords, triangles = split_by_uv(faces, face_uvs, coords)
+    pos = pos - normals * (0.007 * smooth(pos[:, 1], 0.112, 0.127))[:, None]  # the sock goes up inside the leggings
+    hero.add("trainers", pos[vertex], normals[vertex], coords, weights[vertex], triangles, texture)
+    foam = glb.material("foam", color=(0.8, 0.8, 0.79, 1), roughness=0.7)
+    grip = glb.material("sole", color=(0.1, 0.13, 0.17, 1), roughness=0.85)
+    columns = 56
+    theta = np.linspace(0, 2 * np.pi, columns, endpoint=False)
+    direction = np.stack([np.sin(theta), np.cos(theta)], axis=1)
+    for side in "LR":
+        mine = used[pos[used, 0] * hero.joint[f"foot.{side}"][0] > 0]
+        cloud, own = pos[mine], weights[mine]
+        shape = hull(cloud[cloud[:, 1] < 0.034][:, [0, 2]])
+        middle = (shape.min(axis=0) + shape.max(axis=0)) / 2
+        reach = ray_to_hull(shape, middle, direction)
+        ahead = direction[:, 1] * reach / reach.max()
+        rings = []
+        for h, wide in ((0.0, 0.0), (0.0, -0.004), (0.003, 0.001), (0.007, 0.002), (0.015, 0.0045), (0.024, 0.003), (0.0275, 0.0005), (0.028, -0.006)):
+            flat = middle + direction * (reach * (0.02 if h == 0 and wide == 0 else 1) + wide)[:, None]
+            heel = 0.35 * smooth(-ahead, 0.0, 0.9)
+            spring = 0.007 * smooth(ahead, 0.72, 1.0) * (1 if h < 0.01 else 0.4)
+            rings.append(np.stack([flat[:, 0], h * (1 + heel) + spring, flat[:, 1]], axis=1))
+        rings = np.array(rings)
+        loft(hero, f"foam.{side}", rings[2:], cloud, own, foam)
+        loft(hero, f"grip.{side}", rings[:4], cloud, own, grip)
+
+
 # -- assembly ----------------------------------------------------------------------
 
 def strand_texture(width=1024, height=1024, strips=8, sheet=False):
@@ -815,15 +1028,16 @@ def add_teeth(hero):
         hero.add_proxy(name, part, hero.glb.material(name, hero.texture(picture, name=name), roughness=0.35))
 
 
-def build(assets, out):
+def build(assets, out, outfit="sport"):
     hero = Heroine(assets)
     b, glb, joint = hero.body, hero.glb, hero.joint
     y = b.pos[:, 1]
 
-    shoes = hero.proxy("proxies/shoes_shoes02.pack")
+    sport = outfit == "sport"
+    shoes = hero.proxy(f"proxies/shoes_shoes0{6 if sport else 2}.pack")
     boot_top = joint["foot.L"][1] + 0.105
 
-    # Skin, leaving out what the dress and boots hide for good.
+    # Skin, leaving out what the clothes hide for good.
     top, hem = dress_profile(joint)
     front = np.cos(np.arctan2(b.pos[:, 0], b.pos[:, 2] - joint["chest"][2]))
     torso = b.share("hips", "spine", "chest", "upperChest", "thigh") > 0.75
@@ -834,6 +1048,12 @@ def build(assets, out):
     ends = np.stack([b.quads_before, np.roll(b.quads_before, -1, axis=1)], axis=2).reshape(-1, 2)
     edges = np.unique(np.sort(ends, axis=1), axis=0)
     covered = np.concatenate([covered, covered[edges].all(axis=1), covered[b.quads_before].all(axis=1)])
+    if sport:
+        edge, collar = tee_edges(b, joint)
+        ankle, waist = leg_edges(b, joint)
+        trunk = b.share("head", "hand", "finger", "foreArm") < 0.5
+        hidden = (trunk & (np.minimum(edge, collar) > 0.05)) | (trunk & (np.minimum(ankle, waist) > 0.02))
+        boot_top = 0.17
     hidden |= covered | ((b.share("shin", "foot", "toe") > 0.5) & (y < boot_top - 0.03))
     keep = np.flatnonzero(~hidden[b.faces].all(axis=1))
     left, right, top_v, bottom_v = FACE_UV
@@ -853,15 +1073,22 @@ def build(assets, out):
         hero.add(name, b.pos[vertex], b.normals[vertex], coords, b.weights[vertex], tris, looks[name],
                  moves={face: m[vertex] for face, m in b.moves.items()} if name != "body" else None)
 
-    # White strappy dress and pearls.
-    white = glb.material("dress", hero.texture(fabric((238, 229, 212)), name="dress"), roughness=0.66, double=True)
-    seam = glb.material("seam", color=(0.8, 0.77, 0.72, 1), roughness=0.6)
-    grid = make_dress(hero, white, seam)
-    make_straps(hero, grid, white)
-    pearl = glb.material("pearl", color=(0.78, 0.66, 0.56, 1), roughness=0.27, metalness=0.2)
-    make_choker(hero, pearl)
+    if sport:
+        make_tee(hero, glb.material("tee", color=(0.74, 0.755, 0.78, 1), roughness=0.8, double=True))
+        make_leggings(hero, glb.material("leggings", color=(0.03, 0.04, 0.062, 1), roughness=0.62, double=True))
+        shoe = glb.material("shoe", hero.texture(running_shoe(hero.source("outfit_shoes06.jpg")), name="shoe"), roughness=0.62, double=True)
+        make_trainers(hero, shoes, shoe)
+        fabric((0, 0, 0)), leather((0, 0, 0))  # draw as many random numbers as the dress does, so her hair falls the same
+    else:
+        # White strappy dress and pearls.
+        white = glb.material("dress", hero.texture(fabric((238, 229, 212)), name="dress"), roughness=0.66, double=True)
+        seam = glb.material("seam", color=(0.8, 0.77, 0.72, 1), roughness=0.6)
+        grid = make_dress(hero, white, seam)
+        make_straps(hero, grid, white)
+        pearl = glb.material("pearl", color=(0.78, 0.66, 0.56, 1), roughness=0.27, metalness=0.2)
+        make_choker(hero, pearl)
 
-    make_boots(hero, shoes, boot_top)
+        make_boots(hero, shoes, boot_top)
 
     # Face.
     eyes = hero.proxy("proxies/eyes_high-poly.pack")
@@ -890,5 +1117,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "starbough")
     parser.add_argument("--out", type=Path, default=GAME / "assets" / "heroine.glb")
+    parser.add_argument("--outfit", choices=("sport", "dress"), default="sport")
     args = parser.parse_args()
-    build(fetch(args.cache), args.out)
+    build(fetch(args.cache), args.out, args.outfit)

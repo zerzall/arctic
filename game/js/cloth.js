@@ -4,9 +4,10 @@ import { NOISE_GLSL } from './shading.js';
 
 /**
  * Give a material folds. `hip` and `hem`: heights between which cloth falls free; `waist`: where it gathers.
+ * `crumple`: how much the legs crease.
  * `deep`: how deep the hanging folds are, in metres. `stride` holds how far apart her thighs are, `sway` how the cloth trails.
  */
-export function drape(shader, { hip, hem, waist, chest, deep, stride, sway, sleeves = false, swing = 0.22 }) {
+export function drape(shader, { hip, hem, waist, chest, deep, stride, sway, sleeves = false, swing = 0.22, crumple = 1 }) {
   Object.assign(shader.uniforms, { uStride: stride, uTrail: sway });
   const f = v => v.toFixed(4);
   const folds = /* glsl */`
@@ -41,7 +42,7 @@ export function drape(shader, { hip, hem, waist, chest, deep, stride, sway, slee
         ${sleeves ? `float arm = smoothstep(.2, .27, abs(p.x)) * smoothstep(${f(hip)}, ${f(hip + 0.06)}, p.y);
         h = mix(h, (1. - abs(vnoise(vec2(abs(p.x) * 23. - p.y * 13., p.z * 9. + p.y * 4.)) * 2. - 1.)) * .0062 + vnoise(vec2(abs(p.x) * 9. - p.y * 5., p.z * 14.)) * .006, arm);
         float leg = smoothstep(${f(hem + 0.02)}, ${f(hem - 0.05)}, p.y);
-        h = mix(h, (1. - abs(vnoise(vec2(p.y * 24. + p.x * 15., p.z * 9.)) * 2. - 1.)) * .0045, leg);` : ''}
+        h = mix(h, (1. - abs(vnoise(vec2(p.y * 24. + p.x * 15., p.z * 9.)) * 2. - 1.)) * ${f(0.0045 * crumple)}, leg);` : ''}
         return h; }`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       float lie = cloth(vCut);

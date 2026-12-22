@@ -19,6 +19,8 @@ export function paleHair(k) {
   sheen.value = 0.5 + 0.5 * k;
 }
 
+// Her running shirt, and how her tights crease at the knee and ankle.
+const TEE = { hip: 0.99, hem: 0.79, waist: 1.0, chest: 1.17, deep: 0.009 }, TIGHTS = { hip: 0.92, hem: 0.7, waist: 1.0, chest: 1.1, deep: 0.001, crumple: 0.3 };
 const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
 
 function dressUp(root, sway, stride) {
@@ -70,6 +72,36 @@ function dressUp(root, sway, stride) {
             float rim = pow(1. - max(dot(normalize(vNormal), toEye), 0.), 2.);
             totalEmissiveRadiance += diffuseColor.rgb * (vec3(.15, .105, .085) + vec3(.2, .085, .05) * rim);`);
       });
+    } else if (m.name === 'tee' || m.name === 'leggings') {
+      const tee = m.name === 'tee';
+      m.envMapIntensity = tee ? 1.2 : 1;
+      if (tee) m.emissive.setRGB(0.02, 0.02, 0.02);
+      patch(m, m.name, shader => {
+        drape(shader, { ...(tee ? TEE : TIGHTS), stride, sway, sleeves: true, swing: tee ? 0.08 : 0 });
+        trueColour(shader, 0.3, '1., 1., .99');
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vEdge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = uv;');
+        // Seams, trim and knit are drawn from how far each spot is from an edge, so they stay crisp at any size.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+            varying vec2 vEdge;
+            float line(float at, float where, float half_){ float w = fwidth(at) + 1e-6; return clamp((half_ - abs(at - where)) / w + .5, 0., 1.) * min(1., half_ * 2. / w); }`)
+          .replace('#include <color_fragment>', tee ? `#include <color_fragment>
+            { float round_ = atan(vCut.x, vCut.z), collar = 1. - smoothstep(-fwidth(vEdge.y), fwidth(vEdge.y), vEdge.y - .017);
+              vec3 navy = vec3(.045, .075, .13);
+              diffuseColor.rgb = mix(diffuseColor.rgb, navy * (.8 + .4 * sin(round_ * 260.) * smoothstep(2., .5, length(vViewPosition))), collar);
+              float stitch = max(line(vEdge.x, .019, .0007), line(vEdge.x, .0225, .0007)) + line(vEdge.y, .0205, .0006);
+              diffuseColor.rgb *= 1. - .32 * min(stitch, 1.);
+              float arm = smoothstep(.17, .19, abs(vCut.x)) * step(1., vCut.y); // a navy band round each sleeve
+              diffuseColor.rgb = mix(diffuseColor.rgb, navy, arm * line(vEdge.x, .036, .0035));
+              float knit = sin(vCut.x * 2600.) * sin(vCut.y * 2600.); diffuseColor.rgb *= 1. + .07 * knit * smoothstep(1.6, .5, length(vViewPosition)); }` : `#include <color_fragment>
+            { float middle = .134 + (vCut.y < .472 ? (.472 - vCut.y) * .067 : (.472 - vCut.y) * .115), outer = step(middle, abs(vCut.x));
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .66, .7), outer * line(vEdge.y, 0., .0042));
+              diffuseColor.rgb *= 1. - .4 * (line(vEdge.x, .016, .0007) + outer * line(abs(vEdge.y), .0085, .0006)); }`)
+          .replace('#include <emissivemap_fragment>', tee ? '' : `
+            { float edge = 1. - max(dot(normalize(vNormal) * faceDirection, normalize(vViewPosition)), 0.); // the soft shine of stretched knit
+              totalEmissiveRadiance += vec3(.016, .02, .028) * edge * edge * 1.6; }`);
+      });
+    } else if (m.name === 'shoe' || m.name === 'foam') {
+      patch(m, m.name, shader => trueColour(shader, 0.4, '1., 1., .99'));
     } else if (m.name === 'dress' || m.name === 'pearl' || m.name === 'seam') {
       m.envMapIntensity = 1.25;
       if (m.name !== 'pearl') {

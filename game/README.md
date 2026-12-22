@@ -36,7 +36,7 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `motion.js`: the legs: real recorded strides, blended by speed, with each foot planted on the ground until it lifts.
   `gait.js` holds the strides (made by `tools/build_gait.py`).
 - `light.js`: the great trees' shade over the whole valley, drawn once, and the gaps in the canopy that let the sun in.
-- `cloth.js`: folds for Tamsin's dress and the townspeople's clothes.
+- `cloth.js`: folds for Tamsin's running clothes and the townspeople's clothes.
 - `shading.js`: the shared sunlight and haze. `post.js`: contact shadows, bloom, sun shafts, colour, portrait lens.
 - `controls.js`, `audio.js`: input, and sound made entirely in code.
 - `main.js`: loading, movement, camera and the frame loop.
@@ -52,7 +52,8 @@ These tools rebuild the files in `assets/`, and `js/gait.js`:
 ## Credits
 
 - Tamsin's base body, eyes, lashes and shoes: [MakeHuman](http://www.makehumancommunity.org/) data, CC0, read from the
-  npm package `ara3d-data`. Her hair, dress, pearls and boots are made here.
+  npm package `ara3d-data`. Her hair, T-shirt, leggings and socks are made here; her
+  trainers are that data's running shoe, repainted. `build_heroine.py --outfit dress` brings back the white dress.
 - The walks and runs: averaged from recordings in the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/),
   created with funding from NSF EIA-0196217 and free to use, in the form fitted by Google DeepMind for `dm_control`.
 - Her face: `tools/face/shape.json` (proportions) and `tools/face/skin.webp` (painted skin) were measured and
