@@ -321,13 +321,13 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
           vec2 along = dFdx(barkUv), down = dFdy(barkUv);
           float closeBy = nearness(7.);
           ${deep ? `{ // Cracks have depth: follow the line of sight down into them.
-            float how = nearness(16.) * smoothstep(.4, .9, dot(normalize(cameraPosition - vAt), facing)); // not along the trunk, where it would smear
+            float how = nearness(16.) * smoothstep(.55, .95, dot(normalize(cameraPosition - vAt), facing)); // not along the trunk, where it would smear
             if (how > 0.) {
               vec3 dx = dFdx(vAt), dy = dFdy(vAt), r1 = cross(dy, facing), r2 = cross(facing, dx), eye = normalize(cameraPosition - vAt);
               float det = dot(dx, r1), lean = max(dot(eye, facing), .3);
               if (abs(det) > 1e-9) {
-                vec2 slide = -vec2(dot((r1 * along.x + r2 * down.x) / det, eye), dot((r1 * along.y + r2 * down.y) / det, eye)) / lean * .055 * how;
-                slide = clamp(slide, vec2(-.035), vec2(.035));
+                vec2 slide = -vec2(dot((r1 * along.x + r2 * down.x) / det, eye), dot((r1 * along.y + r2 * down.y) / det, eye)) / lean * .034 * how;
+                slide *= min(1., .02 / max(length(slide), 1e-6));
                 float layer = 0., sunk = 1. - smoothstep(.02, .3, textureGrad(map, barkUv, along, down).g), last = sunk;
                 for (int i = 0; i < 16; i++) { if (layer >= sunk) break; layer += .0625; barkUv += slide * .0625; last = sunk; sunk = 1. - smoothstep(.02, .3, textureGrad(map, barkUv, along, down).g); }
                 float over = layer - sunk, under = last - (layer - .0625); if (layer > 0.) barkUv -= slide * .0625 * clamp(over / max(over + under, 1e-3), 0., 1.);

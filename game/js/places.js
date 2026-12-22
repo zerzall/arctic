@@ -237,42 +237,37 @@ function addStones(scene, tex) {
 
 // -- her little ship -------------------------------------------------------------------
 
-function hullTexture() {
-  const w = 1024, h = 512, canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const c = canvas.getContext('2d'), rnd = random(88);
+function hullTexture(fine) {
+  const w = 1024, h = 512, k = fine ? 2 : 1, canvas = document.createElement('canvas'); // along the ship from the tail, and round it from the keel
+  canvas.width = w * k;
+  canvas.height = h * k;
+  const c = canvas.getContext('2d'), rnd = random(88), across = [0.14, 0.27, 0.42, 0.58, 0.72, 0.85], round = [0.12, 0.25, 0.38, 0.62, 0.75, 0.88];
+  c.scale(k, k);
   c.fillStyle = '#d9d4c6';
   c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 900; i++) {
-    c.fillStyle = `rgba(${rnd() < 0.5 ? '90,84,70' : '255,252,240'},${rnd() * 0.06})`;
-    c.fillRect(rnd() * w, rnd() * h, 20 + rnd() * 120, 1 + rnd() * 5);
+  const us = [0, ...across, 1], vs = [0, ...round, 1];
+  for (let i = 1; i < us.length; i++) for (let j = 1; j < vs.length; j++) { c.fillStyle = `rgba(${rnd() < 0.5 ? '120,112,96' : '255,250,236'},${rnd() * 0.16})`; c.fillRect(us[i - 1] * w, vs[j - 1] * h, (us[i] - us[i - 1]) * w, (vs[j] - vs[j - 1]) * h); } // no two plates are the same white
+  for (let i = 0; i < 1500; i++) {
+    c.fillStyle = `rgba(${rnd() < 0.5 ? '90,84,70' : '255,252,240'},${rnd() * 0.05})`;
+    c.fillRect(rnd() * w, rnd() * h, 20 + rnd() * 120, 0.5 + rnd() * 3);
   }
-  c.fillStyle = '#2f6d70';
-  c.fillRect(0, h * 0.47, w, h * 0.06);
-  c.fillRect(0, 0, w, h * 0.028);
-  c.fillRect(0, h * 0.972, w, h * 0.028);
-  c.fillStyle = '#d98a3d';
-  c.fillRect(0, h * 0.54, w, h * 0.012);
-  c.strokeStyle = 'rgba(52,50,44,.75)';
-  c.lineWidth = 2;
-  for (const u of [0.14, 0.27, 0.42, 0.58, 0.72, 0.85]) {
-    c.beginPath();
-    c.moveTo(u * w, 0);
-    c.lineTo(u * w, h);
-    c.stroke();
+  const band = (v, size, colour) => { c.fillStyle = colour; c.fillRect(0, v * h, w, size * h); };
+  band(0.47, 0.06, '#2f6d70'); band(0, 0.028, '#2f6d70'); band(0.972, 0.028, '#2f6d70');
+  band(0.54, 0.012, '#d98a3d'); band(0.448, 0.012, '#d98a3d');
+  const line = (x0, y0, x1, y1) => { for (const [d, colour, wide] of [[1.1, 'rgba(255,252,240,.5)', 1], [0, 'rgba(38,36,32,.85)', 1.5]]) { c.strokeStyle = colour; c.lineWidth = wide; c.beginPath(); c.moveTo(x0 + d, y0 + d); c.lineTo(x1 + d, y1 + d); c.stroke(); } };
+  for (const u of across) line(u * w, 0, u * w, h);
+  for (const v of round) line(0.14 * w, v * h, 0.85 * w, v * h);
+  const rivet = (x, y) => { c.fillStyle = 'rgba(46,42,36,.6)'; c.beginPath(); c.ellipse(x, y, 1.5, 1, 0, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,252,240,.7)'; c.beginPath(); c.ellipse(x - 0.4, y - 0.4, 0.7, 0.45, 0, 0, TAU); c.fill(); };
+  for (const v of round) for (let x = 0.15 * w; x < 0.845 * w; x += 11) for (const d of [-5, 5]) rivet(x, v * h + d);
+  for (const u of across) for (let y = 6; y < h; y += 9) for (const d of [-7, 7]) rivet(u * w + d, y);
+  for (let i = 0; i < 90; i++) { // chips and long scratches from other skies
+    const x = rnd() * w, y = rnd() * h; c.strokeStyle = `rgba(70,64,54,${0.1 + rnd() * 0.25})`; c.lineWidth = 0.4 + rnd() * 0.6;
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + 8 + rnd() * 46, y + (rnd() - 0.5) * 3); c.stroke();
   }
-  for (const v of [0.12, 0.25, 0.38, 0.62, 0.75, 0.88]) {
-    c.beginPath();
-    c.moveTo(0.14 * w, v * h);
-    c.lineTo(0.85 * w, v * h);
-    c.stroke();
-  }
-  for (let i = 0; i < 260; i++) {
-    c.fillStyle = 'rgba(40,38,34,.55)';
-    c.beginPath();
-    c.arc((0.14 + Math.floor(rnd() * 40) / 40 * 0.71) * w, (Math.floor(rnd() * 8) / 8 + 0.115) * h, 1.8, 0, TAU);
-    c.fill();
+  for (const [v, sx, sy] of [[0.245, -1, 1], [0.755, 1, -1]]) { // her name, the right way round on either side
+    c.save(); c.translate(0.665 * w, (1 - v) * h - (sy > 0 ? 24 : -24)); c.scale(sx, sy * 0.86);
+    c.font = 'italic 700 25px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#235457'; c.fillText('Swallow', 0, 0);
+    c.fillStyle = '#d98a3d'; c.fillRect(-46, 15, 92, 2.2); c.restore();
   }
   const g = c.createLinearGradient(0, 0, w, 0); // scorched tail, travel-worn nose
   g.addColorStop(0, 'rgba(38,32,28,.85)');
@@ -288,7 +283,63 @@ function hullTexture() {
   return map;
 }
 
-function addShip(scene) {
+// The way in, on the hull's own side: its middle along the ship and up, half its width and height, and how round its corners are.
+const HATCH = { z: 0.35, y: 0.06, w: 0.37, h: 0.6, round: 0.2 };
+const hatchway = inside => shader => {
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHull;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHull = position;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHull;')
+    .replace('#include <map_fragment>', `{ vec2 q = abs(vHull.zy - vec2(${HATCH.z.toFixed(3)}, ${HATCH.y.toFixed(3)})) - vec2(${(HATCH.w - HATCH.round).toFixed(3)}, ${(HATCH.h - HATCH.round).toFixed(3)}); float off = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - ${HATCH.round.toFixed(3)};
+      if (${inside ? 'vHull.x < 0. || off > -.012' : 'vHull.x > 0. && off < 0.'}) discard; }\n#include <map_fragment>`);
+};
+
+/** What one sees through the hatch: a small warm cabin that somebody lives in. Its lamplight is painted on. */
+function cabin(liner, wide) {
+  const parts = [], lampAt = new THREE.Vector3(0, 0.62, 0.3), p = new THREE.Vector3(), n = new THREE.Vector3(), to = new THREE.Vector3();
+  const put = (g, colour, x = 0, y = 0, z = 0, { turn = 0, lit = 0, back = false } = {}) => {
+    g = g.index ? g.toNonIndexed() : g;
+    g.rotateY(turn).translate(x, y, z);
+    const c = [], at = g.attributes.position, nn = g.attributes.normal;
+    for (let i = 0; i < at.count; i++) {
+      p.fromBufferAttribute(at, i); n.fromBufferAttribute(nn, i); if (back) n.negate();
+      to.copy(lampAt).sub(p); const d = to.length(), glow = lit || (0.07 + 0.95 * Math.max(0, 0.2 + 0.8 * n.dot(to.divideScalar(d))) / (0.42 + d * d * 1.25)) * (0.62 + 0.38 * smooth(-0.62, -0.1, p.y));
+      c.push(colour[0] * glow, colour[1] * glow * (lit ? 1 : 0.84), colour[2] * glow * (lit ? 1 : 0.6));
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    for (const k of Object.keys(g.attributes)) if (!['position', 'color'].includes(k)) g.deleteAttribute(k);
+    parts.push(g);
+  };
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d, Math.ceil(w * 5), Math.ceil(h * 5), Math.ceil(d * 5)), WOOD = [0.62, 0.36, 0.19], CREAM = [0.95, 0.86, 0.7], TEAL = [0.12, 0.42, 0.43], RUST = [0.85, 0.36, 0.15];
+  put(liner, CREAM, 0, 0, 0, { back: true });
+  for (let k = 0; k < 26; k++) { // floorboards, as wide as the hull is there
+    const z = -1.6 + k * 0.14, r = wide(z), half = r * 1.05 * Math.sqrt(Math.max(0.02, 1 - (0.62 / (r * 0.8)) ** 2)), tone = 0.8 + (k * 7 % 5) * 0.09;
+    put(new THREE.BoxGeometry(half * 2, 0.04, 0.132, 10, 1, 1), WOOD.map(v => v * tone), 0, -0.6, z);
+  }
+  for (let k = -4; k <= 3; k++) { const z = 0.35 + k * 0.46 + 0.23, r = wide(z) * 0.93; put(new THREE.TorusGeometry(1, 0.02, 5, 26, Math.PI * 1.3).rotateZ(-Math.PI * 0.15).scale(r * 1.12, r * 0.82, 1), WOOD, 0, 0, z); } // ribs
+  put(box(0.5, 0.36, 1.5), WOOD, -0.72, -0.4, 0.35); // a bunk along the far side, with a quilt and pillows
+  put(new THREE.CapsuleGeometry(0.17, 1.2, 4, 12).rotateX(Math.PI / 2).scale(1.5, 0.55, 1), TEAL, -0.7, -0.2, 0.35);
+  for (let k = 0; k < 6; k++) put(new THREE.CylinderGeometry(0.173, 0.173, 0.06, 20).rotateX(Math.PI / 2).scale(1.5, 0.555, 1), k % 2 ? RUST : CREAM, -0.7, -0.2, -0.08 + k * 0.11);
+  const cushion = (x, y, z) => { const g = new THREE.SphereGeometry(1, 20, 14), q = g.attributes.position; for (let i = 0; i < q.count; i++) q.setXYZ(i, ...[q.getX(i), q.getY(i), q.getZ(i)].map((v, k) => Math.sign(v) * Math.abs(v) ** (k ? 0.55 : 1) * [x, y, z][k])); g.computeVertexNormals(); return g; };
+  put(cushion(0.07, 0.15, 0.17).rotateZ(0.3), RUST, -0.82, 0.04, 0.86);
+  put(cushion(0.06, 0.11, 0.13).rotateZ(0.5), CREAM, -0.7, 0.0, 0.74);
+  put(new THREE.TorusGeometry(0.2, 0.035, 8, 24), WOOD, -0.98, 0.24, 0.3, { turn: Math.PI / 2 }); // a round window
+  put(new THREE.CircleGeometry(0.19, 24), [0.42, 0.72, 0.86], -0.99, 0.24, 0.3, { turn: Math.PI / 2, lit: 0.8 });
+  put(box(0.16, 0.025, 0.42), WOOD, -0.86, 0.36, -0.22); // a shelf of books, a pot plant
+  [[0.05, 0.17, RUST], [0.04, 0.2, TEAL], [0.05, 0.15, CREAM], [0.045, 0.18, [0.5, 0.2, 0.3]], [0.04, 0.16, TEAL]].forEach(([d, h, colour], k) => put(box(0.12, h, d), colour, -0.86, 0.375 + h / 2, -0.38 + k * 0.052));
+  put(new THREE.CylinderGeometry(0.045, 0.032, 0.07, 10), RUST, -0.84, 0.41, -0.08);
+  for (let k = 0; k < 9; k++) put(new THREE.SphereGeometry(0.03, 6, 4).scale(0.5, 1.6, 0.5).translate(0, 0.05, 0).rotateZ(0.7).rotateY(k * 0.7), [0.24, 0.5, 0.14], -0.84, 0.45, -0.08);
+  put(box(0.5, 0.5, 0.12), TEAL, -0.1, -0.2, 1.12); // the pilot's chair and her instruments
+  put(box(0.44, 0.1, 0.44), TEAL, -0.1, -0.36, 1.34);
+  put(box(1.2, 0.36, 0.2), [0.2, 0.2, 0.2], 0, -0.18, 1.9);
+  for (let k = 0; k < 14; k++) put(box(0.06, 0.035, 0.01), [[0.3, 1, 0.9], [1, 0.62, 0.2], [1, 0.3, 0.2]][k * 5 % 3], -0.5 + k % 7 * 0.16, -0.1 - Math.floor(k / 7) * 0.09, 1.79, { lit: 1.6 });
+  for (let k = 0; k < 4; k++) put(box(0.012, 0.03, 0.05), [[0.3, 1, 0.9], [1, 0.62, 0.2]][k % 2], -0.93, 0.02, -0.5 + k * 0.09, { lit: 1.6 });
+  put(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 5), WOOD, 0, 0.78, 0.3);
+  put(new THREE.SphereGeometry(0.075, 14, 10).scale(1, 1.2, 1), [1, 0.72, 0.36], 0, 0.62, 0.3, { lit: 2.6 });
+  put(new THREE.CircleGeometry(0.42, 26).rotateX(-Math.PI / 2).scale(1, 1, 1.4), RUST, 0.25, -0.576, 0.35); // a round rug
+  put(new THREE.RingGeometry(0.24, 0.32, 26).rotateX(-Math.PI / 2).scale(1, 1, 1.4), CREAM, 0.25, -0.573, 0.35);
+  return mergeGeometries(parts);
+}
+
+function addShip(scene, fine) {
   const ship = new THREE.Group(), profile = [];
   // A seed on its side: blunt tail, long tapering nose.
   const radius = t => 1.28 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.78)), 0.72) * (1 - 0.18 * t) + 0.02;
@@ -300,7 +351,8 @@ function addShip(scene) {
   const uv = body.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i));
   body.rotateX(Math.PI / 2).scale(1.12, 0.82, 1);
-  const shell = new THREE.MeshStandardMaterial({ map: hullTexture(), roughness: 0.38, metalness: 0.25, side: THREE.DoubleSide });
+  const plates = hullTexture(fine), skin = () => new THREE.MeshStandardMaterial({ map: plates, bumpMap: fine ? plates : null, bumpScale: 1.4, roughness: 0.38, metalness: 0.25, side: THREE.DoubleSide });
+  const cream = new THREE.MeshStandardMaterial({ color: 0xcfc9ba, roughness: 0.4, metalness: 0.25 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x2b2e2f, roughness: 0.45, metalness: 0.7 });
   const accent = new THREE.MeshStandardMaterial({ color: 0x2f6d70, roughness: 0.42, metalness: 0.3 });
   const add = (g, m, x = 0, y = 0, z = 0) => {
@@ -310,7 +362,17 @@ function addShip(scene) {
     ship.add(mesh);
     return mesh;
   };
-  add(body, shell);
+  add(body, patch(skin(), 'hull', hatchway(false)));
+  { // the hatch itself, a piece of the same hull, swung up on its upper edge
+    const top = new THREE.Vector3(1.0, HATCH.y + HATCH.h, HATCH.z), hinge = new THREE.Group(), hatch = add(body, patch(skin(), 'hatch', hatchway(true)), -top.x, -top.y, -top.z);
+    hinge.position.copy(top).add(new THREE.Vector3(0.03, 0.03, 0)); hinge.rotation.z = 1.75; hatch.castShadow = false; hinge.add(hatch); ship.add(hinge);
+    const wide = t => { let best = 0; for (const q of profile) if (Math.abs(q.y - HATCH.z) < 0.09) best = Math.max(best, q.x); return best * 1.12 * Math.sqrt(Math.max(0, 1 - (t / (best * 0.82)) ** 2)); }, rim = [];
+    for (let k = 0; k < 40; k++) { const a = k / 40 * TAU, e = 0.55, x = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** e * HATCH.w, y = Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** e * HATCH.h; rim.push(new THREE.Vector3(wide(y + HATCH.y) + 0.005, y + HATCH.y, x + HATCH.z)); }
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim, true), 80, 0.035, 7, true), accent);
+    for (const s of [-1, 1]) add(tube([new THREE.Vector3(1.12, 0.42, HATCH.z + s * 0.36), new THREE.Vector3(1.42, 0.86, HATCH.z + s * 0.3)], 0.014, 5), dark); // struts that hold it open
+    const inner = new THREE.LatheGeometry(profile, 56).rotateX(Math.PI / 2).scale(1.12 * 0.95, 0.82 * 0.95, 0.97), home = new THREE.Mesh(cabin(inner, z => Math.min(...profile.filter(q => Math.abs(q.y - z) < 0.2).map(q => q.x))), patch(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'cabin', hatchway(false)));
+    ship.add(home);
+  }
   const glass = new THREE.MeshPhysicalMaterial({ color: 0x0c2226, roughness: 0.04, metalness: 0.1, clearcoat: 1, envMapIntensity: 2 });
   add(new THREE.SphereGeometry(1, 40, 24, 0, TAU, 0, Math.PI * 0.5).scale(0.66, 0.56, 1.35), glass, 0, 0.52, 1.0);
   for (const z of [0.35, 1.45]) { // canopy ribs
@@ -327,7 +389,7 @@ function addShip(scene) {
   fin.closePath();
   const blade = new THREE.ExtrudeGeometry(fin, { depth: 0.07, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 3, curveSegments: 18 });
   for (const [roll, size] of [[0.95, 1], [-0.95, 1], [0, 0.72]]) {
-    const m = add(blade.clone().translate(0, 0, -0.035), roll ? accent : shell);
+    const m = add(blade.clone().translate(0, 0, -0.035), roll ? accent : cream);
     m.rotation.set(0, Math.PI / 2, 0);
     m.scale.setScalar(size);
     const holder = new THREE.Group();
@@ -349,9 +411,14 @@ function addShip(scene) {
     add(new THREE.CylinderGeometry(0.13, 0.13, 0.5, 12), accent).position.copy(hip.clone().lerp(foot, 0.32));
     add(new THREE.CylinderGeometry(0.2, 0.3, 0.12, 18), dark).position.copy(foot);
   }
-  for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(0.34, 0.05, 0.62), dark, 1.45 + i * 0.3, -0.62 - i * 0.29, 0.35);
-  for (const z of [0.06, 0.64]) add(tube([new THREE.Vector3(1.2, -0.42, z), new THREE.Vector3(2.55, -1.66, z)], 0.028, 6), dark);
-  add(new THREE.BoxGeometry(0.05, 1.0, 0.72), dark, 1.36, -0.02, 0.35).rotation.z = 0.12;
+  for (let i = 0; i < 4; i++) {
+    add(new THREE.BoxGeometry(0.34, 0.05, 0.66), dark, 1.45 + i * 0.3, -0.62 - i * 0.29, 0.35);
+    add(new THREE.BoxGeometry(0.3, 0.02, 0.6), new THREE.MeshStandardMaterial({ color: 0x8a5a34, roughness: 0.7 }), 1.45 + i * 0.3, -0.585 - i * 0.29, 0.35); // worn wooden treads
+  }
+  for (const z of [0.0, 0.7]) {
+    add(tube([new THREE.Vector3(1.2, -0.42, z), new THREE.Vector3(2.55, -1.66, z)], 0.03, 6), dark);
+    add(tube([new THREE.Vector3(1.24, 0.28, z), new THREE.Vector3(1.5, 0.22, z), new THREE.Vector3(2.45, -0.72, z), new THREE.Vector3(2.52, -1.62, z)], 0.02, 6), accent); // hand rails
+  }
 
   const { x: px, z: pz, y: deckY } = TREES.pad;
   ship.position.set(px, deckY + 1.66, pz);
@@ -411,7 +478,7 @@ FINDS.push({ name: OLD.well.name, near: in3(OLD.well, 17, OLD.well.level + 14, 4
 export function addPlaces(scene, tex, quality) {
   addBridge(scene, tex);
   const stones = addStones(scene, tex);
-  addShip(scene);
+  addShip(scene, quality.plants >= 1);
   const lights = roamingLights(scene, quality.lights);
   const found = new Set();
   return (dt, player, onFind) => {
