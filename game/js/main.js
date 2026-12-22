@@ -379,6 +379,7 @@ async function start() {
   // -- the camera: behind her as she walks, in front of her for a portrait
   const head = new THREE.Vector3(), target = new THREE.Vector3(), from = new THREE.Vector3(), aim = new THREE.Vector3(), smoothY = { v: player.at.y };
   const pose = { chase: new THREE.Vector3(), chaseAim: new THREE.Vector3(), face: new THREE.Vector3(), faceAim: new THREE.Vector3() };
+  let leaning = 0, leanTo = 0, looks = 0; // to the open side, away from trunks and walls
   let indoorsy = 0; // a wider look in small rooms
   function film(dt, input) {
     look.yaw -= input.lookX;
@@ -395,14 +396,19 @@ async function start() {
     if (caged) reach = Math.min(reach, 1.95 / Math.max(cp, 0.5)); // on the lift the eye stays between the roots
     indoorsy += ((home || caged ? 1 : 0) - indoorsy) * (1 - Math.exp(-3 * dt));
     const barks = player.at.y < 60 ? barkNear(player.at.x, player.at.z, reach) : [];
-    for (let d = 0.6; d < reach; d += 0.18) {
-      const x = target.x + dir.x * d, y = target.y + dir.y * d, z = target.z + dir.z * d;
-      if (y < Math.max(footing(x, z, Math.max(y, target.y) - 0.3).y, 0) + 0.22 || underDeck(x, y, z) || walled(x, y, z, home) || inWood(x, y, z) || inRock(x, y, z) || inBark(barks, x, y, z) || boxed(x, y, z) || solidsNear(x, z, y).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15)) { reach = Math.max(0.55, d - 0.2); break; }
-    }
+    const blocked = (x, y, z) => y < Math.max(footing(x, z, Math.max(y, target.y) - 0.3).y, 0) + 0.22 || underDeck(x, y, z) || walled(x, y, z, home) || inWood(x, y, z) || inRock(x, y, z) || inBark(barks, x, y, z) || boxed(x, y, z) || solidsNear(x, z, y).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15);
+    for (let d = 0.6; d < reach; d += 0.18) if (blocked(target.x + dir.x * d, target.y + dir.y * d, target.z + dir.z * d)) { reach = Math.max(0.55, d - 0.2); break; }
     look.reach += (reach - look.reach) * (1 - Math.exp(-(reach < look.reach ? 18 : 3) * dt));
     pose.chase.copy(target).addScaledVector(dir, look.reach);
     aside += ((crowd.speaking() ? (tall ? 0.42 : 0.62) : (tall ? 0.12 : 0.34)) - aside) * (1 - Math.exp(-2.5 * dt)); // step aside for whoever is talking
-    const shoulder = aside;
+    // Give trunks and walls beside her some room: lean to whichever side is open.
+    const rx = -Math.cos(look.yaw), rz = Math.sin(look.yaw), room = side => { let free = 1.8; for (const at of [0.35, 1]) for (let d = 0.2; d < free; d += 0.2) if (blocked(target.x + dir.x * look.reach * at + rx * side * d, target.y + dir.y * look.reach * at, target.z + dir.z * look.reach * at + rz * side * d)) free = d - 0.2; return free; };
+    if (!(++looks % 4)) { // a few times a second is plenty
+      const right = room(1), left = room(-1), way = left < 1.8 && right < 1.8 ? (right - left) / 2 : right < 1.8 ? right - 1.8 : 1.8 - left;
+      leanTo = home || caged ? 0 : clamp(way * (tall ? 0.28 : 0.75), -Math.max(0, left - 0.15) - aside, Math.max(0, right - 0.15 - aside));
+    }
+    leaning += (leanTo - leaning) * (1 - Math.exp(-2.6 * dt));
+    const shoulder = aside + leaning;
     pose.chaseAim.copy(target);
     for (const v of [pose.chase, pose.chaseAim]) v.add(aim.set(-Math.cos(look.yaw) * shoulder, 0, Math.sin(look.yaw) * shoulder));
 
