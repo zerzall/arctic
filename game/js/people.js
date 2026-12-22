@@ -212,11 +212,16 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
     if (kind === 'hair') {
       m.color.copy(colours[8]);
       m.alphaToCoverage = true;
-      m.envMapIntensity = 0.6;
+      m.envMapIntensity = 0.45;
+      m.roughness = 0.78;
       patch(m, 'townhair', shader => {
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
             vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sunward}, 0.)).xyz);
             float rim = pow(1. - abs(dot(normalize(vNormal), toEye)), 2.);
+            // A band of sky across the strands, broken up by them.
+            vec3 up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), nn = normalize(normal), lie = normalize(up - nn * dot(up, nn) + 1e-4);
+            float tilt = dot(lie, normalize(toEye + up)), band = pow(max(1. - tilt * tilt, 0.), 9.), strand = texture2D(map, vMapUv).r;
+            totalEmissiveRadiance += (diffuseColor.rgb * .5 + vec3(.05, .055, .055)) * band * strand * strand * smoothstep(-.2, .6, dot(nn, up));
             totalEmissiveRadiance += (diffuseColor.rgb * 1.3 + .035) * vec3(1.2, .9, .6) * rim * (.15 + .85 * max(dot(-toEye, sunDir), 0.));`);
       });
     } else if (kind === 'brows') m.color.copy(colours[8]).multiplyScalar(0.7);

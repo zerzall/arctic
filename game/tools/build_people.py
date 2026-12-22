@@ -20,6 +20,7 @@ from scipy.sparse.csgraph import connected_components
 import build_heroine as h
 from meshops import hull, nearest, ray_to_hull, split_by_uv, tube, vertex_normals
 from drape_cloth import settle
+from locks import BAND, SIDE, grow
 from mhdata import fetch
 
 OUT = Path(__file__).resolve().parents[1] / "assets" / "people"
@@ -51,17 +52,17 @@ OPEN_BROW = {"expression/units/caucasian/eyebrows-$-inner-up": 1.0, "expression/
 # hem: 0 at the knee, 1 at the ankle, below 0 up the thigh.
 PEOPLE = {
     "maren": dict(shape=frame("female", {"caucasian": 0.4, "african": 0.6}, 0.6, 0.15, tall=-0.15), skin="middleage_african_female",
-                  hair="hair_rehmanpolanski_hair_bun_brown", eyes="brown", hem=0.75, cape=0.16),
+                  hair="hair_rehmanpolanski_hair_bun_brown", locks=dict(way="back", length=0.06, lift=0.002, width=0.011, count=1000), eyes="brown", hem=0.75, cape=0.16),
     "osk": dict(shape=frame("male", {"caucasian": 0.45, "asian": 0.55}, 0.3, 0.12, "max", 0.12, {"head/head-square": 0.4} | OPEN_BROW), skin="middleage_asian_male",
-                hair="hair_short04", eyes="brownlight", iris=(0.72, 0.55, 0.45), hem=-0.35, cape=0, beard=0.42),
+                hair="hair_short04", locks=dict(way="back", length=0.055, lift=0.0035, width=0.01, count=1000), eyes="brownlight", iris=(0.72, 0.55, 0.45), hem=-0.35, cape=0, beard=0.42),
     "ilva": dict(shape=frame("female", {"african": 0.85, "caucasian": 0.15}, 0.12, -0.15, tall=0.2, extra={"head/head-oval": 0.5}), skin="young_african_female",
-                 hair="hair_afro01", eyes="brown", hem=0.05, cape=0.115),
+                 hair="hair_afro01", locks=dict(way="out", count=2600, length=0.021, width=0.013), eyes="brown", hem=0.05, cape=0.115),
     "dorrin": dict(shape=frame("male", {"caucasian": 1.0}, 0.66, 0.45, tall=-0.1, extra={"nose/nose-hump-incr": 0.3}), skin="old_caucasian_male",
-                   hair="hair_short02", eyes="grey", hem=0.1, cape=0.15, beard=0.72, whiskers=(150, 142, 132)),
+                   hair="hair_short02", locks=dict(length=0.042, lift=0.007, width=0.011, count=1000), eyes="grey", hem=0.1, cape=0.15, beard=0.72, whiskers=(150, 142, 132)),
     "sefa": dict(shape=frame("female", {"asian": 0.8, "caucasian": 0.2}, 0.28, 0.1, extra={"head/head-round": 0.4} | OPEN_BROW), skin="middleage_asian_female",
-                 hair="hair_braid01", eyes="brownlight", iris=(0.72, 0.55, 0.45), hem=0.35, cape=0),
+                 hair="hair_braid01", locks=dict(length=0.08, width=0.012, lift=0.0025, count=1000, past=0.12), eyes="brownlight", iris=(0.72, 0.55, 0.45), hem=0.35, cape=0),
     "teo": dict(shape=frame("male", {"african": 0.55, "caucasian": 0.45}, 0.06, -0.25, tall=0.1), skin="young_african_male",
-                hair="hair_short01", eyes="brownlight", hem=-0.5, cape=0.115),
+                hair="hair_short01", locks=dict(length=0.022, width=0.009, lift=0.004, count=1300), eyes="brownlight", hem=-0.5, cape=0.115),
 }
 
 
@@ -418,8 +419,6 @@ def build(assets, name, spec):
     for side in "LR":
         elbow, hand = joint[f"foreArm.{side}"], joint[f"hand.{side}"]
         ring_band(hero, f"cuff.{side}", hand + (elbow - hand) * 0.17, hand - elbow, fine.used & (fine.share("foreArm", "hand") > 0.6) & (fine.pos[:, 0] * hand[0] > 0), 0.034, 0.0075, cloth["trim"])
-    if not spec["cape"]:
-        ring_band(hero, "collar", joint["neck"] + [0, -0.004, -0.002], np.array([0, 1.0, 0.3]), fine.used & (fine.share("neck", "upperChest", "clavicle", "head") > 0.6) & (np.abs(fine.pos[:, 0]) < 0.085), 0.025, 0.0085, cloth["trim"])
     mantle(hero, spec["cape"] or YOKE, cloth["cape" if spec["cape"] else "tunic"], cloth["trim"], bool(spec["cape"]))
     h.make_boots(hero, boots, boot_top)
     hero.body = plain
@@ -438,10 +437,14 @@ def build(assets, name, spec):
         image.thumbnail((256, 256), Image.LANCZOS)
         hero.add_proxy(part, hero.proxy(pack), glb.material(part, hero.texture(image, "PNG", part), alpha="BLEND", roughness=0.9, double=True))
     h.add_teeth(hero)
-    locks = hero.source(f"{spec['hair']}_dye.png").convert("RGBA")
-    locks.thumbnail((768, 768), Image.LANCZOS)
-    hero.add_proxy("hair", hero.proxy(f"proxies/{spec['hair']}.pack"),
-                   glb.material("hair", hero.texture(locks, "PNG", "hair"), alpha="MASK", cutoff=0.35, roughness=0.6, double=True))
+    shell = hero.proxy(f"proxies/{spec['hair']}.pack")
+    centre = np.array([0, joint["head"][1] + 0.08, joint["head"][2] + 0.012])
+    sheet, pos, nrm, tex, own, tris = grow(shell, hero.source(f"{spec['hair']}_dye.png"), np.random.default_rng(len(name) + 11), centre, **spec["locks"])
+    look = glb.material("hair", hero.texture(sheet, "PNG", "hair"), alpha="MASK", cutoff=0.35, roughness=0.6, double=True)
+    flat = np.array([(f[0], f[k], f[k + 1]) for f in shell["faces"] for k in range(1, len(f) - 1)])
+    vertex, coords, under = split_by_uv(shell["faces"], shell["face_uvs"], shell["uvs"])
+    hero.add("hair", np.vstack([shell["pos"][vertex], pos]), np.vstack([vertex_normals(shell["pos"], flat)[vertex], nrm]), np.vstack([coords * [1, SIDE / (SIDE + BAND)], tex]),
+             np.vstack([shell["weights"][vertex], own]), np.vstack([under, tris + len(vertex)]), look)
 
     OUT.mkdir(parents=True, exist_ok=True)
     glb.save(OUT / f"{name}.glb")

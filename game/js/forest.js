@@ -254,19 +254,20 @@ export function barkMaterial(tex, deep = true) {
         .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut; float relief;\n${NOISE_GLSL}\n${CLOSE_GLSL}`)
         .replace('#include <map_fragment>', `
           vec3 facing = normalize(vOut);
-          vec2 barkUv = vMapUv, along = dFdx(vMapUv), down = dFdy(vMapUv);
+          vec2 barkUv = vMapUv + (vec2(vnoise(vMapUv * .7 + 3.), vnoise(vMapUv * .6 + 17.)) - .5) * vec2(.35, .7); // bent a little, so that no two patches line up
+          vec2 along = dFdx(barkUv), down = dFdy(barkUv);
           float closeBy = nearness(7.);
           ${deep ? `{ // Cracks have depth: follow the line of sight down into them.
-            float how = nearness(16.) * smoothstep(.2, .6, dot(normalize(cameraPosition - vAt), facing)); // not along the trunk, where it would smear
+            float how = nearness(16.) * smoothstep(.4, .9, dot(normalize(cameraPosition - vAt), facing)); // not along the trunk, where it would smear
             if (how > 0.) {
               vec3 dx = dFdx(vAt), dy = dFdy(vAt), r1 = cross(dy, facing), r2 = cross(facing, dx), eye = normalize(cameraPosition - vAt);
               float det = dot(dx, r1), lean = max(dot(eye, facing), .3);
               if (abs(det) > 1e-9) {
-                vec2 slide = -vec2(dot((r1 * along.x + r2 * down.x) / det, eye), dot((r1 * along.y + r2 * down.y) / det, eye)) / lean * .075 * how;
-                slide = clamp(slide, vec2(-.06), vec2(.06));
+                vec2 slide = -vec2(dot((r1 * along.x + r2 * down.x) / det, eye), dot((r1 * along.y + r2 * down.y) / det, eye)) / lean * .055 * how;
+                slide = clamp(slide, vec2(-.035), vec2(.035));
                 float layer = 0., sunk = 1. - smoothstep(.02, .3, textureGrad(map, barkUv, along, down).g), last = sunk;
-                for (int i = 0; i < 10; i++) { if (layer >= sunk) break; layer += .1; barkUv += slide * .1; last = sunk; sunk = 1. - smoothstep(.02, .3, textureGrad(map, barkUv, along, down).g); }
-                float over = layer - sunk, under = last - (layer - .1); if (layer > 0.) barkUv -= slide * .1 * clamp(over / max(over + under, 1e-3), 0., 1.);
+                for (int i = 0; i < 16; i++) { if (layer >= sunk) break; layer += .0625; barkUv += slide * .0625; last = sunk; sunk = 1. - smoothstep(.02, .3, textureGrad(map, barkUv, along, down).g); }
+                float over = layer - sunk, under = last - (layer - .0625); if (layer > 0.) barkUv -= slide * .0625 * clamp(over / max(over + under, 1e-3), 0., 1.);
               }
             }
           }` : ''}

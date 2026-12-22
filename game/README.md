@@ -44,7 +44,7 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 These tools rebuild the files in `assets/`, and `js/gait.js`:
 
     python3 tools/build_heroine.py          # needs numpy and Pillow
-    python3 tools/build_people.py           # also needs scipy and bpy, Blender as a Python module, which drapes the clothes
+    python3 tools/build_people.py           # also needs scipy and bpy, Blender as a Python module, which drapes the clothes; locks.py grows the hair
     python3 tools/build_leaves.py           # also needs scipy
     python3 tools/build_sprays.py           # after build_leaves.py; needs bpy and scipy
     python3 tools/build_gait.py             # also needs scipy and h5py; writes js/gait.js, downloads 480 MB of recordings
