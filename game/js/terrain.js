@@ -98,7 +98,7 @@ export function addTerrain(scene, tex) {
         vec3 trail = mix(texture2D(t_path, a).rgb, texture2D(t_path, b * 1.6).rgb, .35) * vec3(1.62,1.54,1.36);
         float wLitter = smoothstep(.36, .72, fbm2(at * .09 + 31.) + (fine - .5) * .34 + (1. - g.b) * .4) * .85;
         float wTrail = smoothstep(.3, .6, g.r + (fine - .5) * .62);
-        float wShore = smoothstep(.35, .8, g.g + (fine - .5) * .3);
+        float wShore = smoothstep(.35, .8, g.g + (fine - .5) * .3 - smoothstep(.5, .68, fbm2(at * .23 + 71.)) * .42 * smoothstep(-.1, .25, vLand.y)); // here and there the moss grows right down to the water
         float wCliff = smoothstep(.22, .4, 1. - up.y + (fine - .5) * .1);
         // Where two grounds meet, the higher bits of one lie on top of the other: no soft smears.
         float highMoss = moss.g * 2.4, highLitter = dot(litter, vec3(.9)), highTrail = dot(trail, vec3(.8));
@@ -108,8 +108,14 @@ export function addTerrain(scene, tex) {
         moss *= closeUp(t_moss, a * 3.7 + .31, closeBy * .75); litter *= closeUp(t_litter, a * 3.3 + .31, closeBy * .6); trail *= closeUp(t_path, a * 3.5 + .31, closeBy * .7);
         vec3 col = mix(moss, litter, wLitter);
         vec3 nor = mix(texture2D(n_moss, a).xyz, texture2D(n_litter, a * 1.2).xyz, wLitter);
-        trail = mix(trail, mix(vec3(dot(trail, vec3(.3, .5, .2))) * vec3(1.02, .98, .9), trail, .42), uDusk); // the red of old leaves fades with the light
-        col = mix(col, trail, max(wTrail, wShore));
+        trail = mix(trail, mix(vec3(dot(trail, vec3(.3, .5, .2))) * vec3(1.02, .98, .9), trail, .42), mix(.4, 1., uDusk)); // the red of old leaves fades with the light
+        col = mix(col, trail, wTrail);
+        // The river's edge: dark silt with rounded stones of many greys in it, and dry leaves washed together along the line of the flood.
+        vec3 silt = vec3(dot(trail, vec3(.3, .5, .2))) * vec3(.74, .72, .6);
+        float stones = vnoise(at * 6.3 + 5.) * .6 + vnoise(at * 13.7 + 2.) * .4, tone = vnoise(at * 2.1 + 17.), bars = vnoise(at * .8 + 33.) * .6 + vnoise(at * 1.9 + 7.) * .4;
+        silt *= mix(.55, 1.5, smoothstep(.42, .66, stones)) * mix(vec3(.78, .84, .86), vec3(1.12, 1.04, .9), tone) * mix(.5, 1.1, smoothstep(.3, .7, bars));
+        silt = mix(silt, litter * .8, smoothstep(.52, .7, vnoise(at * 1.3 + 50.)) * smoothstep(.12, .4, vLand.y) * .7);
+        col = mix(col, silt, wShore * (1. - wTrail * .6));
         nor = mix(nor, texture2D(n_path, a).xyz, max(wTrail, wShore)) * 2. - 1.;
         if (closeBy > 0.) nor.xy += (mix(texture2D(n_moss, a * 3.7 + .31).xy, texture2D(n_path, a * 3.5 + .31).xy, max(max(wTrail, wShore), wLitter)) * 2. - 1.) * closeBy * .7;
         bump = vec3(nor.x, 0., -nor.y) * .9;
@@ -126,6 +132,7 @@ export function addTerrain(scene, tex) {
         damp = clamp(g.g * 1.3 - .15, 0., 1.) * (1. - wCliff * .6);
         col *= mix(1., .5, damp);
         if (vLand.y < 0.) col *= mix(vec3(1.), vec3(.35,.62,.58), clamp(-vLand.y * .9, 0., 1.));
+        col *= 1. - .3 * wShore * smoothstep(.3, .02, vLand.y); // wet at the waterline
         col *= .78 + .44 * broad;
         float tufts = vnoise(at * .9) * .62 + vnoise(at * 2.9 + 11.) * .38; // seen from the town, the moss is not a lawn
         col = mix(col, col * vec3(.5, .6, .46), smoothstep(.46, .72, tufts) * .62 * (1. - max(wTrail, wCliff)));
@@ -139,7 +146,7 @@ export function addTerrain(scene, tex) {
         }
         col *= .48 + .52 * g.b;
         diffuseColor.rgb = col;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.93, .42, damp);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.93, mix(.5, .9, smoothstep(6., 40., length(vViewPosition))), damp);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * bump);');
   });
 

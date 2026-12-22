@@ -14,7 +14,7 @@ export const lampMap = { value: null }, lampPower = { value: 0 };
 /** Where lamps burn by day as well: inside the mosque. The middle of its floor. */
 export const litHall = { value: new THREE.Vector4(0, 1e6, 0, 1) }, hallTurn = { value: 0 }; // w and hallTurn: cosine and sine of the way it faces
 export const wind = { value: new THREE.Vector2(0.8, 0.45) };
-export const HAZE = new THREE.Color(0.21, 0.355, 0.41);
+export const HAZE = new THREE.Color(0.225, 0.35, 0.425);
 export const GLOW = new THREE.Color(1.0, 0.74, 0.46);
 
 export const NOISE_GLSL = /* glsl */`
@@ -49,7 +49,7 @@ vec3 hazeColour(vec3 dir, float dusk){
 float hazeAmount(vec3 from, vec3 to){
   float dist = length(to - from);
   float low = exp(-max((from.y + to.y) * .5 - 1., 0.) * .05);
-  return 1. - exp(-pow(dist * .0046, 1.35) * (.62 + .7 * low));
+  return 1. - exp(-pow(dist * .0041, 1.4) * (.62 + .7 * low));
 }`;
 
 export function installHaze() {
@@ -71,7 +71,7 @@ float indoors(vec3 at){ // eight walls, the drum above them, and the niche at th
   if (high > 7.4) return step(length(d), 4.95);
   return max(step(max(max(a.x, a.y), (a.x + a.y) * .7071), 6.15), step(a.x, 1.) * step(q.y, 0.) * step(a.y, 7.) * step(high, 3.7)); }
 vec3 lampLight(vec3 at, vec3 facing){
-  float power = max(uLampPower, 38. * indoors(at));
+  float inside = indoors(at), power = max(uLampPower, 38. * inside);
   if (power <= 0.) return vec3(0.);
   float layer = at.y < 21. ? 0. : at.y < 48. ? 1. : 2., over = smoothstep(46., 50., at.y);
   vec2 spot = vec2(at.x / 400. + .5, clamp(at.z / 400. + .5, .002, .998));
@@ -80,7 +80,7 @@ vec3 lampLight(vec3 at, vec3 facing){
   if (l.x < .002) return vec3(0.);
   vec3 way = vec3(l.z, l.y, l.w) / l.x - vec3(0., at.y, 0.);
   float much = l.x / (1. + l.x * way.y * way.y);
-  much /= 1. + much * 4.; // many lamps together must not dazzle
+  much *= mix(1.14 / (1. + much * 7.), 1. / (1. + much * 4.), inside); // many lamps together must not dazzle
   #ifdef OWN_LIGHT
   vec3 lamp = vec3(.47, .34, .23) * min(much, .26); // kinder to faces
   #else
