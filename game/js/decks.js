@@ -1,6 +1,7 @@
 // The treetop town as plain numbers: where its decks, bridges and ramp are, and
 // what is underfoot at any height. town.js builds what this file describes.
 import { heightAt, mix } from './world.js';
+import { LIBRARY, OLD, WIND } from './old.js';
 
 const TAU = Math.PI * 2;
 export const WIDER = 5.4;        // everything on the decks was laid out for thinner trunks; this moves it outward
@@ -18,13 +19,14 @@ export const TREES = {
   stair: { x: 10, z: 84, y: 37.4 },
   hearth: { x: 1, z: 130, y: 35.8 },
   mosque: { x: 66, z: 36, y: 41.4, r: 22, stump: true, apart: true }, // north of the ring and above it, on a cut tree of its own
+  library: { x: OLD.library.x, z: OLD.library.z, y: LIBRARY.y, r: 24.1, apart: true, old: true }, // inside the thickest tree of all
 };
 /** How far a tree's deck reaches. */
 export const rim = t => t.r || DECK;
 /** The town's trees: how thick at the foot, how tall, and the trunk's radius at a height. */
 export const TRUNK = { r: 10, height: 380 };
 export const trunkRadius = y => TRUNK.r * (0.34 + 0.66 * Math.pow(1 - Math.min(1, y / TRUNK.height), 1.15)) * 1.06;
-export const BRIDGES = [['pad', 'garden', 1.9], ['garden', 'loft', 2.2], ['loft', 'stair', 3.4], ['stair', 'hearth', 1.9], ['hearth', 'pad', 2.3], ['loft', 'mosque', 1.2]]
+export const BRIDGES = [['pad', 'garden', 1.9], ['garden', 'loft', 2.2], ['loft', 'stair', 3.4], ['stair', 'hearth', 1.9], ['hearth', 'pad', 2.3], ['hearth', 'library', 0.9], ['loft', 'mosque', 1.2]]
   .map(([a, b, sag]) => {
     const p = TREES[a], q = TREES[b], length = Math.hypot(q.x - p.x, q.z - p.z);
     return { a, b, p, q, sag, length, dx: (q.x - p.x) / length, dz: (q.z - p.z) / length, from: rim(p) - 0.5, to: length - rim(q) + 0.5 }; // from and to: where its boards lie, metres from the middle of p
@@ -134,7 +136,7 @@ for (const f of FLOORS) {
   });
 }
 for (const h of HOUSES) surfaces.push({ x: h.x, z: h.z, r: h.in + 0.1, at: () => h.y + HOUSE.sill }); // its walls hold her, not a railing
-for (const t of Object.values(TREES)) {
+for (const t of Object.values(TREES)) if (!t.old) {
   surfaces.push({ x: t.x, z: t.z, r: rim(t), at: (dx, dz, inset) => Math.hypot(dx, dz) < rim(t) - 0.5 - inset ? t.y : null });
 }
 for (const b of BRIDGES) {
@@ -169,6 +171,63 @@ surfaces.push({
   },
 });
 
+// The Great Library: a floor and two galleries joined by stairs, a porch, a balcony, and what lies behind one bookcase.
+{
+  const { x, z } = OLD.library, L = LIBRARY, S = L.stair, Q = L.secret, y = L.y;
+  const spot = (dx, dz) => { const d = Math.hypot(dx, dz), t = L.door - Math.atan2(dz, dx); return [d, Math.atan2(Math.sin(t), Math.cos(t)), dx * Math.cos(L.door) + dz * Math.sin(L.door), dx * Math.sin(L.door) - dz * Math.cos(L.door)]; };
+  const over = (t, from) => ((t - from) % TAU + TAU) % TAU; // how far past an angle
+  surfaces.push({ x, z, r: L.back + 5, at(dx, dz, inset, h) {
+    const [d, t, on, side] = spot(dx, dz);
+    if (d < L.r) {
+      const q = over(t, Q.from);
+      if (d > S.in - 0.15 - inset && q < Q.sweep + Q.end) return null; // the hidden stair
+      if (d > S.in - 0.15 && (TAU - q) * d < inset && !LIBRARY.open) return null;
+      return y;
+    }
+    if (on > 0) return on < 25.2 && Math.abs(side) < (on < 22.8 ? 1.7 : 2.6) - inset ? y : null;
+    return Math.abs(side) < (on > -22.6 ? 1.7 : 6 - inset) && d < L.back - inset ? y : null;
+  } });
+  L.floors.forEach((up, k) => {
+    const wells = L.stairs.filter(s => s[1] === k - 1).map(s => s[0]);
+    if (k) surfaces.push({ x, z, r: L.r, at(dx, dz, inset) {
+      const [d, t] = spot(dx, dz);
+      if (d < L.ring + inset || d > L.r) return null;
+      for (const w of wells) {
+        const a = over(t, w);
+        if (d > S.in - inset && a < S.sweep) return null;
+        if (d > S.in - inset && (TAU - a) * d < inset) return null;
+      }
+      return y + up;
+    } });
+  });
+  for (const [from, k] of L.stairs) surfaces.push({ x, z, r: S.out + 0.4, at(dx, dz, inset) {
+    const [d, t] = spot(dx, dz), a = over(t, from);
+    return d > S.in + inset && d < S.out + 0.35 - inset && a < S.sweep + 0.04 ? y + L.floors[k] + 4.6 * Math.min(1, (Math.floor(a / S.sweep * S.steps) + 1) / S.steps) : null;
+  } });
+  surfaces.push({ x, z, r: L.r, at(dx, dz, inset) { // down behind the bookcase
+    const [d, t] = spot(dx, dz), a = over(t, Q.from), steps = 25, low = y - Q.deep;
+    if (d > S.in + inset * 0.6 && d < S.out + 0.3 - inset && a < Q.sweep + Q.end - inset * 0.5 / d && LIBRARY.open) return Math.max(low, y - Q.deep * (Math.floor(a / Q.sweep * steps) + 1) / steps);
+    const c = Q.from + Q.sweep + Q.end / 2, on = d * Math.cos(t - c), side = Math.abs(d * Math.sin(t - c));
+    return d < Q.room - inset || (on > 0 && on < S.in + 0.4 && side < 0.92 - inset * 0.8) ? low : null;
+  } });
+}
+// The way that winds up inside another tree, to a balcony on its bark.
+{
+  const t = OLD.well, W = WIND, end = W.up / W.turn * TAU, exit = t.doors[2].a;
+  surfaces.push({ x: t.x, z: t.z, r: 19, at(dx, dz, inset, y) {
+    const d = Math.hypot(dx, dz), a = Math.atan2(dz, dx), on = dx * Math.cos(exit) + dz * Math.sin(exit), side = Math.abs(dx * Math.sin(exit) - dz * Math.cos(exit)), top = t.level + W.up;
+    if (top <= y && on > W.in + inset && side < 1.25 - inset * 0.7 && on < 13.5) return top;
+    if (top <= y && on > 11.6 && side < 3.6 - inset && on < 16.4 - inset) return top;
+    if (d < W.in + inset || d > t.room) return null;
+    const turn = ((a - W.from) % TAU + TAU) % TAU;
+    for (let q = turn + TAU * 2; q > -0.01; q -= TAU) {
+      const h = q > end + W.landing - inset / d ? null : t.level - 0.1 + (W.up + 0.1) * Math.min(1, q / end);
+      if (h !== null && h <= y) return h;
+    }
+    return null;
+  } });
+}
+
 /** The highest deck at this spot that is not above `y`; -Infinity if there is none. */
 export function deckAt(x, z, y = Infinity, inset = 0) {
   let best = -Infinity;
@@ -181,7 +240,7 @@ export function deckAt(x, z, y = Infinity, inset = 0) {
   return best;
 }
 
-const every = Object.values(TREES), ring = every.filter(t => !t.apart);
+const every = Object.values(TREES).filter(t => !t.old), ring = every.filter(t => !t.apart);
 function edgeGap(x, z) {
   let best = 1e9, inside = false;
   for (let i = 0; i < ring.length; i++) {

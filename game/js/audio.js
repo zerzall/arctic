@@ -181,6 +181,7 @@ export function createAudio() {
       s.connect(f).connect(g).connect(master);
       s.start(now, rnd() * 2.5, length + 0.02);
     },
+    creak() { if (ctx && !quiet) for (const at of [0, 0.35, 0.8]) creak(ctx.currentTime + at); },
     chime() {
       if (!ctx || quiet) return;
       [74, 78, 81, 86].forEach((n, i) => bell(n, ctx.currentTime + 0.05 + i * 0.16, 0.13));

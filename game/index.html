@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Starbough</title>
-<meta name="claude:search" content="Starbough is a small 3D exploration game that runs in the browser. You walk, run and jump as Tamsin Vale through a 400 by 400 metre alien forest valley of giant lantern trees, and across Highbough, a town of decks, round houses and rope bridges high in the trees, where its people live and talk to you. Six places to find: the treetop town, a glade, a lantern bridge, a waterfall, a ring of stones and an ancient tree. Golden backlit haze, a ringed planet in the sky, touch and keyboard controls. Also: space adventure, open world, science fantasy, three.js.">
+<meta name="claude:search" content="Starbough is a small 3D exploration game that runs in the browser. You walk, run and jump as Tamsin Vale through a 400 by 400 metre alien forest valley of giant lantern trees, and across Highbough, a town of decks, round houses and rope bridges high in the trees, where its people live and talk to you. Sixteen places to find, among them a library inside a giant tree, ancient trunks to walk through, a waterfall, a ring of stones and a hollow of glowing mushrooms. Golden backlit haze, a ringed planet in the sky, touch and keyboard controls. Also: space adventure, open world, science fantasy, three.js.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Forum&display=swap">
 <style>
@@ -81,13 +81,13 @@ body:not(.playing) :is(#tools, #count, #jump, #talk) { visibility: hidden; }
 
 <main id="title">
   <h1>Starbough</h1>
-  <p>Tamsin Vale has landed in Highbough, a town that never touches the ground. Cross its bridges, meet its people, then take the ramp down to the valley. There are seven places to find.</p>
+  <p>Tamsin Vale has landed in Highbough, a town that never touches the ground. Cross its bridges, meet its people, then take the ramp down to the valley. There are sixteen places to find, and some are well hidden.</p>
   <p id="keys"><span class="board">W A S D to walk, Shift to run, Space to jump, drag to look around, F to see her face.</span><span class="fingers">Left thumb walks, and runs when pushed all the way. Right thumb looks around.</span></p>
   <div id="load" role="status"><span id="status">Crossing the haze</span><div><i id="bar"></i></div></div>
   <button id="begin">Begin</button>
 </main>
 
-<div id="count">0 of 7 places found</div>
+<div id="count">0 of 16 places found</div>
 <div id="tools">
   <button id="face" aria-pressed="false" aria-label="See Tamsin up close" title="See Tamsin up close"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/></svg></button>
   <button id="sound" aria-pressed="true" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="on" d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="off" d="m16 9.500 5 5m0-5-5 5"/></svg></button>

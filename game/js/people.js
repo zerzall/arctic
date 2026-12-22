@@ -7,7 +7,8 @@ import { Kit } from './kit.js';
 import { drape, trueColour } from './cloth.js';
 import { SUN, patch, time, byHour } from './shading.js';
 import { slack } from './light.js';
-import { clamp, mix, noise, smooth } from './world.js';
+import { PLACES, clamp, heightAt, mix, noise, smooth } from './world.js';
+import { LIBRARY, OLD } from './old.js';
 
 export const FACES = ['osk', 'maren', 'dorrin', 'sefa', 'teo', 'ilva']; // in the order one meets them
 const FABRICS = ['shirt', 'trousers', 'tunic', 'cape', 'belt', 'trim', 'boot', 'sole'];
@@ -142,6 +143,12 @@ function cast() {
     const h = HOUSES.find(q => q.name === name), spot = (s, o) => ({ x: h.x + h.dx * o + h.dz * s, z: h.z + h.dz * o - h.dx * s }), here = spot(s, o);
     return { ...here, y: h.y + HOUSE.sill + up, yaw: facing(here, spot(toS, toO)), does };
   };
+  /** A spot in the library, in its own measure: z towards the main door. */
+  const among = (x, z, toX, toZ, does) => {
+    const { x: X, z: Z } = OLD.library, turn = Math.PI / 2 - LIBRARY.door, c = Math.cos(turn), s = Math.sin(turn), spot = (x, z) => ({ x: X + x * c + z * s, z: Z - x * s + z * c }), here = spot(x, z);
+    return { ...here, y: LIBRARY.y, yaw: facing(here, spot(toX, toZ)), does };
+  };
+  const wish = { x: PLACES.wishes.x + 2.9, z: PLACES.wishes.z + 1.6 };
   return [
     { name: 'Osk', body: 'osk', ...at(pad, greet, { x: pad.x - 4.6, z: pad.z - 6 }, 'stand'), waves: true, lines: [
       'You put her down on the old stump. Nobody has managed that in nine years.',
@@ -149,6 +156,7 @@ function cast() {
       'I tie down anything that lands here. Mostly it is leaves.'] },
     { name: 'Maren', body: 'maren', ...at(hearth, stool(3.1), fire, 'sit'), lines: [
       'Sit, if you like. The fire has never minded strangers.',
+      'The long bridge from this deck goes into the biggest tree there is. We keep our books in it.',
       'My grandmother hung the first bridge. She was afraid of heights, too.',
       'Go down and see the Elder Tree. It is older than all of us put together.'] },
     { name: 'Ilva', body: 'ilva', ...at(garden, polar(garden, 3.75, 7.95), outward(3.75), 'tend'), lines: [
@@ -162,6 +170,7 @@ function cast() {
     { name: 'Sefa', body: 'sefa', does: 'walk', path: route(['hearth', 5.2], ['stair', 4.6], ['stair', 6.1]), lines: [
       'Keep walking and it stops swaying. That is the whole secret.',
       'I carry messages. Today the message is good morning.',
+      'The old trees down there are hollow. One of them has a stair inside, and it goes a long way up.',
       'There is a ring of stones west of the river. It hums when it rains.'] },
     { name: 'Teo', body: 'teo', ...at(loft, seat(0.4), table, 'sit'), lines: [
       'From up here you can count the storms on Oru. I am at eleven.',
@@ -177,9 +186,21 @@ function cast() {
     { name: 'Juno', body: 'teo', look: 'juno', ...inside('Games', 0.746, -0.49, 0, -0.9, 'sit'), lines: [
       'You may take the white ones. They always look brave at the start.',
       'I have been about to win since Tuesday.'] },
+    { name: 'Halden', body: 'dorrin', look: 'corin', ...among(1.5, 2.1, 1.89, 2.65, 'stand'), lines: [
+      'Welcome to the Great Library. Three floors, and I have read nearly one of them.',
+      'Behind one of these shelves there is a draught. I have looked for it for eleven years.',
+      'Take any book you like. The tree remembers who has it.',
+      'The far door leads to the balcony. The river sounds like pages from there.'] },
+    { name: 'Nell', body: 'ilva', look: 'isa', ...among(6.6, 1.02, 6.6, 0, 'sit'), lines: [
+      'Shh. They are just about to find the island.',
+      'It says there is a tree by the falls that you can climb from the inside.',
+      'This map shows a room under the library. There is no stair on it, though.'] },
     { name: 'Bram', body: 'osk', look: 'bram', ...at(loft, polar(loft, 1.75, 9.35), outward(1.75), 'rail'), lines: [
       'Best view in Highbough. Do not tell the others.',
       'My daughter wants to fly now. That is your fault, I think.'] },
+    { name: 'Lio', body: 'teo', look: 'juno', ...wish, y: heightAt(wish.x, wish.z), yaw: facing(wish, PLACES.wishes), does: 'stand', lines: [
+      'Every light here is something somebody hoped for. You may add one.',
+      'Follow the path north and it takes you right through the giant that fell.'] },
     { name: 'Isa', body: 'ilva', look: 'isa', ...at(hearth, stool(0.5), fire, 'sit'), lines: [
       'We eat when the light goes orange. It is nearly always orange.',
       'Tell us one true thing about where you come from.'] },

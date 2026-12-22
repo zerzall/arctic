@@ -801,7 +801,7 @@ export function addTown(scene, tex, models, forest, quality) {
 
   // Garlands from trunk to railing, and green things trailing from every edge.
   const rnd = random(303);
-  Object.values(TREES).forEach((t, i) => {
+  Object.values(TREES).filter(t => !t.old).forEach((t, i) => {
     const y = yards[[0, 3, 4, 1, 2, 5][i]];
     if (!t.stump) for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.5 + i, up = FLOORS.find(f => f.tree === t); if ((a + 0.62 - up.from + 2 * TAU) % TAU < UPPER.sweep + 0.74) continue; y.garland(onDeck(t, a, 4.1, t.y + 4.4), onDeck(t, a + 0.5, 9.6, t.y + 2.9), 0.55); y.timber.pole([onDeck(t, a + 0.5, 9.75, t.y - 0.1), onDeck(t, a + 0.5, 9.6, t.y + 3)], [0.06, 0.04], 6, POST); }
     for (let k = 0; k < Math.round(34 * fine * (t.apart ? 2.2 : 1)); k++) {

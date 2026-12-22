@@ -98,6 +98,7 @@ export function patch(material, key, edit) {
     shader.uniforms.uDusk = dusk;
     edit(shader);
     if (!shader.fragmentShader.includes('#include <lights_fragment_end>')) return;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = max(gl_FragColor.rgb, vec3(0.)); // edges of triangles can fall below black\n#include <tonemapping_fragment>');
     shader.uniforms.uLampMap = lampMap;
     shader.uniforms.uLampPower = lampPower;
     shader.uniforms.uLitHall = litHall;

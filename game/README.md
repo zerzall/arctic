@@ -2,9 +2,11 @@
 
 A small 3D exploration game that runs in the browser, on desktop and phone. You are
 Tamsin Vale, just landed in Highbough: a town of decks, round houses and rope bridges high
-in the giant trees of a 400 × 400 m valley, under a ringed planet. Nine people live there and
-talk to you. There are seven places to find, two in the trees and five below them. It is evening
-when you arrive; the sun and moon button turns it to day and back.
+in the giant trees of a 400 × 400 m valley, under a ringed planet. People live there and talk
+to you. The town has second and third floors and seventeen furnished houses to walk into. The Great
+Library fills the thickest tree of all: aisles, two galleries, a balcony and a secret. Down in the
+valley, winding paths lead through hollow trees, a fallen giant, a wood of glowing mushrooms and a
+field of paper lanterns. There are sixteen places to find. It is evening when you arrive; the sun and moon button turns it to day and back.
 
 It is an original world with its own name, characters, places, look and music. It is
 separate from the PDF editor in the rest of this repository and shares no code with it.
@@ -32,6 +34,9 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `terrain.js`, `forest.js`, `plants.js`, `water.js`, `places.js`, `sky.js`: what you see.
 - `decks.js`: the town as plain numbers, and what is underfoot at any height. `town.js` builds what it
   describes from planks, poles and cloth, using the shapes in `kit.js`.
+- `rooms.js`: what stands in the seventeen houses; the household models are fetched after the valley has opened.
+- `old.js`: the hollow trees, the fallen giant and the library as plain numbers. `hollows.js`: walls and ways inside them.
+  `ancients.js` and `library.js` build what is inside, with the shapes and baked lamplight in `nook.js`.
 - `people.js`: the townspeople, their clothes, routes, poses and lines. `birds.js`: the flocks.
 - `heroine.js`: her body, arms, jump, idle, blink and hair, worked out from how she moves. The townspeople move by the same code.
 - `motion.js`: the legs: real recorded strides, blended by speed, with each foot planted on the ground until it lifts.
@@ -63,6 +68,6 @@ These tools rebuild the files in `assets/`, and `js/gait.js`:
 - Her face: `tools/face/shape.json` (proportions) and `tools/face/skin.webp` (painted skin) were measured and
   painted from the owner's AI-made reference pictures. The pictures themselves are not in this repository.
 - The townspeople's bodies, faces, hair and eyes: the same MakeHuman data, CC0. Their clothes are made here.
-- Ground, bark, wood, woven and rock textures, leaves, plants, rocks, logs, crates, baskets, jars and stools: [Poly Haven](https://polyhaven.com/), CC0.
+- Ground, bark, wood, woven and rock textures, leaves, plants, rocks, logs, crates, baskets, jars, stools, furniture and household things: [Poly Haven](https://polyhaven.com/), CC0.
 - [three.js](https://threejs.org/), MIT.
 - Forum and Alegreya Sans, SIL Open Font License, from Google Fonts.

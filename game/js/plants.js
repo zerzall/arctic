@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, PLACES, SIZE, addSolid, fbm, heightAt, noise, pathAt, random, riverAt, slopeAt, solidsNear } from './world.js';
+import { OLD } from './old.js';
 import { CLOSE_GLSL, NOISE_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 import { fields, scatter } from './scatter.js';
@@ -241,6 +242,8 @@ export function addPlants(scene, models, quality) {
     const a = rnd() * Math.PI + Math.PI, d = 11 + rnd() * 6;
     rock(PLACES.falls.x + Math.cos(a) * d * 1.1, PLACES.falls.z + Math.sin(a) * d + 2, 1.2 + rnd() * 2.6, 0.3);
   }
+  // Stones laid round the pools: the one of the wishes, and those inside the old trees.
+  for (const [q, r, n] of [[PLACES.wishes, 1.62, 15], [OLD.library, 2.5, 22], [OLD.well, 1.62, 15]]) for (let i = 0; i < n; i++) { const a = (i + 0.3 * noise(i, r)) / n * Math.PI * 2; rock(q.x + Math.cos(a) * r, q.z + Math.sin(a) * r, 0.84 + 0.3 * noise(i * 2.7, 3), 0.1); }
   const stone = rocks[0].material;
   const rockMaterial = mossy(new THREE.MeshStandardMaterial({ map: stone.map, normalMap: stone.normalMap, roughness: 0.85, color: 0xc9d2cf }));
   rocks.forEach((r, i) => scatter(scene, r.geometry, rockMaterial, sets[i], { far: 120, cast: true }));

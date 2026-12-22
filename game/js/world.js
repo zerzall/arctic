@@ -1,6 +1,8 @@
 // The lie of the land: one 400 x 400 m valley, described by plain functions.
 // Everything else (mesh, plants, water, footsteps) reads heights from here.
 
+import { LOG, OLD, hollowGap } from './old.js';
+
 export const SIZE = 400;
 export const HALF = SIZE / 2;
 export const WATER = 0; // the river's surface
@@ -11,6 +13,8 @@ export const PLACES = {
   stones: { x: -98, z: -48, r: 18, name: 'The Listening Stones' },
   falls: { x: 36, z: -122, r: 24, name: 'Silverveil Falls' },
   elder: { x: 104, z: 18, r: 22, name: 'The Elder Tree' },
+  gloam: { x: 88, z: -104, r: 12, name: 'Gloamcap Hollow', later: true },
+  wishes: { x: -92, z: 38, r: 13, name: 'The Field of Wishes', later: true },
 };
 
 // -- repeatable randomness ----------------------------------------------------
@@ -96,7 +100,12 @@ export const PATHS = [
   curve([[28, 48], [43, 36], [54, 8], [58, -44], [60, -88], [52, -113]]),
   curve([[54, 8], [70, 15], [83, 16]]),
   curve([[36.5, 93], [31, 90.5], [26.6, 88.4], [25.6, 90.4]]), // to the foot of the town's ramp
+  // Ways for those who like to wander: east through the winding tree, west along the fallen one, and under the library.
+  curve([[57.2, -32], [68, -30.4], [79, -37], [88, -50], [102, -50], [114.6, -55], [120, -72], [110.4, -84.8], [101, -98], [88, -104], [73, -98], [58, -100]]),
+  curve([[-98, -48], [-114, -42], [-125, -26], [-126, -3], [-124, 16], [-110, 31], [-92, 38], [-77, 25], [-68, 6], [-48, 0], [-33, -4]]),
+  curve([[31, 90.5], [29, 98.5], [21, 106.5], [9, 109], [-7.3, 108.5], [-32, 95.3], [-41, 68.8], [-35, 55], [-21, 50], [-6, 60], [10, 62], [21, 57], [27, 49]]),
 ];
+const FIRST = 4; // so many paths were there when the trees were planted
 
 function toCurve(line, x, z) {
   let best = 1e9, dx = 0, dz = 0;
@@ -126,6 +135,7 @@ export function riverAt(x, z) {
   return best;
 }
 export const pathDistance = (x, z) => Math.min(...PATHS.map(p => toCurve(p, x, z).d));
+const older = (x, z) => Math.min(...PATHS.slice(0, FIRST).map(p => toCurve(p, x, z).d));
 
 const near = (place, x, z) => Math.hypot(x - place.x, z - place.z);
 
@@ -138,6 +148,11 @@ function shape(x, z, river, path) {
   h = mix(h, 2.7 + (h - 3) * 0.08, 1 - smooth(12, 30, near(PLACES.landing, x, z)));
   h = mix(h, 3.6 + (h - 3) * 0.2, 1 - smooth(10, 28, near(PLACES.elder, x, z)));
   h = mix(h, 3 + (h - 3) * 0.1, 1 - smooth(6, 16, Math.hypot(x - 25.5, z - 92))); // where the town's ramp comes down
+  h = mix(h, 2.6 + (h - 3) * 0.12, 1 - smooth(9, 24, near(PLACES.gloam, x, z)));
+  h = mix(h, 3 + (h - 3) * 0.12, 1 - smooth(9, 26, near(PLACES.wishes, x, z)));
+  for (const t of Object.values(OLD)) h = mix(h, t.level, 1 - smooth(t.r * 1.25, t.r * 2.1, near(t, x, z))); // the old trees have trodden their own ground level
+  { const c = Math.cos(LOG.a), s = Math.sin(LOG.a), on = Math.abs((x - LOG.x) * c + (z - LOG.z) * s), side = Math.abs((z - LOG.z) * c - (x - LOG.x) * s);
+    h = mix(h, LOG.level, (1 - smooth(LOG.half, LOG.half + 9, on)) * (1 - smooth(4, 11, side))); }
   h -= (1 - smooth(0.4, 2.2, path)) * 0.12;
 
   // Valley walls close the edges; the falls spill over the northern one.
@@ -176,6 +191,7 @@ export const CELLS = 400;
 const N = CELLS + 1;
 export const heights = new Float32Array(N * N);
 const path = new Float32Array(N * N);
+const trails = new Float32Array(N * N);
 const flow = new Float32Array(N * N * 2);
 
 export function buildLand() {
@@ -183,7 +199,8 @@ export function buildLand() {
     for (let i = 0; i < N; i++) {
       const x = i - HALF, z = j - HALF, k = j * N + i;
       const river = riverAt(x, z);
-      path[k] = pathDistance(x, z);
+      path[k] = Math.max(0, Math.min(pathDistance(x, z), hollowGap(x, z)));
+      trails[k] = older(x, z);
       heights[k] = shape(x, z, river, path[k]);
       const calm = river.d > 6 ? Math.exp(-(river.d - 6) / 6) : 1;
       flow[k * 2] = river.dx * calm;
@@ -200,6 +217,8 @@ function sample(grid, x, z) {
 
 export const heightAt = (x, z) => sample(heights, x, z);
 export const pathAt = (x, z) => sample(path, x, z);
+/** As pathAt, but only the first paths, by which the great trees were set out. */
+export const trailAt = (x, z) => sample(trails, x, z);
 export const flowGrid = flow;
 export function slopeAt(x, z) {
   return Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2;

@@ -1,0 +1,162 @@
+// The insides of the old trees: hollow rooms, passages through the wood, and materials that carry their own
+// lamplight. Light from every lamp is worked out once, corner by corner, and kept in the shapes.
+import * as THREE from 'three';
+import { mix, noise, random, smooth } from './world.js';
+import { byHour, dusk, time } from './shading.js';
+import { cutting, glowTexture } from './forest.js';
+import { Kit, vec } from './kit.js';
+
+const TAU = Math.PI * 2;
+export const GOLD = [1, 0.62, 0.3], CYAN = [0.25, 0.95, 0.9], VIOLET = [0.62, 0.42, 1];
+
+/** Lamplight baked into the corners, and a share of the light from outside. */
+export function ownMaterial(material, key, cuts) {
+  const cut = cuts && cutting(cuts);
+  material.onBeforeCompile = shader => {
+    shader.uniforms.uTime = time;
+    shader.uniforms.uDusk = dusk;
+    if (cut) Object.assign(shader.uniforms, cut.uniforms);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lit; varying vec4 vLit; varying vec3 vSpot;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit; vSpot = position;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vLit; varying vec3 vSpot; uniform float uTime, uDusk;\n${cut ? cut.glsl : ''}`)
+      .replace('#include <map_fragment>', `${cut ? 'if (cutAway(vSpot)) discard;' : ''}\n#include <map_fragment>${key === 'cloth' ? '\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.4,.4,.2))) * 1.5;' : ''}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.indirectDiffuse *= vLit.a * mix(vec3(1.), vec3(.85, .8, .8), uDusk);
+        reflectedLight.indirectSpecular *= vLit.a * ${key === 'brass' ? '1.6' : '.5'};
+        reflectedLight.directDiffuse *= smoothstep(.3, .8, vLit.a); reflectedLight.directSpecular *= smoothstep(.3, .8, vLit.a);
+        reflectedLight.directDiffuse += vLit.rgb * (1. + .04 * sin(uTime * 6.1 + vSpot.x) * sin(uTime * 2.7 + vSpot.z)) * mix(1.05, 1.2, uDusk) * material.diffuseColor;
+        reflectedLight.directSpecular += vLit.rgb * material.specularColor * ${key === 'brass' ? '.75' : '.12'};`);
+  };
+  material.customProgramCacheKey = () => `own-${key}-${cuts ? cuts.length : 0}`;
+  return material;
+}
+
+/** Materials for such a place; `cuts` are openings that the bark-like walls leave out. */
+export function nookMaterials(tex, cuts) {
+  const S = o => new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, ...o });
+  return {
+    heart: ownMaterial(S({ map: tex.bark, normalMap: tex.bark_n, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.9 }), 'heart', cuts),
+    rind: ownMaterial(S({ map: tex.bark, normalMap: tex.bark_n, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.9 }), 'rind'),
+    timber: ownMaterial(S({ map: tex.timber, normalMap: tex.timber_n, roughness: 0.72 }), 'timber'),
+    cloth: ownMaterial(S({ map: tex.cloth, normalMap: tex.cloth_n, roughness: 0.95 }), 'cloth'),
+    stone: ownMaterial(S({ roughness: 0.7 }), 'stone'),
+    brass: ownMaterial(S({ roughness: 0.3, metalness: 0.8 }), 'brass'),
+    glow: glowing(),
+  };
+}
+let lamplike;
+const glowing = () => lamplike ||= (() => { const m = new THREE.MeshBasicMaterial({ vertexColors: true }); byHour(k => m.color.setScalar(1.5 + 0.6 * k)); return m; })();
+
+const halos = [];
+/** Soft light round every lamp of these places, all in one draw. */
+export function addHalos(scene) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(halos.flatMap(h => h[0].toArray()), 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(halos.flatMap(h => h[1]), 3));
+  const m = new THREE.PointsMaterial({ map: glowTexture(), vertexColors: true, size: 2.3, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  byHour(k => { m.color.setScalar(0.34 + 0.16 * k); });
+  scene.add(new THREE.Points(g, m));
+}
+
+export class Nook {
+  constructor(seed, fine = 1) {
+    this.rnd = random(seed);
+    this.fine = fine;
+    this.lamps = [];
+    this.sets = {};
+    for (const k of ['heart', 'rind', 'timber', 'cloth', 'stone', 'brass', 'glow', 'books', 'art']) this[k] = new Kit(seed);
+  }
+  place(m) { for (const k of ['heart', 'rind', 'timber', 'cloth', 'stone', 'brass', 'glow', 'books', 'art']) this[k].at.copy(m); }
+  tone(c, spread = 0.18) { const k = 1 - spread / 2 + this.rnd() * spread; return [c[0] * k, c[1] * k, c[2] * k]; }
+  /** Something that shines, at a spot in the place's own measure. */
+  shine(at, power = 1, colour = GOLD, halo = true) {
+    const p = this.timber.world(at);
+    this.lamps.push([p, power, colour]);
+    if (halo) halos.push([p, colour]);
+    return p;
+  }
+  /** A paper lantern hanging from `at`. */
+  lantern(at, size = 0.2, drop = 0.5, power = 1, colour = GOLD) {
+    const y = at.y - drop - size * 1.4, spot = new THREE.Matrix4().makeTranslation(at.x, y, at.z), was = this.glow.at.clone();
+    this.timber.pole([at, vec(at.x, y + size * 1.35, at.z)], 0.011, 4, [0.6, 0.45, 0.3]);
+    for (const k of ['glow', 'timber']) this[k].at.multiply(spot);
+    this.glow.lathe([[0.42, -1.2], [0.86, -0.75], [1, 0], [0.86, 0.75], [0.42, 1.2]].map(([r, h]) => [r * size, h * size]), 10, [colour[0], colour[1] * 0.92, colour[2] * 0.85], { shade: h => 1 - 0.3 * Math.abs(h / size) });
+    for (const h of [-1.2, 1.2]) this.timber.lathe([[0.3 * size, h * size - 0.02], [0.47 * size, h * size - 0.02], [0.47 * size, h * size + 0.03], [0.1 * size, h * size + 0.05]], 10, [0.5, 0.36, 0.26]);
+    for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; this.timber.pole([-1.2, -0.7, 0, 0.7, 1.2].map(h => vec(Math.sin(a) * size * (1.03 - 0.4 * (h / 1.2) ** 2 * 1.4), h * size, Math.cos(a) * size * (1.03 - 0.4 * (h / 1.2) ** 2 * 1.4))), 0.009, 4, [0.55, 0.4, 0.28]); }
+    for (const k of ['glow', 'timber']) this[k].at.copy(was);
+    return this.shine(vec(at.x, y, at.z), power, colour);
+  }
+  /** One geometry with the lamplight worked in. shade(p, n): how much light from outside reaches a spot. */
+  bake(kit, shade) {
+    const g = kit.geometry(), P = kit.position, N = kit.normal, n = P.length / 3, lit = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
+      let r = 0, gr = 0, b = 0;
+      for (const [p, power, c] of this.lamps) {
+        const dx = p.x - x, dy = p.y - y, dz = p.z - z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > 196) continue;
+        const d = Math.sqrt(d2), facing = Math.abs((dx * nx + dy * ny + dz * nz) / (d + 0.05)), edge = 1 - d2 / 196, k = power * edge * edge * (facing * 0.75 + 0.25) * 3.4 / (d2 + 1.1);
+        r += k * c[0]; gr += k * c[1]; b += k * c[2];
+      }
+      const most = Math.max(r, gr, b, 1e-6), soft = most / (1 + most * 0.42) / most;
+      lit.set([r * soft, gr * soft, b * soft, shade(x, y, z, ny)], i * 4);
+    }
+    g.setAttribute('lit', new THREE.BufferAttribute(lit, 4));
+    return g;
+  }
+  /** Everything as meshes in a group. */
+  build(materials, shade, group = new THREE.Group()) {
+    for (const [k, material] of Object.entries(materials)) {
+      if (!this[k]?.count) continue;
+      const mesh = new THREE.Mesh(k === 'glow' ? this[k].geometry() : this.bake(this[k], shade), material);
+      mesh.receiveShadow = false;
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+    }
+    return group;
+  }
+}
+
+/** The outline of an opening from its left foot over the crown to the right: [across, up]. */
+export function arch(o, n = 14, grow = 0) {
+  const out = [], half = o.half + grow, over = o.tall - o.spring + grow;
+  if (o.pane) out.push([-half * 0.02, 0]);
+  out.push([-half, -0.35]);
+  for (const k of [0.33, 0.7]) out.push([-half, o.spring * k]);
+  for (let i = 0; i <= n; i++) { const a = Math.PI * (1 - i / n); out.push([Math.cos(a) * half, o.spring + Math.sin(a) * over]); }
+  for (const k of [0.7, 0.33]) out.push([half, o.spring * k]);
+  out.push([half, -0.35]);
+  return o.pane ? out.slice(1).map(([s, h]) => [s, Math.max(0, h)]) : out;
+}
+
+/** A way through the wood from the room at `from` metres out to the bark, with a swollen lip where the tree has healed. */
+export function passage(nook, t, o, from, { warm = [1.15, 0.86, 0.62], rough = 1, lip = 0.3, bark, sill = false } = {}) {
+  const dx = Math.cos(o.a), dz = Math.sin(o.a), foot = t.level + o.up, line = arch(o), put = (on, s, h) => vec(t.x + dx * on - dz * s, foot + h, t.z + dz * on + dx * s);
+  const outer = (s, h, more = 0) => { let on = t.skin(o.a, foot + h); for (let i = 0; i < 4; i++) { const p = put(on, s, h); on = Math.sqrt(Math.max(1, t.skin(Math.atan2(p.z - t.z, p.x - t.x), p.y) ** 2 - s * s)); } return on + more; };
+  const outs = line.map(([s, h]) => outer(s, h, 0.06)), ins = line.map(([s]) => Math.sqrt(from * from - s * s)), long = Math.max(...outs) - from, rows = Math.max(3, Math.round(long / 0.8)), n = line.length - 1;
+  nook.heart.shift += 0.4;
+  const base = nook.rind.count;
+  nook.rind.sheet((u, v) => {
+    const f = u * n, i = Math.min(n - 1, Math.floor(f)), k = f - i, s = mix(line[i][0], line[i + 1][0], k), h = mix(line[i][1], line[i + 1][1], k), on = mix(mix(ins[i], ins[i + 1], k), mix(outs[i], outs[i + 1], k), v);
+    const swell = rough * Math.sin(v * Math.PI) ** 0.5 * (0.1 + 0.42 * noise(on * 0.8 + o.a * 9, (u * 7 + 3))) * (h > 0.2 ? 1 : 0), l = Math.hypot(s, h - o.spring * 0.6) || 1;
+    return put(on, s * (1 + swell * 0.55 / l), h + swell * (h > o.spring ? 0.5 : 0) * 0.6);
+  }, n * 2, rows, warm, { tile: 3.1 });
+  if (sill) nook.timber.quad(put(from - 0.1, -o.half, 0), put(from - 0.1, o.half, 0), put(outer(0, 0, -0.1), o.half, 0), put(outer(0, 0, -0.1), -o.half, 0), [0, 0, o.half * 2, long], [1.1, 0.88, 0.66]);
+  // The lips: outside thick and uneven, inside a rounded edge.
+  if (bark) {
+    const wide = arch(o, 18, lip * 0.35), pts = wide.map(([s, h]) => put(outer(s, h, 0.02), s, h)), size = wide.map(([, h], i) => lip * (0.8 + 0.5 * noise(i * 0.7 + o.a * 5, 3) + (o.pane ? 0 : 0.7 * smooth(1.2, -0.3, h))));
+    if (o.pane) bark.pole(pts, size, 7, [1, 1, 1], { closed: true, grain: 0.32 }); else bark.pole(pts, size, 9, [1, 1, 1], { grain: 0.32 });
+  }
+  const inside = arch(o, 14, 0.04).map(([s, h]) => put(Math.sqrt(from * from - s * s) - 0.02, s, h));
+  nook.rind.pole(inside, o.pane ? 0.1 : 0.17, 6, warm.map(c => c * 1.15), { grain: 0.32 });
+  return { put, outer, long, base };
+}
+
+/** The room itself: a wall that rises to a dome, never nearer the middle than `r`. */
+export function hollow(nook, t, r, low, dome, { warm = [1.05, 0.78, 0.56], sides = 40, rows = 14, rough = 0.09, straight = 0.62 } = {}) {
+  nook.heart.sheet((u, v) => {
+    const a = -u * TAU, h = v * 1.0, up = low + (dome - low) * (h < 0.75 ? h / 0.75 * 0.86 : 0.86 + 0.14 * Math.sin((h - 0.75) / 0.25 * Math.PI / 2)), k = (up - low) / (dome - low), in1 = k < straight ? 1 : Math.sqrt(Math.max(0, 1 - ((k - straight) / (1 - straight)) ** 2));
+    const q = r * in1 * (1.02 + rough * noise(Math.cos(a) * 3 + t.seed, Math.sin(a) * 3 + up * 0.32) + rough * 0.7 * noise(Math.cos(a) * 8, Math.sin(a) * 8 + up * 0.15));
+    return vec(t.x + Math.cos(a) * q, up, t.z + Math.sin(a) * q);
+  }, sides, rows, warm, { uv: [Math.round(r * TAU / 3.4) * 3.4 / 3.4, (dome - low) / 3.4], tile: 1 });
+}

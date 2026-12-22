@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLACES, addSolid, fbm, heightAt, mix, noise, pathAt, random, riverAt, smooth } from './world.js';
 import { NOISE_GLSL, SUN, dusk, patch, time } from './shading.js';
 import { lamps } from './forest.js';
+import { LIBRARY, LOG, OLD } from './old.js';
 import { DECK, STEP, TREES, deckAt } from './decks.js';
 
 const TAU = Math.PI * 2;
@@ -395,6 +396,12 @@ function roamingLights(scene, count) {
 const FINDS = Object.values(PLACES).map(p => ({ name: p.name, near: at => at.y < 14 && Math.hypot(at.x - p.x, at.z - p.z) < p.r }));
 FINDS.unshift({ name: 'The Mosque of Highbough', near: at => at.y > 30 && Math.hypot(at.x - TREES.mosque.x, at.z - TREES.mosque.z) < TREES.mosque.r - 1 });
 FINDS.unshift({ name: 'Highbough', near: at => at.y > 13 && Math.hypot(at.x - TREES.pad.x, at.z - TREES.pad.z) > DECK + 0.6 && deckAt(at.x, at.z, at.y + 2) > 12 });
+
+const in3 = (t, r, low, high) => at => at.y > low && at.y < high && Math.hypot(at.x - t.x, at.z - t.z) < r;
+for (const t of [OLD.way, OLD.cross, OLD.library]) FINDS.push({ name: t.name, near: in3(t, t.room + 1, -5, t.level + 3) });
+FINDS.push({ name: OLD.well.name, near: in3(OLD.well, 17, OLD.well.level + 14, 40) }, // from its balcony
+  { name: 'The Great Library', near: in3(OLD.library, 14, LIBRARY.y - 0.5, 60) }, { name: 'The Quiet Room', near: in3(OLD.library, 6.5, LIBRARY.y - 6, LIBRARY.y - 3) },
+  { name: LOG.name, near: in3(LOG, 5, -5, 4) });
 
 export function addPlaces(scene, tex, quality) {
   addBridge(scene, tex);

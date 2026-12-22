@@ -12,6 +12,10 @@ import { cullScatter } from './scatter.js';
 import { addWater, pictureMirrors, turnMirrors } from './water.js';
 import { addPlaces, crossesRail, footing, layDeck } from './places.js';
 import { DECK, RAIL, STEP, TREES, deckAt, houseAt, keepOut, layRamp, walled } from './decks.js';
+import { boxed, inWood, keepHollow, keepOffBoxes } from './hollows.js';
+import { addAncients } from './ancients.js';
+import { addHalos } from './nook.js';
+import { addLibrary } from './library.js';
 import { addTown, setOut } from './town.js';
 import { placeModel, roomLamps, showRooms } from './rooms.js';
 import { FACES, addPeople } from './people.js';
@@ -24,8 +28,8 @@ import { createPost } from './post.js';
 const $ = id => document.getElementById(id);
 const phone = matchMedia('(pointer: coarse)').matches;
 const QUALITY = phone
-  ? { mounds: 800, town: 0.7, people: 9, crowd: 46, cards: 5, sides: 28, giants: 125, shade: 2048, steps: 16, slim: 105, grass: 30000, grassReach: 17, meadow: 14000, meadowReach: 52, plants: 0.5, plantShadows: false, shadow: 1024, spread: 30, samples: 2, ratio: 1.5, lights: 2, spores: 220 }
-  : { mounds: 2500, town: 1, people: 12, crowd: 85, cards: 8, sides: 56, giants: 165, shade: 4096, steps: 28, slim: 190, grass: 84000, grassReach: 27, meadow: 60000, meadowReach: 85, plants: 1, plantShadows: true, shadow: 2048, spread: 36, samples: 4, ratio: 1.75, lights: 4, spores: 500 };
+  ? { mounds: 800, town: 0.7, people: 11, crowd: 46, cards: 5, sides: 28, giants: 125, shade: 2048, steps: 16, slim: 105, grass: 30000, grassReach: 17, meadow: 14000, meadowReach: 52, plants: 0.5, plantShadows: false, shadow: 1024, spread: 30, samples: 2, ratio: 1.5, lights: 2, spores: 220 }
+  : { mounds: 2500, town: 1, people: 15, crowd: 85, cards: 8, sides: 56, giants: 165, shade: 4096, steps: 28, slim: 190, grass: 84000, grassReach: 27, meadow: 60000, meadowReach: 85, plants: 1, plantShadows: true, shadow: 2048, spread: 36, samples: 4, ratio: 1.75, lights: 4, spores: 500 };
 const TEXTURES = ['bark', 'moss', 'litter', 'path', 'cliff', 'timber', 'weave', 'cloth'];
 const MODELS = ['fern_02', 'calathea_orbifolia_01', 'anthurium_botany_01', 'shrub_sorrel_01', 'weed_plant_02', 'shrub_04', 'rock_moss_set_01', 'dead_tree_trunk',
   'wicker_basket_01', 'wooden_crate_02', 'wooden_bucket_02', 'ceramic_vase_01', 'wooden_stool_01', 'round_wooden_table_01'];
@@ -104,8 +108,11 @@ async function start() {
   const forest = addForest(scene, tex, QUALITY);
   await stage('Building the town', 93);
   const town = addTown(scene, tex, models, forest, QUALITY);
+  await stage('Opening the old trees', 94);
+  const ancients = addAncients(scene, tex, forest, QUALITY), library = addLibrary(scene, tex, forest, QUALITY);
   for (const name of MODELS) for (const [things, where] of placeModel(name, models[name])) where.add(things);
   await stage('Planting', 94);
+  addHalos(scene);
   const visit = addPlaces(scene, tex, QUALITY);
   addPlants(scene, models, QUALITY);
   paintGround((x, z) => {
@@ -312,6 +319,10 @@ async function start() {
       }
       const free = keepOut(p.at.x, p.at.z, p.at.y, 0.24, indoors);
       if (free) [p.at.x, p.at.z] = free;
+      const clear = keepHollow(p.at.x, p.at.z, p.at.y, 0.26);
+      if (clear) [p.at.x, p.at.z] = clear;
+      const beside = keepOffBoxes(p.at.x, p.at.z, p.at.y + 0.6, 0.24);
+      if (beside) [p.at.x, p.at.z] = beside;
       for (const s of crowd.people) {
         const ox = p.at.x - s.at.x, oz = p.at.z - s.at.z, d = Math.hypot(ox, oz) || 1e-3, r = s.r + 0.24;
         if (d >= r || Math.abs(p.at.y - s.at.y) > 1.5) continue;
@@ -365,7 +376,7 @@ async function start() {
     indoorsy += ((home ? 1 : 0) - indoorsy) * (1 - Math.exp(-3 * dt));
     for (let d = 0.6; d < reach; d += 0.18) {
       const x = target.x + dir.x * d, y = target.y + dir.y * d, z = target.z + dir.z * d;
-      if (y < Math.max(footing(x, z, Math.max(y, target.y) - 0.3).y, 0) + 0.22 || underDeck(x, y, z) || walled(x, y, z, home) || solidsNear(x, z, y).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15)) { reach = Math.max(0.55, d - 0.2); break; }
+      if (y < Math.max(footing(x, z, Math.max(y, target.y) - 0.3).y, 0) + 0.22 || underDeck(x, y, z) || walled(x, y, z, home) || inWood(x, y, z) || boxed(x, y, z) || solidsNear(x, z, y).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15)) { reach = Math.max(0.55, d - 0.2); break; }
     }
     look.reach += (reach - look.reach) * (1 - Math.exp(-(reach < look.reach ? 18 : 3) * dt));
     pose.chase.copy(target).addScaledVector(dir, look.reach);
@@ -501,6 +512,8 @@ async function start() {
     eye.value.set(player.at.x, player.at.z);
     followSun();
     turnMirrors(dt, player.at);
+    library.update(dt, player.at, playing ? audio.creak : null);
+    ancients.update(dt, player.at);
     grass.visible = meadow.visible = player.at.y - heightAt(player.at.x, player.at.z) < 9;
     her.head(head);
     crowd.update(dt, player.at, head, camera, playing && !closeUp ? speak : () => {});
@@ -516,6 +529,8 @@ async function start() {
   function draw() {
     renderer.info.reset();
     showRooms(camera.position);
+    ancients.show(camera.position);
+    library.show(camera.position);
     cullScatter(camera.position, fine ? 1 : 0.75, camera);
     // On a phone the shadows near by are drawn again every other picture: nobody can tell, and it saves a quarter of the work.
     sun.shadow.autoUpdate = !phone;
