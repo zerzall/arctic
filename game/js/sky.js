@@ -70,7 +70,7 @@ void main(){
 
 function dome(env) {
   return new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false,
+    side: THREE.BackSide, depthWrite: false, depthTest: !env, fog: false, toneMapped: false,
     uniforms: { uTime: time, uDusk: dusk, uSun: { value: SUN }, uEnv: { value: env ? 1 : 0 } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww; }',
     fragmentShader: fragment,
@@ -80,7 +80,7 @@ function dome(env) {
 export function addSky(scene, renderer) {
   const sky = dome(false);
   sky.frustumCulled = false;
-  sky.renderOrder = -10;
+  sky.renderOrder = 0.9; // after everything solid, so that only what still shows of it is painted
   scene.add(sky);
   const room = new THREE.Scene();
   const light = dome(true);

@@ -98,7 +98,7 @@ export function addTerrain(scene, tex) {
         vec3 trail = mix(texture2D(t_path, a).rgb, texture2D(t_path, b * 1.6).rgb, .35) * vec3(1.62,1.54,1.36);
         float wLitter = smoothstep(.36, .72, fbm2(at * .09 + 31.) + (fine - .5) * .34 + (1. - g.b) * .4) * .85;
         float wTrail = smoothstep(.3, .6, g.r + (fine - .5) * .62);
-        float wShore = smoothstep(.35, .8, g.g + (fine - .5) * .3 - smoothstep(.5, .68, fbm2(at * .23 + 71.)) * .42 * smoothstep(-.1, .25, vLand.y)); // here and there the moss grows right down to the water
+        float wShore = g.g < .15 ? 0. : smoothstep(.35, .8, g.g + (fine - .5) * .3 - smoothstep(.5, .68, fbm2(at * .23 + 71.)) * .42 * smoothstep(-.1, .25, vLand.y)); // here and there the moss grows right down to the water
         float wCliff = smoothstep(.22, .4, 1. - up.y + (fine - .5) * .1);
         // Where two grounds meet, the higher bits of one lie on top of the other: no soft smears.
         float highMoss = moss.g * 2.4, highLitter = dot(litter, vec3(.9)), highTrail = dot(trail, vec3(.8));
@@ -111,11 +111,13 @@ export function addTerrain(scene, tex) {
         trail = mix(trail, mix(vec3(dot(trail, vec3(.3, .5, .2))) * vec3(1.02, .98, .9), trail, .42), mix(.4, 1., uDusk)); // the red of old leaves fades with the light
         col = mix(col, trail, wTrail);
         // The river's edge: dark silt with rounded stones of many greys in it, and dry leaves washed together along the line of the flood.
+        if (wShore > 0.) {
         vec3 silt = vec3(dot(trail, vec3(.3, .5, .2))) * vec3(.74, .72, .6);
         float stones = vnoise(at * 6.3 + 5.) * .6 + vnoise(at * 13.7 + 2.) * .4, tone = vnoise(at * 2.1 + 17.), bars = vnoise(at * .8 + 33.) * .6 + vnoise(at * 1.9 + 7.) * .4;
         silt *= mix(.55, 1.5, smoothstep(.42, .66, stones)) * mix(vec3(.78, .84, .86), vec3(1.12, 1.04, .9), tone) * mix(.5, 1.1, smoothstep(.3, .7, bars));
         silt = mix(silt, litter * .8, smoothstep(.52, .7, vnoise(at * 1.3 + 50.)) * smoothstep(.12, .4, vLand.y) * .7);
         col = mix(col, silt, wShore * (1. - wTrail * .6));
+        }
         nor = mix(nor, texture2D(n_path, a).xyz, max(wTrail, wShore)) * 2. - 1.;
         if (closeBy > 0.) nor.xy += (mix(texture2D(n_moss, a * 3.7 + .31).xy, texture2D(n_path, a * 3.5 + .31).xy, max(max(wTrail, wShore), wLitter)) * 2. - 1.) * closeBy * .7;
         bump = vec3(nor.x, 0., -nor.y) * .9;
@@ -182,6 +184,7 @@ export function addTerrain(scene, tex) {
       geometry.setIndex(index);
       const mesh = new THREE.Mesh(geometry, material);
       mesh.receiveShadow = true;
+      mesh.renderOrder = 0.6; // most of it is hidden behind what stands on it
       mesh.matrixAutoUpdate = false;
       scene.add(mesh);
     }

@@ -167,6 +167,7 @@ async function start() {
   }
   setHour(1);
 
+  scene.traverse(o => { if (o.isMesh && !o.renderOrder && o.material.alphaTest > 0 && !o.material.transparent) o.renderOrder = 0.5; }); // leaves after the solid things that hide many of them
   const crowd = addPeople(scene, tex, bodies, QUALITY), her = createHeroine(heroine);
   scene.add(her.group);
   her.group.traverse(o => o.layers.set(1));
