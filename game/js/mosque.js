@@ -246,7 +246,7 @@ function finial(kit, at, s) {
   crescent(kit, at.clone().add(vec(0, 1.6 * s, 0)), 0.42 * s);
 }
 /** A ribbed, glazed dome with its finial. */
-function dome(yard, at, R, ribs, sides, rows, colour) {
+export function dome(yard, at, R, ribs, sides, rows, colour) {
   const curve = onion(rows);
   yard.glaze.sheet((u, v) => {
     const q = curve[Math.round(v * rows)], a = Math.PI + u * TAU, r = q.x * R * (1 + (ribs ? 0.035 * Math.abs(Math.sin(a * ribs / 2)) * Math.min(1, q.x * 2) : 0));

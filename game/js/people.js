@@ -191,15 +191,15 @@ export function addScarf(her) {
         transformed += normal * sin(uTime * 1.6 + position.x * 19. + position.y * 23.) * .0016 * smoothstep(1.36, 1.24, position.y);`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vCut; uniform float uVeil; ${NOISE_GLSL}
-        float crease(float at, float sharp){ float w = abs(fract(at) - .5) * 2.; return 1. - pow(w, sharp); }
+        float crease(float at, float sharp){ float w = .5 + .5 * cos(at * 6.28318); return 1. - pow(w, sharp * 1.5); }
         /** How the cloth lies: gathers that sweep from the crown past the temple to under the chin, and soft hangs over the shoulders. */
         float laid(vec3 q){
-          float y = q.y - TOP, side = atan(q.x, q.z), round_ = sqrt(side * side + .03), other = smoothstep(-.6, .6, side), low = smoothstep(-.2, -.26, y);
-          float bend = vnoise(vec2(side * 2.3 + 14., y * 9.)), sweep = y * 21. + round_ * 1.5 * smoothstep(.0, -.2, y) + (bend - .5) * 1.5 + other * .37;
-          float gather = smoothstep(.35, .95, round_) * smoothstep(-.02, -.1, y);
+          float y = q.y - TOP, side = atan(q.x, q.z), round_ = sqrt(side * side + .03), other = .5 + .5 * sin(side), behind = smoothstep(.1, -.75, cos(side)), low = smoothstep(-.2, -.26, y);
+          float bend = vnoise(vec2(sin(side), cos(side)) * 2.1 + vec2(14., y * 9. + 5.)), sweep = y * 21. + round_ * 1.5 * smoothstep(.0, -.2, y) + (bend - .5) * mix(1.5, .6, behind) + other * .5;
+          float gather = smoothstep(.35, .95, round_) * smoothstep(-.02, -.1, y) * (1. - .72 * behind);
           float head = (crease(sweep, 1.7) * .6 + crease(sweep * 1.9 + bend * 2., 1.5) * .25) * mix(.16, 1., gather);
-          float neck = smoothstep(-.17, -.215, y) * (crease(y * 62. + sin(round_ * 2.) * 1.1 + bend, 1.6) * .75);
-          float hang = crease(side * 2.6 + y * 5. * (other * 2. - 1.) + bend * 1.3, 1.8) * .8 + crease(side * 6.1 - y * 9. + bend * 2., 1.5) * .3;
+          float neck = smoothstep(-.17, -.215, y) * (crease(y * 62. + cos(side) * 1.1 + bend, 1.6) * .75);
+          float hang = crease(side * 2.5465 + y * 5. * (other * 2. - 1.) + bend * 1.3, 1.8) * .8 + crease(side * 6.0479 - y * 6. + bend * 2., 1.5) * .3;
           return mix(max(head, neck), hang, low);
         }`.replace('TOP', top.toFixed(4)))
       .replace('#include <color_fragment>', `#include <color_fragment>

@@ -59,6 +59,13 @@ export function bridgeHeight(b, s) {
 
 // The mosque stands on a stone terrace on its deck: eight-sided, up a flight of steps from the side the bridge comes to.
 export const TERRACE = { rise: 3, back: 5, apothem: 11.8, half: 2.7, steps: 12, tread: 0.38, way: Math.atan2(-LAST.dx, -LAST.dz) };
+// Beside the terrace: the washing place, the walk that dries one's feet on the way to the steps, and the washroom. x and z as in the court, z towards the gate.
+export const WASH = { x: 14.6, z: 7.6, r: 3.3, sill: 0.1, walk: { x: 8.45, z: 9.76, long: 3.1, half: 0.78, rise: 0.05 }, turn: Math.atan2(-0.944, 0.331), room: { x: 17.8, z: -3.2, hx: 1.9, hz: 2.6, door: 0.95, wide: 1.2, high: 2.9 } };
+/** A place in the world, seen from the mosque's court. */
+export const inCourt = (x, z) => { const s = Math.sin(TERRACE.way), c = Math.cos(TERRACE.way), dx = x - TREES.mosque.x, dz = z - TREES.mosque.z; return { x: dx * c - dz * s, z: dx * s + dz * c }; };
+/** The same, seen from the middle of the washing place or the walk: x across, z along the walk. */
+export const alongWalk = (q, o) => { const s = Math.sin(WASH.turn), c = Math.cos(WASH.turn), x = q.x - o.x, z = q.z - o.z; return { x: x * c - z * s, z: x * s + z * c }; };
+export const inWashroom = (x, z, y) => { const R = WASH.room; if (y < TREES.mosque.y - 0.5 || y > TREES.mosque.y + 2.9) return false; const q = inCourt(x, z); return Math.abs(q.x - R.x) < R.hx && Math.abs(q.z - R.z) < R.hz; };
 // The town hall in the middle of everything: eight-sided, on a low plinth, with a door to the south and one to the north.
 export const HALL = { a: 5.7, walk: 7.5, step: 7.86, sill: 0.36, door: 1.15 }; // from the middle to: its walls, the edge of its porch, the edge of the step; heights; half a doorway
 const eight = (x, z) => { let out = 0; for (let k = 0; k < 8; k++) out = Math.max(out, x * Math.sin(k * TAU / 8) + z * Math.cos(k * TAU / 8)); return out; };
@@ -182,6 +189,17 @@ surfaces.push({
     const down = Math.floor((z - apothem) / tread) + 1;
     if (Math.abs(x) > half - inset || down < -1 || down >= steps) return null;
     return base + rise * (1 - Math.max(0, down) / steps);
+  },
+});
+surfaces.push({
+  x: TREES.mosque.x, z: TREES.mosque.z, r: TREES.mosque.r, at(dx, dz) {
+    const q = inCourt(dx + TREES.mosque.x, dz + TREES.mosque.z), { room: R, walk: W, sill } = WASH, base = TREES.mosque.y;
+    if (q.x < 4) return null;
+    if (Math.abs(q.x - R.x) < R.hx + 0.1 && Math.abs(q.z - R.z) < R.hz + 0.1) return base + sill;
+    const p = alongWalk(q, WASH);
+    if (eight(p.x, p.z) < WASH.r + 0.22) return base + sill;
+    const w = alongWalk(q, W);
+    return Math.abs(w.x) < W.half + 0.05 && Math.abs(w.z) < W.long ? base + W.rise : null;
   },
 });
 surfaces.push({

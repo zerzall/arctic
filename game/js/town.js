@@ -15,6 +15,7 @@ import { furnish, lintel, openRoom } from './rooms.js';
 import { addTownHall } from './townhall.js';
 import { cafe, cafeTable, posts } from './cafes.js';
 import { addGarden } from './gardens.js';
+import { addWashing } from './wudu.js';
 import { feet, isFlower, leafy, pieces } from './plants.js';
 import { dressLedges } from './mountain.js';
 import { mapBoard, shopSign, signpost } from './signs.js';
@@ -866,7 +867,7 @@ export function addTown(scene, tex, models, forest, quality) {
   }
 
   // -- the mosque, on its own tree beyond the loft
-  let holyDoors;
+  let holyDoors, washing;
   const lift = addLift(scene, yard(40), addPool, quality);
   lift.dress(mats);
   {
@@ -876,6 +877,7 @@ export function addTown(scene, tex, models, forest, quality) {
     const { tub, court, doorways } = addMosque(y, t, addPool);
     holyDoors = doorways;
     addGarden(scene, y, court, tub, quality);
+    washing = addWashing(scene, y, court, mats, addPool, quality);
   }
 
   // -- upstairs
@@ -915,7 +917,7 @@ export function addTown(scene, tex, models, forest, quality) {
   addSmoke(scene, [...yards, ...farYards].flatMap(y => y.smokes).concat(fires.map(f => [f.clone().add(vec(0, 1.1, 0)), 0.55])), fine);
   for (const f of fires) addPool(f.clone().add(vec(0, 0.9, 0)), 1.6);
   for (const h of farYards.flatMap(y => y.halos)) addPool(h, 1.4);
-  return { fires, lift, hall: townHall, gates: addGates(scene, mats.gold, holyDoors) };
+  return { fires, lift, washing, hall: townHall, gates: addGates(scene, mats.gold, holyDoors) };
 }
 
 /** Signposts on every deck and wherever paths part, and the map on its boards. */

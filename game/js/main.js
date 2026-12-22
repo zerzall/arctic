@@ -12,7 +12,7 @@ import { cullScatter } from './scatter.js';
 import { addFalling, addMist } from './air.js';
 import { addWater, pictureMirrors, seen, turnMirrors } from './water.js';
 import { addPlaces, crossesRail, footing, layDeck } from './places.js';
-import { DECK, LIFT, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled } from './decks.js';
+import { DECK, LIFT, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled, inWashroom } from './decks.js';
 import { boxed, inWood, keepHollow, keepOffBoxes } from './hollows.js';
 import { RISE, hollowGap } from './old.js';
 import { addAncients } from './ancients.js';
@@ -394,7 +394,7 @@ async function start() {
     let reach = look.far * (tall ? 1.12 : 1);
     const home = houseAt(player.at.x, player.at.z, player.at.y, -0.2), caged = player.at.y < LIFT.top - 2.5 && player.at.y > LIFT.low - 0.5 && Math.hypot(player.at.x - LIFT.x, player.at.z - LIFT.z) < 1.7;
     if (caged) reach = Math.min(reach, 1.95 / Math.max(cp, 0.5)); // on the lift the eye stays between the roots
-    indoorsy += ((home || caged ? 1 : 0) - indoorsy) * (1 - Math.exp(-3 * dt));
+    indoorsy += ((home || caged || inWashroom(player.at.x, player.at.z, player.at.y) ? 1 : 0) - indoorsy) * (1 - Math.exp(-3 * dt));
     const barks = player.at.y < 60 ? barkNear(player.at.x, player.at.z, reach) : [];
     const blocked = (x, y, z, clear) => y < footing(x, z, Math.max(y, target.y) - 0.3).y + 0.22 || underDeck(x, y, z) || walled(x, y, z, home) || inWood(x, y, z) || inRock(x, y, z) || inBark(barks, x, y, z, clear) || boxed(x, y, z) || solidsNear(x, z, y).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15);
     for (let d = 0.6; d < reach; d += 0.18) if (blocked(target.x + dir.x * d, target.y + dir.y * d, target.z + dir.z * d, Math.min(0.28, d * 0.22 - 0.1))) { reach = Math.max(0.55, d - 0.2); break; }
@@ -541,6 +541,7 @@ async function start() {
     turnMirrors(dt, player.at);
     { const m = TREES.mosque, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); scarf.update(dt, player.at.y > m.y - 7 && d < (scarf.worn ? 46 : 42)); }
     town.lift.update(dt, camera.position);
+    town.washing.update(dt, player, stepped, playing ? say : null);
     town.gates.update(dt, player.at, playing ? audio.creak : null);
     library.update(dt, player.at, playing ? audio.creak : null);
     ancients.update(dt, player.at);

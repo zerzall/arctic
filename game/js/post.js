@@ -58,7 +58,8 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
   // Soft shadow in nooks and where things touch: how much of the sky each spot can see, from the depth picture.
   const nook = pass(/* glsl */`varying vec2 vUv; uniform highp sampler2D depth; uniform vec2 span, clip; uniform vec3 head;
     float far(vec2 uv){ float z = texture2D(depth, uv).r * 2. - 1.; return 2. * clip.x * clip.y / (clip.y + clip.x - z * (clip.y - clip.x)); }
-    vec3 at(vec2 uv){ float d = far(uv); return vec3((uv * 2. - 1.) * span * d, d); }
+    vec3 at(vec2 uv){ vec2 dots = vec2(textureSize(depth, 0)); uv = (floor(uv * dots + .25) + .5) / dots; // the middle of a dot: on the line between two it would waver, and stripe flat walls
+      float d = far(uv); return vec3((uv * 2. - 1.) * span * d, d); }
     void main(){ vec3 p = at(vUv);
       if (p.z > 60.) { gl_FragColor = vec4(1.); return; }
       // The lie of the surface, taken on whichever side is the same surface: thin layers, such as hair, have a step at every edge.
