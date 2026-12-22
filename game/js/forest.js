@@ -561,7 +561,7 @@ export function addForest(scene, tex, quality) {
     addSolid(t.x, t.z, t.r * 1.25, -Infinity, -50); // nothing grows in it; walking about inside is in hollows.js
   }
   addSolid(ROCK.x, ROCK.z, ROCK.foot + 1, -Infinity, -50); // nor in the mountain
-  addShelves(scene, rnd, [...sets.giants.flat().filter(t => pathAt(t.x, t.z) < 26).map(t => [giants[t.kind], t]), [elder, elderAt], [homes[0], riser], ...town.flatMap((l, i) => l.map(t => [homes[i], t]))]);
+  addShelves(scene, rnd, [...sets.giants.flat().filter(t => pathAt(t.x, t.z) < 26).map(t => [giants[t.kind], t]), [elder, elderAt], [homes[0], riser], ...town.flatMap((l, i) => l.map(t => [homes[i], t]))], sides > 40);
 
   // Undergrowth: leafy mounds that fill the ground between the trunks, some in autumn and plum colours.
   const mounds = [3, 8, 15, 27].map((seed, k) => {
@@ -640,13 +640,19 @@ export function addForest(scene, tex, quality) {
 }
 
 /** Shelf fungi: cream and amber half-moons stepping up the trunks near the paths. */
-function addShelves(scene, rnd, trees) {
-  const g = new THREE.SphereGeometry(1, 18, 9), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), out = Math.hypot(x, z);
-    p.setXYZ(i, x * (1 + 0.06 * Math.sin(Math.atan2(z, x) * 5)), (y > 0 ? y * 0.2 : y * 0.09) - out * out * 0.05, Math.max(z, -0.25));
+function addShelves(scene, rnd, trees, fine) {
+  // A half-moon grown from its middle outwards: ripples on top, a rolled lip at a wavy rim, and a hollow underneath.
+  const na = fine ? 40 : 16, outline = [[0, 0.3], [0.25, 0.27], [0.45, 0.205], [0.62, 0.15], [0.8, 0.085], [0.93, 0.045], [0.99, 0.015], [1, -0.02], [0.97, -0.045], [0.86, -0.045], [0.5, -0.12], [0, -0.26]].filter((_, k) => fine || ![1, 3, 5, 8].includes(k)), nr = outline.length, place = [], index = [];
+  for (let i = 0; i <= na; i++) {
+    const a = (i / na - 0.5) * 3.7, wave = Math.sin(a * 4.3 + 0.7) * 0.6 + Math.sin(a * 9.1) * 0.4;
+    for (const [r, h] of outline) {
+      const rim = 0.93 + 0.075 * wave * r, ripple = h > 0.02 ? Math.sin(r * 21) * 0.012 : 0;
+      place.push(Math.sin(a) * r * rim * 1.08, h + ripple + (wave * 0.045 - 0.06) * r * r, Math.cos(a) * r * rim);
+    }
   }
-  g.computeVertexNormals();
+  for (let i = 0; i < na; i++) for (let k = 0; k < nr - 1; k++) { const a = i * nr + k, b = a + nr; index.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(place, 3)); g.setIndex(index); g.computeVertexNormals();
   const spots = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = vec(0, 1, 0), at = vec();
   for (const [tree, t] of trees) {
     m.compose(vec(t.x, t.y, t.z), q.setFromAxisAngle(up, t.ry), vec(t.s, t.sy || t.s, t.s));
@@ -667,8 +673,13 @@ function addShelves(scene, rnd, trees) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float r = length(vP.xz); diffuseColor.rgb *= mix(.45, 1.25, smoothstep(.2, 1., r)) * (.86 + .14 * sin(r * 26.));
-        if (vP.y < -.03) diffuseColor.rgb = vec3(.36,.29,.2);`);
+        float r = length(vP.xz), t = atan(vP.x, vP.z), grown = r + .02 * sin(t * 7.) + .012 * sin(t * 17. + 2.), below = normalize(vNormal * mat3(viewMatrix)).y;
+        float band = .5 + .5 * sin(grown * 24. + 2. * sin(grown * 9.));
+        vec3 top = mix(diffuseColor.rgb * vec3(.62, .5, .42), diffuseColor.rgb * 1.25, band * .75 + .1);
+        top = mix(top * mix(.55, 1., smoothstep(.1, .5, r)), vec3(.62, .5, .34), smoothstep(.84, .95, grown)); // pale where it still grows
+        float pores = .5 + .5 * sin(t * 140.) * sin(r * 90.);
+        vec3 under = vec3(.42, .34, .235) * mix(1., .72 + .28 * pores, 1. - smoothstep(.3, 1.2, fwidth(r) * 90.));
+        diffuseColor.rgb = mix(under, top, smoothstep(-.35, .15, below));`);
   });
   scatter(scene, g, material, spots, { far: 60, cast: true, cell: 60 });
 }

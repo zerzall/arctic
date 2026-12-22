@@ -36,7 +36,17 @@ export function mushroom(nook, at, size, colour, lean = 0) {
   for (const k of ['glow', 'stone']) nook[k].at.multiply(m);
   nook.glow.lathe([[0.1, 0], [0.065, 0.4], [0.075, 0.92]].map(([r, h]) => [r * size, h * size]), 7, colour.map(c => c * 0.3), { shade: h => 0.4 + h / size });
   nook.glow.lathe([[0.075, 0.92], [0.3, 0.86], [0.48, 0.8]].map(([r, h]) => [r * size, h * size]), 14, colour.map(c => c * 0.75), { inside: true });
-  nook.stone.lathe([[0.48, 0.8], [0.47, 0.88], [0.36, 1.04], [0.18, 1.14], [0.005, 1.17]].map(([r, h]) => [r * size, h * size]), 14, [0.32 + colour[0] * 0.2, 0.2 + colour[1] * 0.12, 0.16 + colour[2] * 0.16]);
+  const hat = [[0.48, 0.8], [0.495, 0.835], [0.47, 0.9], [0.41, 0.985], [0.32, 1.055], [0.2, 1.11], [0.09, 1.135], [0.005, 1.14]], skin = [0.32 + colour[0] * 0.2, 0.2 + colour[1] * 0.12, 0.16 + colour[2] * 0.16];
+  nook.stone.lathe(hat.map(([r, h]) => [r * size, h * size]), 16, skin, { shade: h => 1.15 - 0.85 * Math.max(0, (h / size - 0.8) / 0.34) ** 1.5 }); // darker to the crown
+  nook.stone.lathe([[0.07, 0.6], [0.13, 0.57], [0.15, 0.53]].map(([r, h]) => [r * size, h * size]), 9, skin.map(c => c * 1.1)); // the veil round the stem
+  if (size > 0.2) { // scales left on the cap by the veil
+    const top = nook.stone.at.clone();
+    for (let k = 0; k < 9; k++) {
+      const a = k * 2.4, d = 0.1 + 0.36 * Math.sqrt((k + 0.4) / 9), i = hat.findIndex(([r]) => r < d), [ra, ha] = hat[i - 1], [rb, hb] = hat[i], h = ha + (hb - ha) * (ra - d) / (ra - rb), w = (0.05 - 0.05 * d) * size;
+      nook.stone.at.copy(top).multiply(m.makeRotationY(a)).multiply(new THREE.Matrix4().makeTranslation(d * size, h * size, 0)).multiply(new THREE.Matrix4().makeRotationZ(-d * 1.9));
+      nook.stone.lathe([[w, -0.012 * size], [w * 0.75, 0.018 * size], [0.001, 0.024 * size]], 5, [0.62, 0.52, 0.42]);
+    }
+  }
   for (const k of ['glow', 'stone']) nook[k].at.copy(was);
 }
 /** Shelves of fungus on a wall; `out` points away from the wood. */
@@ -279,9 +289,9 @@ function gloamcaps(scene, quality) {
 /** Shelves of fungus on the great trunks, wherever a way passes near: by night they show where to walk. */
 function emberShelves(scene, quality) {
   const rnd = random(616), few = quality.plants < 1, kinds = [0, 1].map(k => { // half a plate, thick at the bark, with a glowing underside
-    const kit = new Kit(3), n = few ? 9 : 14, at = (a, r, y) => vec(Math.cos(a) * r, y, Math.sin(a) * r * (0.82 + k * 0.2)), rim = a => 1 + 0.09 * Math.sin(a * (5 + k * 2) + k) + 0.05 * Math.sin(a * 11);
-    const top = [[0.02, 0.3], [0.45, 0.25], [0.8, 0.12], [1, 0.0]], low = [[1, 0.0], [0.93, -0.06], [0.5, -0.12], [0.02, -0.3]];
-    for (const [ring, part] of [[top, [1, 0, 0]], [low, [0, 1, 0]]]) kit.sheet((u, v) => { const a = (part[0] ? 1 - u : u) * Math.PI, f = v * 3, i = Math.min(2, Math.floor(f)), [r0, y0] = ring[i], [r1, y1] = ring[i + 1], q = f - i; return at(a, mix(r0, r1, q) * rim(a), mix(y0, y1, q) + 0.04 * Math.sin(a * 5) * mix(r0, r1, q)); }, n, 3, part);
+    const kit = new Kit(3), n = few ? 12 : 30, at = (a, r, y) => vec(Math.cos(a) * r, y, Math.sin(a) * r * (0.82 + k * 0.2)), rim = a => 1 + 0.075 * Math.sin(a * (4 + k * 2) + k) + 0.03 * Math.sin(a * 9 + 1);
+    const top = [[0.02, 0.3], [0.3, 0.28], [0.58, 0.215], [0.8, 0.13], [0.93, 0.06], [1, 0.0]], low = [[1, 0.0], [0.985, -0.035], [0.93, -0.055], [0.7, -0.085], [0.4, -0.15], [0.02, -0.3]];
+    for (const [ring, part] of [[top, [1, 0, 0]], [low, [0, 1, 0]]]) kit.sheet((u, v) => { const a = (part[0] ? 1 - u : u) * Math.PI, f = v * 5, i = Math.min(4, Math.floor(f)), [r0, y0] = ring[i], [r1, y1] = ring[i + 1], q = f - i, r = mix(r0, r1, q); return at(a, r * mix(1, rim(a), r), mix(y0, y1, q) + 0.05 * Math.sin(a * 5 + k) * r * r + (part[0] ? Math.sin(r * 20) * 0.01 : 0)); }, n, few ? 5 : 10, part);
     return kit.geometry();
   });
   const m = patch(new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide }), 'ember-shelf', shader => {
@@ -291,9 +301,9 @@ function emberShelves(scene, quality) {
       .replace('#include <color_fragment>', `
         float r = length(vLocal.xz), a = atan(vLocal.z, vLocal.x), band = .5 + .5 * sin(r * 21. + vSeed * 9. + vnoise(vec2(a * 3., r * 4.)) * 3.);
         vec3 hue = mix(vec3(1., .5, .16), vec3(1., .68, .3), vSeed);
-        diffuseColor.rgb = mix(vec3(.9, .55, .3), mix(vec3(.3, .13, .06), vec3(.62, .36, .16), band) * (.7 + .5 * vnoise(vLocal.xz * 9.)), vPart.r);`)
+        diffuseColor.rgb = mix(vec3(.62, .42, .26) * (.8 + .2 * sin(a * 110. + 2. * sin(r * 5.)) * (1. - smoothstep(.4, 1.6, fwidth(a) * 110.))), mix(vec3(.3, .13, .06), vec3(.62, .36, .16), band) * (.7 + .5 * vnoise(vLocal.xz * 9.)) + vec3(.3, .22, .12) * smoothstep(.86, .97, r), vPart.r);`)
       .replace('#include <emissivemap_fragment>', `
-        float gills = .7 + .3 * sin(a * 70.), edge = smoothstep(.72, 1., r);
+        float gills = .74 + .26 * sin(a * 110. + 2. * sin(r * 5.)) * (1. - smoothstep(.4, 1.6, fwidth(a) * 110.)), edge = smoothstep(.72, 1., r);
         totalEmissiveRadiance += hue * (vPart.g * gills * (.55 + .5 * r) + vPart.r * edge * .5) * (.86 + .14 * sin(uTime * .7 + vSeed * 40.)) * mix(.22, 1.15, uDusk);`);
   });
   const sets = [[], []];
