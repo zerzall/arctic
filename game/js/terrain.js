@@ -1,7 +1,7 @@
 // The ground: one height grid cut into tiles, painted by slope, path, shore and shade.
 import * as THREE from 'three';
 import { CELLS, HALF, SIZE, clamp, fbm, flowGrid, heightAt, heights, noise, pathAt, smooth, solids } from './world.js';
-import { NOISE_GLSL, patch } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, patch } from './shading.js';
 
 const N = CELLS + 1;
 export const ground = { heights: { value: null }, map: { value: null }, flow: { value: null } };
@@ -84,6 +84,7 @@ export function addTerrain(scene, tex) {
         varying vec3 vLand; varying vec3 vUpward;
         uniform sampler2D uGround, t_moss, t_litter, t_path, t_cliff, n_moss, n_litter, n_path, n_cliff;
         ${NOISE_GLSL}
+        ${CLOSE_GLSL}
         vec3 bump = vec3(0.); float damp = 0.;`)
       .replace('#include <map_fragment>', `
         vec2 at = vLand.xz;
@@ -99,10 +100,17 @@ export function addTerrain(scene, tex) {
         float wTrail = smoothstep(.28, .62, g.r + (fine - .5) * .35);
         float wShore = smoothstep(.35, .8, g.g + (fine - .5) * .3);
         float wCliff = smoothstep(.22, .4, 1. - up.y + (fine - .5) * .1);
+        // Where two grounds meet, the higher bits of one lie on top of the other: no soft smears.
+        float highMoss = moss.g * 2.4, highLitter = dot(litter, vec3(.9)), highTrail = dot(trail, vec3(.8));
+        wLitter = smoothstep(.3, .7, wLitter + (highLitter - highMoss) * .55 * wLitter * (1. - wLitter) * 4.);
+        wTrail = smoothstep(.3, .7, wTrail + (highTrail - .3) * .5 * wTrail * (1. - wTrail) * 4.);
+        float closeBy = nearness(9.);
+        moss *= closeUp(t_moss, a * 3.7 + .31, closeBy * .75); litter *= closeUp(t_litter, a * 3.3 + .31, closeBy * .6); trail *= closeUp(t_path, a * 3.5 + .31, closeBy * .7);
         vec3 col = mix(moss, litter, wLitter);
         vec3 nor = mix(texture2D(n_moss, a).xyz, texture2D(n_litter, a * 1.2).xyz, wLitter);
         col = mix(col, trail, max(wTrail, wShore));
         nor = mix(nor, texture2D(n_path, a).xyz, max(wTrail, wShore)) * 2. - 1.;
+        if (closeBy > 0.) nor.xy += (mix(texture2D(n_moss, a * 3.7 + .31).xy, texture2D(n_path, a * 3.5 + .31).xy, max(max(wTrail, wShore), wLitter)) * 2. - 1.) * closeBy * .7;
         bump = vec3(nor.x, 0., -nor.y) * .9;
         if (wCliff > 0.) {
           vec3 w = pow(abs(up), vec3(4.)); w /= w.x + w.y + w.z;

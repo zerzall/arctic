@@ -2,7 +2,7 @@
 // rope bridges, a ramp from the forest floor, and lit homes far off among the giants.
 import * as THREE from 'three';
 import { heightAt, mix, pathAt, random, smooth, addSolid } from './world.js';
-import { NOISE_GLSL, patch, time, SWAY_GLSL } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, closeNormals, patch, time, SWAY_GLSL } from './shading.js';
 import { BRIDGE, BRIDGES, DECK, RAMP, TREES, bridgeHeight, rampHeight, WIDER, trunkRadius } from './decks.js';
 import { foliage, glowTexture, lamps } from './forest.js';
 import { scatter } from './scatter.js';
@@ -77,8 +77,10 @@ function materials(tex) {
           vAt = position; vUp = normal.y;
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vUp;\n${NOISE_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vUp;\n${NOISE_GLSL}\n${CLOSE_GLSL}`)
+      .replace('#include <normal_fragment_maps>', closeNormals('vNormalMapUv', 3.3, 0.6))
       .replace('#include <color_fragment>', `#include <color_fragment>
+        float closeBy = nearness(6.); diffuseColor.rgb *= closeUp(map, vMapUv * 3.3 + .31, closeBy * .6);
         float broad = fbm2(vAt.xz * .55 + vAt.y * .4), fine = vnoise(vAt.xz * 5. + vAt.y * 3.);
         diffuseColor.rgb *= .72 + .56 * broad;
         float moss = smoothstep(.5, .74, broad + (fine - .5) * .22 + max(vUp, 0.) * ${key === 'timber' ? '.03' : '.0'} - .07);

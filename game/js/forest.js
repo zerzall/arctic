@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, slopeAt, smooth, solidsNear } from './world.js';
 import { TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
-import { NOISE_GLSL, SUN, SWAY_GLSL, patch, time } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, patch, time } from './shading.js';
 import { barkShade, leafShade } from './light.js';
 import { scatter } from './scatter.js';
 
@@ -108,7 +108,7 @@ function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: 
 
   // Broken stubs of old boughs, low on the trunk.
   if (detail > 1 && cut === 1) for (let k = 0; k < 3; k++) {
-    const y = height * ((straight ? 0.2 : 0.16) + k * (straight ? 0.03 : 0.07) + rnd() * 0.03) /* clear of the town's decks */, a = rnd() * TAU, foot = on(a, y, -0.4), long = r * (0.8 + rnd() * 1.3) * (straight ? 0.45 : 0.8), g = girth(y / height) * 0.17;
+    const y = height * ((straight ? 0.155 : 0.12) + k * (straight ? 0.022 : 0.05) + rnd() * 0.022) /* clear of the town's decks */, a = rnd() * TAU, foot = on(a, y, -0.4), long = r * (0.8 + rnd() * 1.3) * (straight ? 0.45 : 0.8), g = girth(y / height) * 0.17;
     const tip = foot.clone().add(vec(Math.cos(a) * long, long * (0.1 + rnd() * 0.35), Math.sin(a) * long));
     parts.push(limb([foot, foot.clone().lerp(tip, 0.55).setY(foot.y + long * 0.05), tip], [g * 1.5, g, g * 0.55], 7));
     if (rnd() < 0.8) drapes.push({ at: tip.clone().lerp(foot, 0.25), long: r * (1.2 + rnd() * 1.6), wide: r * 0.7 });
@@ -238,7 +238,7 @@ export function foliage(clumps, cards, seed, kind = 0) {
   return all.geometry();
 }
 
-export function barkMaterial(tex) {
+export function barkMaterial(tex, deep = true) {
   return patch(new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.bark_n, normalScale: new THREE.Vector2(1.7, 1.7), roughness: 0.92 }),
     'bark', shader => {
       shader.vertexShader = shader.vertexShader
@@ -251,9 +251,26 @@ export function barkMaterial(tex) {
             vAt = (modelMatrix * vec4(position, 1.)).xyz; vOut = mat3(modelMatrix) * normal;
           #endif`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut; float relief;\n${NOISE_GLSL}`)
-        .replace('#include <map_fragment>', `#include <map_fragment>
+        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut; float relief;\n${NOISE_GLSL}\n${CLOSE_GLSL}`)
+        .replace('#include <map_fragment>', `
           vec3 facing = normalize(vOut);
+          vec2 barkUv = vMapUv, along = dFdx(vMapUv), down = dFdy(vMapUv);
+          float closeBy = nearness(7.);
+          ${deep ? `{ // Cracks have depth: follow the line of sight down into them.
+            float how = nearness(16.);
+            if (how > 0.) {
+              vec3 dx = dFdx(vAt), dy = dFdy(vAt), r1 = cross(dy, facing), r2 = cross(facing, dx), eye = normalize(cameraPosition - vAt);
+              float det = dot(dx, r1), lean = max(dot(eye, facing), .3);
+              if (abs(det) > 1e-9) {
+                vec2 slide = -vec2(dot((r1 * along.x + r2 * down.x) / det, eye), dot((r1 * along.y + r2 * down.y) / det, eye)) / lean * .075 * how;
+                slide = clamp(slide, vec2(-.06), vec2(.06));
+                float layer = 0., sunk = 1. - smoothstep(.02, .3, textureGrad(map, barkUv, along, down).g), last = sunk;
+                for (int i = 0; i < 10; i++) { if (layer >= sunk) break; layer += .1; barkUv += slide * .1; last = sunk; sunk = 1. - smoothstep(.02, .3, textureGrad(map, barkUv, along, down).g); }
+                float over = layer - sunk, under = last - (layer - .1); if (layer > 0.) barkUv -= slide * .1 * clamp(over / max(over + under, 1e-3), 0., 1.);
+              }
+            }
+          }` : ''}
+          diffuseColor.rgb *= textureGrad(map, barkUv, along, down).rgb * closeUp(map, barkUv * 4.7 + .31, closeBy * .7) * (1. + .4 * nearness(18.));
           // Broad ridges and hollows, taller than they are wide, so a trunk is never plain from afar.
           vec2 grain = vec2(vMapUv.x * 1.9 + vnoise(vMapUv * vec2(1.3, .35)) * .8, vMapUv.y * .3);
           relief = vnoise(grain * 1.7) * .6 + vnoise(grain * vec2(4.1, 3.)) * .4;
@@ -269,10 +286,14 @@ export function barkMaterial(tex) {
           float moss = smoothstep(.5, .74, blot * .62 + smoothstep(16., 0., vLow) * .24 + max(facing.y, 0.) * .5 + dot(facing.xz, vec2(.34, .54)) * .16 + speck * .13 + .06);
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.045,.085,.02), vec3(.15,.21,.045), speck * .55 + relief * .5) * (.5 + lum * 1.8), moss * .88);
           diffuseColor.rgb *= .42 + .58 * smoothstep(-.4, 3., vLow);`)
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        .replace('#include <normal_fragment_maps>', `${closeNormals('barkUv', 4.7, 0.8)}
           { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
             vec3 slope = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * .55;
-            normal = normalize(max(abs(det), 1e-9) * normal - slope * smoothstep(120., 30., length(vViewPosition))); } // never nothing to normalise, even at the picture's very edge`);
+            normal = normalize(max(abs(det), 1e-9) * normal - slope * smoothstep(120., 30., length(vViewPosition)));
+            // Roughness on the shaded side must not catch a sun that is behind the tree.
+            vec3 toSun = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
+            float turned = smoothstep(.14, 0., dot(normalize(mat3(viewMatrix) * facing), toSun));
+            normal = normalize(normal - toSun * max(dot(normal, toSun) + .02, 0.) * turned); } // never nothing to normalise, even at the picture's very edge`);
     });
 }
 
@@ -336,15 +357,15 @@ export function glowTexture() {
 export const lamps = []; // glowing spots that the roaming lights visit
 
 export function addForest(scene, tex, quality) {
-  const rnd = random(2024), bark = barkMaterial(tex), leaves = leafMaterial(tex.leaves), shade = leafShade(tex.leaves), dark = { big: true, shade: barkShade() };
+  const rnd = random(2024), bark = barkMaterial(tex, quality.sides > 40), leaves = leafMaterial(tex.leaves), shade = leafShade(tex.leaves), dark = { big: true, shade: barkShade() };
   const { cards, sides } = quality, fineness = sides > 40 ? 2 : 1, rings = Math.round(sides * 0.75);
-  const giants = [11, 23, 37].map(s => growTree(s, { r: 5.9, height: 205, sides, rings, boughs: fineness > 1 ? 12 : 10, crown: 0.27, reach: 0.72, flare: 0.95, roots: 1.8, ivy: 12, detail: fineness }));
-  const slim = [5, 9].map((s, i) => growTree(s, { r: 0.8, height: 42, sides: 12, rings: 10, boughs: i ? 9 : 12, crown: i ? 0.42 : 0.26, reach: i ? 0.95 : 0.72, flare: 0.8, detail: 1, roots: 1.8, ivy: 0 }));
-  const elder = growTree(77, { r: 13, height: 250, sides: Math.round(sides * 1.6), rings: rings + 8, boughs: 14, crown: 0.24, reach: 0.74, flare: 0.7, roots: 1.8, ivy: 26, detail: fineness });
-  const tall = { r: TRUNK.r, height: TRUNK.height, sides: sides + 14, rings: rings + 8, crown: 0.32, flare: 0.17, reach: 0.5, straight: true, roots: 1.2, ivy: 20, detail: fineness };
-  const homes = [71, 19].map(s => growTree(s, { ...tall, boughs: fineness > 1 ? 14 : 12 }));
+  const giants = [11, 23, 37].map(s => growTree(s, { r: 5.9, height: 270, sides, rings, boughs: fineness > 1 ? 15 : 12, crown: 0.21, reach: 0.56, flare: 0.95, roots: 1.8, ivy: 12, detail: fineness }));
+  const slim = [5, 9].map((s, i) => growTree(s, { r: 0.8, height: 54, sides: 12, rings: 10, boughs: i ? 9 : 12, crown: i ? 0.42 : 0.26, reach: i ? 0.8 : 0.62, flare: 0.8, detail: 1, roots: 1.8, ivy: 0 }));
+  const elder = growTree(77, { r: 13, height: 325, sides: Math.round(sides * 1.6), rings: rings + 8, boughs: 17, crown: 0.19, reach: 0.58, flare: 0.7, roots: 1.8, ivy: 26, detail: fineness });
+  const tall = { r: TRUNK.r, height: TRUNK.height, sides: sides + 14, rings: rings + 8, crown: 0.25, flare: 0.17, reach: 0.4, straight: true, roots: 1.2, ivy: 20, detail: fineness };
+  const homes = [71, 19].map(s => growTree(s, { ...tall, boughs: fineness > 1 ? 18 : 14 }));
   const stump = growTree(45, { ...tall, boughs: 0, cut: TREES.pad.y / tall.height });
-  const far = growTree(13, { r: 6.7, height: 205, sides: 9, rings: 6, boughs: 8, crown: 0.3, reach: 0.74, flare: 0.7, detail: 0, roots: 0, ivy: 0 });
+  const far = growTree(13, { r: 6.7, height: 270, sides: 9, rings: 6, boughs: 10, crown: 0.24, reach: 0.58, flare: 0.7, detail: 0, roots: 0, ivy: 0 });
 
   // Keep windows in the canopy, so the ringed giant and the falls show from the town, the glade and the pool.
   const windows = [ // from x, z; towards x, z; starting how far off; how wide; widening; how long
@@ -385,14 +406,14 @@ export function addForest(scene, tex, quality) {
     addSolid(x, z, 8.2 * s);
   };
   chosen.forEach(([x, z, s]) => plant(x, z, s));
-  for (let tries = 0; tries < 14000 && placed.length < quality.giants; tries++) {
+  for (let tries = 0; tries < 24000 && placed.length < quality.giants; tries++) {
     const x = (rnd() - 0.5) * 376, z = (rnd() - 0.5) * 376, s = 0.62 + rnd() ** 1.4 * 0.72;
     if (riverAt(x, z).d < 6 + s * 10 || pathAt(x, z) < 3 + s * 8.4 || inClearing(x, z, 1 + s * 4)) continue;
-    if (slopeAt(x, z) > 0.8 || !clearOf(x, z, 5 + s * 7.6) || blocksSky(x, z, s * 7) || crowdsTown(x, z, 10 + s * 8, true)) continue;
+    if (slopeAt(x, z) > 0.8 || !clearOf(x, z, 2.5 + s * 6.4) || blocksSky(x, z, s * 7) || crowdsTown(x, z, 8 + s * 7, true)) continue;
     plant(x, z, s);
   }
   const trunks = placed.length;
-  for (let tries = 0; tries < 5000 && placed.length < trunks + quality.slim; tries++) {
+  for (let tries = 0; tries < 9000 && placed.length < trunks + quality.slim; tries++) {
     const x = (rnd() - 0.5) * 366, z = (rnd() - 0.5) * 366, s = 0.5 + rnd() * 0.75;
     if (riverAt(x, z).d < 5.5 || pathAt(x, z) < 2.6 || blocksSky(x, z, 3) || inClearing(x, z, 0) || slopeAt(x, z) > 0.8 || !clearOf(x, z, 1.6) || crowdsTown(x, z, 6)) continue;
     placed.push({ x, z, gap: 1.4 });
@@ -406,8 +427,8 @@ export function addForest(scene, tex, quality) {
     scatter(scene, crownOf(tree, cards, 31 + i), leaves, sets.giants[i], { ...big, shade, cell: 100 });
   });
   slim.forEach((tree, i) => {
-    scatter(scene, tree.trunk, bark, bare(sets.slim[i]), { ...big, far: 150 });
-    scatter(scene, crownOf(tree, Math.ceil(cards * 0.8), 51 + i, { kind: i ? 1 : 0, deep: 1.7 }), leaves, sets.slim[i], { ...big, shade, far: 190 });
+    scatter(scene, tree.trunk, bark, bare(sets.slim[i]), { ...big, far: 230 });
+    scatter(scene, crownOf(tree, Math.ceil(cards * 0.8), 51 + i, { kind: i ? 1 : 0, deep: 1.7 }), leaves, sets.slim[i], { ...big, shade, far: 240 });
   });
   homes.forEach((tree, i) => {
     scatter(scene, tree.trunk, bark, bare(town[i]), { ...dark, cell: 60 });

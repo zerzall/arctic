@@ -15,6 +15,16 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
 float fbm2(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a*vnoise(p); p = p*2.03+17.1; a *= .5; } return s; }
 `;
 
+/** GLSL: a second, finer look at the same picture, for when the eye is close. Averages one, so nothing changes from afar. */
+export const CLOSE_GLSL = /* glsl */`
+float nearness(float far){ return 1. - smoothstep(far * .25, far, length(vViewPosition)); }
+vec3 closeUp(sampler2D m, vec2 uv, float how){ if (how <= 0.) return vec3(1.);
+  return mix(vec3(1.), clamp(texture2D(m, uv).rgb / max(textureLod(m, uv, 9.).rgb, vec3(.02)), .3, 2.2), how); }
+`;
+/** The normal map read at other coordinates, with finer relief laid over it close to the eye. */
+export const closeNormals = (uv, times, strength) => THREE.ShaderChunk.normal_fragment_maps.replaceAll('vNormalMapUv', uv)
+  .replace('mapN.xy *= normalScale;', `mapN.xy *= normalScale; if (closeBy > 0.) mapN.xy += (texture2D(normalMap, ${uv} * ${times.toFixed(2)} + .31).xy * 2. - 1.) * closeBy * ${strength.toFixed(2)};`);
+
 const v = c => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 const d = `vec3(${SUN.x.toFixed(5)}, ${SUN.y.toFixed(5)}, ${SUN.z.toFixed(5)})`;
 

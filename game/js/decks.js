@@ -19,7 +19,7 @@ export const TREES = {
   hearth: { x: 1, z: 130, y: 35.8 },
 };
 /** The town's trees: how thick at the foot, how tall, and the trunk's radius at a height. */
-export const TRUNK = { r: 10, height: 290 };
+export const TRUNK = { r: 10, height: 380 };
 export const trunkRadius = y => TRUNK.r * (0.34 + 0.66 * Math.pow(1 - Math.min(1, y / TRUNK.height), 1.15)) * 1.06;
 export const BRIDGES = [['pad', 'garden', 1.9], ['garden', 'loft', 2.2], ['loft', 'stair', 3.4], ['stair', 'hearth', 1.9], ['hearth', 'pad', 2.3]]
   .map(([a, b, sag]) => {
