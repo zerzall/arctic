@@ -35,7 +35,7 @@ const MOUTHS = [[LEDGE, 32.4, 9], [LOOKOUT, 33, 6]].map(([l, r, wide]) => ({ a: 
 /** How far the rock reaches from the mountain's middle: buttresses, crags, and beds of stone that step back one above the other. */
 export function rockAt(a, y) {
   const c = Math.cos(a), s = Math.sin(a), base = line(y), big = noise(c * 2.3 + 5 + y * 0.011, s * 2.3 + 9 - y * 0.007), fold = 1 - Math.abs(noise(c * 5.2 + 21, s * 5.2 + y * 0.03 + 3) - 0.5) * 2;
-  const bed = y / 7.4 + noise(c * 1.6 + 40, s * 1.6 + 2) * 2.4, f = bed - Math.floor(bed), step = (f < 0.84 ? f / 0.84 : 1 - smooth(0.84, 1, f)) - 0.5, small = noise(c * 17 + y * 0.31, s * 17 - y * 0.27) - 0.5;
+  const bed = y / 7.4 + noise(c * 1.6 + 40, s * 1.6 + 2) * 2.4 + noise(c * 5.5 + 12, s * 5.5 + 31 + y * 0.02) * 2.2, f = bed - Math.floor(bed), step = (f < 0.84 ? f / 0.84 : 1 - smooth(0.84, 1, f)) - 0.5, small = noise(c * 17 + y * 0.31, s * 17 - y * 0.27) - 0.5;
   const thin = smooth(ROCK.top, ROCK.top - 40, y);
   let r = base * (1 + (big - 0.5) * 0.36 * (0.55 + 0.45 * thin)) + (fold - 0.6) * 5.5 * thin + step * 2.5 * (0.35 + 0.65 * thin) + small * 1.7 * (0.3 + 0.7 * thin);
   if (y > 28 && y < 58) r = Math.max(r, 28.2); // never thinner than what is hollow inside
@@ -89,8 +89,8 @@ export const atRock = (x, y, z) => y < 25 && Math.hypot(x - ROCK.x, z - ROCK.z) 
 export function depthOf(x, y, z) {
   if (y < F - 1 || y > F + H + 1 || Math.hypot(x - ROCK.x, z - ROCK.z) > 36 || hollowDepth(x, y, z) < -0.6) return 0;
   const [d, on] = along(WAYS.door, x, z), [e, off] = along(WAYS.passage, x, z);
-  if (d < 2.2 && y < F + 4 && on < 0.62) return on < 0.08 ? 0 : 1;
-  if (e < 1.5 && y > UP - 1 && off > 0.58) return off > 0.95 ? 0 : 1;
+  if (d < 3 && y < F + 4 && on < 0.62) return on < 0.08 ? 0 : 1;
+  if (e < 3 && y > UP - 1 && off > 0.58) return off > 0.95 ? 0 : 1;
   return 2;
 }
 

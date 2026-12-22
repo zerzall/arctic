@@ -147,7 +147,7 @@ export function dressLedges(yard) {
     yard.lantern(at(0.35, s * 2.25, 3.75), 0.26, 0.3);
     timber.pole([at(0.95, s * 2.2, 3.75), at(0.35, s * 2.25, 3.78)], 0.04, 6, DARK);
     const p = at(0.9, s * 2.25, 0); addSolid(p.x, p.z, 0.3, F - 1, F + 4);
-    yard.cloth.sheet((u, v) => at(0.62 - 0.05 * Math.sin(v * 3 + u * 4), s * (2.25 + (u - 0.5) * 0.62 * (v > 0.8 ? 1 - Math.abs(u - 0.5) * 0 : 1)), 3.05 - v * 1.75 - (v > 0.98 ? 0.22 * (1 - Math.abs(u - 0.5) * 2) : 0)), 6, 9, RUST, { trim: (u, v) => (Math.abs(u - 0.5) > 0.4 || v > 0.86 ? OCHRE : Math.abs(v - 0.42) < 0.12 && Math.abs(u - 0.5) < 0.2 ? CREAM : null) });
+    yard.cloth.sheet((u, v) => at(0.62 - 0.05 * Math.sin(v * 3 + u * 4), s * (2.25 + (u - 0.5) * 0.62 * (v > 0.8 ? 1 - Math.abs(u - 0.5) * 0 : 1)), 3.05 - v * 1.75 - (v > 0.98 ? 0.22 * (1 - Math.abs(u - 0.5) * 2) : 0)), 16, 34, RUST, { trim: (u, v) => (Math.abs(u - 0.5) > 0.4 || v > 0.86 ? OCHRE : Math.abs(v - 0.42) < 0.12 && Math.abs(u - 0.5) < 0.2 ? CREAM : null) });
     yard.pot(at(-1.4, s * 2.7, 0), 1.35, s > 0 ? [1.5, 0.85, 0.2] : [1.35, 0.25, 0.4]);
     const q = at(-1.4, s * 2.7, 0); addSolid(q.x, q.z, 0.34, F - 1, F + 1.5);
   }
@@ -211,12 +211,12 @@ export function addMountain(scene, tex, forest, quality) {
     const n = big ? 150 : 96, rows = big ? 40 : 26, top = CAVE.sky / 14;
     rock.sheet((u, v) => { const t = -u * TAU, q = v < 0.3 ? v / 0.3 * 0.34 : 0.34 + 0.66 * Math.sin((v - 0.3) / 0.7 * (TAU / 4 - top)), y = F - 0.35 + q * (H + 0.35), r = caveWall(t, y); return vec(X + Math.cos(t) * Math.max(r, CAVE.sky), y + (q > 0.4 ? 1.5 * (noise(Math.cos(t) * 5 + 3, Math.sin(t) * 5 + r * 0.5) - 0.5) : 0), Z + Math.sin(t) * Math.max(r, CAVE.sky)); }, n, rows, WALL, { uv: [22, 9], tile: 1,
       trim: (u, v) => { const t = -u * TAU, y = v * 30, k = noise(Math.cos(t) * 2 + 1, y * 0.5 + Math.sin(t) * 2), b = 0.72 + 0.6 * noise(Math.cos(t) * 5, Math.sin(t) * 5 + y); return [WALL[0] * b * (k > 0.6 ? 1.12 : 1), WALL[1] * b * (k > 0.6 ? 0.86 : 1), WALL[2] * b * (k < 0.36 ? 1.25 : k > 0.6 ? 0.72 : 1)]; } });
-    rock.sheet((u, v) => { const t = -u * TAU, r = CAVE.sky * (1 + 0.16 * noise(Math.cos(t) * 3, Math.sin(t) * 3 + v * 3)); return vec(X + Math.cos(t) * r, F + H - 0.6 + v * 9, Z + Math.sin(t) * r); }, 24, 6, [1.7, 1.6, 1.5], { uv: [4, 3], tile: 1 });
-    rock.sheet((u, v) => { const t = -u * TAU, r = mix(0.4, 1, v) * (oval(t) + 1.6); return vec(X + Math.cos(t) * r, F - 0.01, Z + Math.sin(t) * r); }, big ? 90 : 60, 12, [1.25, 1.08, 0.92], { uv: [9, 4], tile: 1 });
+    rock.sheet((u, v) => { const t = -u * TAU, r = CAVE.sky * (1 + 0.16 * noise(Math.cos(t) * 3, Math.sin(t) * 3 + v * 3)) + 3.4 * (1 - Math.min(1, v * 4.5)) ** 2; return vec(X + Math.cos(t) * r, F + H - 1.1 + v * 9.5, Z + Math.sin(t) * r); }, 32, 14, [1.7, 1.6, 1.5], { uv: [4, 3], tile: 1 });
+    rock.sheet((u, v) => { const t = -u * TAU, r = mix(0.05, 1, v) * (oval(t) + 1.6); return vec(X + Math.cos(t) * r, F - 0.01, Z + Math.sin(t) * r); }, big ? 90 : 60, 12, [1.25, 1.08, 0.92], { uv: [9, 4], tile: 1 });
   }
   { // stone that has dripped for a hundred thousand years
     for (let k = 0; k < (big ? 74 : 42); k++) {
-      const t = rnd() * TAU, q = 0.16 + Math.sqrt(rnd()) * 0.74, r = oval(t) * q, x = X + Math.cos(t) * r, z = Z + Math.sin(t) * r, top = F + H * (0.34 + 0.66 * Math.sqrt(Math.max(0, 1 - q * q))) + 0.7, long = (0.8 + rnd() ** 2 * 4.2) * (q > 0.5 ? 1 : 0.7);
+      const t = rnd() * TAU, q = 0.27 + Math.sqrt(rnd()) * 0.63, r = oval(t) * q, x = X + Math.cos(t) * r, z = Z + Math.sin(t) * r, top = F + H * (0.34 + 0.66 * Math.sqrt(Math.max(0, 1 - q * q))) + 0.7, long = (0.8 + rnd() ** 2 * 4.2) * (q > 0.5 ? 1 : 0.7);
       for (let i = 0; i < 2 + rnd() * 2; i++) { const a = rnd() * TAU, o = i ? 0.3 + rnd() * 0.5 : 0, l = long * (i ? 0.3 + rnd() * 0.4 : 1), w = 0.12 + l * 0.085; rock.pole(Array.from({ length: 6 }, (_, j) => vec(x + Math.cos(a) * o, top - l * j / 5, z + Math.sin(a) * o)), [1.7, 1, 0.72, 0.5, 0.26, 0.02].map((s, j) => w * s * (0.85 + 0.3 * noise(j * 1.7 + k, i))), 8, hall.tone([1.5, 1.3, 1.1], 0.4), { grain: 0.4 }); }
     }
     for (const t of [0.52, 0.8, 1.24, 2.05, 2.42, 3.02, 5.72, 5.9]) { const g = 0.7 + rnd() * 0.5, p = spot(t, g); for (let i = 0; i < 3; i++) { const l = (0.7 + rnd() * 1.7) * (i ? 0.6 : 1), a = rnd() * TAU, o = i * 0.35; rock.pole([0, 0.3, 0.62, 0.86, 1].map(h => vec(p.x + Math.cos(a) * o, F - 0.1 + l * h, p.z + Math.sin(a) * o)), [0.34, 0.24, 0.17, 0.1, 0.015].map(w => w * (0.7 + l * 0.35)), 9, hall.tone([1.5, 1.3, 1.1], 0.3), { grain: 0.4 }); } addSolid(p.x, p.z, 0.55, F - 1, F + 1.8); }
@@ -225,7 +225,7 @@ export function addMountain(scene, tex, forest, quality) {
   // The pool under the open sky, and the great crystal in it.
   const P = vec(POOL.x, F, POOL.z), ringAt = (a, r, h = 0) => vec(P.x + Math.cos(a) * r, F + h, P.z + Math.sin(a) * r);
   for (let k = 0; k < 26; k++) { // the kerb, stone by stone
-    const a0 = k / 26 * TAU, a1 = a0 + TAU / 26 - 0.018, h = 0.4 + rnd() * 0.05, c = hall.tone([0.5, 0.43, 0.36], 0.35), [i, o] = [POOL.r - 0.1, POOL.rim];
+    const a0 = k / 26 * TAU, a1 = a0 + TAU / 26 - 0.018, h = 0.4 + rnd() * 0.05, c = hall.tone([0.3, 0.25, 0.2], 0.35), [i, o] = [POOL.r - 0.1, POOL.rim];
     stone.quad(ringAt(a1, i, h), ringAt(a1, o, h), ringAt(a0, o, h), ringAt(a0, i, h), [0, 0, 1, 1], c);
     stone.quad(ringAt(a1, o, 0), ringAt(a0, o, 0), ringAt(a0, o, h), ringAt(a1, o, h), [0, 0, 1, 1], dim(c, 0.75), [0.6, 0.6, 1, 1]);
     stone.quad(ringAt(a0, i, -0.5), ringAt(a1, i, -0.5), ringAt(a1, i, h), ringAt(a0, i, h), [0, 0, 1, 1], dim(c, 0.6));
@@ -234,9 +234,12 @@ export function addMountain(scene, tex, forest, quality) {
   for (let ring = 0; ring < 3; ring++) for (let k = 0, n = 30 + ring * 6; k < n; k++) { const r = POOL.rim + 0.06 + ring * 0.82, a0 = (k + ring * 0.5) / n * TAU, a1 = a0 + TAU / n - 0.05 / r, h = 0.012 + rnd() * 0.02; stone.quad(ringAt(a1, r, h), ringAt(a1, r + 0.77, h), ringAt(a0, r + 0.77, h), ringAt(a0, r, h), [0, 0, 1, 1], hall.tone(SAND, 0.45), [0.85, 1, 0.95, 0.8]); }
   crystals(hall, ringAt(0, 0, -0.1), vec(0.06, 1, 0.04), 3.1, CYAN, big ? 13 : 9);
   for (const [a, r, s, c] of [[0.8, 1.9, 0.8, VIOLET], [2.6, 2.2, 0.65, CYAN], [4.2, 1.8, 0.9, [0.5, 0.75, 1]], [5.4, 2.5, 0.5, VIOLET]]) crystals(hall, ringAt(a, r, -0.1), vec(Math.cos(a) * 0.35, 1, Math.sin(a) * 0.35), s, c, 6);
-  for (const a of [0.3, 1.5, 2.9, 4.4, 5.8]) hall.shine(ringAt(a, 3.2, 0.7), 0.7, [0.45, 0.95, 1], false);
+  for (const a of [0.3, 1.5, 2.9, 4.4, 5.8]) hall.shine(ringAt(a, 2.6, 0.55), 0.22, [0.45, 0.95, 1], false);
   addPool(ringAt(0, 0, 2), 1.6);
-  for (let k = 0; k < 9; k++) { const a = k * 0.72 + rnd() * 0.3; for (let i = 0; i < 3; i++) mushroom(hall, ringAt(a + i * 0.07, POOL.r - 0.35 - rnd() * 0.3, 0.02), 0.22 + rnd() * 0.32, k % 3 ? CYAN : VIOLET, (rnd() - 0.5) * 0.3); }
+  for (let k = 0; k < 9; k++) { const a = k * 0.72 + rnd() * 0.3; for (let i = 0; i < 3; i++) mushroom(hall, ringAt(a + i * 0.07, POOL.r - 0.35 - rnd() * 0.3, 0.02), 0.12 + rnd() * 0.2, k % 3 ? CYAN : VIOLET, (rnd() - 0.5) * 0.3); }
+
+  // Fires on brackets high up, and the glow of them on the dome.
+  for (let k = 0; k < 7; k++) { const t = 0.35 + k * TAU / 7; hall.shine(vec(X + Math.cos(t) * oval(t) * 0.6, F + 9.5, Z + Math.sin(t) * oval(t) * 0.6), 2.6, k % 3 === 1 ? [0.75, 0.55, 1] : [1, 0.6, 0.34], false); }
 
   // Crystals in the walls, which light what no lamp reaches.
   for (const [t, y, s, c] of [[0.62, 6.4, 1.5, VIOLET], [1.2, 5.2, 1.25, CYAN], [1.75, 7.2, 1.7, CYAN], [2.35, 5.6, 1.3, VIOLET], [2.95, 7, 1.4, CYAN], [3.55, 8.6, 1.3, VIOLET], [4.2, 9.2, 1.6, CYAN], [4.9, 9, 1.5, VIOLET], [5.5, 8.4, 1.4, CYAN], [0, 8.2, 1.7, VIOLET]]) {
@@ -263,7 +266,7 @@ export function addMountain(scene, tex, forest, quality) {
     if (k % 2) hang(foot.clone().setY(UP - 0.3).addScaledVector(n, 0.3), 0.2, 0.35, 1.5);
     else if (k > 0 && k < bays) { // a long banner from the rail
       const c = [RUST, TEAL, OCHRE, PLUM, TEAL][k / 2 % 5 | 0], o = foot.clone().addScaledVector(n, 0.24);
-      cloth.sheet((u, v) => o.clone().setY(UP + 1.0 - v * 1.9 - (v > 0.97 ? 0.26 * (1 - Math.abs(u - 0.5) * 2) : 0)).addScaledVector(side, (u - 0.5) * 0.7).addScaledVector(n, 0.04 * Math.sin(v * 5 + u * 3)), 6, 10, c, { trim: (u, v) => (Math.abs(u - 0.5) > 0.41 || (v > 0.8 && v < 0.88) ? CREAM : Math.hypot((u - 0.5) * 0.7, (v - 0.42) * 1.9) < 0.17 ? OCHRE : null) });
+      cloth.sheet((u, v) => o.clone().setY(UP + 1.0 - v * 1.9 - (v > 0.97 ? 0.26 * (1 - Math.abs(u - 0.5) * 2) : 0)).addScaledVector(side, (u - 0.5) * 0.7).addScaledVector(n, 0.04 * Math.sin(v * 5 + u * 3)), 20, 50, c, { trim: (u, v) => (Math.abs(u - 0.5) > 0.41 || (v > 0.8 && v < 0.88) ? CREAM : Math.hypot((u - 0.5) * 0.7, (v - 0.42) * 1.9) < 0.17 ? OCHRE : null) });
     }
   }
   for (let i = 0; i < STAIR.steps; i++) {
@@ -345,7 +348,7 @@ export function addMountain(scene, tex, forest, quality) {
     const wide = 3.7, bx = X + reachAt(3.4) - 0.9;
     for (const s of [-1, 1]) { timber.pole([vec(bx, S, Z + s * (wide + 0.25)), vec(bx, S + 3.9, Z + s * (wide + 0.25))], [0.13, 0.1], 9, POST); addSolid(bx, Z + s * (wide + 0.25), 0.18, F - 1, F + 5); cloth.sheet((u, v) => vec(bx - 0.12 + 0.07 * Math.sin(u * 26), S + 3.75 - v * 3.7, Z + s * (wide + 0.1 - u * mix(1.1, v < 0.6 ? 0.5 : 0.75, smooth(0, 0.6, v)))), 22, 8, RUST, { trim: (u, v) => (v > 0.95 || u > 0.94 ? OCHRE : null) }); }
     timber.pole([vec(bx, S + 3.8, Z - wide - 0.5), vec(bx, S + 3.8, Z + wide + 0.5)], 0.07, 7, OAK);
-    cloth.sheet((u, v) => vec(bx + 0.12 + 0.03 * Math.sin(u * 20), S + 3.75 - v * 3.7, Z + (u - 0.5) * 2 * wide), 60, 24, PLUM, { trim: (u, v) => { const x = (u - 0.5) * 7.4, y = (0.42 - v) * 3.7, r = Math.hypot(x, y), ring = Math.hypot(x * 0.95 + y * 0.3, (y - x * 0.3) * 3.6); return r < 0.75 ? [0.95, 0.5 + 0.14 * Math.sin(y * 18), 0.2] : ring > 1.15 && ring < 1.5 ? [0.95, 0.8, 0.5] : noise(u * 90, v * 60) > 0.9 ? CREAM : v > 0.86 ? dim(TEAL, 1.6) : null; } });
+    cloth.sheet((u, v) => vec(bx + 0.12 + 0.03 * Math.sin(u * 20), S + 3.75 - v * 3.7, Z + (u - 0.5) * 2 * wide), big ? 170 : 110, big ? 90 : 60, PLUM, { trim: (u, v) => { const x = (u - 0.5) * 7.4, y = (0.42 - v) * 3.7, r = Math.hypot(x, y), ring = Math.hypot(x * 0.95 + y * 0.3, (y - x * 0.3) * 3.6); return r < 0.75 ? [0.95, 0.5 + 0.14 * Math.sin(y * 18), 0.2] : ring > 1.15 && ring < 1.5 ? [0.95, 0.8, 0.5] : noise(u * 90, v * 60) > 0.9 ? CREAM : v > 0.86 ? dim(TEAL, 1.6) : null; } });
     for (const z of [-2.2, 0, 2.2]) hang(vec(x0 + 1.0, S + 4.6, Z + z), 0.22, 0.5, 2.2, [1, 0.7, 0.42], 1.0);
     hall.shine(vec(x0 + 1.4, S + 2.5, Z), 1.6, [1, 0.62, 0.4], false);
   }
@@ -362,7 +365,7 @@ export function addMountain(scene, tex, forest, quality) {
       for (let k = 0; k < 4; k++) { const p = world(vec(-w + 0.55 + k * 1.25, 0, -1.5)); hall.prop('wine_barrel_01', p, 0.62, rnd() * TAU); }
       for (let k = 0; k < 5; k++) { const x = -1.9 + k * 0.95, p = world(vec(x, 0, 0.98)); hall.prop('wooden_stool_01', p, 1.15); addSolid(p.x, p.z, 0.2, F - 1, F + 1.4); turn(brass, vec(x + 0.1, 1.11, 0.28), [[0.03, 0], [0.036, 0.02], [0.04, 0.11], [0.033, 0.11]], 10, k % 2 ? BRASS : [0.8, 0.4, 0.22]); }
       shopSign(hall, vec(0, 2.6, 0.2), vec(1, 0, 0), 'Cantina', { high: 0.3 });
-      for (const x of [-1.9, 0, 1.9]) hang(vec(x, 2.95, 0.35), 0.15, 0.25, 1.3, GOLD, 0.5);
+      for (const x of [-1.9, 1.9]) hang(vec(x, 2.95, 0.35), 0.15, 0.25, 1.3, GOLD, 0.5);
       const q = world(vec(0.4, 0, -0.62)); posts.bar = { x: q.x, y: K, z: q.z, yaw: a };
       const g = world(vec(-1.9 + 0.95, 0, 0.98)); posts.barGuest = { x: g.x, y: K, z: g.z, yaw: a + Math.PI };
     });
@@ -438,15 +441,36 @@ export function addMountain(scene, tex, forest, quality) {
   }
 
   // -- one skin for the walls, cut where the ways come through; daylight reaches only the mouths and what lies under the open roof
-  const own = (key, o, cuts) => ownMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, map: tex.cliff, normalMap: tex.cliff_n, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.9, ...o }), key, cuts);
+  const own = (key, cuts) => { // the stone from within: the same cliff, seen from three sides at two sizes, worn smooth and warm
+    const m = ownMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.82 }), key, cuts), lit = m.onBeforeCompile;
+    m.onBeforeCompile = shader => {
+      lit(shader);
+      shader.uniforms.t_cliff = { value: tex.cliff }; shader.uniforms.n_cliff = { value: tex.cliff_n };
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOut = normal;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOut; uniform sampler2D t_cliff, n_cliff; ${NOISE_GLSL}\nvec3 bump = vec3(0.);`)
+        .replace('#include <map_fragment>', `
+          vec3 w = pow(abs(normalize(vOut)), vec3(4.)); w /= w.x + w.y + w.z;
+          vec2 sx = vSpot.zy * .19, sz = vSpot.xy * .19, sy = vSpot.xz * .19;
+          vec3 rock = texture2D(t_cliff, sx).rgb * w.x + texture2D(t_cliff, sy).rgb * w.y + texture2D(t_cliff, sz).rgb * w.z, wide = texture2D(t_cliff, sx * .21 + .3).rgb * w.x + texture2D(t_cliff, sy * .21 + .3).rgb * w.y + texture2D(t_cliff, sz * .21 + .3).rgb * w.z;
+          float g = dot(mix(rock, wide, .5), vec3(.3, .5, .2)), along_ = vSpot.x * .7 + vSpot.z * .75, bed = vnoise(vec2(along_ * .09, vSpot.y * .75 + vnoise(vSpot.xz * .16) * 3.)), flow = vnoise(vec2(along_ * 1.3, vSpot.y * .1));
+          vec3 c = mix(vec3(1.12, .92, .72), vec3(1.2, .78, .56), smoothstep(.45, .75, bed)); c = mix(c, vec3(.86, .9, .98), smoothstep(.4, .15, bed));
+          rock = c * (g * .85 + .11) * 1.75 * mix(.72, 1.12, smoothstep(.2, .7, bed)) * mix(.82, 1.1, flow);
+          diffuseColor.rgb *= rock;
+          vec3 nx = texture2D(n_cliff, sx).xyz * 2. - 1., nz = texture2D(n_cliff, sz).xyz * 2. - 1., ny = texture2D(n_cliff, sy).xyz * 2. - 1.;
+          bump = vec3(0., nx.y, nx.x) * w.x + vec3(nz.x, nz.y, 0.) * w.z + vec3(ny.x, 0., ny.y) * w.y;`)
+        .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * bump * .8);')
+        .replace('vLit.rgb * (1.', 'vLit.rgb * clamp(.72 + .9 * dot(bump, vec3(.35, .8, .2)), .3, 1.5) * (1.');
+    };
+    return m;
+  };
   const shade = (x, y, z, ny) => {
-    let s = 0.2 + 0.55 * smooth(5, 1, Math.hypot(x - P.x, z - P.z)) * (ny > 0.4 ? 1 : 0.5) + (y > F + H - 0.5 ? 0.6 : 0);
+    let s = 0.3 + 0.55 * smooth(5, 1, Math.hypot(x - P.x, z - P.z)) * (ny > 0.4 ? 1 : 0.5) + (y > F + H - 0.5 ? 0.6 : 0);
     const [d, on] = along(WAYS.door, x, z), [e, off] = along(WAYS.passage, x, z);
     if (d < 3 && y < F + 5) s = Math.max(s, 1.1 * smooth(0.5, 0.04, on)); if (e < 2 && y > UP - 1 && z < 135) s = Math.max(s, 1.1 * smooth(0.72, 0.98, off));
     return Math.min(1, s);
   };
   const materials = nookMaterials(tex), inner = new THREE.Group(), near = new THREE.Group();
-  const walls = new THREE.Mesh(hall.bake(rock, shade), own('cave', {}, opening([piece(WAYS.door, 4, 2), piece(WAYS.passage, 0, 0, 1)]))), pipes = new THREE.Mesh(hall.bake(tubes, shade), own('tube', {}, opening([piece(WAYS.crawl, 0), piece(WAYS.crawl, 1)])));
+  const walls = new THREE.Mesh(hall.bake(rock, shade), own('cave', opening([piece(WAYS.door, 4, 2), piece(WAYS.passage, 0, 0, 1)]))), pipes = new THREE.Mesh(hall.bake(tubes, shade), own('tube', opening([piece(WAYS.crawl, 0), piece(WAYS.crawl, 1)])));
   delete hall.rock; delete ways.rock;
   hall.build(materials, shade, inner); ways.build(materials, shade, near);
   for (const [o, g] of [[walls, inner], [pipes, near]]) { o.matrixAutoUpdate = false; g.add(o); }
@@ -475,6 +499,7 @@ export function addMountain(scene, tex, forest, quality) {
   scene.add(inner, near);
   guests.push({ group: inner, wants: props, dress(geometry, material, list) {
     const mesh = new THREE.InstancedMesh(geometry, ownMaterial(material, 'prop'), list.length), lit = new Float32Array(list.length * 4);
+    material.color.multiplyScalar(1.7);
     list.forEach((it, i) => lit.set([...hall.lightAt(it.x, it.y + 0.4, it.z), shade(it.x, it.y, it.z, 1)], i * 4));
     geometry.setAttribute('lit', new THREE.InstancedBufferAttribute(lit, 4));
     return mesh;

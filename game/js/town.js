@@ -825,7 +825,7 @@ export function addTown(scene, tex, models, forest, quality) {
     const t = TREES.garden, y = onTree.garden = yard(9), gaps = gapsFor(t);
     deck(y, t, t.y);
     deckRail(y, t, t.y, [...gaps, ...doors(t)]);
-    for (const [a, r] of [[2.1, 8.9], [2.35, 8.9], [3.4, 9], [3.75, 9], [4.1, 9], [5.4, 8.9]]) planter(y, t, a, r);
+    for (const [a, r] of [[2.1, 8.9], [2.35, 8.9], [3.16, 9], [3.42, 9], [4.1, 9], [5.4, 8.9]]) planter(y, t, a, r);
     bench(y, t, 5.75, 8.8);
     line(y, t, 1.72, 0.14, 9.35);
     stack(y, t, 2.62, 8.7, [['wooden_bucket_02', 0, 0, 1.1], ['wicker_basket_01', 0.06, -0.3, 1.2], ['wicker_basket_01', -0.06, 0.2, 1]]);
@@ -1032,7 +1032,7 @@ function dressFloors({ onTree, onDeck, bench, planter, stack, line }) {
   put(loft2, hammock, 0.7, 7.7, RUST); put(loft2, hammock, 1.25, 7.7, OCHRE); put(loft2, stack, 1.85, 8.1, [['treasure_chest', 0, 0, 0.8], ['wooden_lantern_01', 0.06, -0.1, 1.1]]); put(loft2, bench, 4.4, 8.3); put(loft2, planter, 4.75, 8.4);
   // The main decks.
   const { stair, hearth, garden, loft, pad } = TREES;
-  sacks(onTree.stair, stair, 0.6, 8.6, 3); stack(onTree.stair, stair, 2.12, 8.9, [barrel(0), barrel(0.055)]);
+  sacks(onTree.stair, stair, 0.32, 8.6, 3); stack(onTree.stair, stair, 2.12, 8.9, [barrel(0), barrel(0.055)]);
   logs(onTree.hearth, hearth, 3.98, 9); stack(onTree.hearth, hearth, 0.88, 8.9, [barrel(0), ['jug_01', 0.05, -0.3, 1.3]]);
   cart(onTree.garden, garden, 5.05, 8.7, 0.5, [[0.55, 0.09, 0.05], OCHRE, [0.3, 0.12, 0.3], [0.25, 0.36, 0.1]]); stack(onTree.garden, garden, 5.55, 8.6, [['watering_can_metal_01', 0, 0, 1.1]]);
   stack(onTree.loft, loft, 1.88, 9, [barrel(0), ['wooden_lantern_01', 0.05, -0.1, 1.1]]); sacks(onTree.loft, loft, 3.88, 8.9, 3);
