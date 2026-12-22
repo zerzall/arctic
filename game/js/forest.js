@@ -6,6 +6,7 @@ import { TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
 import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, byHour, patch, time } from './shading.js';
 import { barkShade, leafShade } from './light.js';
 import { scatter, scatterTrees } from './scatter.js';
+import { HEIGHT_GLSL, ground } from './terrain.js';
 
 const TAU = Math.PI * 2;
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -249,12 +250,18 @@ export function foliage(clumps, cards, seed, kind = 0) {
 export function barkMaterial(tex, deep = true) {
   return patch(new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.bark_n, normalScale: new THREE.Vector2(1.7, 1.7), roughness: 0.92 }),
     'bark', shader => {
+      shader.uniforms.uHeights = ground.heights;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut;')
+        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut;\n#ifdef USE_INSTANCING\n${HEIGHT_GLSL}\n#endif`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vLow = position.y;
           #ifdef USE_INSTANCING
-            vAt = (instanceMatrix * vec4(position, 1.)).xyz; vLow *= length(instanceMatrix[1].xyz); vOut = mat3(instanceMatrix) * normal;
+            vAt = (instanceMatrix * vec4(position, 1.)).xyz;
+            { // The foot of a tree and its roots lie on the ground as it falls away or climbs, also on a river's bank.
+              vec3 stands = instanceMatrix[3].xyz; float here = landHeight(stands.xz), tallBy = length(instanceMatrix[1].xyz), hug = 1. - smoothstep(0., 7., position.y * tallBy);
+              if (hug > 0. && abs(stands.y - here) < 3.) { float fall = clamp(landHeight(vAt.xz) - here, -9., 2.5) * hug; transformed.y += fall / tallBy; vAt.y += fall; }
+            }
+            vLow *= length(instanceMatrix[1].xyz); vOut = mat3(instanceMatrix) * normal;
           #else
             vAt = (modelMatrix * vec4(position, 1.)).xyz; vOut = mat3(modelMatrix) * normal;
           #endif`);

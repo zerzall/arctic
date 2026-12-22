@@ -218,6 +218,14 @@ export function addPlants(scene, models, quality) {
   ferny.vertexColors = true;
   crowns.forEach((g, i) => scatter(scene, g, ferny, stand[i], { far: 130, cell: 60, cast: quality.plantShadows }));
 
+  // Wildflowers in drifts through the open grass, each kind keeping to its own patches.
+  const blooms = leafy({}, 'blooms', 0.55);
+  blooms.vertexColors = true;
+  [[[0.95, 0.9, 0.82], 0], [[0.95, 0.62, 0.06], 40], [[0.42, 0.3, 0.95], 90], [[0.92, 0.2, 0.34], 150]].forEach(([colour, off], k) => {
+    const spots = place(1500 * q, (x, z) => fbm(x * 0.055 + off, z * 0.055 - off, 2) > 0.555 && soil(x, z, 1.2, -0.2) && slopeAt(x, z) < 0.8 && free(x, z, 0.4));
+    scatter(scene, flowerClump(60 + k, colour), blooms, spots.map(p => ({ ...p, y: heightAt(p.x, p.z) - 0.03, ry: rnd() * TAU, s: 1.05 + rnd() * 0.75 })), { far: 55, cell: 25 });
+  });
+
   // Mossy rocks: river stones, hillside boulders, and a scatter along the paths.
   const rocks = pieces(models.rock_moss_set_01), sets = rocks.map(() => []);
   const rock = (x, z, s, sink = 0.22) => {
@@ -237,14 +245,19 @@ export function addPlants(scene, models, quality) {
   const rockMaterial = mossy(new THREE.MeshStandardMaterial({ map: stone.map, normalMap: stone.normalMap, roughness: 0.85, color: 0xc9d2cf }));
   rocks.forEach((r, i) => scatter(scene, r.geometry, rockMaterial, sets[i], { far: 120, cast: true }));
 
+  // Fallen trunks, thick with age and moss, lying in the grass.
   const log = pieces(models.dead_tree_trunk)[0], logs = [];
+  log.geometry.computeBoundingBox();
+  const lies = log.geometry.boundingBox.max.x > log.geometry.boundingBox.max.z, stout = 1.9;
+  log.geometry.scale(lies ? 1 : stout, stout, lies ? stout : 1);
+  log.height *= stout;
   place(13, (x, z) => pathAt(x, z) > 5 && soil(x, z, 5, 2.5) && slopeAt(x, z) < 0.25).forEach(p => {
-    const s = (3 + rnd() * 3.5) / log.width;
-    logs.push({ ...p, y: heightAt(p.x, p.z) - log.height * s * 0.18, ry: rnd() * TAU, s });
-    addSolid(p.x, p.z, 0.9);
+    const long = 5 + rnd() * 4, s = long / log.width, ry = rnd() * TAU, a = lies ? -ry : Math.PI / 2 - ry, dx = Math.cos(a), dz = Math.sin(a);
+    logs.push({ ...p, y: heightAt(p.x, p.z) - log.height * s * 0.2, ry, s });
+    for (const k of [-0.4, -0.2, 0, 0.2, 0.4]) addSolid(p.x + dx * long * k, p.z + dz * long * k, log.height * s * 0.42);
   });
   const logStone = log.material;
-  scatter(scene, log.geometry, new THREE.MeshStandardMaterial({ map: logStone.map, normalMap: logStone.normalMap, roughness: 0.95, color: 0xb9c4a6 }), logs, { far: 120, cast: true });
+  scatter(scene, log.geometry, mossy(new THREE.MeshStandardMaterial({ map: logStone.map, normalMap: logStone.normalMap, roughness: 0.95, color: new THREE.Color(3.1, 2.5, 1.95) })), logs, { far: 120, cast: true });
 
   addGlowcaps(scene, rnd, place, free);
 }
@@ -266,6 +279,35 @@ function mossy(material) {
         wet = smoothstep(.34, .02, vRock.y); diffuseColor.rgb *= mix(1., .42, wet);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(roughness, .97, moss), .3, wet);');
   });
+}
+
+/** A handful of wildflowers on thin stems, with a few blades at the foot. */
+function flowerClump(seed, colour) {
+  const rnd = random(seed), position = [], normal = [], tone = [], index = [];
+  const point = (x, y, z, n, c) => { position.push(x, y, z); normal.push(...n); tone.push(...c); return position.length / 3 - 1; };
+  const shade = (c, k) => c.map(v => v * k), up = [0, 1, 0];
+  for (let f = 0; f < 6; f++) {
+    const a = rnd() * TAU, d = 0.05 + rnd() * 0.2, x = Math.cos(a) * d, z = Math.sin(a) * d, tall = 0.34 + rnd() * 0.26, lx = Math.cos(a) * 0.09, lz = Math.sin(a) * 0.09, w = 0.006, green = [0.07, 0.13, 0.03];
+    const s = point(x - lz / 0.09 * w, 0, z + lx / 0.09 * w, up, shade(green, 0.5)), e = point(x + lz / 0.09 * w, 0, z - lx / 0.09 * w, up, shade(green, 0.5)), t = point(x + lx, tall, z + lz, up, green);
+    index.push(s, e, t);
+    const tx = x + lx * 0.6, tz = z + lz * 0.6, b = rnd() * TAU, l1 = point(tx, tall * 0.45, tz, up, shade(green, 0.8)), l2 = point(tx + Math.cos(b) * 0.07 - Math.sin(b) * 0.014, tall * 0.62, tz + Math.sin(b) * 0.07 + Math.cos(b) * 0.014, up, green), l3 = point(tx + Math.cos(b) * 0.13, tall * 0.6, tz + Math.sin(b) * 0.13, up, shade(green, 1.4));
+    index.push(l1, l2, l3);
+    // The head looks up and a little outward.
+    const n = new THREE.Vector3(lx * 5, 1, lz * 5).normalize(), side = new THREE.Vector3(1, 0, 0).cross(n).normalize(), over = new THREE.Vector3().crossVectors(n, side), size = 0.036 + rnd() * 0.02, turn = rnd() * TAU, lit = 0.85 + rnd() * 0.3;
+    const put = (g, r, lift, c) => { const p = new THREE.Vector3(x + lx, tall, z + lz).addScaledVector(side, Math.cos(g) * r).addScaledVector(over, Math.sin(g) * r).addScaledVector(n, lift); return point(p.x, p.y, p.z, [n.x, n.y, n.z], c); };
+    for (let k = 0; k < 5; k++) {
+      const g = turn + k / 5 * TAU, foot = put(g, size * 0.1, 0, shade(colour, 0.45 * lit));
+      const p = [[-0.5, 0.8, 0.28], [-0.2, 1.05, 0.22], [0.2, 1.05, 0.22], [0.5, 0.8, 0.28]].map(([o, r, h]) => put(g + o, size * r, size * h, shade(colour, lit)));
+      index.push(foot, p[0], p[1], foot, p[1], p[2], foot, p[2], p[3]);
+    }
+    const heart = [0, 1, 2, 3].map(k => put(k / 4 * TAU, size * 0.24, size * 0.14, [0.75, 0.42, 0.04]));
+    index.push(heart[0], heart[1], heart[2], heart[0], heart[2], heart[3]);
+  }
+  const g = new THREE.BufferGeometry().setIndex(index);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));
+  return g;
 }
 
 /** A slender trunk under a wheel of arching fronds, each with its own leaflets. */

@@ -49,7 +49,7 @@ vec3 hazeColour(vec3 dir, float dusk){
 float hazeAmount(vec3 from, vec3 to){
   float dist = length(to - from);
   float low = exp(-max((from.y + to.y) * .5 - 1., 0.) * .05);
-  return 1. - exp(-pow(dist * .0052, 1.35) * (.62 + .7 * low));
+  return 1. - exp(-pow(dist * .0046, 1.35) * (.62 + .7 * low));
 }`;
 
 export function installHaze() {
@@ -80,7 +80,7 @@ vec3 lampLight(vec3 at, vec3 facing){
   if (l.x < .002) return vec3(0.);
   vec3 way = vec3(l.z, l.y, l.w) / l.x - vec3(0., at.y, 0.);
   float much = l.x / (1. + l.x * way.y * way.y);
-  much /= 1. + much * 2.4; // many lamps together must not dazzle
+  much /= 1. + much * 3.3; // many lamps together must not dazzle
   #ifdef OWN_LIGHT
   vec3 lamp = vec3(.47, .34, .23) * min(much, .26); // kinder to faces
   #else

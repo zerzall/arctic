@@ -444,7 +444,7 @@ function home(yard, R, { simple = false, door = true, windows = [1.5, -1.5, 2.55
 }
 
 /** Boards round a trunk (or over a stump), with the frame that carries them. */
-function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6 } = {}) {
+function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stout = 1 } = {}) {
   const { timber, rnd, fine } = yard, sides = 12, half = Math.PI / sides, board = 0.27 / Math.max(0.75, fine), apothem = R * Math.cos(half);
   for (let k = 0; k < sides; k++) {
     const a = (k + 0.5) / sides * TAU, out = vec(Math.cos(a), 0, Math.sin(a)), side = vec(-out.z, 0, out.x);
@@ -459,9 +459,21 @@ function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6 } = {
     timber.beam(at(inner - 0.4, -0.22), at(R + 0.25, -0.22), 0.17, 0.26, yard.tone(DARK)); // and a joist below it
     if (k % (sides / struts) === 0) {
       const root = trunkRadius(y - drop) - 0.25;
-      timber.pole([at(root, -drop), at(mix(root, R, 0.45), -drop * 0.62), at(R - 1.1, -0.34)], [0.24, 0.19, 0.14], 7, yard.tone(POST, 0.3));
-      timber.pole([at(R - 2.6, -0.3), at(mix(root, R, 0.42), -drop * 0.63)], 0.08, 5, yard.tone(POST));
+      timber.pole([at(root, -drop), at(mix(root, R, 0.45), -drop * 0.62), at(R - 1.1, -0.34)], [0.24 * stout, 0.19 * stout, 0.14 * stout], 7, yard.tone(POST, 0.3));
+      timber.pole([at(R - 2.6, -0.3), at(mix(root, R, 0.42), -drop * 0.63)], 0.08 * stout, 5, yard.tone(POST));
+      timber.pole([at(mix(root, R, 0.2), -0.3), at(mix(root, R, 0.4), -drop * 0.65)], 0.08 * stout, 5, yard.tone(POST));
     }
+  }
+  // Rings of heavy timber carry the boards between the spokes, and lanterns hang below them for the people in the valley.
+  const trunk = trunkRadius(y - 0.5);
+  for (const [k, wide, deep] of [[0.36, 0.2, 0.3], [0.7, 0.18, 0.26]]) {
+    const r = mix(trunk, R, k), at = a => vec(t.x + Math.cos(a) * r, y - 0.36 * stout, t.z + Math.sin(a) * r);
+    for (let i = 0; i < sides; i++) timber.beam(at(i / sides * TAU), at((i + 1) / sides * TAU), wide * stout, deep * stout, yard.tone(DARK));
+  }
+  if (struts === sides) for (let i = 0; i < sides; i += 2) {
+    const a = (i + 0.5) / sides * TAU, r = mix(trunk, R, 0.7) * Math.cos(half);
+    yard.lantern(vec(t.x + Math.cos(a) * r, y - 0.4 * stout, t.z + Math.sin(a) * r), 0.26 * Math.sqrt(stout), 0.9 * stout, false);
+    addPool(vec(t.x + Math.cos(a) * r, y - 2.2 * stout, t.z + Math.sin(a) * r), 2.2 * stout);
   }
   for (const h of [-drop - 0.1, -drop + 0.16, -0.5]) { // rope collars
     const r = trunkRadius(y + h) + 0.13;
@@ -736,7 +748,7 @@ export function addTown(scene, tex, models, forest, quality) {
   // -- the mosque, on its own tree beyond the loft
   {
     const t = TREES.mosque, y = yard(13);
-    deck(y, t, t.y, { R: rim(t), inner: 6, struts: 12, drop: 9 });
+    deck(y, t, t.y, { R: rim(t), inner: 6, struts: 12, drop: 9, stout: 1.9 });
     deckRail(y, t, t.y, gapsFor(t), rim(t));
     const { tub } = addMosque(y, t, addPool);
     for (const [x, z] of [[4.4, 12.4], [-4.4, 12.4], [4.4, 16], [-4.4, 16], [10.5, 12.5], [-10.5, 12.5], [15.5, 7], [-15.5, 7], [18, -2], [-18, -2], [16, -11], [-16, -11]]) {
@@ -754,8 +766,8 @@ export function addTown(scene, tex, models, forest, quality) {
   Object.values(TREES).forEach((t, i) => {
     const y = yards[[0, 3, 4, 1, 2, 5][i]];
     if (!t.stump) for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.5 + i; y.garland(onDeck(t, a, 4.1, t.y + 4.4), onDeck(t, a + 0.5, 9.6, t.y + 2.9), 0.55); y.timber.pole([onDeck(t, a + 0.5, 9.75, t.y - 0.1), onDeck(t, a + 0.5, 9.6, t.y + 3)], [0.06, 0.04], 6, POST); }
-    for (let k = 0; k < Math.round(34 * fine); k++) {
-      const a = rnd() * TAU, long = 0.8 + rnd() * 2.6, at = polar(t, a, rim(t) - 0.15 - rnd() * 0.4, t.y - 0.25);
+    for (let k = 0; k < Math.round(34 * fine * (t.apart ? 2.2 : 1)); k++) {
+      const a = rnd() * TAU, long = (0.8 + rnd() * 2.6) * (t.apart ? 0.8 + rnd() * 1.6 : 1), at = polar(t, a, rim(t) - 0.15 - rnd() * 0.4, t.y - 0.25);
       for (let d = 0; d < long; d += 0.5) y.leaves.push({ at: at.clone().add(vec((rnd() - 0.5) * 0.1, -d, (rnd() - 0.5) * 0.1)), size: 0.5 * (1 - d / long * 0.55), cards: 3, kind: 1 });
     }
     if (!t.stump) for (let k = 0; k < 6; k++) { // lanterns on brackets all round the trunk

@@ -128,6 +128,14 @@ export function addTerrain(scene, tex) {
         col *= .78 + .44 * broad;
         float tufts = vnoise(at * .9) * .62 + vnoise(at * 2.9 + 11.) * .38; // seen from the town, the moss is not a lawn
         col = mix(col, col * vec3(.5, .6, .46), smoothstep(.46, .72, tufts) * .62 * (1. - max(wTrail, wCliff)));
+        // From high up, where no blade is drawn, the meadow keeps its tufts, its lights and its drifts of flowers.
+        float aloft = smoothstep(26., 70., length(vLand - cameraPosition)) * (1. - max(max(wTrail, wShore), wCliff));
+        if (aloft > 0.) {
+          float blade = vnoise(at * 5.1 + 3.) * .55 + vnoise(at * vec2(1.7, 2.6)) * .45, lush = smoothstep(.42, .6, fbm2(at * .11 + 60.));
+          col = mix(col, col * mix(vec3(.55, .66, .5), vec3(1.5, 1.42, 1.05), smoothstep(.3, .7, blade)) * mix(vec3(1.05, 1., .8), vec3(.78, .95, .74), lush), aloft * .8);
+          float dot_ = smoothstep(.74, .84, vnoise(at * 3.7 + 41.)) * smoothstep(.5, .58, fbm2(at * .055 + 40.)), which = fbm2(at * .03 + 9.);
+          col = mix(col, which < .46 ? vec3(.5, .47, .4) : which < .54 ? vec3(.5, .32, .05) : vec3(.27, .2, .5), dot_ * aloft * .55 * g.a);
+        }
         col *= .48 + .52 * g.b;
         diffuseColor.rgb = col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.93, .42, damp);')

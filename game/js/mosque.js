@@ -10,6 +10,7 @@ import { hallTurn, litHall, patch, NOISE_GLSL } from './shading.js';
 import { addSolid, mix, random } from './world.js';
 import { READERS, TERRACE } from './decks.js';
 import { vec } from './kit.js';
+import { slack } from './light.js';
 
 const TAU = Math.PI * 2;
 const PLASTER = [0.8, 0.7, 0.56], PALE = [0.88, 0.79, 0.65], SHADE = [0.62, 0.54, 0.45], TURQUOISE = [0.07, 0.72, 0.7], COBALT = [0.05, 0.16, 0.5], GOLD = [1, 0.72, 0.3], WHITE = [1, 1, 1], WOOD = [1.7, 1.2, 0.8], ROSE = [0.72, 0.4, 0.3];
@@ -128,13 +129,15 @@ const script = () => painted(1024, 1024, c => {
 export const HOLY = ['stone', 'tile', 'glaze', 'gold', 'screen', 'carpet', 'script'];
 export function mosqueMaterials() {
   const standard = extra => new THREE.MeshStandardMaterial({ vertexColors: true, ...extra });
-  return {
+  const mats = {
     stone: patch(standard({ roughness: 0.82 }), 'plaster', shader => {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt; uniform float uDusk;\n${NOISE_GLSL}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           diffuseColor.rgb *= mix(vec3(1.2, 1.04, 1.03), vec3(1.), uDusk); // the light under the leaves is green: lime wash stays white in it
-          float worn = fbm2(vAt.xy * 1.3 + vAt.z * 1.1), grain = vnoise((vAt.xz + vAt.y) * 23.);
+          vec3 facing = abs(cross(dFdx(vAt), dFdy(vAt)));
+          vec2 flat_ = facing.y > max(facing.x, facing.z) ? vAt.xz : facing.x > facing.z ? vAt.zy : vAt.xy; // laid flat on each wall, so it never draws out into stripes
+          float worn = fbm2(flat_ * 1.3), grain = vnoise(flat_ * 23.);
           diffuseColor.rgb *= .78 + .34 * worn + .07 * grain;`);
     }),
     tile: patch(standard({ map: starTiles(), roughness: 0.3 }), 'tile', () => {}),
@@ -144,6 +147,8 @@ export function mosqueMaterials() {
     script: (map => patch(new THREE.MeshStandardMaterial({ vertexColors: true, map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.55 }), 'script', () => {}))(script()),
     carpet: patch(standard({ map: carpet(), roughness: 1 }), 'carpet', () => {}),
   };
+  for (const k of ['stone', 'tile', 'glaze']) slack(mats[k], 0.14); // the low sun grazes the insides of the arches
+  return mats;
 }
 
 // -- its shapes -----------------------------------------------------------------------------------------
