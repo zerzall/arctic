@@ -779,7 +779,8 @@ function finishYards(scene, yards, mats, models, forest) {
     for (const k of KINDS) {
       if (!y[k].count) continue;
       const mesh = new THREE.Mesh(y[k].geometry(), mats[k]);
-      mesh.castShadow = mesh.receiveShadow = k !== 'glow' && k !== 'screen';
+      mesh.receiveShadow = k !== 'glow' && k !== 'screen';
+      mesh.castShadow = mesh.receiveShadow && !['gold', 'tile', 'script', 'carpet'].includes(k); // these lie on walls that cast already
       mesh.matrixAutoUpdate = false;
       scene.add(mesh);
     }

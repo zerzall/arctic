@@ -23,8 +23,8 @@ import { createPost } from './post.js';
 const $ = id => document.getElementById(id);
 const phone = matchMedia('(pointer: coarse)').matches;
 const QUALITY = phone
-  ? { mounds: 800, town: 0.7, people: 7, crowd: 46, cards: 5, sides: 28, giants: 125, shade: 2048, steps: 16, slim: 105, grass: 20000, grassReach: 17, meadow: 14000, meadowReach: 52, plants: 0.5, plantShadows: false, shadow: 1024, spread: 30, samples: 2, ratio: 1.5, lights: 2, spores: 220 }
-  : { mounds: 2500, town: 1, people: 9, crowd: 85, cards: 8, sides: 56, giants: 165, shade: 4096, steps: 28, slim: 190, grass: 62000, grassReach: 27, meadow: 60000, meadowReach: 85, plants: 1, plantShadows: true, shadow: 2048, spread: 36, samples: 4, ratio: 1.75, lights: 4, spores: 500 };
+  ? { mounds: 800, town: 0.7, people: 7, crowd: 46, cards: 5, sides: 28, giants: 125, shade: 2048, steps: 16, slim: 105, grass: 30000, grassReach: 17, meadow: 14000, meadowReach: 52, plants: 0.5, plantShadows: false, shadow: 1024, spread: 30, samples: 2, ratio: 1.5, lights: 2, spores: 220 }
+  : { mounds: 2500, town: 1, people: 9, crowd: 85, cards: 8, sides: 56, giants: 165, shade: 4096, steps: 28, slim: 190, grass: 84000, grassReach: 27, meadow: 60000, meadowReach: 85, plants: 1, plantShadows: true, shadow: 2048, spread: 36, samples: 4, ratio: 1.75, lights: 4, spores: 500 };
 const TEXTURES = ['bark', 'moss', 'litter', 'path', 'cliff', 'timber', 'weave', 'cloth'];
 const MODELS = ['fern_02', 'calathea_orbifolia_01', 'anthurium_botany_01', 'shrub_sorrel_01', 'weed_plant_02', 'shrub_04', 'rock_moss_set_01', 'dead_tree_trunk',
   'wicker_basket_01', 'wooden_crate_02', 'wooden_bucket_02', 'ceramic_vase_01', 'wooden_stool_01', 'round_wooden_table_01'];
@@ -212,8 +212,8 @@ async function start() {
   function setDetail(on) {
     fine = on;
     post.nooks(on);
-    grass.geometry.instanceCount = Math.round(QUALITY.grass * (on ? 1 : 0.4));
-    meadow.geometry.instanceCount = Math.round(QUALITY.meadow * (on ? 1 : 0.5));
+    grass.userData.thin(on ? 1 : phone ? 0.75 : 0.4);
+    meadow.userData.thin(on ? 1 : 0.6);
     QUALITY.ratio = on ? (phone ? 2 : 1.75) : (phone ? 1.25 : 1);
     scale = 1;
     pace.hold = 3;
@@ -479,7 +479,6 @@ async function start() {
     feet.value.copy(player.at);
     eye.value.set(player.at.x, player.at.z);
     followSun();
-    cullScatter(camera.position, fine ? 1 : 0.75);
     turnMirrors(dt, player.at);
     grass.visible = meadow.visible = player.at.y - heightAt(player.at.x, player.at.z) < 9;
     her.head(head);
@@ -492,8 +491,13 @@ async function start() {
       height: player.at.y,
     });
   }
+  let drawn = 0;
   function draw() {
     renderer.info.reset();
+    cullScatter(camera.position, fine ? 1 : 0.75, camera);
+    // On a phone the shadows near by are drawn again every other picture: nobody can tell, and it saves a quarter of the work.
+    sun.shadow.autoUpdate = !phone;
+    if (phone && drawn++ % 2 === 0) sun.shadow.needsUpdate = true;
     post.render(scene, camera, 1 - smooth(0.02, 0.4, blend), mood);
   }
   function frame(now) {

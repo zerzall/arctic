@@ -155,15 +155,21 @@ function signTexture() {
 
 function addStones(scene, tex) {
   const { x: cx, z: cz } = PLACES.stones, signs = signTexture(), count = 7;
-  const material = patch(new THREE.MeshStandardMaterial({ map: tex.cliff, normalMap: tex.cliff_n, color: 0xf2fff8, roughness: 0.9 }), 'stones', shader => {
+  const material = patch(new THREE.MeshStandardMaterial({ map: tex.cliff, normalMap: tex.cliff_n, color: 0xf2fff8, roughness: 0.9, normalScale: new THREE.Vector2(0.45, 0.45) }), 'stones', shader => {
     Object.assign(shader.uniforms, { uSigns: { value: signs }, uHum: hum });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 sign; varying vec3 vSign; varying float vUp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSign = sign; vUp = normal.y;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vSign; varying float vUp; uniform sampler2D uSigns; uniform float uHum, uTime;\n${NOISE_GLSL}`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        float moss = smoothstep(.5, .7, fbm2(vSign.xy * 7. + vSign.z * 9.) + vUp * .45 + smoothstep(.35, 0., vSign.y) * .3);
+      .replace('#include <map_fragment>', `
+        // One weathered block, not courses of brick: only the fine grain of the rock is used, laid two ways, with veins and rain streaks over it.
+        vec2 lay = vMapUv, turned = mat2(.62, .78, -.78, .62) * vMapUv;
+        float grit = mix(texture2D(map, turned * 1.9).g, texture2D(map, lay * vec2(1.3, .37) + .4).g, .5);
+        float wear = fbm2(lay * 2.3 + 4.), vein = 1. - abs(2. * fbm2(turned * vec2(1.1, 3.1) + wear * .8) - 1.), rain = vnoise(vec2(lay.x * 13., lay.y * .8));
+        diffuseColor.rgb *= mix(vec3(.13, .145, .135), vec3(.3, .31, .28), wear) * (.55 + grit * 2.1) * (1. - .45 * smoothstep(.9, .99, vein)) * (.78 + .4 * rain);
+        float lichen = smoothstep(.6, .66, fbm2(lay * 5.3 + 21.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .37, .27) * (.6 + grit), lichen * .5);
+        float moss = smoothstep(.5, .7, fbm2(vSign.xy * vec2(3., 7.) + vSign.z * 9.) + vUp * .45 + smoothstep(.35, 0., vSign.y) * .3);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.1,.17,.07), moss * .85);
         vec2 cell = vec2(clamp(vSign.x * .5 + .5, 0., 1.), clamp((vSign.y - .16) / .68, 0., 1.));
         float on = step(-1., vSign.x) * step(vSign.x, 1.) * step(.16, vSign.y) * step(vSign.y, .84) * step(0., vSign.z);

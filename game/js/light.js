@@ -66,6 +66,9 @@ function shadeOf(options, key, test) {
 export const leafShade = map => shadeOf({ map, alphaTest: 0.4, side: THREE.DoubleSide }, 'leaf-shade', 'texture2D(uOpen, vSpot.xy).r > .5');
 export const barkShade = () => shadeOf({}, 'bark-shade', 'vSpot.z > 46. && texture2D(uOpen, vSpot.xy).r > .5');
 
+/** Thin things that lie on each other, such as locks of hair, must not speckle one another with shade: only what is `metres` nearer to the sun counts. */
+export const slack = (material, metres) => { material.defines = { ...material.defines, SHADE_SLACK: (metres / 149).toFixed(6) }; };
+
 /** Teach the lighting code to take both shadow pictures for the one sun. */
 export function installSun() {
   const C = THREE.ShaderChunk, at = C.lights_fragment_begin.indexOf('#if ( NUM_DIR_LIGHTS > 0 )');
@@ -76,14 +79,14 @@ export function installSun() {
         vec2 rim = abs( vDirectionalShadowCoord[ 0 ].xy - .5 ) * 2.;
         float past = smoothstep( .82, .98, max( rim.x, rim.y ) );
         float lit = ${call(1)};
-        if ( past < 1. ) lit = min( lit, mix( ${call(0)}, 1., past ) );
+        if ( past < 1. ) lit = min( lit, mix( ${call(0).replace('directionalLightShadows[ 0 ].shadowBias', 'directionalLightShadows[ 0 ].shadowBias - SHADE_SLACK')}, 1., past ) );
         directLight.color *= lit;
       }
     #elif defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS < 2 && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )`)
     .replace('RE_Direct( directLight', `#if NUM_DIR_LIGHT_SHADOWS < 2 || UNROLLED_LOOP_INDEX == 0
       RE_Direct( directLight`)
     .replace('material, reflectedLight );', 'material, reflectedLight );\n\t\t#endif');
-  C.lights_fragment_begin = head + body;
+  C.lights_fragment_begin = '#ifndef SHADE_SLACK\n#define SHADE_SLACK 0.\n#endif\n' + head + body;
   // Light bounces about between moss, water and trunks near the ground, so shade is softer there. People are lit apart.
   C.lights_fragment_end += /* glsl */`
     #ifndef OWN_LIGHT

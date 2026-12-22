@@ -59,7 +59,8 @@ export function addWater(scene) {
         ${NOISE_GLSL} ${HEIGHT_GLSL}
         vec3 ripple; float foam, deepness, calm;
         float swell(vec2 p){ return vnoise(p) * .55 + vnoise(p * 2.3 + 4.) * .3 + vnoise(p * 5.3 + 9.) * .15; }
-        vec3 slope(vec2 p){ float e = .11, a = swell(p); return vec3(a - swell(p + vec2(e, 0.)), a - swell(p + vec2(0., e)), a); }`)
+        vec3 slope(vec2 p){ float e = .11, a = swell(p); return vec3(a - swell(p + vec2(e, 0.)), a - swell(p + vec2(0., e)), a); }
+        float web(vec2 p){ p += (vec2(vnoise(p * .9 + 3.), vnoise(p * .9 + 17.)) - .5) * 1.1; float a = 1. - abs(2. * vnoise(p) - 1.), b = 1. - abs(2. * vnoise(p * 2.1 + 8.) - 1.); return a * a * .62 + b * b * .38; } // threads, as foam leaves them`)
       .replace('#include <map_fragment>', `
         float land = landHeight(vAt), depth = -land;
         if (depth < -.05) discard;
@@ -73,14 +74,17 @@ export function addWater(scene) {
         float p0 = fract(uTime * .2), p1 = fract(uTime * .2 + .5), w = abs(p0 * 2. - 1.);
         vec3 s = mix(slope(vAt * 1.05 - drift * (p0 - .5) * 6.), slope(vAt * 1.05 + 31. - drift * (p1 - .5) * 6.), w);
         s.xy += slope(vAt * .23 + uTime * vec2(.11, .07)).xy * 1.1 + slope(vAt * 2.6 + vec2(0., -uTime * 1.6)).xy * churn * 1.4;
+        // Small quick wavelets where one stands close enough to see them.
+        float near = smoothstep(26., 3., away);
+        if (near > 0.) { vec2 q = vAt * 4.3 - drift * uTime * 1.1; s.xy += (slope(q + vec2(uTime * .35, 0.)).xy + slope(q * .63 - vec2(0., uTime * .42) + 11.).xy) * .34 * near; }
         calm = 1. / (1. + away * .018);
         ripple = vec3(s.x, 0., s.y) * (.95 + churn * 2.8) * smoothstep(-.02, .3, depth);
         float edge = 1. - smoothstep(.0, .2 + .16 * s.z, depth + .02);
-        float lace = smoothstep(.52, .82, s.z + edge * .3);
+        float threads = web(vAt * 1.9 - drift * uTime * .5), lace = smoothstep(.5, .95, threads + edge * .28 - .1);
         // White water where the bed is shallow or the banks close in, in streaks that run with the river.
         float run = vnoise(vec2(dot(vAt, way) * .5 - uTime * 1.5, dot(vAt, across) * 2.3)) * .6 + vnoise(vec2(dot(vAt, way) * 1.3 - uTime * 2.6, dot(vAt, across) * 5.) + 7.) * .4;
         float riffle = smoothstep(.75, .3, depth) * smoothstep(.52, .7, vnoise(vAt * .13 + 5.)) * quick;
-        foam = clamp(lace * edge * .8 + churn * smoothstep(.42, .78, s.z + churn * .42) + riffle * smoothstep(.55, .78, run) * .8, 0., 1.);
+        foam = clamp(lace * edge * .75 + churn * smoothstep(.42, .78, s.z * .6 + threads * .45 + churn * .42) + riffle * smoothstep(.55, .78, run) * (.35 + .65 * threads) * .75, 0., 1.);
         deepness = smoothstep(.05, 1.2, depth);
         diffuseColor.rgb = mix(vec3(.06,.12,.085), vec3(.008,.045,.043), deepness);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62,.7,.68), foam);
@@ -167,11 +171,11 @@ function addFalls(scene) {
         float time = uTime * 1.25, run = sqrt(drop + 1.) * 5.2 - time * 3.1; x += (vnoise(vec2(run * .35, ${seed.toFixed(1)})) - .5) * deep * 1.6;
         float threads = vnoise(vec2(x * 3.1, run * .5)) * .42 + vnoise(vec2(x * 7.7, run * .9)) * .3 + vnoise(vec2(x * 1.15, run * .7 + 5.)) * .28;
         float plume = vnoise(vec2(x * .55, run * .42 + 9.)) * .65 + vnoise(vec2(x * 1.7, run * .8)) * .35;
-        float side = abs(vFall.x - .5) * 2., edge = smoothstep(1., .72, side + (threads - .5) * .55);
+        float side = abs(vFall.x - .5) * 2., edge = smoothstep(1., .66, side + (threads - .5) * .8 + (vnoise(vec2(deep * 5. + (vFall.x > .5 ? 7. : 0.), 2.)) - .5) * .34);
         float torn = smoothstep(.3, .72, mix(threads, plume, smoothstep(.0, .5, deep) * .6));
         diffuseColor.rgb = mix(vec3(.17,.33,.33), vec3(.86,.94,.93), torn);
         float gaps = smoothstep(.1 + deep * .24, .46 + deep * .1, mix(threads, plume, .45) + .1);
-        diffuseColor.a = edge * gaps * mix(.55, 1., torn) * ${strength.toFixed(2)} * smoothstep(6.8, 9.3, vFall.y);`)
+        diffuseColor.a = edge * gaps * mix(.55, 1., torn) * ${strength.toFixed(2)} * smoothstep(6.8, 9.3, vFall.y) * mix(1., .35, smoothstep(.86, 1., deep));`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(.2,.21,.19), vec3(.07,.075,.12), uDusk) * torn;');
   });
   FALLS.forEach((fall, k) => {
@@ -192,6 +196,15 @@ function addFalls(scene) {
       way.push(f.dx, f.dz);
     }
   });
+  // Spray that leaps where the water strikes; its seed is above 1.
+  FALLS.forEach((f, k) => {
+    for (let i = 0; i < f.width * 7; i++) {
+      const o = (noise(i * 2.3, 31 + k) - 0.5) * f.width * 1.75, s = 2.6 + noise(i * 1.1, 17 + k) * 2.6;
+      position.push(f.x + f.dx * s - f.dz * o, 0, f.z + f.dz * s + f.dx * o);
+      seed.push(1 + noise(i * 4.1, 23 + k));
+      way.push(f.dx, f.dz);
+    }
+  });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 1));
@@ -201,12 +214,13 @@ function addFalls(scene) {
     vertexShader: /* glsl */`attribute float seed; attribute vec2 way; uniform float uTime, uTall; varying float vA; varying float vS; varying float vFar;
       void main(){ float life = fract(uTime * (.045 + seed * .045) + seed * 7.3); vec3 p = position;
         p.y += life * (3. + seed * 11.); p.xz += way * life * 7.; p.x += sin(seed * 40. + uTime * .2) * 1.5 * life;
-        vA = smoothstep(0., .2, life) * (1. - life); vS = seed;
+        vA = smoothstep(0., .2, life) * (1. - life); vS = seed; float wide = 3. + life * 8.;
+        if (seed > 1.) { float q = seed - 1.; life = fract(uTime * (.42 + q * .3) + q * 17.); p = position; p.y += (2.2 + q * 3.4) * 4. * life * (1. - life * .92); p.xz += way * life * (1.5 + q * 2.6); p.x += (fract(q * 57.) - .5) * 2.4 * life; vA = smoothstep(0., .12, life) * pow(1. - life, 1.3) * 2.4; wide = 1.1 + life * 3.4; }
         vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; vFar = exp(-max(-mv.z - 30., 0.) * .011);
-        gl_PointSize = min((3. + life * 8.) * uTall / max(-mv.z, 1.), 420.); vA *= smoothstep(1.5, 8., -mv.z); }`,
+        gl_PointSize = min(wide * uTall / max(-mv.z, 1.), 420.); vA *= smoothstep(1.5, 8., -mv.z); }`,
     fragmentShader: /* glsl */`varying float vA; varying float vS; varying float vFar; uniform float uTime, uDusk; ${NOISE_GLSL}
       void main(){ vec2 p = gl_PointCoord - .5; float d = smoothstep(.5, .05, length(p));
-        float n = fbm2(p * 4. + vS * 30. + uTime * .1); gl_FragColor = vec4(mix(vec3(.56,.7,.68), vec3(.22,.22,.36), uDusk) * mix(.6, 1., vFar), d * n * vA * .3 * vFar); }`,
+        float n = fbm2(p * 4. + vS * 30. + uTime * .1); gl_FragColor = vec4(mix(vec3(.56,.7,.68), vec3(.42,.36,.46), uDusk) * mix(.6, 1., vFar), d * n * vA * .3 * vFar); }`,
   }));
   mist.frustumCulled = false;
   mist.renderOrder = 5;

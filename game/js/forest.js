@@ -5,14 +5,16 @@ import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt
 import { TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
 import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, byHour, patch, time } from './shading.js';
 import { barkShade, leafShade } from './light.js';
-import { scatter } from './scatter.js';
+import { scatter, scatterTrees } from './scatter.js';
 
 const TAU = Math.PI * 2;
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const BARK = 3.4; // metres to one repeat of the bark
 
 /** A tube with bark coordinates measured in metres. */
+let simple = false; // while this is set, trees are built from as few faces as will do from far off
 function limb(points, radii, sides) {
+  if (simple) { sides = Math.min(sides, 4); if (points.length > 4) { const keep = (_, i, l) => i % 2 === 0 || i === l.length - 1; points = points.filter(keep); radii = radii.filter(keep); } }
   const position = [], uv = [], index = [], n = points.length;
   const axis = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), p = new THREE.Vector3();
   const helper = new THREE.Vector3(0.13, 0.2, 0.97).normalize();
@@ -70,12 +72,17 @@ function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: 
   const on = (a, y, lift = 0) => { const c = spine(clamp(y / height)), q = skin(a, y) + lift; return vec(c.x + Math.cos(a) * q, y, c.z + Math.sin(a) * q); };
 
   const position = [], uv = [], index = [], around = Math.max(1, Math.round(r * TAU / BARK));
+  // Bark is measured along the wood itself, so that it doesn't smear where the foot spreads out.
+  const along = [0], tall = i => (i / 60) ** 2 * cut * height, wide = y => { let q = 0; for (let k = 0; k < 24; k++) q += skin(k / 24 * TAU, y); return q / 24; };
+  for (let i = 1, last = wide(0); i <= 60; i++) { const q = wide(tall(i)); along.push(along[i - 1] + Math.hypot(tall(i) - tall(i - 1), q - last)); last = q; }
+  const barkAt = t => { const f = Math.min(t * 60, 59.999), i = Math.floor(f); return mix(along[i], along[i + 1], f - i); };
+  if (simple) { sides = Math.ceil(sides * 0.42); rings = Math.ceil(rings * 0.5); }
   for (let i = 0; i <= rings; i++) {
-    const y = Math.pow(i / rings, 2.0) * cut * height;
+    const y = Math.pow(i / rings, 2.0) * cut * height, v = barkAt(i / rings) - (i ? 0 : 2.2);
     for (let k = 0; k <= sides; k++) {
       const p = on(k / sides * TAU, y);
       position.push(p.x, y - (i ? 0 : 2.2), p.z);
-      uv.push(k / sides * around, y / BARK);
+      uv.push(k / sides * around, v / BARK);
     }
   }
   for (let i = 0; i < rings; i++) {
@@ -164,7 +171,7 @@ class Leaves {
 }
 
 /** Everything green on a great tree: plates of branches, vines that hang from them, ivy on the trunk. */
-function crownOf(tree, cards, seed, { ivy = true, kind = 2, deep = 1 } = {}) {
+function crownOf(tree, cards, seed, { ivy = true, kind = 2, deep = 1, lite = false } = {}) {
   const rnd = random(seed), out = new Leaves(), up = vec(0, 1, 0);
   const u = vec(), w = vec(), p = vec(), n = vec(), o = vec(), side = vec();
   for (const { at, size, dir } of tree.clumps) {
@@ -175,7 +182,8 @@ function crownOf(tree, cards, seed, { ivy = true, kind = 2, deep = 1 } = {}) {
       o.copy(dir).multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a));
       w.copy(o).addScaledVector(up, (rnd() - (deep > 1 ? 0.62 : 0.42)) * 1.1 * deep).normalize();
       u.crossVectors(w, up).normalize().applyAxisAngle(w, (rnd() - 0.5) * 1.7 + (rnd() < 0.3 ? 1.2 : 0));
-      const long = size * (0.95 + rnd() * 0.65), half = long * (0.42 + rnd() * 0.1), flip = rnd() < 0.5 ? 1 : 0, base = out.count;
+      const long = size * (0.95 + rnd() * 0.65) * (lite ? 1.32 : 1), half = long * (0.42 + rnd() * 0.1), flip = rnd() < 0.5 ? 1 : 0, base = out.count;
+      if (lite && c % 2) continue; // half the cards, each a little larger
       p.copy(at).addScaledVector(o, size * far * 0.55).addScaledVector(up, size * lift);
       const high = clamp(0.5 + lift * 1.3), foot = p.clone();
       for (const [sx, sy] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
@@ -198,7 +206,7 @@ function crownOf(tree, cards, seed, { ivy = true, kind = 2, deep = 1 } = {}) {
       for (let j = 0; j < 2; j++) out.index.push(base + j * 2, base + j * 2 + 2, base + j * 2 + 1, base + j * 2 + 1, base + j * 2 + 2, base + j * 2 + 3);
     }
   }
-  if (ivy) for (const { a, y, wide, tall } of tree.climbers) {
+  if (ivy && !lite) for (const { a, y, wide, tall } of tree.climbers) {
     const base = out.count, across = 4, high = 7;
     for (let j = 0; j <= high; j++) for (let i = 0; i <= across; i++) {
       const s = i / across, b = a + (s - 0.5) * wide * 2 * (1 - 0.2 * j / high), q = tree.on(b, y + tall * j / high, 0.1 + 0.05 * (i % 2));
@@ -366,8 +374,8 @@ export const lamps = []; // glowing spots that the roaming lights visit
 export function addForest(scene, tex, quality) {
   const rnd = random(2024), bark = barkMaterial(tex, quality.sides > 40), leaves = leafMaterial(tex.leaves, tex.leaves_n), shade = leafShade(tex.leaves), dark = { big: true, shade: barkShade() };
   const { cards, sides } = quality, fineness = sides > 40 ? 2 : 1, rings = Math.round(sides * 0.75);
-  const giants = [11, 23, 37].map(s => growTree(s, { r: 5.9, height: 270, sides, rings, boughs: fineness > 1 ? 15 : 12, crown: 0.21, reach: 0.56, flare: 0.95, roots: 1.8, ivy: 12, detail: fineness }));
-  const slim = [5, 9].map((s, i) => growTree(s, { r: 0.8, height: 54, sides: 12, rings: 10, boughs: i ? 9 : 12, crown: i ? 0.42 : 0.26, reach: i ? 0.8 : 0.62, flare: 0.8, detail: 1, roots: 1.8, ivy: 0 }));
+  const giantOf = s => [s, { r: 5.9, height: 270, sides, rings, boughs: fineness > 1 ? 15 : 12, crown: 0.21, reach: 0.56, flare: 0.95, roots: 1.8, ivy: 12, detail: fineness }], slimOf = (s, i) => [s, { r: 0.8, height: 54, sides: 12, rings: 10, boughs: i ? 9 : 12, crown: i ? 0.42 : 0.26, reach: i ? 0.8 : 0.62, flare: 0.8, detail: 1, roots: 1.8, ivy: 0 }];
+  const giants = [11, 23, 37].map(s => growTree(...giantOf(s))), slim = [5, 9].map((s, i) => growTree(...slimOf(s, i)));
   const elder = growTree(77, { r: 13, height: 325, sides: Math.round(sides * 1.6), rings: rings + 8, boughs: 17, crown: 0.19, reach: 0.58, flare: 0.7, roots: 1.8, ivy: 26, detail: fineness });
   const tall = { r: TRUNK.r, height: TRUNK.height, sides: sides + 14, rings: rings + 8, crown: 0.25, flare: 0.17, reach: 0.4, straight: true, roots: 1.2, ivy: 20, detail: fineness };
   const homes = [71, 19].map(s => growTree(s, { ...tall, boughs: fineness > 1 ? 18 : 14 }));
@@ -428,14 +436,16 @@ export function addForest(scene, tex, quality) {
     addSolid(x, z, s);
   }
 
+  const plain = (...how) => { simple = true; const tree = growTree(...how); simple = false; return tree; };
   const bare = list => list.map(({ colour, ...t }) => t), big = { big: true };
   giants.forEach((tree, i) => {
-    scatter(scene, tree.trunk, bark, bare(sets.giants[i]), { ...dark, cell: 100 });
-    scatter(scene, crownOf(tree, cards, 31 + i), leaves, sets.giants[i], { ...big, shade, cell: 100 });
+    scatterTrees(scene, tree.trunk, plain(...giantOf([11, 23, 37][i])).trunk, bark, bare(sets.giants[i]), { near: fineness > 1 ? 110 : 70, shade: dark.shade });
+    scatterTrees(scene, crownOf(tree, cards, 31 + i), crownOf(tree, cards, 31 + i, { lite: true }), leaves, sets.giants[i], { near: fineness > 1 ? 200 : 130, shade });
   });
   slim.forEach((tree, i) => {
-    scatter(scene, tree.trunk, bark, bare(sets.slim[i]), { ...big, far: 230 });
-    scatter(scene, crownOf(tree, Math.ceil(cards * 0.8), 51 + i, { kind: i ? 1 : 0, deep: 1.7 }), leaves, sets.slim[i], { ...big, shade, far: 240 });
+    const crown = lite => crownOf(tree, Math.ceil(cards * 0.8), 51 + i, { kind: i ? 1 : 0, deep: 1.7, lite });
+    scatterTrees(scene, tree.trunk, plain(...slimOf([5, 9][i], i)).trunk, bark, bare(sets.slim[i]), { near: fineness > 1 ? 60 : 35, reach: 230 });
+    scatterTrees(scene, crown(false), crown(true), leaves, sets.slim[i], { near: fineness > 1 ? 90 : 55, shade, reach: 230 });
   });
   homes.forEach((tree, i) => {
     scatter(scene, tree.trunk, bark, bare(town[i]), { ...dark, cell: 60 });

@@ -40,6 +40,66 @@ export function scatter(scene, geometry, material, items, { far = 1e9, cast = fa
 }
 const white = new THREE.Color(1, 1, 1);
 
-export function cullScatter(eye, reach = 1) {
+/** Fields of grass, asked before each picture which of their squares to draw. */
+export const fields = [];
+
+const woods = [], world = new THREE.Matrix4(), seen = new THREE.Frustum();
+/**
+ * Trees, each looked at on its own: left out when off screen, and drawn from a simpler shape when further than `near` metres.
+ * Until the first cull all of them stand there in full, for the shade that is drawn once.
+ */
+export function scatterTrees(scene, full, lite, material, items, { near, shade, reach = 1e9 }) {
+  if (!items.length) return;
+  const meshes = [full, lite].map(g => {
+    const mesh = new THREE.InstancedMesh(g, material, items.length);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (items.some(i => i.colour)) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(items.length * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = mesh.matrixAutoUpdate = false;
+    mesh.receiveShadow = true;
+    if (shade) mesh.customDepthMaterial = shade;
+    scene.add(mesh);
+    return mesh;
+  });
+  meshes[0].userData.big = true;
+  full.computeBoundingBox();
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  const wood = { meshes, near, reach, was: '', list: items.map(it => {
+    m.compose(new THREE.Vector3(it.x, it.y, it.z), q.setFromEuler(e.set(it.tilt || 0, it.ry || 0, 0, 'YXZ')), new THREE.Vector3(it.s, it.sy || it.s, it.s));
+    return { x: it.x, z: it.z, matrix: m.toArray(), colour: (it.colour || white).toArray(), box: full.boundingBox.clone().applyMatrix4(m) };
+  }) };
+  woods.push(wood);
+  sortWood(wood, null, null, 1);
+}
+function sortWood(wood, eye, view, reach) {
+  let sign = '';
+  const n = [0, 0], put = [];
+  wood.list.forEach((t, i) => {
+    const far = eye ? Math.hypot(t.x - eye.x, t.z - eye.z) : 0;
+    if (far > wood.reach * reach || (view && !view.intersectsBox(t.box))) return;
+    const k = far > wood.near ? 1 : 0;
+    put.push(k, i);
+    sign += k + ',' + i + ';';
+  });
+  if (sign === wood.was) return; // nothing to send again
+  wood.was = sign;
+  for (let j = 0; j < put.length; j += 2) {
+    const k = put[j], t = wood.list[put[j + 1]], mesh = wood.meshes[k];
+    mesh.instanceMatrix.array.set(t.matrix, n[k] * 16);
+    if (mesh.instanceColor) mesh.instanceColor.array.set(t.colour, n[k] * 3);
+    n[k]++;
+  }
+  wood.meshes.forEach((mesh, k) => {
+    mesh.count = n[k];
+    mesh.visible = n[k] > 0;
+    mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, n[k] * 16); mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) { mesh.instanceColor.clearUpdateRanges(); mesh.instanceColor.addUpdateRange(0, n[k] * 3); mesh.instanceColor.needsUpdate = true; }
+  });
+}
+
+/** Leave out what is too far from `eye`; given the camera too, also the trees it does not see. */
+export function cullScatter(eye, reach = 1, camera) {
+  if (camera) { camera.updateMatrixWorld(); seen.setFromProjectionMatrix(world.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
+  for (const f of fields) if (camera) f.userData.cull(seen, camera);
+  for (const w of woods) sortWood(w, eye, camera ? seen : null, reach);
   for (const g of groups) g.mesh.visible = Math.hypot(g.centre.x - eye.x, g.centre.z - eye.z) - g.radius < g.far * reach;
 }

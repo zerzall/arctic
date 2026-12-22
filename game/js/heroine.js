@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { drape, trueColour } from './cloth.js';
 import { along, createLegs, turnBy } from './motion.js';
 import { NOISE_GLSL, SUN, patch, time, wind } from './shading.js';
+import { slack } from './light.js';
 import { clamp, mix, smooth } from './world.js';
 
 const RAD = Math.PI / 180, TAU = Math.PI * 2;
@@ -32,6 +33,7 @@ function dressUp(root, sway, stride) {
     if (m.map) m.map.anisotropy = 8;
     if (m.name === 'hair' || m.name === 'hair-under') {
       m.envMapIntensity = 0.65;
+      slack(m, 0.09);
       m.alphaToCoverage = true;
       patch(m, m.name, shader => {
         shader.uniforms.uSway = sway;
@@ -60,6 +62,7 @@ function dressUp(root, sway, stride) {
       });
     } else if (m.name === 'skin' || m.name === 'face') {
       m.envMapIntensity = 1.7;
+      slack(m, 0.03);
       patch(m, 'skin', shader => {
         shader.uniforms.uSheen = sheen;
         trueColour(shader, 0.35, '1.05, 1., .97');

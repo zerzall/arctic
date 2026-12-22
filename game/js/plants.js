@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, PLACES, SIZE, addSolid, fbm, heightAt, noise, pathAt, random, riverAt, slopeAt, solidsNear } from './world.js';
 import { NOISE_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
-import { scatter } from './scatter.js';
+import { fields, scatter } from './scatter.js';
 
 const TAU = Math.PI * 2;
 export const eye = { value: new THREE.Vector2() };
@@ -15,7 +15,7 @@ export const feet = { value: new THREE.Vector3() };
  * `from`: nothing grows nearer than this; a second, plainer patch takes over there and reaches much further.
  */
 export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 }) {
-  const rnd = random(8), position = [], normal = [], tip = [], index = [], plain = blades < 7;
+  const rnd = random(8), position = [], normal = [], tip = [], index = [], lite = [], plain = blades < 7;
   for (let b = 0; b < blades; b++) {
     const a = b / blades * TAU + rnd() * 0.6, d = (0.04 + rnd() * 0.22) * (plain ? 2.2 : 1), x = Math.cos(a) * d, z = Math.sin(a) * d;
     const face = rnd() * TAU, wide = (0.011 + rnd() * 0.008) * broad, tall = 0.26 + rnd() * 0.32, lean = 0.1 + rnd() * 0.2;
@@ -30,17 +30,10 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
       }
     }
     if (plain) index.push(base, base + 1, base + 2);
-    else index.push(base, base + 1, base + 3, base, base + 3, base + 2, base + 2, base + 3, base + 4);
+    else { index.push(base, base + 1, base + 3, base, base + 3, base + 2, base + 2, base + 3, base + 4); lite.push(base, base + 1, base + 4); }
   }
-  const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  g.setAttribute('tip', new THREE.Float32BufferAttribute(tip, 1));
-  g.setIndex(index);
-  const spot = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) spot.set([rnd(), rnd(), rnd(), rnd()], i * 4);
-  g.setAttribute('spot', new THREE.InstancedBufferAttribute(spot, 4));
-  g.instanceCount = count;
+  const shared = { position: new THREE.Float32BufferAttribute(position, 3), normal: new THREE.Float32BufferAttribute(normal, 3), tip: new THREE.Float32BufferAttribute(tip, 1) };
+  const shapes = [index, plain ? index : lite].map(list => new THREE.Uint16BufferAttribute(list, 1));
 
   const width = reach * 2;
   const material = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 0.75 }), `grass${from}`, shader => {
@@ -75,13 +68,57 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
         totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.2,1.1,.5), vec3(.8,.3,.1), uDusk) * pow(max(dot(-normalize(vViewPosition), sunDir), 0.), 4.) * vTip * .55;`);
   });
-  const mesh = new THREE.Mesh(g, material);
-  mesh.frustumCulled = false;
-  mesh.receiveShadow = true;
-  mesh.userData.unmirrored = true;
-  scene.add(mesh);
-  return mesh;
+  // Planted in squares, so that those off screen are left out and the far ones get blades of one piece.
+  const field = new THREE.Group(), squares = [], N = plain ? 8 : 7, side = width / N, each = Math.ceil(count / (N * N));
+  field.userData.unmirrored = true;
+  for (let k = 0; k < N * N; k++) {
+    const i = k % N, j = Math.floor(k / N), spot = new Float32Array(each * 4);
+    for (let n = 0; n < each; n++) spot.set([(i + rnd()) / N, (j + rnd()) / N, rnd(), rnd()], n * 4);
+    const spots = new THREE.InstancedBufferAttribute(spot, 4);
+    const meshes = shapes.map(shape => {
+      const g = new THREE.InstancedBufferGeometry();
+      for (const name in shared) g.setAttribute(name, shared[name]);
+      g.setAttribute('spot', spots);
+      g.setIndex(shape);
+      g.instanceCount = each;
+      const mesh = new THREE.Mesh(g, material);
+      mesh.frustumCulled = mesh.matrixAutoUpdate = mesh.visible = false;
+      mesh.receiveShadow = true;
+      field.add(mesh);
+      return mesh;
+    });
+    squares.push({ meshes, x: (i + 0.5) * side, z: (j + 0.5) * side });
+  }
+  scene.add(field);
+  fields.push(field);
+  const ball = new THREE.Sphere();
+  field.userData.thin = part => squares.forEach(q => q.meshes.forEach(m => { m.geometry.instanceCount = Math.round(each * part); }));
+  /** Before each picture: which squares does the camera see? */
+  field.userData.cull = (view, camera) => {
+    if (!field.visible) return;
+    const e = eye.value;
+    for (const q of squares) {
+      let sees = false, near = 1e9;
+      // The field wraps round, so a square at its rim may stand on two sides at once.
+      const at = (v, c) => { const a = ((v - c) % width + width) % width - width / 2; return Math.abs(a) > width / 2 - side / 2 ? [a, a - Math.sign(a) * width] : [a]; };
+      for (const x of at(q.x, e.x)) for (const z of at(q.z, e.y)) {
+        const off = Math.hypot(x, z), half = side * 0.71;
+        if (off - half > reach || off + half < from * 0.75) continue;
+        const wx = x + e.x, wz = z + e.y;
+        ball.center.set(wx, heightAt(clamp(wx), clamp(wz)) + 0.3, wz);
+        ball.radius = half + 1.6 + side * 0.25;
+        if (!view.intersectsSphere(ball)) continue;
+        sees = true;
+        near = Math.min(near, Math.hypot(wx - camera.position.x, wz - camera.position.z) - half);
+      }
+      const far = near > 6.5 ? 1 : 0;
+      q.meshes[far].visible = sees;
+      q.meshes[1 - far].visible = false;
+    }
+  };
+  return field;
 }
+const clamp = v => Math.min(HALF - 1, Math.max(1 - HALF, v));
 
 /** Split a model file into its separate pieces, each centred on its own foot. */
 function pieces(gltf) {
@@ -235,14 +272,21 @@ function mossy(material) {
 function treeFern(seed, fronds) {
   const rnd = random(seed), position = [], normal = [], tone = [], index = [], at = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3(), n = new THREE.Vector3(), last = new THREE.Vector3();
   const point = (x, y, z, nx, ny, nz, r, g, b) => { position.push(x, y, z); normal.push(nx, ny, nz); tone.push(r, g, b); return position.length / 3 - 1; };
-  const tall = 4.4, bow = 0.35 + rnd() * 0.3, rings = 9;
+  const tall = 4.4, bow = 0.35 + rnd() * 0.3, rings = 9, girth = t => 0.15 - 0.05 * t + 0.1 * Math.exp(-t * 9);
   for (let i = 0; i <= rings; i++) for (let k = 0; k <= 7; k++) { // shaggy with the stubs of old fronds
-    const t = i / rings, a = k / 7 * TAU, r = (0.2 - 0.07 * t + 0.1 * Math.exp(-t * 9)) * (i % 2 ? 1.16 : 0.9), dark = i % 2 ? 1 : 0.55;
+    const t = i / rings, a = k / 7 * TAU, r = girth(t), dark = 0.5 + 0.3 * (k % 2);
     point(bow * t * t + Math.cos(a) * r, tall * t - 0.15, Math.sin(a) * r, Math.cos(a), i % 2 ? 0.4 : -0.3, Math.sin(a), 0.085 * dark, 0.06 * dark, 0.035 * dark);
   }
   for (let i = 0; i < rings; i++) for (let k = 0; k < 7; k++) { const a = i * 8 + k, b = a + 8; index.push(a, b, a + 1, a + 1, b, b + 1); }
-  for (let f = 0; f < fronds; f++) {
-    const young = f >= fronds - 3, a = f * 2.39996 + rnd() * 0.3, long = (young ? 1.5 : 2.5) + rnd() * 0.7, lift = young ? 1.25 : 0.55 + rnd() * 0.45, droop = young ? 0.9 : 1.5 + rnd() * 0.5, pairs = 17;
+  for (let k = 0; k < 170; k++) { // the stubs of old fronds, each a splinter that leans out and up
+    const t = (k + rnd()) / 170, a = k * 2.39996 + rnd() * 0.5, r = girth(t), y = tall * t - 0.1, c = Math.cos(a), s = Math.sin(a), w = 0.05 + rnd() * 0.03, out = 0.05 + rnd() * 0.07, up = 0.16 + rnd() * 0.16, x = bow * t * t, d = 0.6 + rnd() * 0.9;
+    const l = point(x + c * r * 0.9 - s * w, y, s * r * 0.9 + c * w, c - s * 0.6, 0.2, s + c * 0.6, 0.045 * d, 0.03 * d, 0.018 * d), q = point(x + c * r * 0.9 + s * w, y, s * r * 0.9 - c * w, c + s * 0.6, 0.2, s - c * 0.6, 0.045 * d, 0.03 * d, 0.018 * d);
+    const m = point(x + c * (r + out * 0.8), y + up * 0.45, s * (r + out * 0.8), c, 0.3, s, 0.1 * d, 0.07 * d, 0.04 * d), e = point(x + c * (r + out), y + up, s * (r + out), c, 0.5, s, 0.13 * d, 0.1 * d, 0.055 * d);
+    index.push(l, m, q, l, e, m, m, e, q);
+  }
+  for (let f = 0; f < fronds + 6; f++) {
+    const dead = f >= fronds; // brown ones that hang on below the crown
+    const young = !dead && f >= fronds - 3, a = f * 2.39996 + rnd() * 0.3, long = (dead ? 1.1 : young ? 1.5 : 2.5) + rnd() * 0.7, lift = dead ? -0.5 - rnd() * 0.3 : young ? 1.25 : 0.55 + rnd() * 0.45, droop = dead ? 0.6 : young ? 0.9 : 1.5 + rnd() * 0.5, pairs = dead ? 9 : 17, green = dead ? [0.13, 0.085, 0.04] : [0.085, 0.17, 0.04];
     const curve = s => { // out and up, then over
       const turn = lift - droop * s, reach = long * s;
       return at.set(bow + Math.cos(a) * reach * Math.cos(turn * 0.7) * (1 - 0.12 * s), tall - 0.12 + reach * Math.sin(lift) * (1 - s * 0.55) - 0.32 * long * droop * s * s * s, Math.sin(a) * reach * Math.cos(turn * 0.7) * (1 - 0.12 * s));
@@ -260,7 +304,7 @@ function treeFern(seed, fronds) {
       const wide = 0.52 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.1 + s * 0.88)), 0.75) * (young ? 0.55 : 1), half = long / pairs * 0.46, g = shade * (0.55 + 0.6 * s);
       for (const q of [-1, 1]) {
         const c = (x, back) => [at.x + side.x * q * x * wide + way.x * (x * 0.17 + back), at.y + way.y * (x * 0.17 + back) - x * x * wide * 0.3, at.z + side.z * q * x * wide + way.z * (x * 0.17 + back)];
-        const m = [n.x + side.x * q * 0.3, n.y, n.z + side.z * q * 0.3], col = k => [0.085 * g * k, 0.17 * g * k, 0.04 * g * k];
+        const m = [n.x + side.x * q * 0.3, n.y, n.z + side.z * q * 0.3], col = k => green.map(v => v * g * k);
         const foot = point(...c(0, 0), ...m, ...col(0.6)), low = point(...c(0.45, -half), ...m, ...col(0.95)), high = point(...c(0.45, half), ...m, ...col(0.95)), tip = point(...c(1, 0), ...m, ...col(1.25));
         index.push(foot, low, high, low, tip, high);
       }

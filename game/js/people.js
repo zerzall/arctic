@@ -6,6 +6,7 @@ import { BRIDGES, READERS, STEP, TERRACE, TREES, WIDER, deckAt, inHall } from '.
 import { Kit } from './kit.js';
 import { drape, trueColour } from './cloth.js';
 import { SUN, patch, time, byHour } from './shading.js';
+import { slack } from './light.js';
 import { mix, smooth } from './world.js';
 
 export const FACES = ['maren', 'osk', 'ilva', 'dorrin', 'sefa', 'teo'];
@@ -261,6 +262,7 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
       m.color.copy(colours[8]);
       m.alphaToCoverage = true;
       m.envMapIntensity = 0.45;
+      slack(m, 0.08);
       m.roughness = 0.78;
       patch(m, 'townhair', shader => {
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
@@ -275,6 +277,7 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
     } else if (kind === 'brows') m.color.copy(colours[8]).multiplyScalar(0.7);
     else if (kind === 'skin' || kind === 'face') {
       m.envMapIntensity = 1.8;
+      slack(m, 0.03);
       m.roughness = 0.46;
       m.color.setScalar(tone);
       patch(m, 'townskin', shader => {

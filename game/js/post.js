@@ -41,7 +41,7 @@ export function createPost(renderer, { samples, steps, sun }) {
         float lit = any(greaterThan(abs(q - .5), vec3(.499))) ? .5 : texture(shade, q);
         sum += lit * wide * (.4 + .6 * exp(-max(p.y - 4., 0.) * .04)) * exp(-t * .008); }
       float c = max(dot(dir, sun), 0.);
-      gl_FragColor = vec4(mix(vec3(1., .8, .54), vec3(1.25, .5, .2), uDusk) * sum * (.0005 + .001 * c * c + .0043 * pow(c, 7.)) * power, 1.); }`.replaceAll('STEPS', String(steps)),
+      gl_FragColor = vec4(mix(vec3(1., .89, .69), vec3(1.25, .5, .2), uDusk) * sum * (mix(.0003, .0005, uDusk) + mix(.0006, .001, uDusk) * c * c + .0043 * pow(c, 7.)) * power, 1.); }`.replaceAll('STEPS', String(steps)),
   { depth: { value: null }, shade: { value: null }, toShade: { value: new THREE.Matrix4() }, turn: { value: new THREE.Matrix3() }, eye: { value: new THREE.Vector3() }, sun: { value: SUN },
     span: { value: new THREE.Vector2() }, clip: { value: new THREE.Vector2() }, uDusk: dusk, power: { value: 1 }, seed: { value: 0 } });
   const melt = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform vec2 px;
@@ -53,25 +53,33 @@ export function createPost(renderer, { samples, steps, sun }) {
     vec3 at(vec2 uv){ float d = far(uv); return vec3((uv * 2. - 1.) * span * d, d); }
     void main(){ vec3 p = at(vUv);
       if (p.z > 60.) { gl_FragColor = vec4(1.); return; }
-      vec3 n = normalize(cross(dFdx(p), dFdy(p)));
+      // The lie of the surface, taken on whichever side is the same surface: thin layers, such as hair, have a step at every edge.
+      vec2 px = 1. / vec2(textureSize(depth, 0)); vec3 r1 = at(vUv + vec2(px.x, 0.)) - p, r2 = p - at(vUv - vec2(px.x, 0.)), u1 = at(vUv + vec2(0., px.y)) - p, u2 = p - at(vUv - vec2(0., px.y));
+      vec3 n = normalize(cross(abs(r1.z) < abs(r2.z) ? r1 : r2, abs(u1.z) < abs(u2.z) ? u1 : u2));
       if (n.z > 0.) n = -n;
-      float reach = .75, turn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2832, sum = 0.;
+      float reach = .75, turn = (mod(floor(gl_FragCoord.x), 3.) + 3. * mod(floor(gl_FragCoord.y), 3.)) * .6981, sum = 0.; // nine turns in a square, which the blur of nine evens out
       vec2 r = min(reach / (p.z * span), vec2(.16, .16 * span.x / span.y));
       for (int i = 0; i < 11; i++) { float k = (float(i) + .5) / 11., a = turn + float(i) * 2.39996;
-        vec3 v = at(vUv + vec2(cos(a), sin(a)) * r * k) - p; float l = length(v);
-        sum += max(dot(v / max(l, 1e-3), n) - .12 - .004 * p.z, 0.) * smoothstep(reach * 1.5, reach * .3, l); }
+        vec2 to = vUv + vec2(cos(a), sin(a)) * r * k; if (to != clamp(to, 0., 1.)) continue; // nothing is known beyond the picture's edge
+        vec3 v = at(to) - p; float l = length(v);
+        float over = dot(v, n); sum += max(over / max(l, 1e-3) - .12 - .004 * p.z, 0.) * smoothstep(.012, .05, over) * smoothstep(reach * 1.5, reach * .3, l); }
       float sure = smoothstep(.035, .16, abs(n.z)) * (1. - smoothstep(25., 60., p.z)); // between blades of grass there is no surface to shade
       gl_FragColor = vec4(vec3(mix(1., clamp(1. - sum / 11. * 2.6, .24, 1.), sure)), 1.); }`,
   { depth: { value: null }, span: { value: new THREE.Vector2() }, clip: { value: new THREE.Vector2() } });
   const finish = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t, glow, rays, nooks; uniform vec2 dot2; uniform float aspect, fade, seed, mood, beams, uDusk;
+    vec3 tame(vec2 at){ vec3 c = clamp(texture2D(t, at).rgb, vec3(0.), vec3(40.)); return c / (1. + c); }
     vec3 film(vec3 x){ // ACES, fitted by Stephen Hill
       const mat3 a = mat3(.59719,.076,.0284, .35458,.90834,.13383, .04823,.01566,.83777);
       const mat3 b = mat3(1.60475,-.10208,-.00327, -.53108,1.10813,-.07276, -.07367,-.00605,1.07602);
       x = a * x; x = (x * (x + .0245786) - .000090537) / (x * (.983729 * x + .432951) + .238081); return clamp(b * x, 0., 1.); }
     void main(){
-      vec3 c = texture2D(t, vUv).rgb;
+      vec3 c = max(texture2D(t, vUv).rgb, vec3(0.));
+      if (mood < 1.) { // crisper: what differs from its neighbours a little more so, never past the brightest or darkest of them
+        vec2 px = 1. / vec2(textureSize(t, 0)); vec3 n = tame(vUv + vec2(0., px.y)), s = tame(vUv - vec2(0., px.y)), e = tame(vUv + vec2(px.x, 0.)), w = tame(vUv - vec2(px.x, 0.)), m = c / (1. + c);
+        vec3 low = min(m, min(min(n, s), min(e, w))), high = max(m, max(max(n, s), max(e, w)));
+        m = clamp(m + (m - (n + s + e + w) * .25) * .55 * (1. - mood), low, high); c = m / max(1. - m, vec3(.02)); }
       if (dot2.x > 0.) { float open = 0.; for (int i = 0; i < 9; i++) open += texture2D(nooks, vUv + vec2(float(i % 3) - 1., float(i / 3) - 1.) * dot2).r;
-        float leafy = smoothstep(1.02, 1.3, c.g / max(max(c.r, c.b), 1e-3)); // blades and leaves are shaded where they grow
+        float leafy = smoothstep(mix(1.02, .96, uDusk), mix(1.3, 1.1, uDusk), c.g / max(max(c.r, c.b), 1e-3)); // blades and leaves are shaded where they grow
         c *= mix(vec3(open / 9.), vec3(1.), max(.35 * smoothstep(.6, 1.6, max(c.r, c.g)), .72 * leafy)) + (1. - open / 9.) * c * vec3(.03, .07, .08); }
       float late = uDusk * (1. - mood);
       c += texture2D(glow, vUv).rgb * mix(.16, .2, late);
@@ -177,7 +185,7 @@ export function createPost(renderer, { samples, steps, sun }) {
         nook.uniforms.clip.value.set(eye.near, eye.far);
         run(nook, shade);
       }
-      finish.uniforms.dot2.value.set(dark ? 1.4 / shade.width : 0, 1.4 / shade.height);
+      finish.uniforms.dot2.value.set(dark ? 1 / shade.width : 0, 1 / shade.height);
       let from = frame;
       for (let i = 0; i < LEVELS; i++) {
         shrink.uniforms.t.value = from.texture;
