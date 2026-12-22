@@ -636,7 +636,8 @@ export function addMountain(scene, tex, forest, quality) {
       vertexShader: 'varying vec3 vAt, vN, vE; varying float vH; void main(){ vAt = position; vH = uv.y; vec4 e = modelViewMatrix * vec4(position, 1.); vE = -e.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * e; }',
       fragmentShader: `varying vec3 vAt, vN, vE; varying float vH; uniform float uTime, uDusk; ${NOISE_GLSL}
         void main(){ float face = abs(dot(normalize(vN.xz + 1e-4), normalize(vE.xz + 1e-4))), a = atan(vAt.z, vAt.x), rays = .55 + .9 * vnoise(vec2(a * 5. + uTime * .05, 3.)) * vnoise(vec2(a * 11. - uTime * .07, 9.));
-          float k = pow(face, 2.2) * rays * mix(.5, 1., vH) * smoothstep(0., .08, vH) * smoothstep(1., .86, vH); gl_FragColor = vec4(mix(vec3(1., .86, .6), vec3(.55, .62, 1.), uDusk) * k * mix(.3, .2, uDusk), 1.); }` }));
+          float k = pow(face, 2.2) * rays * mix(.5, 1., vH) * smoothstep(0., .08, vH) * smoothstep(1., .86, vH) * smoothstep(3., 11., length(vE)); // from within, the light is no veil
+          gl_FragColor = vec4(mix(vec3(1., .86, .6), vec3(.55, .62, 1.), uDusk) * k * mix(.3, .2, uDusk), 1.); }` }));
     beam.position.set(mix(P.x, X, 0.5), F + long / 2, mix(P.z, Z, 0.5));
     beam.rotation.z = Math.atan2(P.x - X, long); beam.rotation.x = -Math.atan2(P.z - Z, long);
     const sky = new THREE.Mesh(new THREE.CircleGeometry(CAVE.sky * 1.3, 24).rotateX(TAU / 4), new THREE.MeshBasicMaterial({ fog: false }));
