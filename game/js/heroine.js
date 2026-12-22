@@ -74,10 +74,10 @@ function dressUp(root, sway, stride) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSheen;')
           .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.86, .78, .75)) * vec3(.99, 1., 1.), (1. - uSheen) * 2.);');
         // The inner edge of her lower lip lies in the shade of the upper one, however low the sun.
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vInner;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInner = smoothstep(.35, .75, normal.y) * smoothstep(.0265, .0235, abs(position.x)) * smoothstep(1.438, 1.443, position.y) * smoothstep(1.459, 1.454, position.y) * step(.105, position.z);');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vInner;')
-          .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.2, .055, .05)), clamp(vInner, 0., 1.));\n#include <opaque_fragment>');
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInner = smoothstep(.35, .75, normal.y) * smoothstep(.0265, .0235, abs(position.x)) * smoothstep(1.438, 1.443, position.y) * smoothstep(1.459, 1.454, position.y) * step(.105, position.z);\nvLid = smoothstep(.6, .8, normal.y) * step(.016, abs(position.x)) * smoothstep(.049, .046, abs(position.x)) * smoothstep(1.505, 1.508, position.y) * smoothstep(1.517, 1.514, position.y) * step(.105, position.z);');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
+          .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.34, .17, .13)), clamp(vLid, 0., 1.)); outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.2, .055, .05)), clamp(vInner, 0., 1.));\n#include <opaque_fragment>');
         // Light that has wandered through skin comes back warm, most of all at the edges.
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
             vec3 toEye = normalize(vViewPosition);
@@ -141,6 +141,10 @@ function dressUp(root, sway, stride) {
     } else if (m.name === 'eyes') {
       m.envMapIntensity = 1.2;
       patch(m, 'eyes', shader => {
+        // The upper lid and its lashes shade the ball beneath them.
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHigh;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHigh = position.y;');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHigh;')
+          .replace('#include <opaque_fragment>', 'outgoingLight *= mix(vec3(1.), vec3(.42, .36, .34), smoothstep(1.514, 1.5215, vHigh));\n#include <opaque_fragment>');
         // A bright window high on each iris, and a little light inside it.
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
             vec3 toEye = normalize(vViewPosition), back = reflect(-toEye, normalize(vNormal));
