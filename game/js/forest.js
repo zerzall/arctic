@@ -1,7 +1,7 @@
 // Lanternwoods: colossal pale trees with buttress roots, hanging vines and glowing seed pods.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, slopeAt, smooth, solidsNear, trailAt } from './world.js';
+import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, riverWas, slopeAt, smooth, solidsNear, trailAt } from './world.js';
 import { LIBRARY, LOG, OLD, RISE } from './old.js';
 import { LEDGE, ROCK } from './deep.js';
 import { HOUSES, LIFT, MAST, TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
@@ -72,7 +72,7 @@ function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: 
   const rnd = random(seed), parts = [], clumps = [], drapes = [], climbers = [];
   const lean = straight ? 0 : (rnd() - 0.5) * 0.05, bend = rnd() * TAU, wander = straight ? 0.12 : 0.6;
   const spine = t => vec(Math.sin(t * 3 + bend) * r * wander * t + lean * height * t, t * height, Math.cos(t * 2.4 + bend) * r * wander * t);
-  const girth = t => r * (0.34 + 0.66 * Math.pow(1 - Math.min(t, 1), 1.15));
+  const girth = t => r * (0.34 + 0.66 * Math.pow(1 - Math.min(t, 1), 1.15)) * (cut < 1 ? 1 : 1 - 0.93 * smooth(straight ? 0.94 : 0.8, 1, t)); // it ends in a slender tip
   const fins = Array.from({ length: 5 + Math.floor(rnd() * 3) }, (_, k, l) => ({ a: 0, out: 0.6 + rnd() * 0.75, wide: 0.2 + rnd() * 0.13, high: 0.8 + rnd() * 0.9 }));
   fins.forEach((f, k) => { f.a = (k + (rnd() - 0.5) * 0.55) / fins.length * TAU + seed; });
   /** How far the bark is from the middle, at an angle and a height. */
@@ -493,7 +493,7 @@ export function addForest(scene, tex, quality) {
   });
   const chosen = [[102, 54, 0.95], [-26, 20, 0.9], [14, -8, 0.8], [4, 48, 0.72]];
   /** Where the old trees, the newer paths and places want room: what was to stand there is left out, and nothing else moves. */
-  const crowded = (x, z, r) => pathAt(x, z) < r + 2 || Math.hypot(x - ROCK.x, z - ROCK.z) < ROCK.foot + 1 + r * 0.8 || Math.hypot(x - LEDGE.x, z - LEDGE.z) < 9 + r * 1.6 || Object.values(OLD).some(t => Math.hypot(t.x - x, t.z - z) < t.r * 1.5 + r) || Object.values(PLACES).some(p => p.later && Math.hypot(p.x - x, p.z - z) < p.r + r * 0.7)
+  const crowded = (x, z, r) => pathAt(x, z) < r + 2 || riverAt(x, z).d < 5.2 + r * 0.72 || Math.hypot(x - ROCK.x, z - ROCK.z) < ROCK.foot + 1 + r * 0.8 || Math.hypot(x - LEDGE.x, z - LEDGE.z) < 9 + r * 1.6 || Object.values(OLD).some(t => Math.hypot(t.x - x, t.z - z) < t.r * 1.5 + r) || Object.values(PLACES).some(p => p.later && Math.hypot(p.x - x, p.z - z) < p.r + r * 0.7)
     || Math.abs((z - LOG.z) * Math.cos(LOG.a) - (x - LOG.x) * Math.sin(LOG.a)) < LOG.out + r + 0.5 && Math.hypot(x - LOG.x, z - LOG.z) < LOG.half + r + 2;
   const plant = (x, z, s) => {
     const kind = Math.floor(rnd() * giants.length);
@@ -507,14 +507,14 @@ export function addForest(scene, tex, quality) {
   chosen.forEach(([x, z, s]) => plant(x, z, s));
   for (let tries = 0; tries < 24000 && placed.length < quality.giants; tries++) {
     const x = (rnd() - 0.5) * 376, z = (rnd() - 0.5) * 376, s = 0.62 + rnd() ** 1.4 * 0.72;
-    if (riverAt(x, z).d < 6 + s * 10 || trailAt(x, z) < 3 + s * 8.4 || inClearing(x, z, 1 + s * 4)) continue;
+    if (riverWas(x, z).d < 6 + s * 10 || trailAt(x, z) < 3 + s * 8.4 || inClearing(x, z, 1 + s * 4)) continue;
     if (slopeAt(x, z) > 0.8 || !clearOf(x, z, 2.5 + s * 6.4) || blocksSky(x, z, s * 7) || crowdsTown(x, z, 8 + s * 7, true)) continue;
     plant(x, z, s);
   }
   const trunks = placed.length;
   for (let tries = 0; tries < 9000 && placed.length < trunks + quality.slim; tries++) {
     const x = (rnd() - 0.5) * 366, z = (rnd() - 0.5) * 366, s = 0.5 + rnd() * 0.75;
-    if (riverAt(x, z).d < 5.5 || trailAt(x, z) < 2.6 || blocksSky(x, z, 3) || inClearing(x, z, 0) || slopeAt(x, z) > 0.8 || !clearOf(x, z, 1.6) || crowdsTown(x, z, 6)) continue;
+    if (riverWas(x, z).d < 5.5 || trailAt(x, z) < 2.6 || blocksSky(x, z, 3) || inClearing(x, z, 0) || slopeAt(x, z) > 0.8 || !clearOf(x, z, 1.6) || crowdsTown(x, z, 6)) continue;
     placed.push({ x, z, gap: 1.4 });
     const kind = Math.floor(rnd() * slim.length), tree = { x, y: heightAt(x, z) - 0.15, z, ry: rnd() * TAU, s, tilt: (rnd() - 0.5) * 0.14, colour: tint() };
     if (HOUSES.some(h => Math.hypot(h.x - x, h.z - z) < 5.5 + s * 5) || crowded(x, z, s + 0.5)) continue; // its leaves would grow into a room
@@ -663,7 +663,7 @@ function addRoots(scene, bark, fine) {
       let a = a0 + (fork ? (fork === 1 ? 0.4 : -0.4) : 0) + (rnd() - 0.5) * 0.4, d = t.skin(a0, floor + 0.9) - girth * 1.3, x = t.x + Math.cos(a0) * d, z = t.z + Math.sin(a0) * d;
       const bend = rnd() * TAU, points = [], radii = [];
       for (let k = 0; k <= steps; k++) {
-        const s = k / steps, thick = girth * mix(1, 0.2, s ** 0.75), under = smooth(2.7, 1.5, pathAt(x, z)) * (0.5 + girth);
+        const s = k / steps, thick = girth * mix(1, 0.2, s ** 0.75), under = smooth(2.7, 1.5, pathAt(x, z)) * (0.5 + girth) + smooth(0.7, 0, heightAt(x, z)) * 1.6;
         points.push(vec(x, heightAt(x, z) + thick * (0.45 - 1.6 * s ** 4 + 0.35 * Math.sin(bend + s * 11) * s) + girth * 0.9 * (1 - s) ** 4 - under, z));
         radii.push(thick);
         if (k && thick > 0.4 && under < 0.01) addSolid(x, z, thick * 0.7, -Infinity, heightAt(x, z) + 1.2); // round them, or over them with a jump

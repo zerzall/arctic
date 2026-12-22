@@ -295,5 +295,13 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
     }
   }
 
-  return { step, bend, sway, sides, gait, state, stand, middle, size, is: IS, get stride() { return sides.L.forward - sides.R.forward; } };
+  /** What she stands on has moved and turned: her feet go with it. */
+  function carry(dx, dz, turn, x, z) {
+    const c = Math.cos(turn), s = Math.sin(turn), go = p => { const px = p.x - x, pz = p.z - z; p.x = x + dx + px * c + pz * s; p.z = z + dz - px * s + pz * c; };
+    for (const f of [sides.L, sides.R]) { for (const p of [f.at, f.spot, f.from, f.heel, f.ball]) go(p); f.yaw += turn; f.spotYaw += turn; f.fromYaw += turn; }
+    go(state.last);
+    if (state.yaw !== undefined) state.yaw += turn;
+  }
+
+  return { step, carry, bend, sway, sides, gait, state, stand, middle, size, is: IS, get stride() { return sides.L.forward - sides.R.forward; } };
 }

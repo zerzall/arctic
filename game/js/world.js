@@ -90,7 +90,7 @@ const STREAMS = [
     [18, 148], [2, 152], [-26, 148], [-54, 134], [-84, 126], [-108, 118]]),
   curve([[165, 102], [142, 108], [118, 104], [100, 110], [84, 113.5], [70, 113], [62.5, 112]]),
 ];
-const NARROW = 0.2; // how much slimmer these are on each side
+const BROAD = 4.6, BROOK = 2; // how much wider than a mere stream the water is on each side: the first river, and the two others
 export const FALLS = [ // where water comes over the valley's wall: the way it runs, how wide, how high
   { x: 38, z: -141, dx: 0, dz: 1, width: 13, high: 39 },
   { x: 163, z: 102, dx: -1, dz: 0, width: 6.5, high: 33 },
@@ -123,17 +123,22 @@ function toCurve(line, x, z) {
   return { d: best, dx, dz };
 }
 
-/** The nearest water: d from its middle (as if every river were as wide as the first), and which way it runs. */
-export function riverAt(x, z) {
+/** The nearest water: d from its middle (as if every river were a narrow one, so below nothing far out on a wide one), and which way it runs. */
+export function riverAt(x, z, broad = BROAD, brook = BROOK) {
   let best = toCurve(RIVER, x, z);
+  best.d -= broad * smooth(-150, -96, z) * (1 - smooth(-150, -185, x) * 0.5);
   for (const line of STREAMS) {
     const r = toCurve(line, x, z);
-    r.d += NARROW;
+    r.d -= brook * (1 - smooth(140, 158, x));
     r.side = true;
     if (r.d < best.d) best = r;
   }
   return best;
 }
+/** As it was when the great trees took root. */
+export const riverWas = (x, z) => riverAt(x, z, 0, -0.2);
+/** The first river, from the falls to where it leaves the valley. */
+export const RIVER_LINE = RIVER;
 export const pathDistance = (x, z) => Math.min(...PATHS.map(p => toCurve(p, x, z).d));
 const older = (x, z) => Math.min(...PATHS.slice(0, FIRST).map(p => toCurve(p, x, z).d));
 

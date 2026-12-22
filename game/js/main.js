@@ -27,6 +27,7 @@ import { placeModel, roomLamps, showRooms } from './rooms.js';
 import { FACES, addPeople, addScarf } from './people.js';
 import { addBirds } from './birds.js';
 import { createLift } from './lift.js';
+import { addBoats } from './boats.js';
 import { createHeroine, paleHair } from './heroine.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
@@ -123,6 +124,7 @@ async function start() {
   addHalos(scene);
   addWords(scene, QUALITY);
   const visit = addPlaces(scene, tex, QUALITY);
+  const boating = addBoats(scene, tex, QUALITY);
   addPlants(scene, models, QUALITY);
   paintGround((x, z) => {
     const s = PLACES.stones;
@@ -282,7 +284,7 @@ async function start() {
   }
   function walk(dt, input) {
     const p = player, forward = look.yaw;
-    if (ride.step(dt, input, audio.lift) || lift.step(dt, input, audio.lift, mood.amount > 0)) return 0;
+    if (ride.step(dt, input, audio.lift) || lift.step(dt, input, audio.lift, mood.amount > 0) || boating.step(dt, input, player, look, her.legs, { say: playing ? say : null, chime: audio.lift, posing: mood.amount > 0 })) return 0;
     wish.set(Math.sin(forward) * input.y - Math.cos(forward) * input.x, 0, Math.cos(forward) * input.y + Math.sin(forward) * input.x);
     const push = Math.min(1, wish.length()), depth = Math.max(0, -heightAt(p.at.x, p.at.z)), wade = footing(p.at.x, p.at.z, p.at.y).wood ? 1 : 1 - clamp(depth / 0.9) * 0.6;
     // On a phone the stick goes from a stroll through a jog to a run; keys walk, or run with Shift.
@@ -388,7 +390,7 @@ async function start() {
     look.pitch = clamp(look.pitch + input.lookY, -0.5, 1.15);
     look.far = clamp(look.far + input.zoom, 1.7, 7.5);
     const tall = camera.aspect < 0.8;
-    smoothY.v += (player.at.y - smoothY.v) * (1 - Math.exp(-(ride.on || lift.on ? 40 : player.grounded ? 12 : 7) * dt));
+    smoothY.v += (player.at.y - smoothY.v) * (1 - Math.exp(-(ride.on || lift.on || boating.on ? 40 : player.grounded ? 12 : 7) * dt));
     if (ride.on && !input.lookX && !input.lookY) { look.yaw += 0.16 * dt; look.pitch += (0.16 - look.pitch) * (1 - Math.exp(-0.9 * dt)); } // turning slowly in the light
 
     target.set(player.at.x, smoothY.v + 1.42, player.at.z);
@@ -542,6 +544,7 @@ async function start() {
     followSun();
     turnMirrors(dt, player.at);
     { const m = TREES.mosque, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); scarf.update(dt, player.at.y > m.y - 7 && d < (scarf.worn ? 46 : 42)); }
+    boating.update(dt, player);
     town.lift.update(dt, camera.position);
     town.washing.update(dt, player, stepped, playing ? say : null);
     town.gates.update(dt, player.at, playing ? audio.creak : null);
@@ -554,7 +557,7 @@ async function start() {
     crowd.update(dt, player.at, head, camera, playing && !closeUp ? speak : () => {});
     if (playing) visit(dt, player.at, onFind);
     audio.update({
-      river: Math.min(Math.hypot(riverAt(player.at.x, player.at.z).d, Math.max(0, player.at.y - 3) * 1.5), 1.5 + town.washing.gap(player.at) * 2.2),
+      river: Math.min(Math.hypot(Math.max(0, riverAt(player.at.x, player.at.z).d) + 1.5, Math.max(0, player.at.y - 3) * 1.5), 1.5 + town.washing.gap(player.at) * 2.2),
       falls: Math.min(...FALLS.map((f, i) => Math.hypot(player.at.x - f.x, player.at.z - f.z) * (i ? 1.5 : 1))),
       fire: Math.min(...town.fires.map(f => f.distanceTo(player.at))),
       height: player.at.y,
@@ -599,7 +602,7 @@ async function start() {
 
   // If the page updates while someone is playing, put them back where they were.
   const hot = window.claude?.hot;
-  hot?.snapshot?.(() => ({ x: player.at.x, y: player.at.y, z: player.at.z, yaw: look.yaw, playing, evening }));
+  hot?.snapshot?.(() => ({ ...(({ x, y, z }) => ({ x, y, z }))(boating.on && boating.ashore() || player.at), yaw: look.yaw, playing, evening }));
   const resume = d => {
     if (d && d.evening === 0) { setHour(0); showHour(0); }
     if (!d?.playing) return;
@@ -617,7 +620,7 @@ async function start() {
     }
   })();
   if (window.starboughTest) await met;
-  if (window.starboughTest) window.starboughTest({ THREE, rise, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
+  if (window.starboughTest) window.starboughTest({ THREE, rise, boating, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 

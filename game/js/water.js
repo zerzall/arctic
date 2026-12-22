@@ -46,6 +46,9 @@ export function turnMirrors(dt, at) {
 }
 
 
+/** Where every leafboat is: x, z and the way it looks; then how fast it goes. */
+export const BOATS = 6, wakes = { value: Array.from({ length: BOATS * 2 }, () => new THREE.Vector4(1e4, 1e4, 0, 1)) };
+
 const feet = FALLS.map(f => new THREE.Vector2(f.x, f.z)); // where each fall strikes its pool
 
 export function addWater(scene, steps = 26) {
@@ -53,13 +56,13 @@ export function addWater(scene, steps = 26) {
   const material = patch(new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.13, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 0,
   }), 'river', shader => {
-    Object.assign(shader.uniforms, { uHeights: ground.heights, uFlow: ground.flow, uMirrorA: mirror.a, uMirrorB: mirror.b, uMirror: mirror.mix, uFoot: { value: feet } }, seen);
+    Object.assign(shader.uniforms, { uHeights: ground.heights, uFlow: ground.flow, uMirrorA: mirror.a, uMirrorB: mirror.b, uMirror: mirror.mix, uFoot: { value: feet }, uBoats: wakes }, seen);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vAt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position.xz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec2 vAt; uniform float uTime, uMirror; uniform vec2 uFoot[${FALLS.length}]; uniform sampler2D uFlow; uniform samplerCube uMirrorA, uMirrorB; uniform sampler2D uLast; uniform mat4 uLastEye; uniform float uLastOn;
+        varying vec2 vAt; uniform float uTime, uMirror; uniform vec2 uFoot[${FALLS.length}]; uniform vec4 uBoats[${BOATS * 2}]; uniform sampler2D uFlow; uniform samplerCube uMirrorA, uMirrorB; uniform sampler2D uLast; uniform mat4 uLastEye; uniform float uLastOn;
         const int REACH = ${steps};
         ${NOISE_GLSL} ${HEIGHT_GLSL}
         vec3 ripple; float foam, deepness, calm;
@@ -99,20 +102,34 @@ export function addWater(scene, steps = 26) {
         ${FALLS.map((f, k) => `{ vec2 q = vAt - uFoot[${k}]; churn = max(churn, smoothstep(${(f.width * 1.35).toFixed(1)}, 2., length(q * ${f.dx ? 'vec2(1., .8)' : 'vec2(.8, 1.)'}))); }`).join('\n        ')}
         // Ripples ride the current, drawn out along it; a second set of slow swells keeps them from repeating.
         // Everything that drifts does so in two short runs that fade into each other: the current differs from place to place and would tear a pattern apart in time.
-        float p0 = fract(uTime * .2), p1 = fract(uTime * .2 + .5), w = abs(p0 * 2. - 1.);
+        float p0 = fract(uTime * .055), p1 = fract(uTime * .055 + .5), w = abs(p0 * 2. - 1.);
         vec3 s = mix(slope(vAt * 1.05 - drift * (p0 - .5) * 6.), slope(vAt * 1.05 + 31. - drift * (p1 - .5) * 6.), w);
-        s.xy += slope(vAt * .23 + uTime * vec2(.11, .07)).xy * 1.1 + slope(vAt * 2.6 + vec2(0., -uTime * 1.6)).xy * churn * 1.4;
+        s.xy += slope(vAt * .23 + uTime * vec2(.045, .03)).xy * .9 + slope(vAt * 2.6 + vec2(0., -uTime * 1.6)).xy * churn * 1.4;
         // Small quick wavelets where one stands close enough to see them.
         float near = smoothstep(26., 3., away);
-        if (near > 0.) s.xy += mix(slope(vAt * 4.3 - drift * (p0 - .5) * 5.5 + vec2(uTime * .35, 0.)).xy, slope(vAt * 3.4 - drift * (p1 - .5) * 4.4 - vec2(0., uTime * .42) + 11.).xy, w) * .55 * near;
+        if (near > 0.) s.xy += mix(slope(vAt * 4.3 - drift * (p0 - .5) * 5.5 + vec2(uTime * .12, 0.)).xy, slope(vAt * 3.4 - drift * (p1 - .5) * 4.4 - vec2(0., uTime * .14) + 11.).xy, w) * .55 * near;
+        float wash = 0.;
+        for (int k = 0; k < ${BOATS}; k++) { // soft rings round a boat, and two long folds that spread behind it
+          vec2 q = vAt - uBoats[k * 2].xy; float d2 = dot(q, q);
+          if (d2 > 260.) continue;
+          vec2 fore = uBoats[k * 2].zw, side = vec2(fore.y, -fore.x); float speed = clamp(uBoats[k * 2 + 1].x * .55, 0., 1.4), l = dot(q, fore), o = dot(q, side), behind = 2.4 - l;
+          float hull = length(vec2(max(abs(o) - .55, 0.), max(abs(l) - 2.4, 0.)));
+          float ring = exp(-hull * 1.5) * (.25 + speed * .5) * sin(hull * 8. - uTime * 2.2);
+          s.xy += (side * sign(o) * smoothstep(0., .5, abs(o)) + fore * l * .15) * ring * .3;
+          if (behind > 0. && speed > .02) {
+            float arm = abs(o) - .6 - behind * .3, k2 = exp(-arm * arm * 2.6) * exp(-behind * .17) * speed;
+            s.xy += (side * sign(o) * .8 - fore * .4) * k2 * sin(arm * 5. + 1.) * .5;
+            wash = max(wash, k2 * smoothstep(1.2, 0., abs(arm)) * smoothstep(3.6, 0., behind) * .9);
+          }
+        }
         calm = 1. / (1. + away * .03);
-        ripple = vec3(s.x, 0., s.y) * (.95 + churn * 2.8) * smoothstep(-.02, .3, depth);
+        ripple = vec3(s.x, 0., s.y) * (.62 + churn * 3.1) * smoothstep(-.02, .3, depth);
         float edge = 1. - smoothstep(.0, .2 + .16 * s.z, depth + .02);
         float threads = mix(web(vAt * 1.9 - drift * (p0 - .5) * 2.5), web(vAt * 1.9 + 23. - drift * (p1 - .5) * 2.5), w), lace = smoothstep(.5, .95, threads + edge * .28 - .1);
         // White water where the bed is shallow or the banks close in, in streaks that run with the river.
-        float riffle = smoothstep(.75, .3, depth) * smoothstep(.52, .7, vnoise(vAt * .13 + 5.)) * quick, run = 0.;
+        float riffle = smoothstep(.75, .3, depth) * smoothstep(.52, .7, vnoise(vAt * .13 + 5.)) * quick * .35, run = 0.;
         if (riffle > .01) run = mix(streaks(vAt - drift * (p0 - .5) * 5., way), streaks(vAt + 9. - drift * (p1 - .5) * 5., way), w);
-        foam = clamp(lace * edge * .75 + churn * smoothstep(.42, .78, s.z * .6 + threads * .45 + churn * .42) + riffle * smoothstep(.55, .78, run) * (.35 + .65 * threads) * .75, 0., 1.);
+        foam = clamp(lace * edge * .75 + churn * smoothstep(.42, .78, s.z * .6 + threads * .45 + churn * .42) + riffle * smoothstep(.55, .78, run) * (.35 + .65 * threads) * .75 + wash * smoothstep(.4, .8, threads + wash * .4), 0., 1.);
         deepness = smoothstep(.05, 1.2, depth);
         diffuseColor.rgb = mix(vec3(.06,.12,.085), vec3(.008,.045,.043), deepness);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62,.7,.68), foam);

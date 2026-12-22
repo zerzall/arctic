@@ -2,7 +2,7 @@
 // Up through the wood, past a room somebody has painted, and out above the clouds, to a nest with nobody in it.
 import * as THREE from 'three';
 import { addSolid, clamp, mix, noise, random, smooth } from './world.js';
-import { HAZE_GLSL, NOISE_GLSL, dusk, patch, time } from './shading.js';
+import { HAZE_GLSL, NOISE_GLSL, SUN, dusk, patch, time } from './shading.js';
 import { RISE } from './old.js';
 import { cutsOf, foliage, glowTexture } from './forest.js';
 import { roomLamps } from './rooms.js';
@@ -372,30 +372,51 @@ function lightShaft(scene, quality, awake) {
   };
 }
 
-/** Clouds that fill the valley up to the crowns, seen only from above. */
+/** Clouds that fill the valley up to the crowns, seen only from above: a sea of billows with the sun on them, higher the further off, and two thin veils drifting over it. */
 function cloudSea(scene, quality) {
-  const n = quality.sides > 40 ? 6 : 4, high = { value: 0 }, layers = [];
-  for (let k = 0; k < n; k++) {
-    const m = new THREE.ShaderMaterial({
-      uniforms: { uTime: time, uDusk: dusk, uHigh: high, uLayer: { value: k / (n - 1) } }, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide,
+  const fine = quality.sides > 40, high = { value: 0 }, layers = [], uniforms = { uTime: time, uDusk: dusk, uHigh: high };
+  const f = v => v.toFixed(3), SWELL = `
+    float bulge(vec2 p){ float k = vnoise(p) * 2. - 1.; return sqrt(k * k + .03); } // round above, with soft valleys between
+    float swell(vec2 at, float small){ vec2 q = at * .0068 + vec2(uTime * .0035, uTime * .002); q += .35 * vnoise(q * 1.3 + 5.);
+      float h = vnoise(q) * .55 + bulge(q * 2.1 + 7.) * .3 + bulge(q * 4.7 + 3.) * .15; if (small > 0.) h += small * (bulge(q * 10.3 + 1.) * .065 + bulge(q * 22. + uTime * .004) * .03);
+      float off = distance(at, vec2(${f(X)}, ${f(Z)})); return 334. + h * mix(32., 50., smoothstep(70., 420., off)); }`;
+  const rings = fine ? 110 : 64, round = fine ? 150 : 84, position = [], index = [];
+  for (let i = 0; i <= rings; i++) for (let k = 0; k <= round; k++) { const r = 900 * (i / rings) ** 1.9, a = k / round * TAU; position.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
+  for (let i = 0; i < rings; i++) for (let k = 0; k < round; k++) { const a = i * (round + 1) + k, b = a + round + 1; index.push(a, a + 1, b, a + 1, b + 1, b); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  const sea = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, fog: false, toneMapped: false,
+    vertexShader: `uniform float uTime; varying vec3 vAt;\n${NOISE_GLSL}\n${SWELL}\nvoid main(){ vAt = (modelMatrix * vec4(position, 1.)).xyz; vAt.y = swell(vAt.xz, 0.); gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }`,
+    fragmentShader: `uniform float uTime, uDusk, uHigh; varying vec3 vAt;\n${NOISE_GLSL}\n${HAZE_GLSL}\n${SWELL}
+      void main(){ vec3 way = vAt - cameraPosition; float dist = length(way); vec3 dir = way / dist; float small = smoothstep(520., 90., dist), e = max(5., dist * .03);
+        float h = swell(vAt.xz, small); vec3 n = normalize(vec3(h - swell(vAt.xz + vec2(e, 0.), small), e * .8, h - swell(vAt.xz + vec2(0., e), small)));
+        vec3 sun = normalize(vec3(${SUN.toArray().map(f).join(',')})); float lit = smoothstep(-.55, .8, dot(n, sun)), up = smoothstep(340., 372., h), toSun = max(dot(normalize(dir.xz), normalize(sun.xz)), 0.);
+        lit = lit * (.45 + .55 * up); // the valleys between them lie in shade
+        float rim = pow(1. - max(dot(n, -dir), 0.), 3.) * toSun;
+        vec3 day = mix(vec3(.47,.57,.66), vec3(1.,.93,.84), lit) + vec3(.42,.27,.1) * (rim * .8 + pow(toSun, 6.) * .3), late = mix(vec3(.085,.10,.2), vec3(.62,.34,.36), lit) + vec3(.9,.36,.1) * (rim * .8 + pow(toSun, 5.) * .25 * lit);
+        vec3 col = mix(mix(day, late, uDusk), hazeColour(vec3(dir.x, min(dir.y, 0.), dir.z), uDusk) * 1.02, smoothstep(90., 560., dist));
+        gl_FragColor = vec4(col, uHigh * smoothstep(1., 26., dist)); }` }));
+  sea.position.set(X, 0, Z);
+  sea.renderOrder = 2;
+  sea.frustumCulled = false;
+  layers.push(sea);
+  for (let k = 0; k < 2; k++) {
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(420, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      uniforms: { ...uniforms, uLayer: { value: k } }, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide,
       vertexShader: 'varying vec3 vAt; void main(){ vAt = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }',
       fragmentShader: `uniform float uTime, uDusk, uHigh, uLayer; varying vec3 vAt;\n${NOISE_GLSL}\n${HAZE_GLSL}
-        void main(){ vec3 way = vAt - cameraPosition; float dist = length(way); vec3 dir = way / dist; vec2 p = vAt.xz * .011 + vec2(uTime * .006, uTime * .0035);
-          float puff = fbm2(p + .5 * vnoise(p * 1.7 + uTime * .01)), body = smoothstep(.24 + .3 * uLayer, .5 + .3 * uLayer, puff + .07 * vnoise(p * 9.) * smoothstep(260., 60., dist));
-          float toSun = max(dot(normalize(dir.xz), normalize(vec2(${(-0.42).toFixed(2)}, -.66))), 0.), lit = smoothstep(.3, .8, puff) * .5 + uLayer * .5;
-          vec3 day = mix(vec3(.38,.5,.58), vec3(.95,.9,.82), lit) + vec3(.3,.17,.05) * pow(toSun, 3.), late = mix(vec3(.10,.12,.22), vec3(.46,.29,.36), lit) + vec3(.75,.3,.08) * pow(toSun, 3.) * (.25 + .75 * lit);
-          vec3 col = mix(mix(day, late, uDusk), hazeColour(vec3(dir.x, min(dir.y, .0), dir.z), uDusk) * 1.02, max(smoothstep(110., 460., dist), smoothstep(-.17, -.03, dir.y)));
-          gl_FragColor = vec4(col, max(body, smoothstep(170., 430., dist)) * uHigh * mix(.92, .62, uLayer) * smoothstep(1., 26., dist)); }`,
-    });
-    const mesh = new THREE.Mesh(new THREE.CircleGeometry(860, 48).rotateX(-Math.PI / 2), m);
-    mesh.position.set(X, mix(336, 374, k / (n - 1)), Z);
-    mesh.renderOrder = 2 + k * 0.1;
-    mesh.updateMatrixWorld();
-    mesh.matrixAutoUpdate = false;
+        void main(){ vec3 way = vAt - cameraPosition; float dist = length(way); vec2 p = vAt.xz * .014 + vec2(uTime * .008, uTime * .005) + uLayer * 5.; float puff = fbm2(p + .5 * vnoise(p * 1.7));
+          vec3 col = mix(vec3(.86,.87,.86), vec3(.36,.26,.36), uDusk);
+          gl_FragColor = vec4(col, smoothstep(.38, .75, puff) * uHigh * mix(.6, .4, uLayer) * smoothstep(1., 26., dist) * smoothstep(400., 200., distance(vAt.xz, vec2(${f(X)}, ${f(Z)})))); }`,
+    }));
+    mesh.position.set(X, 362 + k * 9, Z);
+    mesh.renderOrder = 2.1 + k * 0.1;
     layers.push(mesh);
-    scene.add(mesh);
   }
-  return { show(k, eye) { high.value = k; for (const m of layers) m.visible = k > 0.01 && Math.hypot(eye.x - X, eye.z - Z) < 400; } };
+  for (const m of layers) { m.updateMatrixWorld(); m.matrixAutoUpdate = false; scene.add(m); }
+  return { show(k, eye) { high.value = k; sea.material.depthWrite = k > 0.98; for (const m of layers) m.visible = k > 0.01 && Math.hypot(eye.x - X, eye.z - Z) < 400; } };
 }
 
 /** It goes round and round up there, in no hurry, and sometimes it sings. */

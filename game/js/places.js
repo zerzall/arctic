@@ -7,6 +7,7 @@ import { NOISE_GLSL, SUN, dusk, patch, time } from './shading.js';
 import { lamps } from './forest.js';
 import { LIBRARY, LOG, OLD, RISE } from './old.js';
 import { DECK, STEP, TREES, deckAt } from './decks.js';
+import { layPiers, mooredFooting } from './moor.js';
 
 const TAU = Math.PI * 2;
 
@@ -20,16 +21,17 @@ function layDeck() {
   let dx = -r.dz, dz = r.dx;
   if (dx > 0) { dx = -dx; dz = -dz; }
   const reach = way => {
-    for (let s = 3; s < 16; s += 0.25) if (heightAt(deck.x + dx * s * way, deck.z + dz * s * way) > 0.95) return s + 1.1;
+    for (let s = 5; s < 24; s += 0.25) if (heightAt(deck.x + dx * s * way, deck.z + dz * s * way) > 0.95) return s + 1.1;
     return 12;
   };
   Object.assign(deck, { dx, dz, from: -reach(-1), to: reach(1) });
   deck.y0 = heightAt(deck.x + dx * deck.from, deck.z + dz * deck.from) + 0.05;
   deck.y1 = heightAt(deck.x + dx * deck.to, deck.z + dz * deck.to) + 0.05;
+  layPiers();
 }
 const deckHeight = s => {
   const t = (s - deck.from) / (deck.to - deck.from);
-  return deck.y0 + (deck.y1 - deck.y0) * t + Math.sin(Math.min(1, Math.max(0, t)) * Math.PI) * 1.05;
+  return deck.y0 + (deck.y1 - deck.y0) * t + Math.sin(Math.min(1, Math.max(0, t)) * Math.PI) * 2.5; // high enough for a boat to pass below
 };
 
 /**
@@ -37,13 +39,15 @@ const deckHeight = s => {
  * With one, it is also the highest town deck within a step of that height.
  */
 export function footing(x, z, y) {
-  const low = lowFooting(x, z), deck = y === undefined ? -Infinity : deckAt(x, z, y + STEP);
+  const low = lowFooting(x, z, y), deck = y === undefined ? -Infinity : deckAt(x, z, y + STEP);
   return deck > low.y ? { y: deck, wood: true, deck: true } : low;
 }
-function lowFooting(x, z) {
+function lowFooting(x, z, y) {
+  const moored = mooredFooting(x, z, y);
+  if (moored !== null) return { y: moored, wood: true };
   const land = heightAt(x, z), ox = x - deck.x, oz = z - deck.z;
   const s = ox * deck.dx + oz * deck.dz, side = Math.abs(-ox * deck.dz + oz * deck.dx);
-  if (s > deck.from && s < deck.to && side < deck.half + 0.1) return { y: Math.max(land, deckHeight(s) + 0.045), wood: true };
+  if (s > deck.from && s < deck.to && side < deck.half + 0.1 && !(y < deckHeight(s) - 1.6)) return { y: Math.max(land, deckHeight(s) + 0.045), wood: true };
   return { y: land, wood: false };
 }
 /** Rails: true when a step from a to b would cross the side of the bridge. */
