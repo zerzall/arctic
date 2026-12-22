@@ -1,6 +1,6 @@
 // The mosque of Highbough, on the crown of a cut tree above the town. A tall gate where the bridge
 // arrives, a court with a fountain, steps up to a stone terrace, and there an eight-sided hall under
-// one great turquoise dome, with an arcade round it and four minarets. Its doors stand open.
+// one great turquoise dome, with an arcade round it and four minarets. Its carved doors are in gates.js.
 //
 // The words on it are real ones: "In the name of God, the Most Gracious, the Most Merciful" over the
 // door and the niche, "Enter it in peace, safe" (15:46) on the gate, and the first and the 112th
@@ -435,7 +435,7 @@ export function addMosque(yard, t, pool) {
   stone.beam(vec(-PW / 2 - 0.12, PH + 0.06, A + deep / 2), vec(PW / 2 + 0.12, PH + 0.06, A + deep / 2), deep + 0.25, 0.2, PALE);
   merlons(11, -PW / 2, PW / 2, PH + 0.15, front - 0.2);
   for (const s of [-1, 1]) {
-    // tall engaged columns, a bench of tile inside the vault, and the open doors
+    // tall engaged columns, and a bench of tile inside the vault
     const x = s * (PW / 2 + 0.05);
     turned(stone, vec(x, 0, front - 0.1), [[0.42, 0], [0.42, 0.6], [0.3, 0.72], [0.28, PH - 0.4], [0.42, PH - 0.1], [0.44, PH + 0.3], [0.34, PH + 0.36], [0.34, PH + 0.9], [0.42, PH + 0.98]], 14, PALE);
     glaze.pole(Array.from({ length: 60 }, (_, k) => vec(x + Math.sin(k * 0.42) * 0.29, 0.8 + k * (PH - 1.4) / 59, front - 0.1 + Math.cos(k * 0.42) * 0.29)), 0.045, 5, TURQUOISE);
@@ -446,12 +446,6 @@ export function addMosque(yard, t, pool) {
     trim(arch(1.52, 1.6, 2.9), 0.035, 0.03);
     place();
     for (let z = A + 0.3; z < front; z += 0.6) solid(s * (PA / 2 + 0.42), z, 0.45, 9);
-    base = hall.clone().multiply(shift(s * 1.28, 0, A - WALL - 0.02)).multiply(turn(s * 1.35));
-    place();
-    for (let i = 0; i < 4; i++) timber.beam(vec(-s * (0.16 + i * 0.3), 0.06, 0), vec(-s * (0.16 + i * 0.3), 3.15, 0), 0.06, 0.29, WOOD);
-    for (const y of [0.5, 1.6, 2.8]) gold.beam(vec(-s * 0.02, y, 0), vec(-s * 1.2, y, 0), 0.1, 0.07, GOLD);
-    base = hall;
-    place();
   }
   yard.lantern(vec(0, 6.2, A + 1.9), 0.3, 1.1, false);
   shine(0, 5.2, A + 2.1, 0.7);
@@ -633,5 +627,5 @@ export function addMosque(yard, t, pool) {
   yard.place(none);
   litHall.value.set(hall.elements[12], hall.elements[13], hall.elements[14], Math.cos(way));
   hallTurn.value = Math.sin(way);
-  return { tub: (x, z) => vec(x, 0, z).applyMatrix4(court) };
+  return { tub: (x, z) => vec(x, 0, z).applyMatrix4(court), doorways: [{ frame: court.clone().multiply(shift(0, 0.035, GZ + 0.12)), w: GA, spring: GS }, { frame: hall.clone().multiply(shift(0, 0.02, A - 0.21)), w: 2.6, spring: 2.6 }] };
 }

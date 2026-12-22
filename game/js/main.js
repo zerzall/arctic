@@ -523,6 +523,7 @@ async function start() {
     eye.value.set(player.at.x, player.at.z);
     followSun();
     turnMirrors(dt, player.at);
+    town.gates.update(dt, player.at, playing ? audio.creak : null);
     library.update(dt, player.at, playing ? audio.creak : null);
     ancients.update(dt, player.at);
     rise.update(dt, player.at, ride.on, playing ? audio.song : null);

@@ -70,6 +70,12 @@ float indoors(vec3 at){ // eight walls, the drum above them, and the niche at th
   vec2 d = at.xz - uLitHall.xz, q = vec2(d.x * uLitHall.w - d.y * uHallTurn, d.x * uHallTurn + d.y * uLitHall.w), a = abs(q);
   if (high > 7.4) return step(length(d), 4.95);
   return max(step(max(max(a.x, a.y), (a.x + a.y) * .7071), 6.15), step(a.x, 1.) * step(q.y, 0.) * step(a.y, 7.) * step(high, 3.7)); }
+vec3 lampWay = vec3(0., 1., 0.), lampHue = vec3(0.);
+// What is smooth or damp gives the lamps back as a soft glint. The map knows only where the lamplight comes from on the whole, so the glint is broad.
+vec3 lampGlint(vec3 facing, vec3 toEye, float rough){
+  float sharp = 2. / max(rough * rough * rough * rough, .004), at = max(dot(facing, normalize(normalize(lampWay) + toEye)), 0.);
+  float edge = pow(1. - max(dot(facing, toEye), 0.), 5.);
+  return lampHue * pow(at, min(sharp, 160.)) * min(sharp, 160.) * .06 * (.04 + .5 * edge) * smoothstep(.75, .45, rough); }
 vec3 lampLight(vec3 at, vec3 facing){
   float inside = indoors(at), power = max(uLampPower, 38. * inside);
   if (power <= 0.) return vec3(0.);
@@ -86,6 +92,7 @@ vec3 lampLight(vec3 at, vec3 facing){
   #else
   vec3 lamp = vec3(1., .52, .19) * much;
   #endif
+  lampWay = way; lampHue = lamp * power;
   return lamp * power * max(dot(facing, way / (length(way) + .25)) * .8 + .2, 0.);
 }
 `;
@@ -103,7 +110,7 @@ export function patch(material, key, edit) {
     shader.uniforms.uLampPower = lampPower;
     shader.uniforms.uLitHall = litHall;
     shader.uniforms.uHallTurn = hallTurn;
-    shader.fragmentShader = LAMP_GLSL + shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(.55, .42, .34), indoors(cameraPosition - vViewPosition * mat3(viewMatrix)));\nreflectedLight.directDiffuse += lampLight(cameraPosition - vViewPosition * mat3(viewMatrix), normal * mat3(viewMatrix)) * material.diffuseColor * .3183;');
+    shader.fragmentShader = LAMP_GLSL + shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(.55, .42, .34), indoors(cameraPosition - vViewPosition * mat3(viewMatrix)));\nreflectedLight.directDiffuse += lampLight(cameraPosition - vViewPosition * mat3(viewMatrix), normal * mat3(viewMatrix)) * material.diffuseColor * .3183;\n#ifndef OWN_LIGHT\nif (lampHue.r > .001 && roughnessFactor < .75) reflectedLight.directSpecular += lampGlint(normal * mat3(viewMatrix), normalize(vViewPosition) * mat3(viewMatrix), roughnessFactor);\n#endif');
   };
   material.customProgramCacheKey = () => key;
   return material;

@@ -8,6 +8,7 @@ import { foliage, glowTexture, lamps } from './forest.js';
 import { scatter } from './scatter.js';
 import { Kit, vec } from './kit.js';
 import { addPool } from './light.js';
+import { addGates } from './gates.js';
 import { HOLY, addMosque, mosqueMaterials, turned } from './mosque.js';
 import { furnish, lintel, openRoom } from './rooms.js';
 
@@ -122,6 +123,10 @@ function materials(tex) {
         float moss = smoothstep(.5, .74, broad + (fine - .5) * .22 + max(vUp, 0.) * ${key === 'timber' ? '.03' : '.0'} - .07);
         float grey = dot(diffuseColor.rgb, vec3(.3,.59,.11));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12,.17,.055) * (.5 + grey * 2.4), moss * ${key === 'timber' ? '.6' : '.3'});${key === 'weave' ? '\n        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(grey) * vec3(.62, .6, .56), uDusk * .5); // straw must not burn orange by lamplight' : ''}`);
+    // Boards that lie flat are damp in places: darker, smoother, and they catch the lamps.
+    if (key === 'timber') shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        float damp = smoothstep(.47, .6, vnoise(vAt.xz * .42 + 7.) * .75 + fine * .25) * smoothstep(.8, .97, vUp) * (1. - moss);
+        diffuseColor.rgb *= 1. - .3 * damp; roughnessFactor = mix(roughnessFactor, .34 + .3 * (1. - broad), damp * .9);`);
   });
   const cloth = patch(new THREE.MeshStandardMaterial({ map: tex.cloth, normalMap: tex.cloth_n, vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), 'cloth', shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${SWAY_GLSL}`)
@@ -779,11 +784,13 @@ export function addTown(scene, tex, models, forest, quality) {
   }
 
   // -- the mosque, on its own tree beyond the loft
+  let holyDoors;
   {
     const t = TREES.mosque, y = yard(13);
     deck(y, t, t.y, { R: rim(t), inner: 6, struts: 12, drop: 9, stout: 1.9 });
     deckRail(y, t, t.y, gapsFor(t), rim(t));
-    const { tub } = addMosque(y, t, addPool);
+    const { tub, doorways } = addMosque(y, t, addPool);
+    holyDoors = doorways;
     for (const [x, z] of [[4.4, 12.4], [-4.4, 12.4], [4.4, 16], [-4.4, 16], [10.5, 12.5], [-10.5, 12.5], [15.5, 7], [-15.5, 7], [18, -2], [-18, -2], [16, -11], [-16, -11]]) {
       const c = tub(x, z);
       turned(y.timber, vec(c.x, t.y, c.z), [[0.42, 0], [0.56, 0.5], [0.6, 0.56], [0.5, 0.56], [0.3, 0.5]], 12, OAK, { tile: 0.8 });
@@ -825,7 +832,7 @@ export function addTown(scene, tex, models, forest, quality) {
   addSmoke(scene, [...yards, ...farYards].flatMap(y => y.smokes).concat(fires.map(f => [f.clone().add(vec(0, 1.1, 0)), 0.55])), fine);
   for (const f of fires) addPool(f.clone().add(vec(0, 0.9, 0)), 1.6);
   for (const h of farYards.flatMap(y => y.halos)) addPool(h, 1.4);
-  return { fires };
+  return { fires, gates: addGates(scene, mats.gold, holyDoors) };
 }
 
 const farYards = [], later = {};
