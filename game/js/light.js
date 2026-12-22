@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { FALLS, HALF, PATHS, PLACES, SIZE, fbm, heightAt, random, riverAt, smooth } from './world.js';
 import { BRIDGES, DECK, TREES } from './decks.js';
-import { SUN, patch } from './shading.js';
+import { SUN, lampMap, patch } from './shading.js';
 
 const SLANT = { x: SUN.x / SUN.y, z: SUN.z / SUN.y };
 /** Where the sunbeam through a point meets the ground at height 0. */
@@ -91,6 +91,28 @@ export function installSun() {
     #endif`;
 }
 
+const pools = [];
+/** Something that sheds lamplight on what is round it. */
+export const addPool = (at, power = 1) => pools.push([at, power]);
+/** Draw every lamp's light into one map (see shading.js), so that hundreds can shine at the price of one. */
+export function paintLamps(more) {
+  const n = 512, cell = SIZE / n, data = new Float32Array(n * n * 3 * 4), reach = 9;
+  for (const [p, power] of [...pools, ...more.map(q => [q, 1])]) {
+    for (let layer = 0; layer < 3; layer++) {
+      if (p.y < [-99, 21, 48][layer] - 7 || p.y > [21, 48, 999][layer] + 7) continue;
+      const cx = (p.x + HALF) / cell - 0.5, cz = (p.z + HALF) / cell - 0.5, w = Math.ceil(reach / cell);
+      for (let j = Math.max(0, Math.floor(cz) - w); j <= Math.min(n - 1, cz + w); j++) for (let i = Math.max(0, Math.floor(cx) - w); i <= Math.min(n - 1, cx + w); i++) {
+        const dx = (cx - i) * cell, dz = (cz - j) * cell, d2 = dx * dx + dz * dz, edge = Math.max(0, 1 - d2 / (reach * reach)), k = power * edge * edge / (d2 + 1.7), o = ((layer * n + j) * n + i) * 4;
+        data[o] += k; data[o + 1] += k * p.y; data[o + 2] += k * dx; data[o + 3] += k * dz;
+      }
+    }
+  }
+  const half = Uint16Array.from(data, THREE.DataUtils.toHalfFloat), map = new THREE.DataTexture(half, n, n * 3, THREE.RGBAFormat, THREE.HalfFloatType);
+  map.magFilter = map.minFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  lampMap.value = map;
+}
+
 /** The second picture's light: it adds no light of its own, only the great trees' shade. */
 export function farSun(size) {
   const l = new THREE.DirectionalLight(0x000000, 1), c = l.shadow.camera;
@@ -137,5 +159,8 @@ export function townShade() {
     g.rotateY(Math.atan2(b.dx, b.dz));
     add(g, (b.p.x + b.q.x) / 2, (b.p.y + b.q.y) / 2 - b.sag * 0.6, (b.p.z + b.q.z) / 2);
   }
+  const m2 = TREES.mosque;
+  add(new THREE.CylinderGeometry(6.4, 6.4, 6, 24), m2.x, m2.y + 3, m2.z);
+  add(new THREE.SphereGeometry(5, 24, 12), m2.x, m2.y + 9.6, m2.z);
   return out;
 }

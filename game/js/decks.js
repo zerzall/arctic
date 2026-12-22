@@ -17,11 +17,12 @@ export const TREES = {
   loft: { x: 88, z: 88, y: 38.4 },
   stair: { x: 10, z: 84, y: 37.4 },
   hearth: { x: 1, z: 130, y: 35.8 },
+  mosque: { x: 66, z: 40, y: 38.8, stump: true, apart: true }, // north of the ring, on a cut tree of its own
 };
 /** The town's trees: how thick at the foot, how tall, and the trunk's radius at a height. */
 export const TRUNK = { r: 10, height: 380 };
 export const trunkRadius = y => TRUNK.r * (0.34 + 0.66 * Math.pow(1 - Math.min(1, y / TRUNK.height), 1.15)) * 1.06;
-export const BRIDGES = [['pad', 'garden', 1.9], ['garden', 'loft', 2.2], ['loft', 'stair', 3.4], ['stair', 'hearth', 1.9], ['hearth', 'pad', 2.3]]
+export const BRIDGES = [['pad', 'garden', 1.9], ['garden', 'loft', 2.2], ['loft', 'stair', 3.4], ['stair', 'hearth', 1.9], ['hearth', 'pad', 2.3], ['loft', 'mosque', 1.2]]
   .map(([a, b, sag]) => {
     const p = TREES[a], q = TREES[b], length = Math.hypot(q.x - p.x, q.z - p.z);
     return { a, b, p, q, sag, length, dx: (q.x - p.x) / length, dz: (q.z - p.z) / length };
@@ -78,7 +79,7 @@ export function deckAt(x, z, y = Infinity, inset = 0) {
   return best;
 }
 
-const ring = Object.values(TREES);
+const every = Object.values(TREES), ring = every.filter(t => !t.apart);
 function edgeGap(x, z) {
   let best = 1e9, inside = false;
   for (let i = 0; i < ring.length; i++) {
@@ -87,10 +88,12 @@ function edgeGap(x, z) {
     best = Math.min(best, Math.hypot(x - a.x - bx * t, z - a.z - bz * t));
     if ((a.z > z) !== (b.z > z) && x < a.x + (z - a.z) / bz * bx) inside = !inside;
   }
+  const { p, q, length, dx, dz } = BRIDGES.at(-1), s = Math.min(length, Math.max(0, (x - p.x) * dx + (z - p.z) * dz));
+  best = Math.min(best, Math.hypot(x - p.x - dx * s, z - p.z - dz * s) - 6, Math.hypot(x - q.x, z - q.z) - 22); // here the crowns of small trees would be at eye level
   return { best, inside };
 }
 /** True where a tree would crowd the town: close to a deck or bridge, or inside the ring if `within`. */
 export function crowdsTown(x, z, gap, within) {
   const e = edgeGap(x, z);
-  return (within && e.inside) || e.best < gap || ring.some(t => Math.hypot(t.x - x, t.z - z) < gap + 9 + WIDER);
+  return (within && e.inside) || e.best < gap || every.some(t => Math.hypot(t.x - x, t.z - z) < gap + 9 + WIDER);
 }

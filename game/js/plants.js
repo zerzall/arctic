@@ -68,12 +68,12 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
         vTip = tip;
         vTone = mix(vec3(.105,.18,.04), vec3(.10,.19,.09), spot.w) * (.6 + .4 * g.b);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vTip; varying vec3 vTone;')
+      .replace('#include <common>', '#include <common>\nuniform float uDusk; varying float vTip; varying vec3 vTone;')
       .replace('#include <map_fragment>', 'diffuseColor.rgb = vTone * mix(.35, 1.45, vTip) + vec3(.05,.045,.0) * vTip * vTip;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <emissivemap_fragment>', `
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
-        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.2,1.1,.5) * pow(max(dot(-normalize(vViewPosition), sunDir), 0.), 4.) * vTip * .55;`);
+        totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.2,1.1,.5), vec3(.8,.3,.1), uDusk) * pow(max(dot(-normalize(vViewPosition), sunDir), 0.), 4.) * vTip * .55;`);
   });
   const mesh = new THREE.Mesh(g, material);
   mesh.frustumCulled = false;
@@ -113,9 +113,9 @@ function leafy(material, key, stiffness) {
           vec2 push = sway(at + position.xz, .1 * lift * ${stiffness.toFixed(2)}) + normalize(away + 1e-4) * smoothstep(.9, .2, length(away)) * lift * .45;
           transformed.xz += (transpose(mat2(instanceMatrix[0].xz, instanceMatrix[2].xz)) * push) / (size * size);
         #endif`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+    shader.fragmentShader = 'uniform float uDusk;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
-        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.2,1.15,.55) * (.05 + .75 * pow(max(dot(-normalize(vViewPosition), sunDir), 0.), 4.));`)
+        totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.2,1.15,.55), vec3(.8,.3,.1), uDusk) * (.05 * (1. - uDusk) + .75 * pow(max(dot(-normalize(vViewPosition), sunDir), 0.), 4.));`)
       .replace('#include <opaque_fragment>', 'outgoingLight = clamp(outgoingLight, vec3(0.), vec3(3.));\n#include <opaque_fragment>');
   });
 }
@@ -362,17 +362,20 @@ export function addSpores(scene, count) {
   const material = patch(new THREE.PointsMaterial({ size: 1, sizeAttenuation: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 'spores', shader => {
     shader.uniforms.uAt = { value: feet.value };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float seed; uniform float uTime; uniform vec3 uAt; varying float vGlow;')
+      .replace('#include <common>', '#include <common>\nattribute float seed; uniform float uTime, uDusk; uniform vec3 uAt; varying float vGlow; varying float vFly;')
       .replace('#include <begin_vertex>', `
         vec3 box = vec3(34., 9., 34.);
         vec3 drift = position * box + vec3(uTime * .28 + sin(uTime * .5 + seed * 40.) * .5, sin(uTime * .35 + seed * 90.) * .6, uTime * .16 + cos(uTime * .4 + seed * 70.) * .5);
         vec3 transformed = mod(drift - uAt, box) - box * vec3(.5, .12, .5) + uAt;
-        vGlow = (.35 + .65 * sin(uTime * (.6 + seed) + seed * 30.) * .5 + .3) * smoothstep(17., 9., length(transformed.xz - uAt.xz));`)
-      .replace('gl_PointSize = size;', 'gl_PointSize = min((22. + seed * 34.) / max(-mvPosition.z, .8), 16.) * step(1.2, -mvPosition.z);');
+        vGlow = (.35 + .65 * sin(uTime * (.6 + seed) + seed * 30.) * .5 + .3) * smoothstep(17., 9., length(transformed.xz - uAt.xz));
+        vFly = uDusk * step(.45, fract(seed * 7.31)); // in the evening half of them are fireflies, that wander and blink
+        transformed += vFly * vec3(sin(uTime * 1.1 + seed * 50.), sin(uTime * .8 + seed * 31.) * .6, cos(uTime * .9 + seed * 77.)) * .7;
+        vGlow = mix(vGlow, vGlow * 2. * smoothstep(.1, .8, sin(uTime * (1.2 + seed) + seed * 200.)) + .04, vFly);`)
+      .replace('gl_PointSize = size;', 'gl_PointSize = min((22. + seed * 34.) * (1. + vFly * 1.8) / max(-mvPosition.z, .8), 16. + 14. * vFly) * step(1.2, -mvPosition.z);');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vGlow;')
+      .replace('#include <common>', '#include <common>\nvarying float vGlow, vFly;')
       .replace('#include <map_particle_fragment>', `
-        float d = length(gl_PointCoord - .5); diffuseColor.rgb = vec3(1., .82, .5); diffuseColor.a = smoothstep(.5, .1, d) * vGlow * .55;`);
+        float d = length(gl_PointCoord - .5); diffuseColor.rgb = mix(vec3(1., .82, .5), vec3(1.5, 1.7, .4), vFly); diffuseColor.a = mix(smoothstep(.5, .1, d) * .55, exp(-d * d * 60.) + .22 * smoothstep(.5, .0, d), vFly) * vGlow;`);
   });
   const points = new THREE.Points(g, material);
   points.frustumCulled = false;

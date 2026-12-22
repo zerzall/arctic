@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, slopeAt, smooth, solidsNear } from './world.js';
 import { TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
-import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, patch, time } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, byHour, patch, time } from './shading.js';
 import { barkShade, leafShade } from './light.js';
 import { scatter } from './scatter.js';
 
@@ -315,7 +315,7 @@ function leafMaterial(map, facing) {
           transformed.xz += sway(position.xz, leaf.x * .3);
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vBall; varying float vLight; ${facing ? 'uniform sampler2D uFacing;' : ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vBall; varying float vLight; uniform float uDusk; ${facing ? 'uniform sampler2D uFacing;' : ''}`)
       // Far off, small leaves would melt away between pixels; keep their weight.
       .replace('#include <alphatest_fragment>', `
         vec2 texel = vMapUv * vec2(2048.), ddx = dFdx(texel), ddy = dFdy(texel);
@@ -337,7 +337,7 @@ function leafMaterial(map, facing) {
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
         float through = pow(max(dot(-toEye, sunDir), 0.), 3.);
         // (specular glare is cut below: whole sprays must not flash like one mirror)
-        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.25,1.25,.42) * (.1 + through * .85 * vLight * vLight);`)
+        totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.25,1.25,.42), vec3(.8,.3,.1), uDusk) * (.1 * (1. - uDusk * .8) + through * .85 * vLight * vLight);`)
       .replace('vec3 totalSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecular;', 'vec3 totalSpecular = (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * .16;');
   });
   return material;
@@ -371,7 +371,7 @@ export function addForest(scene, tex, quality) {
   const elder = growTree(77, { r: 13, height: 325, sides: Math.round(sides * 1.6), rings: rings + 8, boughs: 17, crown: 0.19, reach: 0.58, flare: 0.7, roots: 1.8, ivy: 26, detail: fineness });
   const tall = { r: TRUNK.r, height: TRUNK.height, sides: sides + 14, rings: rings + 8, crown: 0.25, flare: 0.17, reach: 0.4, straight: true, roots: 1.2, ivy: 20, detail: fineness };
   const homes = [71, 19].map(s => growTree(s, { ...tall, boughs: fineness > 1 ? 18 : 14 }));
-  const stump = growTree(45, { ...tall, boughs: 0, cut: TREES.pad.y / tall.height });
+  const cut = TREES.pad.y, stump = growTree(45, { ...tall, boughs: 0, cut: cut / tall.height });
   const far = growTree(13, { r: 6.7, height: 270, sides: 9, rings: 6, boughs: 10, crown: 0.24, reach: 0.58, flare: 0.7, detail: 0, roots: 0, ivy: 0 });
 
   // Keep windows in the canopy, so the ringed giant and the falls show from the town, the glade and the pool.
@@ -396,16 +396,16 @@ export function addForest(scene, tex, quality) {
   const tint = () => new THREE.Color().setHSL(0.15 + rnd() * 0.2, 0.26 + rnd() * 0.16, 0.7 + rnd() * 0.2);
   // The five great trees of the town, then giants that frame the paths, then the rest of the wood.
   const town = homes.map(() => []);
-  let stumpAt;
+  const stumps = [];
   Object.values(TREES).forEach((t, i) => {
     const at = { x: t.x, y: heightAt(t.x, t.z) - 0.6, z: t.z, ry: 1.3 + i * 1.9, s: 1, colour: tint() };
-    if (t.stump) stumpAt = { ...at, sy: (t.y - at.y - 0.12) / t.y, colour: undefined };
+    if (t.stump) stumps.push({ ...at, sy: (t.y - at.y - 0.12) / cut, colour: undefined });
     else town[i % 2].push(at);
     placed.push({ x: t.x, z: t.z, gap: 18 });
     addSolid(t.x, t.z, TRUNK.r * 1.36, -Infinity, 9);
     addSolid(t.x, t.z, trunkRadius(t.y) + 0.2, 9, t.stump ? t.y - 1 : Infinity);
   });
-  const chosen = [[80, 50, 0.95], [-26, 20, 0.9], [14, -8, 0.8], [4, 48, 0.72]];
+  const chosen = [[102, 54, 0.95], [-26, 20, 0.9], [14, -8, 0.8], [4, 48, 0.72]];
   const plant = (x, z, s) => {
     const kind = Math.floor(rnd() * giants.length);
     placed.push({ x, z, gap: 7.6 * s + 2 });
@@ -441,7 +441,7 @@ export function addForest(scene, tex, quality) {
     scatter(scene, tree.trunk, bark, bare(town[i]), { ...dark, cell: 60 });
     scatter(scene, crownOf(tree, Math.ceil(cards * 1.25), 81 + i), leaves, town[i], { ...big, shade, cell: 60 });
   });
-  for (const [tree, at, n] of [[stump, stumpAt, 1], [elder, elderAt, Math.ceil(cards * 1.4)]]) {
+  for (const [tree, at, n] of [...stumps.map(at => [stump, at, 1]), [elder, elderAt, Math.ceil(cards * 1.4)]]) {
     scatter(scene, tree.trunk, bark, [at], dark);
     scatter(scene, crownOf(tree, n, 99), leaves, [{ ...at, colour: at === elderAt ? new THREE.Color(1.1, 0.98, 0.66) : tint() }], { ...big, shade });
   }
@@ -575,6 +575,7 @@ function hangLanterns(scene, rnd, giants, elder) {
         float rim = 1. - abs(dot(normalize(vNormal), normalize(vViewPosition)));
         totalEmissiveRadiance *= smoothstep(.34, -.35, vH) * (1.25 - rim * .7) + .05;`);
   });
+  byHour(k => { podMaterial.emissiveIntensity = 1.7 + 1.3 * k; });
   const stemMaterial = patch(new THREE.MeshStandardMaterial({ color: 0x2b2a1c, roughness: 1 }), 'stem', shader => {
     shader.defines = { ...shader.defines, IS_STEM: 1 };
     swing(shader);
@@ -590,5 +591,6 @@ function hangLanterns(scene, rnd, giants, elder) {
     map: glowTexture(), color: new THREE.Color(1.0, 0.5, 0.17).multiplyScalar(0.55), size: 4.6,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
   }));
+  byHour(k => { points.material.color.setRGB(1.0, 0.5 - 0.06 * k, 0.17).multiplyScalar(0.55 + 0.25 * k); });
   scene.add(points);
 }

@@ -6,7 +6,7 @@ import { TREES } from './decks.js';
 
 const FLOCKS = [ // around x, z; how high; how wide a circle; how many
   [(TREES.pad.x + TREES.stair.x) / 2 + 10, 116, 29, 24, 15],
-  [TREES.loft.x + 14, 40, 37, 40, 12],
+  [TREES.loft.x + 14, 40, 66, 40, 12],
   [PLACES.falls.x, PLACES.falls.z + 22, 21, 22, 12],
 ];
 

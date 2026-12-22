@@ -1,13 +1,20 @@
 // The river, its pool, and Silverveil Falls.
 import * as THREE from 'three';
 import { FALLS, HALF, SIZE, heightAt, noise } from './world.js';
-import { NOISE_GLSL, patch, time } from './shading.js';
+import { NOISE_GLSL, dusk, patch, time } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 
 /** What the water mirrors: the wood as seen from a few spots along the rivers, pictured once. */
-const mirror = { a: { value: null }, b: { value: null }, mix: { value: 0 } }, spots = [];
+const mirror = { a: { value: null }, b: { value: null }, mix: { value: 0 } }, kept = [];
+let spots = [], shown = 0, next = 0;
 export function pictureMirrors(renderer, scene, size, cull) {
-  const hidden = [];
+  spots = kept[dusk.value] ||= takePictures(renderer, scene, size, cull);
+  shown = next = Math.min(shown, spots.length - 1);
+  mirror.mix.value = 0;
+  mirror.a.value = mirror.b.value = spots[shown].map;
+}
+function takePictures(renderer, scene, size, cull) {
+  const hidden = [], spots = [];
   scene.traverse(o => { if (o.userData.unmirrored && o.visible) { o.visible = false; hidden.push(o); } });
   for (const [x, z] of [[54, 112], [-14, 22], [36, -122]]) {
     const target = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
@@ -20,9 +27,8 @@ export function pictureMirrors(renderer, scene, size, cull) {
   }
   cull({ x: 0, z: 0 }, 1e6);
   for (const o of hidden) o.visible = true;
-  mirror.a.value = mirror.b.value = spots[0].map;
+  return spots;
 }
-let shown = 0, next = 0;
 /** Fade to the picture nearest to where she is. */
 export function turnMirrors(dt, at) {
   if (!spots.length) return;
@@ -154,7 +160,7 @@ function addFalls(scene) {
       .replace('#include <common>', '#include <common>\nvarying vec2 vFall;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFall = uv;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vFall; uniform float uTime;\n${NOISE_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vFall; uniform float uTime, uDusk;\n${NOISE_GLSL}`)
       .replace('#include <map_fragment>', `
         float drop = max(vFall.y - 9., 0.), deep = drop / ${high.toFixed(1)}, x = (vFall.x - .5) * ${wide.toFixed(1)} + ${(seed * 13).toFixed(1)};
         // Water speeds up as it falls: thin threads at the brink, long torn plumes below that swing a little.
@@ -166,7 +172,7 @@ function addFalls(scene) {
         diffuseColor.rgb = mix(vec3(.17,.33,.33), vec3(.86,.94,.93), torn);
         float gaps = smoothstep(.1 + deep * .24, .46 + deep * .1, mix(threads, plume, .45) + .1);
         diffuseColor.a = edge * gaps * mix(.55, 1., torn) * ${strength.toFixed(2)} * smoothstep(6.8, 9.3, vFall.y);`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(.2,.21,.19) * torn;');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(.2,.21,.19), vec3(.07,.075,.12), uDusk) * torn;');
   });
   FALLS.forEach((fall, k) => {
     for (const [seed, spread, push, strength] of [[1.0, 1, 0, 0.95], [2.0, 0.78, 1.3, 0.7]]) {
@@ -191,16 +197,16 @@ function addFalls(scene) {
   g.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 1));
   g.setAttribute('way', new THREE.Float32BufferAttribute(way, 2));
   const mist = new THREE.Points(g, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { uTime: time, uTall: { value: 900 } },
+    transparent: true, depthWrite: false, uniforms: { uTime: time, uDusk: dusk, uTall: { value: 900 } },
     vertexShader: /* glsl */`attribute float seed; attribute vec2 way; uniform float uTime, uTall; varying float vA; varying float vS; varying float vFar;
       void main(){ float life = fract(uTime * (.045 + seed * .045) + seed * 7.3); vec3 p = position;
         p.y += life * (3. + seed * 11.); p.xz += way * life * 7.; p.x += sin(seed * 40. + uTime * .2) * 1.5 * life;
         vA = smoothstep(0., .2, life) * (1. - life); vS = seed;
         vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; vFar = exp(-max(-mv.z - 30., 0.) * .011);
         gl_PointSize = min((3. + life * 8.) * uTall / max(-mv.z, 1.), 420.); vA *= smoothstep(1.5, 8., -mv.z); }`,
-    fragmentShader: /* glsl */`varying float vA; varying float vS; varying float vFar; uniform float uTime; ${NOISE_GLSL}
+    fragmentShader: /* glsl */`varying float vA; varying float vS; varying float vFar; uniform float uTime, uDusk; ${NOISE_GLSL}
       void main(){ vec2 p = gl_PointCoord - .5; float d = smoothstep(.5, .05, length(p));
-        float n = fbm2(p * 4. + vS * 30. + uTime * .1); gl_FragColor = vec4(vec3(.56,.7,.68) * mix(.6, 1., vFar), d * n * vA * .3 * vFar); }`,
+        float n = fbm2(p * 4. + vS * 30. + uTime * .1); gl_FragColor = vec4(mix(vec3(.56,.7,.68), vec3(.22,.22,.36), uDusk) * mix(.6, 1., vFar), d * n * vA * .3 * vFar); }`,
   }));
   mist.frustumCulled = false;
   mist.renderOrder = 5;

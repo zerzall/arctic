@@ -1,6 +1,6 @@
 // The camera's finish: bloom, shafts from the sun, filmic colour, teal shade and warm light.
 import * as THREE from 'three';
-import { SUN } from './shading.js';
+import { SUN, dusk } from './shading.js';
 
 const quad = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({
@@ -32,7 +32,7 @@ export function createPost(renderer, { samples, steps, sun }) {
       gl_FragColor = vec4(texture2D(base, vUv).rgb + c / 16. * .82, 1.); }`,
   { t: { value: null }, base: { value: null }, px: { value: new THREE.Vector2() } });
   // Sunbeams: walk along each line of sight and ask the valley's shadow picture where the sun gets through.
-  const beam = pass(/* glsl */`varying vec2 vUv; uniform highp sampler2D depth; uniform highp sampler2DShadow shade; uniform mat4 toShade; uniform mat3 turn; uniform vec3 eye, sun; uniform vec2 span, clip; uniform float power, seed;
+  const beam = pass(/* glsl */`varying vec2 vUv; uniform highp sampler2D depth; uniform highp sampler2DShadow shade; uniform mat4 toShade; uniform mat3 turn; uniform vec3 eye, sun; uniform vec2 span, clip; uniform float power, seed, uDusk;
     void main(){ float z = texture2D(depth, vUv).r * 2. - 1., far = 2. * clip.x * clip.y / (clip.y + clip.x - z * (clip.y - clip.x));
       vec3 ray = vec3((vUv * 2. - 1.) * span, -1.); float run = length(ray); vec3 dir = turn * (ray / run);
       float end = min(far * run, 130.), sum = 0., jump = fract(52.9829189 * fract(dot(gl_FragCoord.xy + seed, vec2(.06711056, .00583715))));
@@ -41,9 +41,9 @@ export function createPost(renderer, { samples, steps, sun }) {
         float lit = any(greaterThan(abs(q - .5), vec3(.499))) ? .5 : texture(shade, q);
         sum += lit * wide * (.4 + .6 * exp(-max(p.y - 4., 0.) * .04)) * exp(-t * .008); }
       float c = max(dot(dir, sun), 0.);
-      gl_FragColor = vec4(vec3(1., .8, .54) * sum * (.0005 + .001 * c * c + .0043 * pow(c, 7.)) * power, 1.); }`.replaceAll('STEPS', String(steps)),
+      gl_FragColor = vec4(mix(vec3(1., .8, .54), vec3(1.25, .5, .2), uDusk) * sum * (.0005 + .001 * c * c + .0043 * pow(c, 7.)) * power, 1.); }`.replaceAll('STEPS', String(steps)),
   { depth: { value: null }, shade: { value: null }, toShade: { value: new THREE.Matrix4() }, turn: { value: new THREE.Matrix3() }, eye: { value: new THREE.Vector3() }, sun: { value: SUN },
-    span: { value: new THREE.Vector2() }, clip: { value: new THREE.Vector2() }, power: { value: 1 }, seed: { value: 0 } });
+    span: { value: new THREE.Vector2() }, clip: { value: new THREE.Vector2() }, uDusk: dusk, power: { value: 1 }, seed: { value: 0 } });
   const melt = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform vec2 px;
     void main(){ vec3 c = vec3(0.); float w = 0.; for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { float k = exp(-float(i * i + j * j) * .3); c += texture2D(t, vUv + vec2(i, j) * px).rgb * k; w += k; } gl_FragColor = vec4(c / w, 1.); }`,
   { t: { value: null }, px: { value: new THREE.Vector2() } });
@@ -63,7 +63,7 @@ export function createPost(renderer, { samples, steps, sun }) {
       float sure = smoothstep(.035, .16, abs(n.z)) * (1. - smoothstep(25., 60., p.z)); // between blades of grass there is no surface to shade
       gl_FragColor = vec4(vec3(mix(1., clamp(1. - sum / 11. * 2.6, .24, 1.), sure)), 1.); }`,
   { depth: { value: null }, span: { value: new THREE.Vector2() }, clip: { value: new THREE.Vector2() } });
-  const finish = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t, glow, rays, nooks; uniform vec2 dot2; uniform float aspect, fade, seed, mood, beams;
+  const finish = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t, glow, rays, nooks; uniform vec2 dot2; uniform float aspect, fade, seed, mood, beams, uDusk;
     vec3 film(vec3 x){ // ACES, fitted by Stephen Hill
       const mat3 a = mat3(.59719,.076,.0284, .35458,.90834,.13383, .04823,.01566,.83777);
       const mat3 b = mat3(1.60475,-.10208,-.00327, -.53108,1.10813,-.07276, -.07367,-.00605,1.07602);
@@ -73,20 +73,22 @@ export function createPost(renderer, { samples, steps, sun }) {
       if (dot2.x > 0.) { float open = 0.; for (int i = 0; i < 9; i++) open += texture2D(nooks, vUv + vec2(float(i % 3) - 1., float(i / 3) - 1.) * dot2).r;
         float leafy = smoothstep(1.02, 1.3, c.g / max(max(c.r, c.b), 1e-3)); // blades and leaves are shaded where they grow
         c *= mix(vec3(open / 9.), vec3(1.), max(.35 * smoothstep(.6, 1.6, max(c.r, c.g)), .72 * leafy)) + (1. - open / 9.) * c * vec3(.03, .07, .08); }
-      c += texture2D(glow, vUv).rgb * .16;
+      float late = uDusk * (1. - mood);
+      c += texture2D(glow, vUv).rgb * mix(.16, .2, late);
       c += texture2D(rays, vUv).rgb * beams;
       vec2 p = (vUv - .5) * vec2(min(aspect, 1.3), 1.);
       c *= mix(1., .5, smoothstep(.35, 1.05, length(p) * 1.25));
-      c = film(c * mix(1.58, 1.38, mood));
+      c = film(c * mix(mix(1.58, 1.85, uDusk), 1.38, mood));
       c = mix(c, c * c * (3. - 2. * c), .4 * (1. - mood)); // a little more body by day; portraits keep their softness
       float l = dot(c, vec3(.2126, .7152, .0722));
       c = mix(c, c * vec3(.93, 1.0, 1.05) + vec3(.002, .006, .011), (1. - smoothstep(.0, .5, l)) * mix(.75, .12, mood));
+      c = mix(c, c * vec3(.95, .99, 1.07) + vec3(.002, .005, .012), (1. - smoothstep(.0, .45, l)) * late * .7);
       c = mix(c, c * mix(vec3(1.05, 1.0, .92), vec3(1.01, 1., .99), mood), smoothstep(.4, .95, l) * .8);
       c = mix(vec3(l), c, mix(1.07, 1.17, mood));
       c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.)), vec3(1. / 2.4)) - .055, step(.0031308, c));
       c += (fract(sin(dot(gl_FragCoord.xy + seed, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .014;
       gl_FragColor = vec4(c * fade, 1.); }`,
-  { t: { value: null }, glow: { value: null }, rays: { value: null }, nooks: { value: shade.texture }, dot2: { value: new THREE.Vector2() }, aspect: { value: 1 }, fade: { value: 0 }, seed: { value: 0 }, mood: { value: 0 }, beams: { value: 0 } });
+  { t: { value: null }, glow: { value: null }, rays: { value: null }, nooks: { value: shade.texture }, dot2: { value: new THREE.Vector2() }, aspect: { value: 1 }, fade: { value: 0 }, seed: { value: 0 }, mood: { value: 0 }, beams: { value: 0 }, uDusk: { value: 0 } });
 
   // Portraits: the world behind her melts into discs of light, as through a fast lens.
   const lens = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform float aspect, wide;
@@ -123,7 +125,7 @@ export function createPost(renderer, { samples, steps, sun }) {
     v.copy(mood.head).project(eye);
     mist.uniforms.head.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
     run(mist, frame);
-    mood.light(mood.amount);
+    mood.light(mood.amount, wide);
     renderer.autoClear = renderer.shadowMap.autoUpdate = false;
     eye.layers.set(1);
     renderer.setRenderTarget(frame);
@@ -206,6 +208,7 @@ export function createPost(renderer, { samples, steps, sun }) {
         melt.uniforms.px.value.set(1 / ray.width, 1 / ray.height);
         run(melt, rays);
       }
+      finish.uniforms.uDusk.value = dusk.value * (1 - closeUp);
       finish.uniforms.beams.value = closeUp === 0 ? 1 : 0;
       finish.uniforms.t.value = frame.texture;
       finish.uniforms.glow.value = up[0].texture;

@@ -3,7 +3,8 @@
 A small 3D exploration game that runs in the browser, on desktop and phone. You are
 Tamsin Vale, just landed in Highbough: a town of decks, round houses and rope bridges high
 in the giant trees of a 400 × 400 m valley, under a ringed planet. Nine people live there and
-talk to you. There are six places to find, one in the trees and five below them.
+talk to you. There are seven places to find, two in the trees and five below them. It is evening
+when you arrive; the sun and moon button turns it to day and back.
 
 It is an original world with its own name, characters, places, look and music. It is
 separate from the PDF editor in the rest of this repository and shares no code with it.
@@ -35,7 +36,8 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `heroine.js`: her body, arms, jump, idle, blink and hair, worked out from how she moves. The townspeople move by the same code.
 - `motion.js`: the legs: real recorded strides, blended by speed, with each foot planted on the ground until it lifts.
   `gait.js` holds the strides (made by `tools/build_gait.py`).
-- `light.js`: the great trees' shade over the whole valley, drawn once, and the gaps in the canopy that let the sun in.
+- `mosque.js`: the mosque on its own tree: its shapes and painted tiles.
+- `light.js`: the great trees' shade over the whole valley, drawn once, and the gaps in the canopy that let the sun in; and the map of where lanterns shine.
 - `cloth.js`: folds for Tamsin's running clothes and the townspeople's clothes.
 - `shading.js`: the shared sunlight and haze. `post.js`: contact shadows, bloom, sun shafts, colour, portrait lens.
 - `controls.js`, `audio.js`: input, and sound made entirely in code.

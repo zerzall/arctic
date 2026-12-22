@@ -4,7 +4,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createHeroine } from './heroine.js';
 import { BRIDGES, STEP, TREES, WIDER, deckAt } from './decks.js';
 import { drape, trueColour } from './cloth.js';
-import { SUN, patch, time } from './shading.js';
+import { SUN, patch, time, byHour } from './shading.js';
 import { mix, smooth } from './world.js';
 
 export const FACES = ['maren', 'osk', 'ilva', 'dorrin', 'sefa', 'teo'];
@@ -241,6 +241,8 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
     if (kind === 'eyes') { // never lost in the shade of the brow
       m.envMapIntensity = 0.7;
       Object.assign(m, { emissive: new THREE.Color(1, 0.95, 0.9), emissiveMap: m.map, emissiveIntensity: 0.08 });
+      patch(m, 'towneyes', () => {});
+      byHour(k => { m.emissiveIntensity = 0.08 + 0.1 * k; });
       mesh.receiveShadow = false;
     }
     if (kind === 'teeth') { m.envMapIntensity = 0.25; m.roughness = 0.8; m.color.multiply(new THREE.Color(0.5, 0.42, 0.35)); } // in the shade of the lips, not bright with sky

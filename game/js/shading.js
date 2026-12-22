@@ -4,6 +4,13 @@ import * as THREE from 'three';
 
 export const SUN = new THREE.Vector3(-0.42, 0.62, -0.66).normalize(); // low and ahead: everything is rim-lit
 export const time = { value: 0 };
+export const dusk = { value: 0 }; // 0 by day, 1 in the evening
+const hourly = [];
+/** Something that looks different by day and in the evening: called with 0 or 1, now and whenever the hour turns. */
+export function byHour(change) { hourly.push(change); change(dusk.value); }
+export function turnHour(k) { dusk.value = k; for (const change of hourly) change(k); }
+/** Where lanterns shine: a map of the valley in three layers, each spot holding how much light falls there and where it comes from. */
+export const lampMap = { value: null }, lampPower = { value: 0 };
 export const wind = { value: new THREE.Vector2(0.8, 0.45) };
 export const HAZE = new THREE.Color(0.2, 0.33, 0.35);
 export const GLOW = new THREE.Color(1.0, 0.74, 0.46);
@@ -29,9 +36,13 @@ const v = c => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 const d = `vec3(${SUN.x.toFixed(5)}, ${SUN.y.toFixed(5)}, ${SUN.z.toFixed(5)})`;
 
 export const HAZE_GLSL = /* glsl */`
-vec3 hazeColour(vec3 dir){
+vec3 hazeColour(vec3 dir, float dusk){
   float s = max(dot(dir, ${d}), 0.), flat2 = max(dot(normalize(dir.xz + 1e-5), vec2(${(SUN.x / Math.hypot(SUN.x, SUN.z)).toFixed(4)}, ${(SUN.z / Math.hypot(SUN.x, SUN.z)).toFixed(4)})), 0.);
-  return ${v(HAZE)} * (.62 + .5 * smoothstep(-.35, .6, dir.y)) + ${v(GLOW)} * (pow(flat2, 3.) * .1 * smoothstep(-.7, .1, dir.y) + pow(s, 4.) * .22 + pow(s, 24.) * .4);
+  vec3 day = ${v(HAZE)} * (.62 + .5 * smoothstep(-.35, .6, dir.y)) + ${v(GLOW)} * (pow(flat2, 3.) * .1 * smoothstep(-.7, .1, dir.y) + pow(s, 4.) * .22 + pow(s, 24.) * .4);
+  if (dusk <= 0.) return day;
+  float low = smoothstep(-.6, .04, dir.y) * smoothstep(.75, .05, dir.y);
+  vec3 evening = vec3(.055,.105,.17) * (.7 + .5 * smoothstep(-.35, .6, dir.y)) + vec3(.08,.055,.058) * low * (.3 + .7 * flat2) + vec3(1.,.45,.13) * low * (pow(flat2, 3.) * .2 + pow(flat2, 14.) * .45);
+  return mix(day, evening, dusk);
 }
 float hazeAmount(vec3 from, vec3 to){
   float dist = length(to - from);
@@ -45,16 +56,41 @@ export function installHaze() {
   C.fog_vertex = '#ifdef USE_FOG\n vHazeAt = cameraPosition + transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif';
   C.fog_pars_fragment = `#ifdef USE_FOG\n uniform vec3 fogColor; varying vec3 vHazeAt;\n#ifdef FOG_EXP2\n uniform float fogDensity;\n#else\n uniform float fogNear; uniform float fogFar;\n#endif\n${HAZE_GLSL}\n#endif`;
   C.fog_fragment = `#ifdef USE_FOG
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColour(normalize(vHazeAt - cameraPosition)), hazeAmount(cameraPosition, vHazeAt));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColour(normalize(vHazeAt - cameraPosition), fogColor.r), hazeAmount(cameraPosition, vHazeAt));
   #endif`;
 }
+
+const LAMP_GLSL = /* glsl */`
+uniform highp sampler2D uLampMap; uniform float uLampPower;
+vec3 lampLight(vec3 at, vec3 facing){
+  float layer = at.y < 21. ? 0. : at.y < 48. ? 1. : 2., over = smoothstep(46., 50., at.y);
+  vec2 spot = vec2(at.x / 400. + .5, clamp(at.z / 400. + .5, .002, .998));
+  vec4 l = texture2D(uLampMap, vec2(spot.x, (spot.y + layer) / 3.));
+  if (over > 0. && over < 1.) l = mix(texture2D(uLampMap, vec2(spot.x, (spot.y + 1.) / 3.)), texture2D(uLampMap, vec2(spot.x, (spot.y + 2.) / 3.)), over); // no seam between the layers
+  if (l.x < .002) return vec3(0.);
+  vec3 way = vec3(l.z, l.y, l.w) / l.x - vec3(0., at.y, 0.);
+  float much = l.x / (1. + l.x * way.y * way.y);
+  much /= 1. + much * 1.6; // many lamps together must not dazzle
+  #ifdef OWN_LIGHT
+  vec3 lamp = vec3(.5, .33, .2) * min(much, .3); // kinder to faces
+  #else
+  vec3 lamp = vec3(1., .52, .19) * much;
+  #endif
+  return lamp * uLampPower * max(dot(facing, way / (length(way) + .25)) * .8 + .2, 0.);
+}
+`;
 
 /** Patch a built-in material; `edit` receives the shader. */
 export function patch(material, key, edit) {
   material.onBeforeCompile = shader => {
     shader.uniforms.uTime = time;
     shader.uniforms.uWind = wind;
+    shader.uniforms.uDusk = dusk;
     edit(shader);
+    if (!shader.fragmentShader.includes('#include <lights_fragment_end>')) return;
+    shader.uniforms.uLampMap = lampMap;
+    shader.uniforms.uLampPower = lampPower;
+    shader.fragmentShader = LAMP_GLSL + shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nif (uLampPower > 0.) reflectedLight.directDiffuse += lampLight(cameraPosition - vViewPosition * mat3(viewMatrix), normal * mat3(viewMatrix)) * material.diffuseColor * .3183;');
   };
   material.customProgramCacheKey = () => key;
   return material;

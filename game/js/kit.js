@@ -120,11 +120,23 @@ export class Kit {
     }
   }
 
-  /** A hanging cloth: `at(u, v)` gives points for u, v in 0..1. */
-  sheet(at, across, down, colour, { tile = 0.6, trim } = {}) {
+  /** Any ready-made shape; tile is how many metres one picture covers, or [across, up]. */
+  add(geometry, matrix, colour, tile = 1) {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry, P = g.attributes.position, N = g.attributes.normal, T = g.attributes.uv, [tu, tv] = Array.isArray(tile) ? tile : [tile, tile];
+    const at = vec(), out = vec(), base = this.count;
+    for (let i = 0; i < P.count; i++) {
+      at.fromBufferAttribute(P, i).applyMatrix4(matrix);
+      out.fromBufferAttribute(N, i).transformDirection(matrix);
+      this.vertex(at, out, T.getX(i) / tu, T.getY(i) / tv, colour);
+      this.index.push(base + i);
+    }
+  }
+
+  /** A hanging cloth: `at(u, v)` gives points for u, v in 0..1. uv: how often the picture repeats, instead of tile. */
+  sheet(at, across, down, colour, { tile = 0.6, trim, uv } = {}) {
     const base = this.count, grid = [];
     for (let j = 0; j <= down; j++) for (let i = 0; i <= across; i++) grid.push(at(i / across, j / down));
-    const wide = grid[0].distanceTo(grid[across]), tall = grid[0].distanceTo(grid[down * (across + 1)]);
+    const wide = uv ? uv[0] * tile : grid[0].distanceTo(grid[across]), tall = uv ? uv[1] * tile : grid[0].distanceTo(grid[down * (across + 1)]);
     const g = (i, j) => grid[Math.min(down, Math.max(0, j)) * (across + 1) + Math.min(across, Math.max(0, i))];
     for (let j = 0; j <= down; j++) {
       for (let i = 0; i <= across; i++) {
