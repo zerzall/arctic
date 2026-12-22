@@ -73,6 +73,11 @@ function dressUp(root, sway, stride) {
         // Outdoors her skin stays as fair as it is up close.
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSheen;')
           .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.86, .78, .75)) * vec3(.99, 1., 1.), (1. - uSheen) * 2.);');
+        // The inner edge of her lower lip lies in the shade of the upper one, however low the sun.
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vInner;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInner = smoothstep(.35, .75, normal.y) * smoothstep(.0265, .0235, abs(position.x)) * smoothstep(1.438, 1.443, position.y) * smoothstep(1.459, 1.454, position.y) * step(.105, position.z);');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vInner;')
+          .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.2, .055, .05)), clamp(vInner, 0., 1.));\n#include <opaque_fragment>');
         // Light that has wandered through skin comes back warm, most of all at the edges.
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
             vec3 toEye = normalize(vViewPosition);
@@ -141,6 +146,15 @@ function dressUp(root, sway, stride) {
             vec3 toEye = normalize(vViewPosition), back = reflect(-toEye, normalize(vNormal));
             float window = smoothstep(.989, .996, dot(back, normalize(vec3(-.26, .3, .9))));
             totalEmissiveRadiance += diffuseColor.rgb * .1 + vec3(1., .97, .92) * window * .8;`);
+      });
+    } else if (m.name === 'teeth' || m.name === 'tongue' || m.name === 'mouth') {
+      // Behind her lips it is dim, most of all towards the corners.
+      m.envMapIntensity = 0.12;
+      m.roughness = 0.75;
+      patch(m, `${m.name}-dim`, shader => {
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSide;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSide = abs(position.x);');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSide;')
+          .replace('#include <opaque_fragment>', 'outgoingLight *= mix(vec3(.5, .4, .36), vec3(.16, .075, .06), smoothstep(.006, .021, vSide));\n#include <opaque_fragment>');
       });
     } else if (m.name === 'lashes' || m.name === 'brows') {
       o.castShadow = false;

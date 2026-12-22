@@ -5,7 +5,7 @@ import { createHeroine, veil } from './heroine.js';
 import { BRIDGES, HOUSES, HOUSE, READERS, STEP, TERRACE, TREES, WIDER, deckAt, inHall } from './decks.js';
 import { Kit } from './kit.js';
 import { drape, trueColour } from './cloth.js';
-import { SUN, patch, time, byHour } from './shading.js';
+import { NOISE_GLSL, SUN, patch, time, byHour } from './shading.js';
 import { slack } from './light.js';
 import { PLACES, clamp, heightAt, mix, noise, smooth } from './world.js';
 import { LIBRARY, OLD } from './old.js';
@@ -178,6 +178,7 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
 
 /** Tamsin's own scarf, for the mosque: it comes down over her hair as she draws near and lifts off when she has gone. */
 export function addScarf(her) {
+
   const { mesh, top } = cover(her.group, 'scarf', [0.5, 0.235, 0.25], { across: 128, each: 7, key: 'hijab', band: [0.36, 0.16, 0.18],
     cut: [[0.03, 0.001, 0.001, 0], [0.025, 0.4, 0.4, 0], [0.011, 0.72, 0.72, 0], [-0.013, 0.97, 0.97, 0], [-0.05, 1.115, 1.1, 0], [-0.092, 1.17, 1.13, 0], [-0.135, 1.14, 1.11, 0], [-0.175, 1.06, 1.06, 0], [-0.2, 0.98, 1.05, 0], [-0.215, 0.95, 1.03, 0],
       [-0.228, 1.0, 1.0, 0], [-0.245, 1.35, 1.12, 0], [-0.27, 1.7, 1.25, 0], [-0.31, 2.1, 1.4, 0], [-0.36, 2.35, 1.5, 0], [-0.43, 2.5, 1.6, 0]], edit: shader => {
@@ -188,12 +189,30 @@ export function addScarf(her) {
         vCut = position;
         transformed += normalize(position - vec3(0., position.y - .02, .03)) * .02 * exp(-max(position.y - uVeil, 0.) / .035); // its edge stands off while it settles
         transformed += normal * sin(uTime * 1.6 + position.x * 19. + position.y * 23.) * .0016 * smoothstep(1.36, 1.24, position.y);`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; uniform float uVeil;')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vCut; uniform float uVeil; ${NOISE_GLSL}
+        float crease(float at, float sharp){ float w = abs(fract(at) - .5) * 2.; return 1. - pow(w, sharp); }
+        /** How the cloth lies: gathers that sweep from the crown past the temple to under the chin, and soft hangs over the shoulders. */
+        float laid(vec3 q){
+          float y = q.y - TOP, side = atan(q.x, q.z), round_ = sqrt(side * side + .03), other = smoothstep(-.6, .6, side), low = smoothstep(-.2, -.26, y);
+          float bend = vnoise(vec2(side * 2.3 + 14., y * 9.)), sweep = y * 21. + round_ * 1.5 * smoothstep(.0, -.2, y) + (bend - .5) * 1.5 + other * .37;
+          float gather = smoothstep(.35, .95, round_) * smoothstep(-.02, -.1, y);
+          float head = (crease(sweep, 1.7) * .6 + crease(sweep * 1.9 + bend * 2., 1.5) * .25) * mix(.16, 1., gather);
+          float neck = smoothstep(-.17, -.215, y) * (crease(y * 62. + sin(round_ * 2.) * 1.1 + bend, 1.6) * .75);
+          float hang = crease(side * 2.6 + y * 5. * (other * 2. - 1.) + bend * 1.3, 1.8) * .8 + crease(side * 6.1 - y * 9. + bend * 2., 1.5) * .3;
+          return mix(max(head, neck), hang, low);
+        }`.replace('TOP', top.toFixed(4)))
       .replace('#include <color_fragment>', `#include <color_fragment>
         float below = vCut.y - uVeil - .012 * sin(atan(vCut.x, vCut.z) * 5. + vCut.y * 30.);
         if (below < 0.) discard;
         diffuseColor.rgb *= gl_FrontFacing ? 1. : .55;
-        { float near_ = smoothstep(1.6, .5, length(vViewPosition)); diffuseColor.rgb *= 1. + .07 * near_ * sin(vCut.y * 2100.) * sin(atan(vCut.x, vCut.z) * 190.); } // the weave`)
+        { float near_ = smoothstep(1.6, .5, length(vViewPosition)), fine = max(fwidth(vCut.y), fwidth(vCut.x)) * 2100.; diffuseColor.rgb *= 1. + .1 * near_ * (1. - smoothstep(1., 2.6, fine)) * sin(vCut.y * 2100.) * sin(atan(vCut.x, vCut.z) * 190.); } // the weave
+        float lie = laid(vCut); diffuseColor.rgb *= mix(vec3(.62, .55, .57), vec3(1.05), smoothstep(.0, .55, lie)); // deeper in the folds`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), ax = cross(dy, normal), ay = cross(normal, dx);
+          float det = dot(dx, ax), deep = .0042; vec2 d = vec2(dFdx(lie), dFdy(lie)) * deep;
+          vec3 tilt = sign(det) * (d.x * ax + d.y * ay) / max(abs(det), 1e-12); tilt *= min(1., 1.1 / max(length(tilt), 1e-4));
+          normal = normalize(normal - tilt * faceDirection); }`)
       .replace('#include <emissivemap_fragment>', `
         { float edge = 1. - max(dot(normalize(vNormal) * faceDirection, normalize(vViewPosition)), 0.); totalEmissiveRadiance += diffuseColor.rgb * edge * edge * .3; } // the bloom of soft cloth`);
   } });
