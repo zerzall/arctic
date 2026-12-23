@@ -79,6 +79,9 @@ EXPRESSIONS = {
 }
 FACE_UV = (0.636, 0.999, 0.144, 0.823)  # where the head sits in the body's texture layout
 SKIN_TONE = (211, 167, 149)
+# What is painted on her face: the colour of her skin next to that of the picture, her brows (their hairs and how strong they are),
+# the line along her upper lashes and the shade above it, her lips, and how much red lies on her cheekbones.
+MAKEUP = {"tone": (1, 1, 1), "brows": (62, 47, 41), "ink": (60, 165), "line": 0.8, "shade": 0.42, "lips": (-0.05, 0.09, 0.09), "blush": 0.0}
 
 
 def skeleton_spec():
@@ -555,7 +558,7 @@ def soften(a, radius):
     return a.astype(np.float32)
 
 
-def draw_brows(skin, thick, rng):
+def draw_brows(skin, thick, rng, look=MAKEUP):
     """Take the smudge that stands for each brow out of the picture, and set single hairs there: upright beside the nose, lying outwards further on."""
     size = skin.shape[0]
     thick = thick * smooth(np.arange(size)[None] / size, 0.531, 0.524)  # clean below, feathered above
@@ -583,7 +586,7 @@ def draw_brows(skin, thick, rng):
             above = np.clip((middle[y] - x) / reach[y], -1, 1)
             turn = np.interp(along, [0, 0.15, 0.4, 1], [4, 26, 62, 100]) + 24 * above + rng.normal(0, 7)
             long = unit * np.interp(along, [0, 0.3, 1], [32, 54, 42]) * rng.uniform(0.6, 1.15)
-            bend, wide_, dark = rng.uniform(8, 34), rng.uniform(0.9, 1.7) * unit, int(rng.uniform(60, 165))
+            bend, wide_, dark = rng.uniform(8, 34), rng.uniform(0.9, 1.7) * unit, int(rng.uniform(*look["ink"]))
             back = long * (0.12 + 0.2 * along)
             px, py = x + rng.random() + back * np.cos(np.radians(turn)), y + rng.random() - side * back * np.sin(np.radians(turn))
             for k in range(9):
@@ -594,7 +597,7 @@ def draw_brows(skin, thick, rng):
     ink = np.asarray(ink.resize((high, across), Image.LANCZOS), dtype=np.float32)[..., None] / 255
     under = np.clip(soften(much, size / 500), 0, 1)[..., None] * 0.3  # the skin beneath, a little darker for all the roots in it
     part = part * (1 - under * np.array([0.62, 0.74, 0.76], dtype=np.float32))
-    skin[v0:v1, u0:u1] = part * (1 - ink) + np.array([62, 47, 41], dtype=np.float32) * ink
+    skin[v0:v1, u0:u1] = part * (1 - ink) + np.array(look["brows"], dtype=np.float32) * ink
     return skin
 
 
@@ -628,7 +631,7 @@ def living(skin, lips, rng, ears):
     return skin * (1 - crease * np.array([0.075, 0.11, 0.1], dtype=np.float32))
 
 
-def face_skin(hero):
+def face_skin(hero, look=MAKEUP):
     """The painted face, with hair roots on the scalp so no skin shows through the parting."""
     b, rng = hero.body, np.random.default_rng(41)
     drawn = Image.open(FACE / "skin.webp").convert("RGB")
@@ -643,8 +646,16 @@ def face_skin(hero):
     large = lambda a: np.asarray(Image.fromarray(a.astype(np.float32), "F").resize((4096, 4096), Image.BICUBIC), dtype=np.float32)
     ears = np.clip(large(ears), 0, 1)
     skin = skin + (np.stack([large(plain[..., i]) for i in range(3)], axis=-1) - skin) * ears[..., None]
+    skin = np.clip(skin * np.array(look["tone"], dtype=np.float32), 0, 255)
     grey = skin.mean(axis=-1)
     p = b.pos - skull(hero)
+    if look["blush"]:
+        eye = hero.proxy("proxies/eyes_high-poly.pack")["pos"]
+        eye = eye[eye[:, 0] > 0].mean(axis=0)
+        far = np.stack([(np.abs(b.pos[:, 0]) - eye[0] - 0.013) / 0.02, (b.pos[:, 1] - eye[1] + 0.034 - 0.35 * (np.abs(b.pos[:, 0]) - eye[0] - 0.013)) / 0.0125], axis=1)
+        k = paint_mask(b, np.exp(-(far ** 2).sum(axis=1)) * (b.pos[:, 2] > 0.02) * (b.share("head") > 0.5), 1024, FACE_UV)[..., 0]
+        k = np.asarray(Image.fromarray(soften(k, 14), "F").resize((4096, 4096), Image.BICUBIC), dtype=np.float32)[..., None] * look["blush"]
+        skin = skin * (1 - k * np.array([0.05, 0.34, 0.32], dtype=np.float32))
     scalp = smooth(p[:, 1] - hairline(np.arctan2(p[:, 0], p[:, 2])), -0.002, 0.007) * (b.share("head") > 0.5) * b.used
     scalp = paint_mask(b, scalp * (np.abs(p[:, 0]) < 0.075), skin.shape[0], FACE_UV) * 0.9
     part = paint_mask(b, smooth(-np.abs(p[:, 0]), -0.006, -0.001) * smooth(p[:, 1], 0.04, 0.08), skin.shape[0], FACE_UV)
@@ -663,7 +674,7 @@ def face_skin(hero):
     around = np.asarray(Image.fromarray(np.clip(grey, 0, 255).astype("u1")).filter(ImageFilter.GaussianBlur(size / 24)), dtype=np.float32)
     brow = near * smooth(1 - grey / around, 0.05, 0.3)
     brow = brow * (1 - 0.82 * (1 - smooth(np.abs(v - 0.5), 0.016, 0.04)))  # their inner ends begin thin
-    skin = draw_brows(skin, brow.astype(np.float32), rng)
+    skin = draw_brows(skin, brow.astype(np.float32), rng, look)
     # A fine dark line where her upper lashes grow, and a soft shade in the outer half of the lid.
     fitted = hero.proxy("proxies/eyelashes_eyelashes01.pack")["pos"]
     lid = fitted[LID_FRONT]
@@ -677,7 +688,7 @@ def face_skin(hero):
     outer = smooth(spot[:, 0], fine[:, 0].min() + 0.006, fine[:, 0].max())
     line[ahead] = 1 - smooth(far.min(axis=1), 0.0006, 0.0021)
     shade[ahead] = (1 - smooth(far.min(axis=1), 0.001, 0.0075)) * (0.25 + 0.75 * outer)
-    for strength, colour, much in ((shade, (132, 88, 74), 0.42), (line, (58, 38, 32), 0.8)):
+    for strength, colour, much in ((shade, (132, 88, 74), look["shade"]), (line, (58, 38, 32), look["line"])):
         k = paint_mask(b, strength, size, FACE_UV) * much
         skin = skin * (1 - k) + np.array(colour, dtype=np.float32) * k
     # Her lips are a muted rose.
@@ -686,7 +697,7 @@ def face_skin(hero):
     usual = np.median(red[near[..., 0] < 0.01])
     mouth = near * smooth(red / usual, 1.08, 1.3)[..., None]
     print(f"lips: {usual:.2f} beside, {np.median(red[mouth[..., 0] > 0.5]):.2f} on them, {100 * (mouth > 0.5).mean():.2f}% of the picture")
-    skin = skin * (1 + mouth * np.array([-0.05, 0.09, 0.09], dtype=np.float32))
+    skin = skin * (1 + mouth * np.array(look["lips"], dtype=np.float32))
     # The rims of the lips, where they meet, are out of sight of any picture.
     rim = paint_mask(b, np.clip(b.lips * smooth(np.abs(b.normals[:, 1]), 0.45, 0.8) * 1.6, 0, 1) * inner_lips(b), skin.shape[0], FACE_UV) * 0.85
     skin = skin * (1 - rim) + np.array([132, 62, 56], dtype=np.float32) * rim

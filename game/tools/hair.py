@@ -108,8 +108,20 @@ TUCKED = np.array([
      (.815, 6.24, -.10), (.815, 5.86, -.18), (.79, 5.50, -.36), (.745, 5.16, -.58), (.69, 4.80, -.74), (.63, 4.44, -.82)],
     GUIDES[3], GUIDES[4],
 ])
+WAVE = 1.0  # how much the locks wind
+CROWN = 0.0  # how far it stands off her head, more than Tamsin's does
+MANY = 1.0  # how many locks
+CLOTH = 0.0  # how much thicker than Tamsin's shirt it is what they lie on
 LONG = 1.375  # how much longer than the bob it was first cut as; what happens near the head is told in lengths of that bob
 PART = {1: (0.12, 0.08), -1: (0.375, 0.1)}  # at each shoulder it divides, before and behind: where, and how wide the gap is
+
+
+def lengthen(guides, more):
+    """The same cut, grown out by `more` knots, each a tenth of Tamsin's length: it falls on from where it ended."""
+    x, y, z = guides[:, -1].T
+    deep = np.where(z < 0, -0.84, z + 0.12)
+    grown = [np.column_stack([x * (1 - 0.035 * k), y - 0.365 * k, z + (deep - z) * smooth(k, 0, 3)]) for k in range(1, more + 1)]
+    return np.concatenate([guides, np.stack(grown, axis=1)], axis=1)
 
 
 def bend(knots, t):
@@ -129,10 +141,11 @@ def strand(f, t, side=-1):
     """Points of the strand `f` of the way from the face to the back; side: 1 her left, -1 her right."""
     guides, (at, gap) = TUCKED if side > 0 else GUIDES, PART[side]
     low = at + (1 if f > at else -1) * max(abs(f - at), gap)
-    k = smooth(np.asarray(t), 0.52, 0.72)[:, None]
+    bob = np.asarray(t) * LONG / 1.375
+    k = smooth(bob, 0.52, 0.72)[:, None]
     path = bend(bend(guides, np.array([f]))[0], t) * (1 - k) + bend(bend(guides, np.array([low]))[0], t) * k
     if f < at:  # what falls in front draws together, and ends in a soft point
-        path = path + (bend(bend(guides, np.array([at * 0.42 - gap * 0.5]))[0], t) - path) * (0.6 * smooth(np.asarray(t), 0.62, 1.05))[:, None]
+        path = path + (bend(bend(guides, np.array([at * 0.42 - gap * 0.5]))[0], t) - path) * (0.6 * smooth(bob, 0.62, 1.05))[:, None]
     return path
 
 
@@ -178,7 +191,8 @@ def make_hair(hero):
     weights = np.zeros((2, len(names)))
     weights[0, names.index("head")] = weights[1, names.index("upperChest")] = 1
     fine = np.linspace(0, 1, 2001)  # closer together over the crown and past the ear, where they bend most
-    dense = np.cumsum(1 + 2.6 * np.exp(-(fine / 0.09) ** 2) + 1.7 * np.exp(-((fine - 0.27) / 0.1) ** 2) + 0.5 * np.exp(-((fine - 0.6) / 0.12) ** 2))
+    bob = fine * LONG / 1.375
+    dense = np.cumsum(1 + 2.6 * np.exp(-(bob / 0.09) ** 2) + 1.7 * np.exp(-((bob - 0.27) / 0.1) ** 2) + 0.5 * np.exp(-((bob - 0.6) / 0.12) ** 2))
     s = np.interp(np.linspace(0, 1, STEPS + 1), (dense - dense[0]) / (dense[-1] - dense[0]), fine)
     mine = body.used & (body.share("head") > 0.9)
     skin, skin_n = (body.pos[mine] - body.to_metres(np.zeros((1, 3)))) * 10, body.normals[mine]
@@ -187,7 +201,7 @@ def make_hair(hero):
     r = s * LONG
     below = body.used & (body.share("head") < 0.5)
     trunk = (body.pos[below] - body.to_metres(np.zeros((1, 3)))) * 10
-    reached = (trunk[:, 1] > 4.0) & (np.abs(trunk[:, 0]) < 1.5)
+    reached = (trunk[:, 1] > 4.0 - 4 * max(LONG - 1.375, 0)) & (np.abs(trunk[:, 0]) < 1.5)
     trunk, trunk_n = trunk[reached], body.normals[below][reached]
 
     def clear(path, room):
@@ -195,7 +209,7 @@ def make_hair(hero):
         for round_ in range(4):
             near = ((path[:, None] - trunk[None]) ** 2).sum(-1).argmin(1)
             gap = ((path - trunk[near]) * trunk_n[near]).sum(1)
-            push = trunk_n[near] * (np.clip(room - gap, 0, 0.6) * smooth(-path[:, 1], -6.0, -5.7))[:, None]
+            push = trunk_n[near] * (np.clip(room + CLOTH - gap, 0, 0.6) * smooth(-path[:, 1], -6.0, -5.7))[:, None]
             for _ in range(8 - 2 * round_):
                 push[1:-1] = (push[:-2] + 2 * push[1:-1] + push[2:]) / 4
                 push[-1] = (push[-1] + push[-2]) / 2
@@ -210,7 +224,7 @@ def make_hair(hero):
         """Grow out of the scalp, and from there on lie clear of it."""
         near = ((path[:, None] - skin[None]) ** 2).sum(-1).argmin(1)
         gap = ((path - skin[near]) * skin_n[near]).sum(1)
-        want = 0.062 + 0.018 * smooth(r, 0.0, 0.11) + lift * smooth(r, 0.0, 0.24)  # no deep furrow at the parting
+        want = 0.062 + 0.018 * smooth(r, 0.0, 0.11) + (lift + CROWN) * smooth(r, 0.0, 0.24)  # no deep furrow at the parting
         onto = skin_n[near] * ((want - gap) * np.where(want > gap, 1 - smooth(r, 0.35, 0.5), 1 - smooth(r, 0.03, 0.2)))[:, None]
         for _ in range(4):  # evenly, for the points of the skin beneath jump from one to the next
             onto[1:-1] = (onto[:-2] + 2 * onto[1:-1] + onto[2:]) / 4
@@ -247,7 +261,7 @@ def make_hair(hero):
         spread = np.linspace(-0.035, 1.06, columns)
         for c in range(columns - 1):
             for k in range(STEPS):
-                if s[k] > 0.72 and (spread[c] > PART[side][0]) != (spread[c + 1] > PART[side][0]):
+                if s[k] * LONG / 1.375 > 0.72 and (spread[c] > PART[side][0]) != (spread[c + 1] > PART[side][0]):
                     continue  # it comes apart over the shoulder
                 a, d = c * row + k, (c + 1) * row + k
                 tris += [(a, d, a + 1), (d, d + 1, a + 1)] if side < 0 else [(a, a + 1, d), (d, a + 1, d + 1)]
@@ -278,8 +292,8 @@ def make_hair(hero):
         across = np.cross(down, out)
         across /= np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-9)
         phase, loose = 5 * f + 1.3 * side + sway + RNG.normal(0, 0.12), smooth(r, 0.3, 0.9)
-        off = lift * smooth(r, 0.3, 0.6) + 0.105 * much * wave * loose * np.sin(r * 10 + phase) + 0.035 * loose + flick * smooth(s, 0.8, 1.0)
-        path = path + out * off[:, None] + across * ((0.15 * much * np.sin(r * 9 + phase * 1.7) + turn) * wave * loose)[:, None]
+        off = lift * smooth(r, 0.3, 0.6) + 0.105 * WAVE * much * wave * loose * np.sin(r * (10 - 1.6 * (WAVE - 1)) + phase) + 0.035 * loose + flick * smooth(s, 0.8, 1.0)
+        path = path + out * off[:, None] + across * ((0.15 * WAVE * much * np.sin(r * (9 - 1.6 * (WAVE - 1)) + phase * 1.7) + turn) * wave * loose)[:, None]
         path = clear(path, 0.15 + 1.6 * lift)
         half = width * (0.9 + 0.1 * smooth(s, 0, 0.25)) * (1 - 0.12 * smooth(s, 0.75, 1.0))
         shade = roots(path, f) * level * broad(f, side)
@@ -300,6 +314,7 @@ def make_hair(hero):
         return level * (1 + RNG.normal(0, 0.03)) * (1 + np.array([0.01, 0, -0.022]) * RNG.normal(0, 1))
 
     for layer, (count, lift, level, wide, last) in enumerate(((34, 0.0, 0.88, 0.105, 0.985), (44, 0.022, 0.95, 0.085, 1.005), (56, 0.044, 1.0, 0.07, 1.03))):  # the lower ones stop short of the middle of the back, or they would come out on top there
+        count = round(count * MANY)
         for side in (-1, 1):
             for i in range(count):
                 f = 0.01 + (i + RNG.uniform(0, 1)) / count * last

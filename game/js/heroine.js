@@ -32,7 +32,7 @@ const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
 
 // Her hair is woven of pale thread and takes its colour here: `far` out of doors, `near` in a portrait; `curve` holds the threads apart;
 // `shine` is how bright the light on it is, of its own and by how pale a thread is; `glint` and `glow` colour the narrow and the wide shine.
-const HAIR = { curve: 2.1, far: [0.026, 0.024, 0.026], near: [0.034, 0.032, 0.036], shine: [0.12, 0.75], glint: [0.86, 0.94, 1.08], glow: [0.1, 0.082, 0.078], inside: [0.42, 0.41, 0.43], rim: [0.4, 0.46, 0.56] };
+const BLACK = { curve: 2.1, far: [0.026, 0.024, 0.026], near: [0.034, 0.032, 0.036], shine: [0.12, 0.75], glint: [0.86, 0.94, 1.08], glow: [0.1, 0.082, 0.078], inside: [0.42, 0.41, 0.43], rim: [0.4, 0.46, 0.56], lit: [1.3, 1.43] };
 const rgb = list => `vec3(${list.map(v => v.toFixed(3)).join(', ')})`;
 
 // Where the bands of her sweatpants begin (tools/sweats.py), and what is stitched on their hip.
@@ -60,7 +60,11 @@ function label() {
   return sewn;
 }
 
-function dressUp(root, sway, stride) {
+/** Whose skin, hair and eyes are being drawn. `eye`: how far from the middle her eyes are; `lips`: how much higher her mouth lies than Tamsin's; `bones`: how much narrower and lower her collarbones. */
+const TAMSIN = { tag: '', hair: BLACK, eye: 0.0305, iris: 'vec3(.93, 1.02, 1.1), .62', lips: 0, bones: [1, 0], rim, sheen, veil, soak, strands };
+
+export function dressUp(root, sway, stride, who = TAMSIN) {
+  const { hair: HAIR, strands, rim, sheen, veil, soak } = who, high = y => (y + who.lips).toFixed(4);
   // The finest ends and edges of her hair are drawn a second time, softly, over what lies behind them.
   const locks = [];
   root.traverse(o => { if (o.isMesh && o.material.name === 'hair') locks.push(o); });
@@ -85,7 +89,7 @@ function dressUp(root, sway, stride) {
       slack(m, 0.09);
       m.alphaToCoverage = !m.userData.soft;
       if (m.userData.soft) o.castShadow = false;
-      patch(m, m.name + (m.userData.soft ? '-soft' : ''), shader => {
+      patch(m, m.name + (m.userData.soft ? '-soft' : '') + who.tag, shader => {
         shader.uniforms.uSway = sway;
         shader.uniforms.uVeil = veil;
         shader.uniforms.uSoak = soak;
@@ -101,7 +105,7 @@ function dressUp(root, sway, stride) {
             float loose = smoothstep(1.53, 1.34, position.y); loose *= loose;
             float flutter = sin(uTime * 2.3 + position.x * 14. + position.y * 9.) * .5 + sin(uTime * 4.1 + position.z * 21.) * .25;
             vec2 off_ = normalize(position.xz - vec2(0., .02) + 1e-5); float low_ = smoothstep(1.42, 1.34, position.y); // what lies on her shoulders cannot swing into them
-            vec3 swing_ = uSway + vec3(.006, .002, .006) * flutter; swing_.xz -= off_ * min(dot(swing_.xz, off_), 0.) * low_; transformed += loose * swing_ * (1. - .35 * low_);
+            ${HAIR.long ? `loose *= 1. + ${HAIR.long.toFixed(2)} * smoothstep(1.32, 1.08, position.y);` : ''} vec3 swing_ = uSway + vec3(.006, .002, .006) * flutter; swing_.xz -= off_ * min(dot(swing_.xz, off_), 0.) * low_; transformed += loose * swing_ * (1. - .35 * low_);
             vLock = position; vFall = sign(position.x) * (.3 + 2.84 * _along.w); // which strand of her hair it is, as the way round her head from her face`);
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock, vAlong; varying float vFall; uniform vec3 uRim; uniform float uSheen, uVeil, uSoak; float thread_ = .7, part_ = 1., scalp_ = 0.; ${NOISE_GLSL}`)
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);')
@@ -140,7 +144,7 @@ function dressUp(root, sway, stride) {
             diffuseColor.rgb *= mix(1., (.62 + .62 * lock) * mix(.8, 1.04, smoothstep(1.37, 1.5, vLock.y)), parted * .8);
             // Each hair is a thin round thread: a pale glint where it lies across the light, and a wider warm one nearer the root.
             vec3 n = normalize(vNormal), thread = normalize(vAlong + vec3(0., -1e-4, 0.)), from = normalize(vec3(-.25, .75, .6)), half_ = normalize(toEye + from);
-            float own = (sampledDiffuseColor.g - .7) * clamp(.0011 / max(fwidth(vMapUv.x), 1e-6), 0., 1.) + (lock - .5) * .3 * parted, a1 = dot(normalize(thread + n * (own * .34 - .1)), half_), a2 = dot(normalize(thread + n * (own * .5 + .16)), half_), lum = (${HAIR.shine[0].toFixed(3)} + ${HAIR.shine[1].toFixed(3)} * thread_ * thread_) * part_ * smoothstep(.02, .25, thread_) * mix(.35, 1., smoothstep(1.3, 1.43, vLock.y));
+            float own = (sampledDiffuseColor.g - .7) * clamp(.0011 / max(fwidth(vMapUv.x), 1e-6), 0., 1.) + (lock - .5) * .3 * parted, a1 = dot(normalize(thread + n * (own * .34 - .1)), half_), a2 = dot(normalize(thread + n * (own * .5 + .16)), half_), lum = (${HAIR.shine[0].toFixed(3)} + ${HAIR.shine[1].toFixed(3)} * thread_ * thread_) * part_ * smoothstep(.02, .25, thread_) * mix(.35, 1., smoothstep(${HAIR.lit[0].toFixed(2)}, ${HAIR.lit[1].toFixed(2)}, vLock.y));
             totalEmissiveRadiance += vec3(.0125, .0115, .013) * thread_ * thread_ * (.35 + 1.3 * vnoise(vec2(vFall * 60., vLock.y * 5.))) * part_; // even in its deepest shade one sees that it is hair
             float lit = smoothstep(-.25, .55, dot(n, from)), glint = pow(max(1. - a1 * a1, 0.), 42.), warm = pow(max(1. - a2 * a2, 0.), 14.);
             totalEmissiveRadiance += (${rgb(HAIR.glint)} * glint * lum * .4 + ${rgb(HAIR.glow)} * warm * (.1 + .5 * lum)) * lit * uSheen;`);
@@ -148,7 +152,7 @@ function dressUp(root, sway, stride) {
     } else if (m.name === 'skin' || m.name === 'arm' || m.name === 'face') {
       m.envMapIntensity = 1.7;
       slack(m, 0.03);
-      patch(m, m.name, shader => {
+      patch(m, m.name + who.tag, shader => {
         shader.uniforms.uSheen = sheen;
         shader.uniforms.uSoak = soak;
         trueColour(shader, 0.35, '1.05, 1., .97', '4. * clamp((1. - uSheen) * 2., 0., 1.)');
@@ -158,7 +162,7 @@ function dressUp(root, sway, stride) {
           .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb * vec3(.94, 1., 1.08), pow(diffuseColor.rgb, vec3(.93, .9, .89)) * vec3(.95, .93, .92), (1. - uSheen) * 2.);');
         // The inner edge of her lower lip lies in the shade of the upper one, however low the sun.
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInner = smoothstep(.35, .75, normal.y) * smoothstep(.0265, .0235, abs(position.x)) * smoothstep(1.438, 1.443, position.y) * smoothstep(1.459, 1.454, position.y) * step(.105, position.z);\nvLid = smoothstep(.6, .8, normal.y) * step(.016, abs(position.x)) * smoothstep(.049, .046, abs(position.x)) * smoothstep(1.505, 1.508, position.y) * smoothstep(1.517, 1.514, position.y) * step(.105, position.z);');
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInner = smoothstep(.35, .75, normal.y) * smoothstep(.0265, .0235, abs(position.x)) * smoothstep(' + high(1.438) + ', ' + high(1.443) + ', position.y) * smoothstep(' + high(1.459) + ', ' + high(1.454) + ', position.y) * step(.105, position.z);\nvLid = smoothstep(.6, .8, normal.y) * step(.016, abs(position.x)) * smoothstep(.049, .046, abs(position.x)) * smoothstep(1.505, 1.508, position.y) * smoothstep(1.517, 1.514, position.y) * step(.105, position.z);');
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
           .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.13, .07, .06)), clamp(vLid, 0., 1.)); outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.105, .04, .034)), clamp(vInner, 0., 1.));\n#include <opaque_fragment>');
         // Light that has wandered through skin comes back warm, most of all at the edges.
@@ -178,7 +182,7 @@ function dressUp(root, sway, stride) {
           // Under the skin of her neck and chest: the two cords from behind her ears to the pit of her throat, her collarbones and the hollows above them.
           .replace('#include <normal_fragment_maps>', m.name !== 'skin' ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
             if (vRest.y > 1.27 && vRest.z > -.02) {
-              vec3 at = vec3(abs(vRest.x), vRest.yz), up_ = vec3(0.); float high = 0.;
+              vec3 at = vec3(abs(vRest.x) * ${who.bones[0].toFixed(3)}, vRest.y + ${who.bones[1].toFixed(4)}, vRest.z), up_ = vec3(0.); float high = 0.;
               up_ += ridge(at, vec3(.0125, 1.334, .066), vec3(.047, 1.405, .03), .0085, .0019 * smoothstep(1.415, 1.375, at.y), high);
               up_ += ridge(at, vec3(.013, 1.3235, .071), vec3(.05, 1.331, .056), .0068, .0019, high) + ridge(at, vec3(.05, 1.331, .056), vec3(.13, 1.347, .02), .0072, .0018, high);
               up_ += ridge(at, vec3(0., 1.335, .064), vec3(0., 1.3385, .063), .0095, -.0024, high) + ridge(at, vec3(.043, 1.346, .05), vec3(.08, 1.353, .03), .0125, -.0026, high);
@@ -300,18 +304,18 @@ function dressUp(root, sway, stride) {
       }
     } else if (m.name === 'eyes') {
       m.envMapIntensity = 0.45;
-      patch(m, 'eyes', shader => {
+      patch(m, 'eyes' + who.tag, shader => {
         // The upper lid and its lashes shade the ball beneath them.
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = position;');
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;')
-          .replace('#include <opaque_fragment>', `vec2 iris = vec2(abs(vBall.x) - .0305, vBall.y - 1.5149);
+          .replace('#include <opaque_fragment>', `vec2 iris = vec2(abs(vBall.x) - ${who.eye.toFixed(4)}, vBall.y - 1.5149);
             outgoingLight *= mix(vec3(1.), vec3(.4, .34, .32), smoothstep(1.5135, 1.5205, vBall.y)) * mix(1., .72, smoothstep(.007, .0155, abs(iris.x)));
             { // a bright window high on each iris, and a fainter one low on the other side
-              vec2 at = vec2(vBall.x - sign(vBall.x) * .0305, vBall.y - 1.5149); float e = max(fwidth(at.y), 1e-5);
+              vec2 at = vec2(vBall.x - sign(vBall.x) * ${who.eye.toFixed(4)}, vBall.y - 1.5149); float e = max(fwidth(at.y), 1e-5);
               vec2 pane = abs(mat2(.98, .17, -.17, .98) * (at - vec2(-.0016, .002))) - vec2(.00036, .00052); float spot = smoothstep(.00042 + e, .00042 - e, length(max(pane, 0.)) + min(max(pane.x, pane.y), 0.)) * smoothstep(.0009, .0024, at.y), low = smoothstep(.0011, .0002, length((at - vec2(.0021, -.0021)) * vec2(.8, 1.)));
               float r_ = length(at), in_ = smoothstep(.0062, .0052, r_); /* light that came in from above lies in the bowl of the iris below; a paler ring stands round the pupil */
               outgoingLight *= 1. + in_ * (.75 * smoothstep(.0012, -.0046, at.y + at.x * sign(vBall.x) * .25) + .3 * smoothstep(.0034, .0021, r_)); outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.12, .97, .93) + vec3(.012, .004, .003), (1. - in_) * smoothstep(.0085, .0125, abs(at.x)));
-              float lum_ = dot(outgoingLight, vec3(.3, .55, .15)); outgoingLight = mix(mix(outgoingLight, lum_ * vec3(1.1, 1.05, 1.02), .6), mix(outgoingLight, lum_ * vec3(.93, 1.02, 1.1), .62), in_);
+              float lum_ = dot(outgoingLight, vec3(.3, .55, .15)); outgoingLight = mix(mix(outgoingLight, lum_ * vec3(1.1, 1.05, 1.02), .6), mix(outgoingLight, lum_ * ${who.iris}), in_);
               outgoingLight += vec3(.95, .97, 1.) * spot * .85 + vec3(.5, .5, .48) * low * .22; }
             #include <opaque_fragment>`);
         // Warm light must not turn her blue-grey eyes olive: what falls on them is half white.

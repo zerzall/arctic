@@ -1,6 +1,7 @@
 // Starbough: a small valley on a ringed world. This file loads it, runs it and draws it.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from './unpack.js';
 import { FALLS, PLACES, buildLand, clamp, heightAt, mix, riverAt, roundRoots, slopeAt, smooth, solidsNear } from './world.js';
 import { SUN, her as chest, hour, installHaze, lampPower, night, steps, time, weather } from './shading.js';
 import { STOPS, createDay, sharesOf } from './hours.js';
@@ -39,6 +40,7 @@ import { addBoats } from './boats.js';
 import { addAnimals, loadAnimals } from './animals.js';
 import { addNight } from './wake.js';
 import { createHeroine, paleHair, soak } from './heroine.js';
+import { createShelly } from './shelly.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
 import { createPost } from './post.js';
@@ -61,7 +63,7 @@ function loadAll(onProgress) {
   const total = (TEXTURES.length * 2 + 4) * 0.35 + MODELS.length * 0.3 + 10;
   let done = 0, part = 0;
   const tick = weight => { done += weight; onProgress((done + part) / total); };
-  const gltf = new GLTFLoader();
+  const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // the models are packed by tools/pack.mjs
   // Plain image loading works in more places than fetching blobs.
   gltf.register(parser => { parser.textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
   const images = new THREE.TextureLoader(), tex = {}, models = {};
@@ -91,8 +93,9 @@ function loadAll(onProgress) {
     return g;
   }).catch(() => null);
   return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), texture('falls', true), texture('spray', true), texture('foam', true), phone ? null : texture('leaves_n'), ...MODELS.map(model)])
-    .then(([heroine]) => ({ heroine, tex, models, body, thing }));
+    .then(([heroine]) => ({ heroine, tex, models, body, thing, friend: () => gltf.loadAsync('assets/shelly.glb').catch(() => null) }));
 }
+const RUNWAY = Array.from({ length: 13 }, (_, k) => [k * 0.355, 4.15 + 0.25 * Math.sin(k * 1.1)]); // where Shelly walks on the landing deck, round the ship: directions from its middle, and how far out
 const breathe = () => new Promise(r => setTimeout(r, 0)); // let the loading bar draw
 
 // -- the game -----------------------------------------------------------------------------
@@ -108,7 +111,7 @@ async function start() {
     say('The picture stopped. Reload the page to carry on.', true);
   });
 
-  const { heroine, tex, models, body, thing } = await loadAll(p => { $('bar').style.width = `${clamp(p) * 86}%`; });
+  const { heroine, tex, models, body, thing, friend } = await loadAll(p => { $('bar').style.width = `${clamp(p) * 86}%`; });
   const herd = loadAnimals(); // they too come when they are ready
   herd.catch(() => {});
   const faces = FACES.map(name => [name, body(name)]); // the neighbours are fetched while the valley is made, and join when they come
@@ -326,7 +329,7 @@ async function start() {
   }
 
   // -- walking about
-  let animals = null;
+  let animals = null, shelly = null;
   const wish = new THREE.Vector3(), step = new THREE.Vector3();
   /** How far inside the edge of a deck this spot is, up to the width the railing takes. */
   const room = (x, z, y, floor) => {
@@ -417,7 +420,7 @@ async function start() {
       if (beside) [p.at.x, p.at.z] = beside;
       const washed = keepWashroom(p.at.x, p.at.z, p.at.y, 0.24, { x: x0, z: z0 });
       if (washed) [p.at.x, p.at.z] = washed;
-      for (const s of animals ? [...crowd.people, ...animals.bodies] : crowd.people) {
+      for (const s of [...crowd.people, ...animals?.bodies || [], ...shelly ? [shelly.body] : []]) {
         const ox = p.at.x - s.at.x, oz = p.at.z - s.at.z, d = Math.hypot(ox, oz) || 1e-3, r = s.r + 0.24;
         if (d >= r || Math.abs(p.at.y - s.at.y) > 1.5) continue;
         const x = s.at.x + ox / d * r, z = s.at.z + oz / d * r;
@@ -485,7 +488,7 @@ async function start() {
     for (let d = 0.6; d < reach; d += 0.18) if (blocked(target.x + dir.x * d, target.y + dir.y * d, target.z + dir.z * d, Math.min(0.28, d * 0.22 - 0.1))) { reach = Math.max(0.55, d - 0.2); break; }
     look.reach += (reach - look.reach) * (1 - Math.exp(-(reach < look.reach ? 18 : 3) * dt));
     pose.chase.copy(target).addScaledVector(dir, look.reach);
-    aside += ((crowd.speaking() ? (tall ? 0.42 : 0.62) : (tall ? 0.12 : 0.34)) - aside) * (1 - Math.exp(-2.5 * dt)); // step aside for whoever is talking
+    aside += ((crowd.speaking() || shelly?.speaking ? (tall ? 0.42 : 0.62) : (tall ? 0.12 : 0.34)) - aside) * (1 - Math.exp(-2.5 * dt)); // step aside for whoever is talking
     // Give trunks and walls beside her some room: lean to whichever side is open.
     const rx = -Math.cos(look.yaw), rz = Math.sin(look.yaw), room = side => { let free = 1.8; for (const at of [0.35, 1]) for (let d = 0.2; d < free; d += 0.2) if (blocked(target.x + dir.x * look.reach * at + rx * side * d, target.y + dir.y * look.reach * at, target.z + dir.z * look.reach * at + rz * side * d)) free = d - 0.2; return free; };
     if (!(++looks % 4)) { // a few times a second is plenty
@@ -657,6 +660,7 @@ async function start() {
     grass.visible = meadow.visible = fallen.visible = player.at.y - heightAt(player.at.x, player.at.z) < 9;
     her.head(head);
     crowd.update(dt, player.at, head, camera, playing && !closeUp ? speak : () => {});
+    shelly?.stroll(dt, player.at, head, camera, playing && !closeUp && !crowd.speaking() ? speak : null);
     if (playing) visit(dt, player.at, onFind, { say, note: audio.note });
     listen(player.at);
     const drift = 0.2 / (1 + (Math.hypot(player.at.x - LEDGE.x, player.at.y - LEDGE.y, player.at.z - LEDGE.z) / 15) ** 2), inside = mountain.inside(player.at), tune = mountain.music(player.at); // the band is heard outside the cave, too
@@ -725,6 +729,14 @@ async function start() {
       animals = coming;
     }
     for (const [name, coming] of faces) { const g = await coming; if (g) await crowd.join(name, g, group => post.prepare(group, camera, scene)); }
+    const she = await friend();
+    if (she) {
+      const { x, y, z } = TREES.pad, on = ([a, r]) => [x + Math.cos(a) * r, z + Math.sin(a) * r];
+      const coming = createShelly(she, { path: RUNWAY.map(on), from: 7, ground: (px, pz) => { const d = deckAt(px, pz, y + STEP); return d > -100 ? d : y; } });
+      await post.prepare(coming.frame, camera, scene);
+      scene.add(coming.frame);
+      shelly = coming;
+    }
     for (const name of HOUSEHOLD) { // then what they own, a thing at a time
       const g = await thing(name);
       if (!g) continue;
@@ -732,7 +744,7 @@ async function start() {
     }
   })();
   if (window.starboughTest) await met;
-  if (window.starboughTest) window.starboughTest({ THREE, sky, mysteries, roofOver, rise, boating, gliding, get animals() { return animals; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
+  if (window.starboughTest) window.starboughTest({ THREE, sky, mysteries, roofOver, rise, boating, gliding, get animals() { return animals; }, get shelly() { return shelly; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 
