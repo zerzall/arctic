@@ -153,6 +153,18 @@ export const WET_GLSL = { head: /* glsl */`uniform vec4 uWeather;\n${ROOF.glsl}`
     diffuseColor.rgb *= 1. - .38 * open; roughnessFactor = mix(roughnessFactor, mix(.5, .2, smoothstep(.75, .97, upward)), open * .85); }` };
 export const wetted = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${WET_GLSL.head}`).replace('#include <lights_physical_fragment>', `${WET_GLSL.body}\n#include <lights_physical_fragment>`); };
 
+/** Where she stands, at the height of her chest. */
+export const her = { value: new THREE.Vector3(0, -1e4, 0) };
+/** GLSL: `hidesHer(p)` is true for a share of the dots of what grows between the eye and her (p: vViewPosition), so that she can be seen through it. */
+export const HER_GLSL = /* glsl */`uniform vec3 uHer;
+bool hidesHer(vec3 p){
+  vec3 h = (viewMatrix * vec4(uHer, 1.)).xyz; float far = length(h), off = length(p), left = smoothstep(.6, 1.9, off);
+  if (far < 7. && off < far) {
+    vec3 way = h / far; float along = max(dot(-p, way), .05); vec3 beside = (-p - way * along) * (far / along); beside.y *= .52;
+    left = min(left, max(mix(.14, 1., smoothstep(.3, .7, length(beside))), smoothstep(.4, .12, far - along)));
+  }
+  return left < 1. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > left; }`;
+
 /** Patch a built-in material; `edit` receives the shader. */
 export function patch(material, key, edit) {
   material.onBeforeCompile = shader => {
@@ -163,6 +175,7 @@ export function patch(material, key, edit) {
     shader.uniforms.uSteps = steps;
     shader.uniforms.uWeather = weather;
     shader.uniforms.uRoof = roofs;
+    shader.uniforms.uHer = her;
     edit(shader);
     if (!shader.fragmentShader.includes('#include <lights_fragment_end>')) return;
     shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = max(gl_FragColor.rgb, vec3(0.)); // edges of triangles can fall below black\n#include <tonemapping_fragment>');

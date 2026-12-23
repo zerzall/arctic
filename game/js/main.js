@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FALLS, PLACES, buildLand, clamp, heightAt, mix, riverAt, slopeAt, smooth, solidsNear } from './world.js';
-import { SUN, hour, installHaze, lampPower, night, steps, time, weather } from './shading.js';
+import { SUN, her as chest, hour, installHaze, lampPower, night, steps, time, weather } from './shading.js';
 import { STOPS, createDay, sharesOf } from './hours.js';
 import { bakeShade, farSun, installSun, layOpenings, paintLamps, townShade } from './light.js';
 import { addSky } from './sky.js';
@@ -612,7 +612,7 @@ async function start() {
     if (stepped) { audio.step(surfaceAt(player.at), speed > 3); if (night.value > 0.02) steps.value[trod = (trod + 1) % steps.value.length].set(player.at.x, player.at.y, player.at.z, 1); }
     pass(dt);
     film(dt, input);
-    feet.value.copy(player.at);
+    feet.value.copy(player.at); chest.value.copy(player.at).y += 1.15;
     eye.value.set(player.at.x, player.at.z);
     followSun();
     turnMirrors(dt, player.at);

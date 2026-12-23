@@ -7,7 +7,7 @@ import { MOON, RUIN } from './secrets.js';
 import { LEDGE, ROCK } from './deep.js';
 import { HOUSES, LIFT, MAST, PATIO, TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
 import { plate, plateSkin } from './shelves.js';
-import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, byHour, patch, time } from './shading.js';
+import { CLOSE_GLSL, HER_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, byHour, patch, time } from './shading.js';
 import { barkShade, leafShade } from './light.js';
 import { addIvy } from './ivy.js';
 import { from, scatter, scatterNear, scatterTrees, watch } from './scatter.js';
@@ -19,7 +19,8 @@ const BARK = 3.4; // metres to one repeat of the bark
 
 /** A tube with bark coordinates measured in metres. */
 let simple = false; // while this is set, trees are built from as few faces as will do from far off
-export function limb(points, radii, sides) {
+/** `gnarled` gives it swellings and strands of its own, as a root has. */
+export function limb(points, radii, sides, gnarled = 0) {
   if (simple) { sides = Math.min(sides, 4); if (points.length > 4) { const keep = (_, i, l) => i % 2 === 0 || i === l.length - 1; points = points.filter(keep); radii = radii.filter(keep); } }
   const position = [], uv = [], index = [], n = points.length;
   const axis = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), p = new THREE.Vector3();
@@ -35,7 +36,8 @@ export function limb(points, radii, sides) {
     if (i) along += points[i].distanceTo(points[i - 1]);
     for (let k = 0; k <= sides; k++) {
       const a = k / sides * TAU;
-      p.copy(points[i]).addScaledVector(u, Math.cos(a) * radii[i]).addScaledVector(w, Math.sin(a) * radii[i]);
+      const c = Math.cos(a), d = Math.sin(a), r = radii[i] * (gnarled && i ? 1 + gnarled * (1.5 * (noise(c * 1.1 + points[0].x, d * 1.1 + along * 0.9) - 0.5) + 0.55 * Math.sin(a * 3 + along * 0.8 + points[0].z) + 0.7 * (noise(points[0].z, along * 1.3) - 0.5)) : 1);
+      p.copy(points[i]).addScaledVector(u, c * r).addScaledVector(w, d * r);
       position.push(p.x, p.y, p.z);
       uv.push(k / sides * around, along / BARK);
     }
@@ -483,7 +485,7 @@ function leafMaterial(map, facing, side = 0, near = 0) {
           transformed.xz += sway(position.xz, leaf.x * .3);
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${HIGH_GLSL}\nvarying vec3 vBall, vPlace; varying float vLight; uniform float uDusk; ${facing ? 'uniform sampler2D uFacing;' : ''}`)
+      .replace('#include <common>', `#include <common>\n${HIGH_GLSL}\n${HER_GLSL}\nvarying vec3 vBall, vPlace; varying float vLight; uniform float uDusk; ${facing ? 'uniform sampler2D uFacing;' : ''}`)
       // In autumn a bush turns leaf by leaf, and one side of it before the other.
       .replace('#include <color_fragment>', `
         #if defined(USE_COLOR) || defined(USE_INSTANCING_COLOR)
@@ -494,7 +496,7 @@ function leafMaterial(map, facing, side = 0, near = 0) {
         #endif`)
       // Far off, small leaves would melt away between pixels; keep their weight.
       .replace('#include <alphatest_fragment>', `
-        if (overMosque(vPlace, 0.)) discard;
+        if (overMosque(vPlace, 0.) || hidesHer(vViewPosition)) discard;
         vec2 texel = vMapUv * vec2(2048.), ddx = dFdx(texel), ddy = dFdy(texel);
         diffuseColor.a *= smoothstep(1.3, 3., length(vViewPosition)); // never across the lens
         diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(ddx, ddx), dot(ddy, ddy)))) * .28;
@@ -780,12 +782,12 @@ function addRoots(scene, bark, fine) {
       if (fin) starts.push([i, 1]); else if (rnd() < 1.1 / t.r * (fine ? 1 : 0.5)) starts.push([i, 0.55]);
     }
     for (const [i, big] of starts) for (let fork = 0; fork < (big === 1 && fine ? 3 : 1); fork++) {
-      const steps = fine ? 12 : 8, a0 = (i + (fork ? (rnd() - 0.5) * 3 : 0)) / n * TAU, girth = big * (0.3 + 0.045 * t.r) * (fork ? 0.5 + rnd() * 0.25 : 0.85 + rnd() * 0.3), long = (3.2 + rnd() * 3.4 + t.r * 0.35) * (0.55 + 0.45 * big) * (fork ? 0.8 : 1) + (t.skin(a0, floor + 0.9) - inside(a0)) * 0.7;
+      const steps = fine ? 18 : 11, a0 = (i + (fork ? (rnd() - 0.5) * 3 : 0)) / n * TAU, girth = big * (0.3 + 0.045 * t.r) * (fork ? 0.5 + rnd() * 0.25 : 0.85 + rnd() * 0.3), long = (3.2 + rnd() * 3.4 + t.r * 0.35) * (0.55 + 0.45 * big) * (fork ? 0.8 : 1) + (t.skin(a0, floor + 0.9) - inside(a0)) * 0.7;
       let a = a0 + (fork ? (fork === 1 ? 0.4 : -0.4) : 0) + (rnd() - 0.5) * 0.4, d = inside(a0) - girth * 1.3, x = t.x + Math.cos(a0) * d, z = t.z + Math.sin(a0) * d;
       const bend = rnd() * TAU, points = [], radii = [];
       for (let k = 0; k <= steps; k++) {
         const s = k / steps, thick = girth * mix(1, 0.2, s ** 0.75), under = smooth(2.7, 1.5, pathAt(x, z)) * (0.5 + girth) + smooth(0.7, 0, heightAt(x, z)) * 1.6;
-        points.push(vec(x, heightAt(x, z) + thick * (0.45 - 1.6 * s ** 4 + 0.35 * Math.sin(bend + s * 11) * s) + girth * 0.9 * (1 - s) ** 4 - under, z));
+        points.push(vec(x, heightAt(x, z) + thick * (0.45 - 1.6 * s ** 2.3 + 0.35 * Math.sin(bend + s * 11) * s) + girth * 0.9 * (1 - s) ** 4 - under, z));
         radii.push(thick);
         if (k && thick > 0.4 && under < 0.01) addSolid(x, z, thick * 0.7, -Infinity, heightAt(x, z) + 1.2); // round them, or over them with a jump
         a += Math.sin(bend + s * 8) * 0.3;
@@ -795,7 +797,7 @@ function addRoots(scene, bark, fine) {
       const step = long / steps * 0.55;
       for (let k = steps - 1; k > 0; k--) points[k].y = Math.min(points[k].y, points[k + 1].y + step);
       for (let k = 2; k <= steps; k++) points[k].y = Math.min(points[k].y, points[k - 1].y + step);
-      cells.get(key).push(limb(points, radii, fine ? (girth > 0.8 ? 12 : 8) : girth > 0.6 ? 8 : 6));
+      cells.get(key).push(limb(points, radii, fine ? (girth > 0.8 ? 18 : girth > 0.45 ? 14 : 10) : girth > 0.6 ? 12 : girth > 0.4 ? 10 : 7, 0.26));
     }
   }
   for (const list of cells.values()) {

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALLS, HALF, PLACES, SIZE, addSolid, fbm, heightAt, mix, noise, pathAt, random, riverAt, slopeAt, smooth, solidsNear } from './world.js';
 import { MOTHER, OLD } from './old.js';
-import { CLOSE_GLSL, NOISE_GLSL, STEPS_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
+import { CLOSE_GLSL, HER_GLSL, NOISE_GLSL, STEPS_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 import { fields, scatter } from './scatter.js';
 import { fern, frondPicture } from './ferns.js';
@@ -232,7 +232,7 @@ export function leafy(material, key, stiffness, more) {
         #endif`);
     // What grows right before the eye would hide her: there it thins out.
     if (stiffness > 0.45) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        { float off = length(vViewPosition); if (off < 2.1 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(.7, 2.1, off) + .02) discard; }`);
+        if (hidesHer(vViewPosition)) discard;`).replace('#include <common>', `#include <common>\n${HER_GLSL}`);
     if (cut) shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
         { vec2 texel = vMapUv * vec2(textureSize(map, 0)), ddx = dFdx(texel), ddy = dFdy(texel); diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(ddx, ddx), dot(ddy, ddy)))) * .3; } // far off, leaflets keep their weight
         #include <alphatest_fragment>`);
