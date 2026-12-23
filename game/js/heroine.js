@@ -115,10 +115,9 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
           .replace('#include <color_fragment>', `#include <color_fragment>
             ${m.userData.soft ? 'diffuseColor.a = min(1., diffuseColor.a * 2.);' : ''}
             { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(${HAIR.curve})) * mix(${rgb(HAIR.far)}, ${rgb(HAIR.near)}, near_); thread_ = pale.g; part_ = mix(1., .42 + .58 * smoothstep(.001, .022, abs(vLock.x)), smoothstep(1.56, 1.6, vLock.y)); // the two sides meet in the dark
-             
               { // the parting: a thin line of scalp, and hairs that begin at either side of it, none quite where its neighbour does
-                float on_ = smoothstep(1.585, 1.6, vLock.y) * (.35 * smoothstep(-.02, .03, vLock.z) + .65 * smoothstep(.04, .105, vLock.z)), side_ = abs(vLock.x - .0007 * sin(vLock.z * 70.) - .0004 * sin(vLock.z * 190.)), ragged = vnoise(vec2(vLock.z * 1500., vLock.x > 0. ? 3. : 9.)) * .6 + vnoise(vec2(vLock.z * 420., vLock.x > 0. ? 5. : 1.)) * .4;
-                ${m.name === 'hair' ? `if (side_ < (.0002 + .0021 * ragged) * on_ * ${m.userData.soft ? '.5' : '1.'}) discard;` : 'scalp_ = on_ * (1. - smoothstep(.0002, .0024, side_ - .0006 * ragged)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .122, .095), .72 * scalp_); part_ *= 1. - scalp_;'} }
+                float on_ = smoothstep(1.585, 1.6, vLock.y) * (.35 * smoothstep(-.02, .03, vLock.z) + .65 * smoothstep(.04, .105, vLock.z)), side_ = abs(vLock.x - .0007 * sin(vLock.z * 70.) - .0004 * sin(vLock.z * 190.)), ragged = vnoise(vec2(vLock.z * 2600., vLock.x > 0. ? 3. : 9.)) * .55 + vnoise(vec2(vLock.z * 600., vLock.x > 0. ? 5. : 1.)) * .45;
+                ${m.name === 'hair' ? `if (side_ < (.0006 + .0011 * ragged) * on_) discard;` : 'scalp_ = on_ * (1. - smoothstep(.0004, .0022, side_ - .0006 * ragged)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.23, .14, .11), .8 * scalp_); part_ *= 1. - scalp_;'} }
               diffuseColor.rgb *= mix(${rgb(HAIR.inside)}, vec3(1.), smoothstep(-.35, .1, dot(normalize(vNormal), normalize(vViewPosition))));
               if (uSoak > 0.) { float turn_ = vFall, clump = vnoise(vec2(turn_ * 14., vLock.y * 5.)) * .6 + vnoise(vec2(turn_ * 41., vLock.y * 9.)) * .4; // rain draws it together into darker strands
                 diffuseColor.rgb *= mix(vec3(1.), vec3(.8, .77, .73) * (.72 + .56 * clump), uSoak * (1. - near_)); } }`) // in a portrait she has dried it // the inside of it, behind her neck, lies in the dark
