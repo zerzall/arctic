@@ -504,10 +504,12 @@ function treeFern(seed, fronds, fine) {
     point(bow * t * t + Math.cos(a) * r, tall * t - 0.15, Math.sin(a) * r, Math.cos(a), i % 2 ? 0.4 : -0.3, Math.sin(a), 0.085 * dark, 0.06 * dark, 0.035 * dark);
   }
   for (let i = 0; i < rings; i++) for (let k = 0; k < 7; k++) { const a = i * 8 + k, b = a + 8; index.push(a, b, a + 1, a + 1, b, b + 1); }
-  for (let k = 0; k < 170; k++) { // the stubs of old fronds, each a splinter that leans out and up
-    const t = (k + rnd()) / 170, a = k * 2.39996 + rnd() * 0.5, r = girth(t), y = tall * t - 0.1, c = Math.cos(a), s = Math.sin(a), w = 0.05 + rnd() * 0.03, out = 0.05 + rnd() * 0.07, up = 0.16 + rnd() * 0.16, x = bow * t * t, d = 0.6 + rnd() * 0.9;
+  for (let k = 0; k < 170; k++) rnd(), rnd(), rnd(), rnd(), rnd(), rnd();
+  const own = random(seed * 17), stubs = fine ? 430 : 170, slim = fine ? 0.5 : 1;
+  for (let k = 0; k < stubs; k++) { // the stubs of old fronds, each a splinter that leans out and up
+    const t = (k + own()) / stubs, a = k * 2.39996 + own() * 0.5, r = girth(t), y = tall * t - 0.1, c = Math.cos(a), s = Math.sin(a), w = (0.05 + own() * 0.03) * slim, out = (0.05 + own() * 0.07) * (0.35 + 0.65 * slim), up = (0.16 + own() * 0.16) * (0.4 + 0.6 * slim), x = bow * t * t, d = 0.45 + own() * 0.95, red = own() * 0.3;
     const l = point(x + c * r * 0.9 - s * w, y, s * r * 0.9 + c * w, c - s * 0.6, 0.2, s + c * 0.6, 0.045 * d, 0.03 * d, 0.018 * d), q = point(x + c * r * 0.9 + s * w, y, s * r * 0.9 - c * w, c + s * 0.6, 0.2, s - c * 0.6, 0.045 * d, 0.03 * d, 0.018 * d);
-    const m = point(x + c * (r + out * 0.8), y + up * 0.45, s * (r + out * 0.8), c, 0.3, s, 0.1 * d, 0.07 * d, 0.04 * d), e = point(x + c * (r + out), y + up, s * (r + out), c, 0.5, s, 0.13 * d, 0.1 * d, 0.055 * d);
+    const m = point(x + c * (r + out * 0.8), y + up * 0.45, s * (r + out * 0.8), c, 0.3, s, 0.085 * d, (0.062 - 0.016 * red) * d, 0.036 * d), e = point(x + c * (r + out), y + up, s * (r + out), c, 0.5, s, 0.11 * d, (0.085 - 0.03 * red) * d, 0.048 * d);
     index.push(l, m, q, l, e, m, m, e, q);
   }
   for (let f = 0; f < fronds + 6; f++) {
@@ -596,7 +598,7 @@ function addPebbles(scene, rnd, spots) {
   for (const p of spots) {
     for (let i = 0, n = 1 + Math.floor(rnd() * 3); i < n; i++) {
       const x = p.x + (rnd() - 0.5) * 0.9, z = p.z + (rnd() - 0.5) * 0.9, s = 0.035 + rnd() ** 3 * 0.2;
-      sets[Math.floor(rnd() * 3)].push({ x, y: heightAt(x, z) + s * 0.1, z, ry: rnd() * TAU, s, tilt: (rnd() - 0.5) * 0.4, colour: new THREE.Color().setHSL(rnd() < 0.5 ? 0.08 : 0.2, 0.08 + rnd() * 0.12, 0.07 + rnd() ** 2 * 0.2) });
+      sets[Math.floor(rnd() * 3)].push({ x, y: heightAt(x, z) - s * 0.08, z, ry: rnd() * TAU, s, tilt: (rnd() - 0.5) * 0.4, colour: new THREE.Color().setHSL(rnd() < 0.5 ? 0.08 : 0.2, 0.08 + rnd() * 0.12, 0.05 + rnd() ** 2 * 0.13) });
     }
   }
   const material = new THREE.MeshStandardMaterial({ roughness: 0.7, envMapIntensity: 0.6 });

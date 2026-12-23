@@ -320,6 +320,7 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
   return patch(new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.bark_n, normalScale: new THREE.Vector2(1.7, 1.7), roughness: 0.92 }),
     cut ? `bark-cut-${cuts.length}${cores ? '-core' : ''}` : 'bark', shader => {
       shader.uniforms.uHeights = ground.heights;
+      shader.uniforms.uMoss = { value: tex.moss }; shader.uniforms.uMossN = { value: tex.moss_n };
       if (cut) Object.assign(shader.uniforms, cut.uniforms);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut;\n#ifdef USE_INSTANCING\n${HEIGHT_GLSL}\n#endif`)
@@ -340,7 +341,7 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
             vAt = (modelMatrix * vec4(position, 1.)).xyz; vOut = mat3(modelMatrix) * normal;
           #endif`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut; float relief; vec3 alight = vec3(0.); uniform float uTime, uNight;\n${HIGH_GLSL}\n${NOISE_GLSL}\n${CLOSE_GLSL}\nfloat cushion(vec3 p){ float i = floor(p.y), f = p.y - i; return mix(vnoise(p.xz + i * vec2(17.3, 9.1)), vnoise(p.xz + (i + 1.) * vec2(17.3, 9.1)), f * f * (3. - 2. * f)); }\n${cut ? cut.glsl : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut; float relief; vec3 alight = vec3(0.); uniform float uTime, uNight; uniform sampler2D uMoss, uMossN; vec3 sprigs = vec3(0.);\n${HIGH_GLSL}\n${NOISE_GLSL}\n${CLOSE_GLSL}\nfloat cushion(vec3 p){ float i = floor(p.y), f = p.y - i; return mix(vnoise(p.xz + i * vec2(17.3, 9.1)), vnoise(p.xz + (i + 1.) * vec2(17.3, 9.1)), f * f * (3. - 2. * f)); }\n${cut ? cut.glsl : ''}`)
         .replace('#include <map_fragment>', `
           if (overMosque(vAt, 12.)) discard;
           ${cut ? 'if (cutAway(vAt)) discard;' : ''}
@@ -377,8 +378,11 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
           // Moss sits on top of things, low down, and on the side away from the sun.
           float snug = nearness(20.) * smoothstep(.05, .012, length(fwidth(vAt))), tuft = snug > 0. ? cushion(vAt * 9.) * .5 + cushion(vAt * 24.) * .5 : .5; // cushions, and threads on them
           float moss = smoothstep(.5, .74, blot * .62 + smoothstep(16., 0., vLow) * .24 + max(facing.y, 0.) * .5 + dot(facing.xz, vec2(.34, .54)) * .16 + speck * .13 + .06 + (tuft - .5) * .34 * snug);
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.036,.066,.018), vec3(.125,.172,.045), clamp(speck * .4 + relief * .3 + tuft * .5 * snug + .12 * (1. - snug), 0., 1.)) * (.72 + lum * 1.15), moss * .9);
-          relief += (tuft - .5) * moss * .16 * snug * nearness(9.);
+          float fur = 1.; if (moss > .02) { vec2 n1 = texture2D(uMossN, vAt.zy * .47).xy * 2. - 1., n2 = texture2D(uMossN, vAt.xy * .47).xy * 2. - 1.; sprigs = mix(vec3(0., n1.y, n1.x), vec3(n2, 0.), smoothstep(.3, .7, facing.z * facing.z / max(dot(facing.xz, facing.xz), 1e-4))) * moss * nearness(26.); float side = smoothstep(.3, .7, facing.z * facing.z / max(dot(facing.xz, facing.xz), 1e-4)); // sprigs and threads, from a picture of real moss
+            vec3 near_ = mix(texture2D(uMoss, vAt.zy * .47).rgb, texture2D(uMoss, vAt.xy * .47).rgb, side), wide = mix(texture2D(uMoss, vAt.zy * .47, 5.).rgb, texture2D(uMoss, vAt.xy * .47, 5.).rgb, side);
+            fur = clamp(dot(near_, vec3(.35, .5, .15)) / max(dot(wide, vec3(.35, .5, .15)), .01), .25, 2.2); }
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(1., fur, .85) * mix(vec3(.036,.066,.018), vec3(.125,.172,.045), clamp(speck * .4 + relief * .3 + tuft * .5 * snug + .12 * (1. - snug), 0., 1.)) * (.72 + lum * 1.15), moss * .9);
+          relief += (tuft - .5) * .16 * nearness(9.) * moss * snug;
           diffuseColor.rgb *= .42 + .58 * smoothstep(-.4, 3., vLow);
           if (uNight > 0.) { // sap of light climbs the old trunks in fine veins
             float reach = smoothstep(62., 6., vLow) * smoothstep(.36, .62, blot + .12), v1 = 1. - abs(2. * vnoise(vec2(vMapUv.x * 1.7 + vnoise(vMapUv * .5) * 1.6, vMapUv.y * .34)) - 1.), v2 = 1. - abs(2. * vnoise(vec2(vMapUv.x * 4.1 + 7., vMapUv.y * .8)) - 1.);
@@ -389,6 +393,7 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
           { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
             vec3 slope = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * .55;
             normal = normalize(max(abs(det), 1e-9) * normal - slope * smoothstep(120., 30., length(vViewPosition)));
+            normal = normalize(normal + mat3(viewMatrix) * sprigs * .75);
             // Roughness on the shaded side must not catch a sun that is behind the tree.
             vec3 toSun = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
             float turned = smoothstep(.14, 0., dot(normalize(mat3(viewMatrix) * facing), toSun));
