@@ -35,19 +35,21 @@ def strand_picture(width=1024, height=1024):
         order = RNG.permutation(count)
         far = np.abs(at)
         # Hairs that belong together share their light and their end.
-        group = np.floor((at + 1) * (5 if strip < 5 else 3)).astype(int)
+        bands = 8 if strip < 5 else 3
+        group = np.floor((at + 1) * bands).astype(int)
         tone = 0.5 + RNG.normal(0, 0.1, count) + RNG.normal(0, 0.075, group.max() + 1)[group]
-        end = 0.985 - np.abs(RNG.normal(0, 0.012, count)) - RNG.uniform(0, 0.028, group.max() + 1)[group] - 0.03 * far ** 2 * (strip < 5)
+        # Cut soft: fewer and fewer hairs reach the end, so that a lock thins out and never stops in a row of points.
+        end = 0.99 - np.abs(RNG.normal(0, 0.034, count)) - RNG.uniform(0, 0.016, group.max() + 1)[group] - 0.025 * far ** 2 * (strip < 5)
         end -= (RNG.random(count) < 0.16) * RNG.uniform(0, 0.1, count) + (strip >= 5) * RNG.uniform(0, 0.16, count)
         thick = RNG.uniform(1.0, 2.1, count) if strip < 7 else RNG.uniform(0.7, 1.15, count)
         thick *= 1 - 0.45 * smooth(far, 0.6, 0.95) * (strip < 5)
         drift = np.cumsum(wander(height, count, 7, 0.0016), axis=0) / 24 * (1 + 2.5 * smooth(far, 0.6, 0.95)) + wander(height, 1, 4, 0.012) * (strip >= 5)
-        pull = (group + 0.5) / (5 if strip < 5 else 3) - 1  # towards the end each group draws together
-        path = at + drift + (pull - at) * 0.34 * smooth(v, 0.55, 1.0)
+        pull = (group + 0.5) / bands - 1  # towards the end each group draws together
+        path = at + drift + (pull - at) * (0.2 if strip < 5 else 0.34) * smooth(v, 0.55, 1.0)
         middle = (path * 0.5 + 0.5) * lane
         c, a = np.full((height, lane), 0.36, np.float32), np.zeros((height, lane), np.float32)
         for h in order:
-            taper = 1 - 0.55 * smooth(v[:, 0], end[h] - 0.09, end[h])
+            taper = 1 - 0.6 * smooth(v[:, 0], end[h] - 0.13, end[h])
             d = np.abs(x[None] - middle[:, h, None])
             on = np.clip(thick[h] * taper[:, None] + 0.5 - d, 0, 1) * np.clip((end[h] - v) / 0.012, 0, 1)
             body = tone[h] * (1.1 - 0.28 * np.clip(d / (thick[h] + 0.5), 0, 1) ** 2)
@@ -225,7 +227,7 @@ def make_hair(hero):
         mirror, pos, nrm, uv, tint, along, tris = np.array([side, 1, 1]), [], [], [], [], [], []
         for c, f in enumerate(np.linspace(-0.035, 1.06, columns)):
             edge = 1 - smooth(f, 0.0, 0.09)  # beside her face it lies close under the locks, so that no skin shows between them
-            path = clear(settle(strand(f, s * 0.95, side), -0.045 + 0.07 * edge), 0.13)
+            path = clear(settle(strand(f, s * 0.905, side), -0.045 + 0.07 * edge), 0.13)
             out = outward(path)
             path = path - out * ((1 - edge) * 0.05 * smooth(r, 0.1, 0.4) * (1 - smooth(r, 0.7, 0.9)))[:, None]
             shade = roots(path, f) * (0.86 - 0.14 * smooth(r, 0.12, 0.4))[:, None] * broad(f, side)
@@ -234,7 +236,7 @@ def make_hair(hero):
         spread = np.linspace(-0.035, 1.06, columns)
         for c in range(columns - 1):
             for k in range(STEPS):
-                if s[k] > 0.72 and (spread[c] > PART[side][0]) != (spread[c + 1] > PART[side][0]):
+                if s[k] > 0.8 and (spread[c] > PART[side][0]) != (spread[c + 1] > PART[side][0]):
                     continue  # it comes apart over the shoulder
                 a, d = c * row + k, (c + 1) * row + k
                 tris += [(a, d, a + 1), (d, d + 1, a + 1)] if side < 0 else [(a, a + 1, d), (d, a + 1, d + 1)]
@@ -246,7 +248,7 @@ def make_hair(hero):
     locks = Strips()
     # Hair falls in bunches: each has its own bend, its own length, and turns in or out at the end as it likes.
     own = np.random.default_rng(23)
-    bunches = {(side, k): (own.normal(0, 0.8), own.uniform(0.6, 1.5), own.normal(0, 0.017), own.uniform(-0.13, 0.05)) for side in (-1, 1) for k in range(-1, 17)}
+    bunches = {(side, k): (own.normal(0, 0.8), own.uniform(0.6, 1.5), own.normal(0, 0.017), own.uniform(-0.062, 0.03)) for side in (-1, 1) for k in range(-1, 17)}
 
     def lock(over, side, f, lift, width, lane, level, longer=0.0, wave=1.0, turn=0.0, gather=1.0, swept=True):
         # Layered: the pieces beside her face are the shortest; towards the ends the locks gather in twos and threes.
@@ -258,7 +260,7 @@ def make_hair(hero):
         t = s * (1 + longer)
         path = strand(f, t, way)
         centre = (bunch + 0.5 - 0.3 * side) / 15
-        path = path + (strand(centre, t, way) - path) * (0.26 * gather * smooth(r, 0.4, 1.2))[:, None]
+        path = path + (strand(centre, t, way) - path) * (0.17 * gather * smooth(r, 0.4, 1.2))[:, None]
         path[:, 0] += RNG.normal(0, 0.012) * (1 - smooth(r, 0, 0.06))
         path = settle(path, lift)
         out, down = outward(path), np.gradient(path, axis=0)
@@ -268,7 +270,7 @@ def make_hair(hero):
         off = lift * smooth(r, 0.3, 0.6) + 0.105 * much * wave * loose * np.sin(r * 10 + phase) + 0.035 * loose + flick * smooth(s, 0.8, 1.0)
         path = path + out * off[:, None] + across * ((0.15 * much * np.sin(r * 9 + phase * 1.7) + turn) * wave * loose)[:, None]
         path = clear(path, 0.15 + 1.6 * lift)
-        half = width * (0.9 + 0.1 * smooth(s, 0, 0.25)) * (1 - 0.3 * smooth(s, 0.75, 1.0))
+        half = width * (0.9 + 0.1 * smooth(s, 0, 0.25)) * (1 - 0.12 * smooth(s, 0.75, 1.0))
         shade = roots(path, f) * level * broad(f, side)
         edge = np.array([-1.0, 0.0, 1.0])[None, :, None]
         pos = path[:, None] + (across * half[:, None])[:, None] * edge + (out * half[:, None])[:, None] * (1 - np.abs(edge)) * 0.2
@@ -292,6 +294,9 @@ def make_hair(hero):
                 f = 0.01 + (i + RNG.uniform(0, 1)) / count * last
                 lock(0.06 + (layer + i * 0.382 % 1) * 0.19, side, f, lift + 0.012 * (i * 0.382 % 1), wide * RNG.uniform(0.8, 1.25), RNG.integers(0, 5),
                      tone(level), RNG.normal(-0.004, 0.018), RNG.uniform(0.85, 1.15))
+        for side in (-1, 1):  # and down the middle of her back, where the two sides meet
+            for i in range(3):
+                lock(0.05 + layer * 0.19, side, 0.955 + 0.045 * i, lift + 0.004 * i, wide * 1.15, RNG.integers(0, 5), tone(level), RNG.normal(-0.002, 0.01), 0.5, 0.0, 0.0)
     for side in (-1, 1):
         for i in range(10):  # brighter pieces that frame the face
             lock(0.64 + 0.01 * i, side, 0.0 + 0.07 * (i * 0.618 % 1), 0.046 + 0.003 * i, RNG.uniform(0.045, 0.07),
