@@ -81,7 +81,7 @@ These tools rebuild the files in `assets/`, and `js/gait.js`:
     python3 tools/shrink_heroine.py         # once, right after it: a smaller file with the same look
     python3 tools/build_shelly.py           # Shelly: her face, figure and hair; gown.py cuts her gown; shrink her in the same way
     node tools/pack.mjs in.glb out.glb      # last of all, for heroine, shelly and the people: half the size, nothing lost
-    python3 tools/build_people.py           # also needs scipy and bpy, Blender as a Python module, which drapes the clothes; locks.py grows the hair
+    python3 tools/build_people.py           # also needs scipy and bpy, Blender as a Python module, which drapes the clothes; groom.py cuts and combs the hair
     python3 tools/build_leaves.py           # also needs scipy
     cd tools && python3 build_falls.py      # falling water, spray and foam; needs scipy
     python3 tools/build_sprays.py           # after build_leaves.py; needs bpy and scipy

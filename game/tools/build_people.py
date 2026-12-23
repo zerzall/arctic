@@ -22,7 +22,6 @@ import groom
 import hair
 from meshops import hull, nearest, ray_to_hull, ribbon, split_by_uv, tube, vertex_normals
 from drape_cloth import settle
-from locks import BAND, SIDE, grow
 from mhdata import fetch
 
 OUT = Path(__file__).resolve().parents[1] / "assets" / "people"
@@ -71,7 +70,7 @@ PEOPLE = {
 }
 
 
-YOKE = 0.105  # how far down the chest a tunic's own shoulders reach, for those who wear no cape
+YOKE = 0.135  # how far down the chest a tunic's own shoulders reach, for those who wear no cape
 
 
 def tinted(image, colour, opacity=1.0):
@@ -315,7 +314,7 @@ def mantle(hero, long, material, trim, border):
     reach = np.linalg.norm(tip)
     drop = base[1] - (shoulder[1] - long)
     steep = np.sqrt(max(reach ** 2 - 0.1 ** 2, 1e-4)) / drop
-    edge = reach - np.sqrt(x ** 2 + (steep * (y - base[1])) ** 2 + (z - base[2]) ** 2)
+    edge = reach - np.sqrt(x ** 2 + (steep * (y - base[1])) ** 2 + ((z - base[2]) * (1 if border else 0.3)) ** 2)  # a plain one runs level across the chest
     neck = np.sqrt(x ** 2 + (z - base[2]) ** 2 + np.minimum(y - base[1], 0) ** 2) - 0.076
     chosen = b.used & (edge > -0.07) & (neck > -0.03) & (b.share("head") < 0.5) & (y > shoulder[1] - long - 0.12)
     quads = b.faces[chosen[b.faces].all(axis=1)]
@@ -324,7 +323,19 @@ def mantle(hero, long, material, trim, border):
     theta = np.arctan2(x, z)
     lying = h.smooth(-edge, -0.12, 0.0)
     off = 0.012 + 0.006 * lying + (0.004 * np.sin(theta * 9) * lying if border else 0)
-    points = points + b.normals * (np.maximum(lift, off) - lift)[:, None]
+    raised = np.maximum(lift, off) - lift
+    if not border:  # it spans what it lies on, and shows nothing small beneath it
+        ends = np.stack([quads, np.roll(quads, -1, axis=1)], axis=2).reshape(-1, 2)
+        for _ in range(4):
+            wide = raised.copy()
+            np.maximum.at(wide, ends[:, 0], raised[ends[:, 1]])
+            np.maximum.at(wide, ends[:, 1], raised[ends[:, 0]])
+            raised = wide
+        raised = h.relax(raised[:, None], quads, 14)[:, 0]
+        flow = h.relax(b.normals.copy(), quads, 20)
+        points = points + flow / np.linalg.norm(flow, axis=1, keepdims=True) * raised[:, None]
+    else:
+        points = points + b.normals * raised[:, None]
     # On the chest and back it lies over the tunic.
     trunk = b.used & (limb < 0.3) & (b.share("spine", "chest", "upperChest") > 0.5)
     heights = np.linspace(shoulder[1] - long - 0.1, shoulder[1] - 0.02, 14)
@@ -340,7 +351,7 @@ def mantle(hero, long, material, trim, border):
     push = np.clip(clear - have, 0, 0.05) * (1 - h.smooth(limb, 0.05, 0.4)) * h.smooth(shoulder[1] + 0.01 - y, 0, 0.05)
     points[:, 0] += np.sin(turn) * push
     points[:, 2] += np.cos(turn) * push
-    points = h.relax(points, quads, 5, 0.5)
+    points = h.relax(points, quads, 5 if border else 14, 0.5)
 
     normals = vertex_normals(points, np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]]))
     polygons, data = [list(q) for q in quads], np.hstack([points, normals, b.weights, edge[:, None], neck[:, None]])
@@ -356,8 +367,6 @@ def mantle(hero, long, material, trim, border):
     joints = len(b.names)
     for run in edges_of(tris):
         lower = data[run, -2].mean() < data[run, -1].mean()
-        if lower and not border:
-            continue  # sewn to the tunic, with no edging of its own
         path = data[run, :3]
         for _ in range(3):
             path = path * 0.5 + (np.roll(path, 1, axis=0) + np.roll(path, -1, axis=0)) * 0.25
@@ -530,7 +539,7 @@ def build(assets, name, spec):
         image.thumbnail((256, 256), Image.LANCZOS)
         hero.add_proxy(part, hero.proxy(pack), glb.material(part, hero.texture(image, "PNG", part), alpha="BLEND", roughness=0.9, double=True))
     h.add_teeth(hero)
-    if spec.get("cut") == "bob":  # Tamsin's own hair, cut to the chin and fitted to another head
+    if spec["cut"] == "bob":  # Tamsin's own hair, cut to the chin and fitted to another head
         mine = b.used & (b.share("head") > 0.9)
         skull = groom.Skull(b.pos[mine], eyes["pos"][:, 1].mean())
         deep = b.pos[mine][np.abs(b.pos[mine][:, 1] - skull.eye - 0.45 * skull.up) < 0.12 * skull.up][:, 2]
@@ -541,10 +550,10 @@ def build(assets, name, spec):
         short[:, 6] += (short[:, 5] - short[:, 6]) * [0, 0.35, 0]
         hair.GUIDES, hair.TUCKED, hair.LONG, hair.CROWN = short, short, 1.375 * 0.57, 0.045
         hair.make_hair(hero)
-    elif "cut" in spec:  # hair of single strands, cut and combed to the head
+    else:  # hair of single strands, cut and combed to the head
         mine = b.used & (b.share("head") > 0.9)
         skull = groom.Skull(b.pos[mine], eyes["pos"][:, 1].mean())
-        pos, nrm, tex, tint, along, tris = groom.groom(skull, spec["cut"], np.random.default_rng(len(name) + 11), **spec.get("locks", {}))
+        pos, nrm, tex, tint, along, tris = groom.groom(skull, spec["cut"], np.random.default_rng(len(name) + 11))
         weights = np.zeros((len(pos), len(b.names)))
         weights[:, b.names.index("head")] = 1
         hair.RNG = np.random.default_rng(5)
@@ -552,20 +561,6 @@ def build(assets, name, spec):
         woven = groom.curl_picture(np.random.default_rng(5)) if curly else hair.strand_picture(1024, 1024, 4.5)
         look = glb.material("hair", hero.texture(woven, "PNG", "curls" if curly else "strands"), alpha="MASK", cutoff=0.4, roughness=0.6, double=True)
         hero.add("hair", pos, nrm, tex, weights, tris, look, tint, along=along)
-    if "cut" in spec:
-        OUT.mkdir(parents=True, exist_ok=True)
-        glb.save(OUT / f"{name}.glb")
-        print(f"{name}: {(OUT / f'{name}.glb').stat().st_size / 1e6:.2f} MB")
-        return
-    shell = hero.proxy(f"proxies/{spec['hair']}.pack")
-    centre = np.array([0, joint["head"][1] + 0.08, joint["head"][2] + 0.012])
-    sheet, pos, nrm, tex, own, tris = grow(shell, hero.source(f"{spec['hair']}_dye.png"), np.random.default_rng(len(name) + 11), centre, **spec["locks"])
-    look = glb.material("hair", hero.texture(sheet, "PNG", "hair"), alpha="MASK", cutoff=0.35, roughness=0.6, double=True)
-    flat = np.array([(f[0], f[k], f[k + 1]) for f in shell["faces"] for k in range(1, len(f) - 1)])
-    vertex, coords, under = split_by_uv(shell["faces"], shell["face_uvs"], shell["uvs"])
-    hero.add("hair", np.vstack([shell["pos"][vertex], pos]), np.vstack([vertex_normals(shell["pos"], flat)[vertex], nrm]), np.vstack([coords * [1, SIDE / (SIDE + BAND)], tex]),
-             np.vstack([shell["weights"][vertex], own]), np.vstack([under, tris + len(vertex)]), look)
-
     OUT.mkdir(parents=True, exist_ok=True)
     glb.save(OUT / f"{name}.glb")
     print(f"{name}: {(OUT / f'{name}.glb').stat().st_size / 1e6:.2f} MB, {b.pos[b.used, 1].max():.2f} m tall")
