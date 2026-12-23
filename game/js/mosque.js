@@ -93,8 +93,11 @@ const vineWood = () => carving(1024, 31, all => {
 /** Plain planed boards, oiled till they shine. */
 const plainWood = () => carving(512, 77, (all, rnd) => {
   all(c => c.fillRect(0, 0, 1024, 1024), '#b98352', 150);
-  for (let i = 0; i < 70; i++) { const x = rnd() * 1024, w = 6 + rnd() * 34, dark = rnd() < 0.5; all(c => c.fillRect(x, 0, w, 1024), dark ? 'rgba(96,50,22,.28)' : 'rgba(226,170,110,.22)', dark ? 138 : 158); }
-  for (let i = 0; i < 26; i++) { const x = rnd() * 1024; all(c => c.fillRect(x, 0, 3, 1024), 'rgba(50,22,8,.5)', 118); }
+  // Broad bands that wander, dark late wood between them, and here and there a flame where the saw met the heart.
+  const vein = (x, w, sway, turn, slip) => c => { for (const d of [-1024, 0, 1024]) { c.beginPath(); for (let j = 0; j <= 16; j++) { const y = j / 16 * 1024, q = y / 1024 * TAU; c[j ? 'lineTo' : 'moveTo'](x + d + Math.sin(q * turn + slip) * sway + Math.sin(q * 3 + slip * 2.3) * sway * 0.35, y); } c.lineWidth = w; c.stroke(); } };
+  for (let i = 0; i < 46; i++) { const dark = rnd() < 0.5; all(vein(rnd() * 1024, 8 + rnd() * 46, 4 + rnd() * 12, 1 + (rnd() < 0.4), rnd() * 6.3), dark ? 'rgba(112,64,32,.13)' : 'rgba(220,166,108,.12)', dark ? 143 : 154); }
+  for (let i = 0; i < 64; i++) all(vein(rnd() * 1024, 1.2 + rnd() * 3.2, 4 + rnd() * 12, 1 + (rnd() < 0.4), rnd() * 6.3), 'rgba(74,36,14,.2)', 136);
+  for (let i = 0; i < 5; i++) { const x = 90 + i * 205 + rnd() * 60, y = rnd() * 1024, wide = 34 + rnd() * 26, long = 330 + rnd() * 240; for (let k = 0; k < 7; k++) all(c => { for (const d of [-1024, 0, 1024]) { const w = wide * (k + 1) / 7, h = long * (0.42 + 0.58 * k / 6); c.beginPath(); c.moveTo(x - w, y + d + h); c.bezierCurveTo(x - w * 0.9, y + d + h * 0.2, x - w * 0.3, y + d - h * 0.12, x, y + d - h * 0.16); c.bezierCurveTo(x + w * 0.3, y + d - h * 0.12, x + w * 0.9, y + d + h * 0.2, x + w, y + d + h); c.lineWidth = 2 + k % 3; c.stroke(); } }, 'rgba(86,44,18,.17)', 138); }
 });
 /** Shingles with rounded ends, laid like the scales of a fish: tinted by whatever wears them. */
 const shingles = () => painted(512, 512, (c, w) => {
@@ -175,7 +178,9 @@ export function mosqueMaterials() {
   const [stars_, starsHigh] = starWood(), [vine, vineHigh] = vineWood(), [plain, plainHigh] = plainWood();
   const warm = shader => { // the green light by day would take the red out of the wood
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDusk;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.5, 1.04, .84), vec3(1.), uDusk);')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1. - .82 * smoothstep(.85, .97, (vec4(normalize(vNormal), 0.) * viewMatrix).y * faceDirection); // wood laid in a floor is walked dull');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1. - .82 * smoothstep(.85, .97, (vec4(normalize(vNormal), 0.) * viewMatrix).y * faceDirection); // wood laid in a floor is walked dull')
+      // Out in the open sun it turns the colour of honey, not of oranges.
+      .replace('#include <opaque_fragment>', '{ float l = dot(outgoingLight, vec3(.32, .55, .13)), lit = smoothstep(.22, .75, l) * (1. - .7 * uDusk); outgoingLight = mix(outgoingLight, l * vec3(1.42, .93, .56), .5 * lit) * (1. - .2 * lit); }\n#include <opaque_fragment>');
   };
   const mats = {
     stone: patch(standard({ roughness: 0.82 }), 'plaster', shader => {

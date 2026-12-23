@@ -527,7 +527,7 @@ function treeFern(seed, fronds, fine) {
   }
   for (let i = 0; i < rings; i++) for (let k = 0; k < 7; k++) { const a = i * 8 + k, b = a + 8; index.push(a, b, a + 1, a + 1, b, b + 1); }
   for (let k = 0; k < 170; k++) rnd(), rnd(), rnd(), rnd(), rnd(), rnd();
-  const own = random(seed * 17), stubs = fine ? 430 : 170, slim = fine ? 0.5 : 1;
+  const own = random(seed * 17), stubs = fine ? 430 : 290, slim = fine ? 0.5 : 0.66;
   for (let k = 0; k < stubs; k++) { // the stubs of old fronds, each a splinter that leans out and up
     const t = (k + own()) / stubs, a = k * 2.39996 + own() * 0.5, r = girth(t), y = tall * t - 0.1, c = Math.cos(a), s = Math.sin(a), w = (0.05 + own() * 0.03) * slim, out = (0.05 + own() * 0.07) * (0.35 + 0.65 * slim), up = (0.16 + own() * 0.16) * (0.4 + 0.6 * slim), x = bow * t * t, d = 0.45 + own() * 0.95, red = own() * 0.3;
     const l = point(x + c * r * 0.9 - s * w, y, s * r * 0.9 + c * w, c - s * 0.6, 0.2, s + c * 0.6, 0.045 * d, 0.03 * d, 0.018 * d), q = point(x + c * r * 0.9 + s * w, y, s * r * 0.9 - c * w, c + s * 0.6, 0.2, s - c * 0.6, 0.045 * d, 0.03 * d, 0.018 * d);
@@ -536,7 +536,7 @@ function treeFern(seed, fronds, fine) {
   }
   for (let f = 0; f < fronds + 6; f++) {
     const dead = f >= fronds; // brown ones that hang on below the crown
-    const young = !dead && f >= fronds - 3, a = f * 2.39996 + rnd() * 0.3, long = (dead ? 1.1 : young ? 1.5 : 2.5) + rnd() * 0.7, lift = dead ? -0.5 - rnd() * 0.3 : young ? 1.25 : 0.55 + rnd() * 0.45, droop = dead ? 0.6 : young ? 0.9 : 1.5 + rnd() * 0.5, pairs = dead ? 9 : fine ? 30 : 17, green = dead ? [0.13, 0.085, 0.04] : [0.085, 0.17, 0.04];
+    const young = !dead && f >= fronds - 3, a = f * 2.39996 + rnd() * 0.3, long = (dead ? 1.1 : young ? 1.5 : 2.5) + rnd() * 0.7, lift = dead ? -0.5 - rnd() * 0.3 : young ? 1.25 : 0.55 + rnd() * 0.45, droop = dead ? 0.6 : young ? 0.9 : 1.5 + rnd() * 0.5, pairs = dead ? 9 : fine ? 30 : 25, green = dead ? [0.13, 0.085, 0.04] : [0.085, 0.17, 0.04];
     const curve = s => { // out and up, then over
       const turn = lift - droop * s, reach = long * s;
       return at.set(bow + Math.cos(a) * reach * Math.cos(turn * 0.7) * (1 - 0.12 * s), tall - 0.12 + reach * Math.sin(lift) * (1 - s * 0.55) - 0.32 * long * droop * s * s * s, Math.sin(a) * reach * Math.cos(turn * 0.7) * (1 - 0.12 * s));
