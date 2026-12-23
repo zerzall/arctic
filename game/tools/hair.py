@@ -115,6 +115,7 @@ MANY = 1.0  # how many locks
 BROW = 0.3  # how light the short hairs along her brow are where they grow
 CLOTH = 0.0  # how much thicker than Tamsin's shirt it is what they lie on
 LONG = 1.375  # how much longer than the bob it was first cut as; what happens near the head is told in lengths of that bob
+HOLD = 0.0  # how much what falls in front keeps together and winds as one, with the sheet beneath it: 0 every lock for itself
 FIT = None  # for another head than Tamsin's: how much larger it is, each way, and where it lies (metres)
 FEW = False  # for the townspeople: everything on one picture, and fewer of the finest hairs
 PART = {1: (0.12, 0.08), -1: (0.375, 0.1)}  # at each shoulder it divides, before and behind: where, and how wide the gap is
@@ -149,7 +150,7 @@ def strand(f, t, side=-1):
     k = smooth(bob, 0.52, 0.72)[:, None]
     path = bend(bend(guides, np.array([f]))[0], t) * (1 - k) + bend(bend(guides, np.array([low]))[0], t) * k
     if f < at:  # what falls in front draws together, and ends in a soft point
-        path = path + (bend(bend(guides, np.array([at * 0.42 - gap * 0.5]))[0], t) - path) * (0.6 * smooth(bob, 0.62, 1.05))[:, None]
+        path = path + (bend(bend(guides, np.array([at * 0.42 - gap * 0.5]))[0], t) - path) * ((0.6 + 0.2 * HOLD) * smooth(bob, 0.62, 1.05))[:, None]
     return path
 
 
@@ -258,25 +259,37 @@ def make_hair(hero):
         """Wide sections, a little lighter and darker, that run through all the layers."""
         return 1 + 0.05 * np.sin(f * 23 + 2 * side) + 0.045 * np.sin(f * 51 + side) + 0.03 * np.sin(f * 97 + 3 * side)
 
+    def winding(path, way, far, much=1.0):
+        """The one long wave that all of the hair in front of a shoulder shares."""
+        out, down = outward(path), np.gradient(path, axis=0)
+        across = np.cross(down, out)
+        across /= np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-9)
+        phase, loose = 0.5 + 1.3 * way, smooth(far, 0.3, 0.9) * much
+        return out * (0.105 * WAVE * loose * np.sin(far * (10 - 1.6 * (WAVE - 1)) + phase))[:, None] + across * (0.15 * WAVE * loose * np.sin(far * (9 - 1.6 * (WAVE - 1)) + phase * 1.7))[:, None]
+
     # -- the sheet beneath: one a side
     sheet, columns, row = Strips(), 44, STEPS + 1
     for side in (-1, 1):
         mirror, pos, nrm, uv, tint, along, tris = np.array([side, 1, 1]), [], [], [], [], [], []
         for c, f in enumerate(np.linspace(-0.035, 1.06, columns)):
             edge = 1 - smooth(f, 0.0, 0.09)  # beside her face it lies close under the locks, so that no skin shows between them
-            path = clear(settle(strand(f, s * (0.905 - 0.1 * (f < PART[side][0])), side), -0.045 + 0.07 * edge), 0.13)
+            ends = 0.905 - 0.1 * (f < PART[side][0]) * (1 - 0.9 * HOLD)
+            path = settle(strand(f, s * ends, side), -0.045 + 0.07 * edge)
+            if HOLD and f < PART[side][0]:
+                path = path + winding(path, side, r * ends, HOLD)
+            path = clear(path, 0.13)
             out = outward(path)
             path[0, 0] = 0.0  # the two sides meet; what shows of her scalp there is drawn on it (heroine.js)
             path = path - out * ((1 - edge) * 0.05 * smooth(r, 0.1, 0.4) * (1 - smooth(r, 0.7, 0.9)))[:, None]
             shade = roots(path, f) * (0.86 - 0.14 * smooth(r, 0.12, 0.4))[:, None] * broad(f, side)
             # How close its hairs lie: it thins out towards its end, and beside the gap over each shoulder (heroine.js lets single hairs go).
-            close = (1 - 0.8 * smooth(s, 0.78, 1.0)) * (1 - (1 - smooth(abs(f - PART[side][0]), 0.0, 0.075)) * smooth(s * LONG / 1.375, 0.52, 0.72))
+            close = (1 - 0.8 * smooth(s, 0.78, 1.0)) * (1 - (1 - smooth(abs(f - PART[side][0]), 0.0, 0.075)) * smooth(s * LONG / 1.375, 0.52 - 0.24 * HOLD, 0.72 - 0.26 * HOLD))
             pos.append(path * mirror), nrm.append(out * mirror), tint.append(np.column_stack([shade, (1 - (1 - smooth(f, -0.05, -0.01)) * (1 - smooth(r, 0.3, 0.42))) * close])), along.append(np.gradient(path, axis=0) * mirror)
             uv.append(np.column_stack([np.full(row, c / (columns - 1)), s]))
         spread = np.linspace(-0.035, 1.06, columns)
         for c in range(columns - 1):
             for k in range(STEPS):
-                if s[k] * LONG / 1.375 > 0.72 and (spread[c] > PART[side][0]) != (spread[c + 1] > PART[side][0]):
+                if s[k] * LONG / 1.375 > 0.72 - 0.26 * HOLD and (spread[c] > PART[side][0]) != (spread[c + 1] > PART[side][0]):
                     continue  # it comes apart over the shoulder
                 a, d = c * row + k, (c + 1) * row + k
                 tris += [(a, d, a + 1), (d, d + 1, a + 1)] if side < 0 else [(a, a + 1, d), (d, a + 1, d + 1)]
@@ -312,6 +325,8 @@ def make_hair(hero):
         across = np.cross(down, out)
         across /= np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-9)
         phase, loose = 5 * f + 1.3 * side + sway + RNG.normal(0, 0.12), smooth(r, 0.3, 0.9)
+        if HOLD and f < PART[way][0]:
+            path, much = path + winding(path, way, r, HOLD), much * (1 - 0.8 * HOLD)
         off = lift * smooth(r, 0.3, 0.6) + 0.105 * WAVE * much * wave * loose * np.sin(r * (10 - 1.6 * (WAVE - 1)) + phase) + 0.035 * loose + flick * smooth(s, 0.8, 1.0)
         path = path + out * off[:, None] + across * ((0.15 * WAVE * much * np.sin(r * (9 - 1.6 * (WAVE - 1)) + phase * 1.7) + turn) * wave * loose)[:, None]
         path = clear(path, 0.15 + 1.6 * lift)

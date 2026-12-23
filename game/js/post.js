@@ -45,7 +45,7 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
         sum += lit * wide * (.4 + .6 * exp(-max(p.y - 4., 0.) * .04)) * exp(-t * .008); }
       float c = max(dot(dir, sun), 0.);
       float low = abs(uHour.z);
-      gl_FragColor = vec4(mix(mix(mix(vec3(1.04, .88, .6), vec3(1.25, .5, .2), uDusk), vec3(.2, .42, .72), uHour.y), uHour.z > 0. ? vec3(1.5, .68, .24) : vec3(1.4, .8, .58), low) * (1. + low * .8) * sum * (mix(.00018, .0005, uDusk) + mix(.0004, .001, uDusk) * c * c + mix(.0036, .0043, uDusk) * pow(c, 7.)) * power * (1. - .92 * uWeather.x) * (1. + uWeather.y * 1.2 + uWeather.z * .7), 1.); }`.replaceAll('STEPS', String(steps)),
+      gl_FragColor = vec4(mix(mix(mix(vec3(1.04, .88, .6), vec3(1.25, .5, .2), uDusk), vec3(.2, .42, .72), uHour.y), uHour.z > 0. ? vec3(1.5, .68, .24) : vec3(1.4, .8, .58), low) * (1. + low * .8) * sum * (mix(.00018, .0002, uDusk) + mix(.0004, .0006, uDusk) * c * c + mix(.0036, .0038, uDusk) * pow(c, 7.)) * power * (1. - .92 * uWeather.x) * (1. + uWeather.y * 1.2 + uWeather.z * .7), 1.); }`.replaceAll('STEPS', String(steps)),
   { uHeights: ground.heights, depth: { value: null }, shade: { value: null }, toShade: { value: new THREE.Matrix4() }, turn: { value: new THREE.Matrix3() }, eye: { value: new THREE.Vector3() }, sun: { value: SUN },
     span: { value: new THREE.Vector2() }, clip: { value: new THREE.Vector2() }, uDusk: dusk, uHour: hour, uWeather: weather, power: { value: 1 }, seed: { value: 0 } });
   // What the water will mirror in the next picture.
@@ -108,7 +108,7 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
       { float top = max(c.r, max(c.g, c.b)), over = max(top - .5, 0.); // sunlit wood, cloth and leaves keep their colour and grain instead of burning out
         c *= mix((top - over + over / (1. + over * .5)) / max(top, 1e-4), 1., lens); }
       c = film(c * mix(mix(1.86, 1.85, uDusk), mix(mix(1.58, 1.85, uDusk), 1.38, mood), lens));
-      c = mix(c, c * c * (3. - 2. * c), .4 * (1. - mood) * (1. - .75 * (1. - lens) * smoothstep(.45, .9, max(c.r, max(c.g, c.b))))); // a little more body by day; portraits keep their softness
+      c = max(c - .011 * late, 0.) / (1. - .011 * late); c = mix(c, c * c * (3. - 2. * c), (.4 + .12 * late) * (1. - mood) * (1. - .75 * (1. - lens) * smoothstep(.45, .9, max(c.r, max(c.g, c.b))))); // a little more body by day; portraits keep their softness
       float l = dot(c, vec3(.2126, .7152, .0722));
       c = mix(c, c * vec3(.93, 1.0, 1.05) + vec3(.002, .006, .011), (1. - smoothstep(.0, .5, l)) * mix(.75, .12, mood));
       c = mix(c, c * vec3(.95, .99, 1.07) + vec3(.002, .005, .012), (1. - smoothstep(.0, .45, l)) * late * .7);

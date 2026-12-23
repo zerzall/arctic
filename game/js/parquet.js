@@ -64,7 +64,7 @@ export const parquet = tex => patch(new THREE.MeshStandardMaterial({ map: tex.ti
           species = mod(n, 6.) < 1. ? mix(WALNUT * 1.7, CHERRY, pick) : OAK * (.74 + .5 * pick) * mix(vec3(1.), vec3(1.12, .95, .8), hash21(vec2(id, 9.))); }
         vec2 off = vec2(hash21(vec2(id, 1.)), hash21(vec2(id, 2.)) * 9.), u = vec2(g.x / .95, g.y / 1.7) + off;
         vec2 ux, uy; if (id > 9.5 || id < 0.) { ux = vec2(dot(dx, across) / .95, dot(dx, along) / 1.7); uy = vec2(dot(dy, across) / .95, dot(dy, along) / 1.7); } else { ux = vec2(length(dx)) * .7; uy = vec2(length(dy)) * .7; }
-        float lum = grain(u, ux, uy); c = species * mix(1., lum, .85); high_ = .82 + .18 * min(lum, 1.) - .6 * (1. - smoothstep(.0, .009, joint)); shiny = .3;
+        float lum = grain(u, ux, uy); c = species * mix(1., lum, .85); high_ = .82 + .18 * min(lum, 1.) * smoothstep(.012, .004, px) - .6 * (1. - smoothstep(.0, .009, joint)) * smoothstep(.007, .002, px); shiny = .3;
         c *= 1. - .75 * (1. - smoothstep(.0025, .0035 + px, joint)) * min(1., .007 / px + .25);
       }
       float worn = fbm2(vAt.xz * .4 + 7.), trod = smoothstep(.42, .62, worn);
@@ -73,6 +73,7 @@ export const parquet = tex => patch(new THREE.MeshStandardMaterial({ map: tex.ti
       diffuseColor.rgb = c; shiny *= .75 + .5 * (1. - trod); }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(mix(.82, .2, shiny) + .12 * (vnoise(vAt.xz * 9.) - .5), .12, 1.);')
     .replace('#include <normal_fragment_maps>', `{ float off = length(vViewPosition); if (off < 12.) normal = raised(normal, -vViewPosition, vec2(dFdx(high_), dFdy(high_)), .006 * smoothstep(12., 5., off)); }`)
+    .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directSpecular *= mix(.22, 1., uDusk); // a floor walked on for years does not glare in the sun')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.4, .48, .06) * amber * (.05 + .5 * uNight + .22 * uDusk) * (.7 + .3 * sin(uTime * .8 + vAt.x * 1.3 + vAt.z * .9));');
   wetted(shader);
 });

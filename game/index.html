@@ -67,6 +67,19 @@ body:not(.playing) :is(#tools, #count, #jump, #talk) { visibility: hidden; }
   h1 { font-size: clamp(58px, 19vw, 96px); }
 }
 @media (max-width: 440px) { #count { top: calc(62px + env(safe-area-inset-top)); left: auto; right: calc(18px + env(safe-area-inset-right)); line-height: 24px; } } /* under the buttons */
+@media (max-aspect-ratio: 4/5) and (pointer: coarse) { /* what people say stands above her, not across her */
+  #talk { bottom: auto; top: calc(98px + env(safe-area-inset-top)); }
+  #toast { top: 36%; }
+}
+@media (max-height: 480px) { /* a phone held sideways */
+  #title { gap: 9px; padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 50px; }
+  #title p { font-size: 16.5px; line-height: 1.36; max-width: 27em; }
+  #keys { font-size: 14.5px !important; }
+  #begin { min-height: 46px; font-size: 18px; margin-top: 4px; }
+  #talk { bottom: calc(12px + env(safe-area-inset-bottom)); max-width: min(30em, 54vw); padding: 8px 18px 10px; font-size: 17px; line-height: 1.3; }
+  #talk b { font-size: 17px; }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 <script type="importmap">
@@ -81,7 +94,7 @@ body:not(.playing) :is(#tools, #count, #jump, #talk) { visibility: hidden; }
 
 <main id="title">
   <h1>Starbough</h1>
-  <p>Tamsin Vale has landed in Highbough, a town that never touches the ground. Follow the signposts over its bridges, stop for coffee by the town hall, hear the band play inside the mountain, or take the ramp down to the valley. There are twenty-four places to find, and some are well hidden.</p>
+  <p>Tamsin Vale has landed in Highbough, a town that never touches the ground. Follow the signposts, or take the ramp down to the valley. Thirty-one places wait to be found, and some are well hidden.</p>
   <p id="keys"><span class="board">W A S D to walk, Shift to run, Space to jump, drag to look around, F to see her face.</span><span class="fingers">Left thumb walks, and runs when pushed all the way. Right thumb looks around.</span></p>
   <div id="load" role="status"><span id="status">Crossing the haze</span><div><i id="bar"></i></div></div>
   <button id="begin">Begin</button>

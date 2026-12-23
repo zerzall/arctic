@@ -217,9 +217,9 @@ def build(assets, out):
     hair.RNG = np.random.default_rng(29)
     more = 5
     hair.LONG, hair.WAVE, hair.CROWN, hair.MANY, hair.STEPS = 1.375 * (1 + more / 10), 2.1, 0.05, 0.8, 84
-    hair.CLOTH, hair.BROW = 0.13, 0.56
+    hair.CLOTH, hair.BROW, hair.HOLD = 0.13, 0.56, 0.85
     hair.GUIDES = hair.TUCKED = hair.lengthen(hair.GUIDES, more)
-    hair.PART = {1: (0.2, 0.08), -1: (0.3, 0.09)}
+    hair.PART = {1: (0.28, 0.16), -1: (0.3, 0.15)}
     hair.make_hair(hero)
 
     out.parent.mkdir(parents=True, exist_ok=True)
