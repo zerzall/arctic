@@ -155,9 +155,9 @@ export function addTerrain(scene, tex) {
         diffuseColor.rgb = col;
         if (uNight > 0. && vLand.y > -.4) { // by night the moss holds a light of its own, in threads and pools, and flares up under her feet
           float away = length(vLand - cameraPosition), green = (1. - wCliff) * (1. - wTrail * .75) * (1. - wShore * .6), t1 = 1. - abs(2. * vnoise(at * .55 + 3.) - 1.), t2 = 1. - abs(2. * vnoise(at * 1.3 + 20.) - 1.);
-          float pools = smoothstep(.5, .72, fbm2(at * .075 + 90.)), web = pow(t1, 14.) * .8 + pow(t2, 12.) * .5, beat = .7 + .3 * sin(uTime * .5 + at.x * .13 + at.y * .09);
+          float pools = smoothstep(.5, .75, vnoise(at * .075 + 90.) * .7 + vnoise(at * .21 + 9.) * .3), web = pow(t1, 14.) * .8 + pow(t2, 12.) * .5, beat = .7 + .3 * sin(uTime * .5 + at.x * .13 + at.y * .09);
           float dots = smoothstep(.7, .86, vnoise(at * 9.)) * smoothstep(30., 8., away);
-          vec3 hue = mix(vec3(.02,.55,.5), vec3(.16,.3,.85), smoothstep(.35, .65, fbm2(at * .03 + 40.)));
+          vec3 hue = mix(vec3(.02,.55,.5), vec3(.16,.3,.85), smoothstep(.35, .62, broad));
           alight = hue * ((web * (.25 + pools) + dots * pools * .8) * beat * .34 + pools * moss.g * .10) * green;
           float trod = away < 16. ? trodden(vLand) : 0.;
           alight += mix(vec3(.05,1.,.72), vec3(.35,.8,1.), smoothstep(.0, 1., trod)) * trod * (.08 + 2.6 * pow(max(dot(col, vec3(.4,.5,.3)) * 2.2, fine * .45), 1.4)) * (1. - wCliff) * .75;

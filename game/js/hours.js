@@ -76,29 +76,37 @@ export function createDay(at = 0.475) {
   return day;
 }
 
-/** Three.js keeps one light picture for the whole world; this one is always a blend of those taken at each hour. */
+/** Three.js keeps one light picture for the whole world, a cube with ever softer copies of itself; this one is always a blend of those taken at each hour. */
 export function blendAir(renderer, pictures) {
-  const { width, height } = pictures[0].image;
-  const target = new THREE.WebGLRenderTarget(width, height, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, type: THREE.HalfFloatType, format: THREE.RGBAFormat, colorSpace: THREE.LinearSRGBColorSpace, depthBuffer: false });
-  target.texture.mapping = THREE.CubeUVReflectionMapping;
-  target.texture.name = 'PMREM.cubeUv';
-  const share = pictures.map(() => 0), scene = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const size = pictures[0].width, soft = pictures[0].texture.mipmaps.length;
+  const target = new THREE.WebGLCubeRenderTarget(size, { minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, depthBuffer: false });
+  for (let i = 0; i < soft; i++) target.texture.mipmaps.push({ width: size >> i, height: size >> i });
+  target.texture.name = 'PMREM';
+  target.texture.isPMREMTexture = true;
+  const share = pictures.map(() => 0), lod = { value: 0 }, side = { value: 0 }, scene = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    depthTest: false, depthWrite: false, toneMapped: false, uniforms: { t: { value: pictures }, w: { value: share } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: `varying vec2 vUv; uniform sampler2D t[${pictures.length}]; uniform float w[${pictures.length}]; void main(){ vec4 c = vec4(0.); ${pictures.map((_, i) => `if (w[${i}] > 0.) c += texture2D(t[${i}], vUv) * w[${i}];`).join(' ')} gl_FragColor = c; }`,
+    depthTest: false, depthWrite: false, toneMapped: false, uniforms: { w: { value: share }, lod, side, ...Object.fromEntries(pictures.map((p, i) => [`t${i}`, { value: p.texture }])) },
+    vertexShader: `uniform int side; varying vec3 vWay; void main(){ float s = position.x, t = position.y;
+      vWay = side == 0 ? vec3(1., -t, -s) : side == 1 ? vec3(-1., -t, s) : side == 2 ? vec3(s, 1., t) : side == 3 ? vec3(s, -1., -t) : side == 4 ? vec3(s, -t, 1.) : vec3(-s, -t, -1.);
+      gl_Position = vec4(position.xy, 0., 1.); }`,
+    fragmentShader: `varying vec3 vWay; uniform float lod; uniform samplerCube ${pictures.map((_, i) => `t${i}`).join(', ')}; uniform float w[${pictures.length}]; void main(){ vec4 c = vec4(0.); ${pictures.map((_, i) => `if (w[${i}] > 0.) c += textureLod(t${i}, vWay, lod) * w[${i}];`).join(' ')} gl_FragColor = c; }`,
   }));
   plate.frustumCulled = false;
   scene.add(plate);
+  let drawn = null;
   return {
     texture: target.texture,
     draw(shares) {
+      if (drawn && shares.every((v, i) => Math.abs(v - drawn[i]) < 0.008)) return;
+      drawn = shares;
       shares.forEach((v, i) => { share[i] = v; });
-      const was = renderer.getRenderTarget(), auto = renderer.autoClear;
-      renderer.setRenderTarget(target);
-      renderer.render(scene, eye);
-      renderer.setRenderTarget(was);
-      renderer.autoClear = auto;
+      const was = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
+      for (lod.value = 0; lod.value < soft; lod.value++) {
+        target.viewport.set(0, 0, size >> lod.value, size >> lod.value);
+        for (side.value = 0; side.value < 6; side.value++) { renderer.setRenderTarget(target, side.value, lod.value); renderer.render(scene, eye); }
+      }
+      target.viewport.set(0, 0, size, size);
+      renderer.setRenderTarget(was, face, level);
     },
   };
 }

@@ -120,11 +120,11 @@ export function addSky(scene, renderer, clock) {
   light.frustumCulled = false;
   room.add(light);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const was = clock.at, pictures = [0.15, 0.5, 0.75, 0.385, 0.925].map(t => { clock.set(t); return pmrem.fromScene(room, 0.02).texture; }), live = blendAir(renderer, pictures);
+  const was = clock.at, pictures = [0.15, 0.5, 0.75, 0.385, 0.925].map(t => { clock.set(t); return pmrem.fromScene(room, 0.02); }), live = blendAir(renderer, pictures);
   clock.set(was);
   byHour(() => live.draw(sharesOf(hour.value)));
   scene.environment = live.texture;
   scene.environmentIntensity = 0.95;
   pmrem.dispose();
-  return { day: pictures[0], now: live.texture };
+  return { day: pictures[0].texture, now: live.texture };
 }

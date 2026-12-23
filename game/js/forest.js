@@ -357,7 +357,7 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
           if (uNight > 0.) { // sap of light climbs the old trunks in fine veins
             float reach = smoothstep(62., 6., vLow) * smoothstep(.36, .62, blot + .12), v1 = 1. - abs(2. * vnoise(vec2(vMapUv.x * 1.7 + vnoise(vMapUv * .5) * 1.6, vMapUv.y * .34)) - 1.), v2 = 1. - abs(2. * vnoise(vec2(vMapUv.x * 4.1 + 7., vMapUv.y * .8)) - 1.);
             float climbs = pow(.5 + .5 * sin(vLow * .42 - uTime * .55 + blot * 9.), 3.);
-            alight = mix(vec3(.02,.62,.55), vec3(.12,.36,.95), smoothstep(.4, .65, blot)) * ((pow(v1, 26.) * .9 + pow(v2, 22.) * .35) * (.22 + climbs) + moss * smoothstep(.5, .8, fbm2(vec2(vAt.x + vAt.z * .7, vAt.y) * 1.9)) * .07) * reach * uNight; }`)
+            alight = mix(vec3(.02,.62,.55), vec3(.12,.36,.95), smoothstep(.4, .65, blot)) * ((pow(v1, 26.) * .9 + pow(v2, 22.) * .35) * (.22 + climbs) ) * reach * uNight; }`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += alight * .8;')
         .replace('#include <normal_fragment_maps>', `${closeNormals('barkUv', 4.7, 0.8)}
           { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);

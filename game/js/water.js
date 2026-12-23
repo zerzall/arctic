@@ -142,7 +142,7 @@ export function addWater(scene, steps = 26) {
           float dream = smoothstep(.5, .78, vnoise(vAt * .16 + uTime * .02) * .6 + vnoise(vAt * .43 - uTime * .03) * .4);
           vec2 cell = floor(vAt * 5.), spot = fract(vAt * 5.) - .5; float pick = hash21(cell), motes = step(.86, pick) * smoothstep(.2, .02, length(spot + .25 * vec2(sin(uTime * .7 + pick * 60.), cos(uTime * .6 + pick * 90.)))) * (.5 + .5 * sin(uTime * (.8 + pick) + pick * 400.)) * smoothstep(22., 6., away);
           float veil = threads * threads, step1 = away < 16. ? trodden(vec3(vAt.x, -.1, vAt.y)) : 0.;
-          alight = mix(vec3(.02,.42,.6), vec3(.06,.95,.72), clamp(stir + step1, 0., 1.)) * (stir * (.2 + 1.15 * veil) * .95 + step1 * 1.6 + dream * (.1 + .5 * veil * veil) + motes * (.35 + dream * 1.6 + stir * 2.) + edge * lace * .3 + churn * smoothstep(.45, .8, s.z * .5 + threads * .5) * .55) * uHour.y * smoothstep(-.03, .12, depth); }
+          alight = mix(vec3(.02,.42,.6), vec3(.06,.95,.72), clamp(stir + step1, 0., 1.)) * (min(stir, 1.) * (.12 + 1.15 * veil) * .72 + step1 * 1.6 + dream * (.1 + .5 * veil * veil) + motes * (.35 + dream * 1.6 + stir * 2.) + edge * lace * .3 + churn * smoothstep(.45, .8, s.z * .5 + threads * .5) * .55) * uHour.y * smoothstep(-.03, .12, depth); }
         diffuseColor.rgb = mix(vec3(.06,.12,.085), vec3(.008,.045,.043), deepness);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62,.7,.68), foam);
         diffuseColor.a = max(smoothstep(-.05, .06, depth) * mix(.3, .93, deepness), foam * .85);`)
@@ -163,7 +163,7 @@ export function addWater(scene, steps = 26) {
         float gold = abs(uHour.z);
         if (gold > 0.) { // the low sun lays its road over the ripples
           vec3 bent = normalize(back + vec3(ripple.x, 0., ripple.z) * .5); float toSun = max(dot(normalize(bent.xz + 1e-5), normalize(uSunAt.xz)), 0.), flatly = smoothstep(.75, .05, back.y);
-          outgoingLight += mix(vec3(1.,.42,.1), vec3(1.,.5,.36), step(uHour.z, 0.)) * gold * (1. - foam) * flatly * (.025 + pow(toSun, 5.) * .1 + pow(toSun, 30.) * smoothstep(.6, .8, vnoise(vAt * 9. + uTime * .5) * .5 + vnoise(vAt * 17. - uTime * .7) * .5) * mix(.25, 1.5, smoothstep(5., 30., away))); }
+          outgoingLight += mix(vec3(1.,.42,.1), vec3(1.,.5,.36), step(uHour.z, 0.)) * gold * (1. - foam) * flatly * (.025 + pow(toSun, 5.) * .1 + pow(toSun, 30.) * smoothstep(.6, .8, vnoise(vAt * 9. + uTime * .5) * .5 + vnoise(vAt * 17. - uTime * .7) * .5) * mix(.05, .8, smoothstep(8., 45., away))); }
         outgoingLight += alight;
         diffuseColor.a = max(diffuseColor.a, shine * smoothstep(-.03, .1, depth));
         #include <opaque_fragment>`);

@@ -164,7 +164,7 @@ async function start() {
   const HOURS = [ // by day, when the sun has just gone, at night by the light of the ringed giant, as the sun sets, and as it rises
     { sun: sun.color.clone(), sunPower: sun.intensity, fill: fill.color.clone(), ground: fill.groundColor.clone(), fillPower: fill.intensity, lamps: 0 },
     { sun: new THREE.Color(1, 0.52, 0.23), sunPower: 3, fill: new THREE.Color(0x86a6d0), ground: new THREE.Color(0x4a3f38), fillPower: 0.95, lamps: 38 },
-    { sun: new THREE.Color(0.42, 0.64, 1), sunPower: 3, fill: new THREE.Color(0x7aa6dd), ground: new THREE.Color(0x2c6062), fillPower: 1.5, lamps: 36 },
+    { sun: new THREE.Color(0.42, 0.64, 1), sunPower: 3, fill: new THREE.Color(0x7aa6dd), ground: new THREE.Color(0x2c6062), fillPower: 0.9, lamps: 36 },
     { sun: new THREE.Color(1, 0.56, 0.22), sunPower: 6, fill: new THREE.Color(0xb7a6c8), ground: new THREE.Color(0x6a4a2c), fillPower: 1, lamps: 14 },
     { sun: new THREE.Color(1, 0.66, 0.46), sunPower: 5.2, fill: new THREE.Color(0xa9b6d6), ground: new THREE.Color(0x574a44), fillPower: 1, lamps: 16 }];
   const now = { sun: new THREE.Color(), fill: new THREE.Color(), ground: new THREE.Color(), sunPower: 0, fillPower: 0, lamps: 0 }; // the blend of them that holds at this moment

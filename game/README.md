@@ -9,7 +9,9 @@ valley, winding paths lead through hollow trees, a fallen giant, a wood of glowi
 field of paper lanterns. High in the town, a hole in a trunk draws you in and lifts you through the tree,
 past a hidden room, to a nest above the clouds. A long bridge leads to
 Emberdeep, a town inside the mountain, with a market, coffee and a cantina where a band plays. Signposts show the way. There are
-twenty-four places to find. It is evening when you arrive; the sun and moon button turns it to day and back.
+twenty-four places to find. It is evening when you arrive. Time flows by itself, one full
+round of dawn, day, sunset, evening and night in 24 minutes; the sun and moon button lets it run on to the next part.
+After dark the wood wakes: flowers open, moss and water glow where they are touched, and glowing creatures rise from the rivers.
 
 It is an original world with its own name, characters, places, look and music. It is
 separate from the PDF editor in the rest of this repository and shares no code with it.
@@ -42,6 +44,7 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
   `ancients.js` and `library.js` build what is inside, with the shapes and baked lamplight in `nook.js`.
 - `people.js`: the townspeople, their clothes, routes, poses and lines. `birds.js`: the flocks.
 - `heroine.js`: her body, arms, jump, idle, blink and hair, worked out from how she moves. The townspeople move by the same code.
+- `hours.js`: the clock, where the sun, the ringed giant and the stars stand, and the light of each hour. `wake.js`: what comes out only at night.
 - `motion.js`: the legs: real recorded strides, blended by speed, with each foot planted on the ground until it lifts.
   `gait.js` holds the strides (made by `tools/build_gait.py`).
 - `moor.js`: the piers and where feet stand in a boat. `boats.js`: the leafboats, how they are grown, float, and carry her. `animals.js`: the lanterntails,
