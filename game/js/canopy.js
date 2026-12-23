@@ -79,3 +79,24 @@ export function leafRoof(yard, wide, [z0, y0], [z1, y1], hue) {
   wound(yard, on(-wide / 2 - 0.08, 0.86, -0.02), on(wide / 2 + 0.08, 0.86, -0.02), 0.03, 3);
   timber.pole([on(-wide * 0.46, 0.45), on(wide * 0.46, 0.45)], 0.035, 6, VINE);
 }
+
+/** One bracket of fungus, as wide as a cart: half a disc growing towards +z, banded like agate above, pale gills that glow below. */
+function bracket(yard, at, rx, rz, { drop = 0.3, thick = 0.16, hue, wave = 0, gleam = 0.2, square = 0.72 }) {
+  const { stone, glow } = yard, coarse = yard.fine < 1, A = 1.62, across = coarse ? 30 : 48, down = coarse ? 12 : 18, bark = [0.17, 0.085, 0.045], cream = [0.78, 0.62, 0.42];
+  const spread = a => 1 + 0.045 * Math.sin(a * 4.3 + wave) + 0.025 * Math.sin(a * 9.7 + wave * 2.3);
+  const skin = (a, v, low) => { const r = v * spread(a) - (low && v > 0.97 ? 0.004 : 0), rows = 0.028 * Math.sin(v * 31 + 0.7 * Math.sin(a * 5 + wave)) * v; const c = Math.max(0, Math.cos(a)), w = Math.sin(a); return vec(at.x + Math.sign(w) * Math.abs(w) ** square * rx * r, at.y - drop * v ** 2.3 - 0.05 * Math.sin(a * 6.1 + wave) * v ** 4 + (low ? -thick * (1 - v ** 3.2) * (0.5 + 0.5 * v) : rows), at.z + (a > -1.571 && a < 1.571 ? c ** square : Math.cos(a)) * rz * r); };
+  stone.sheet((u, v) => skin((u * 2 - 1) * A, v), across, down, hue, { uv: [rx * 1.4, rz], tile: 1, trim: (u, v) => {
+    const a = (u * 2 - 1) * A, b = v + 0.02 * Math.sin(a * 5 + wave), band = 0.5 + 0.5 * Math.sin(b * 31), t = Math.max(0, Math.min(1, (b - 0.1) / 0.75)), rim = Math.max(0, Math.min(1, (b - 0.9) / 0.07));
+    return bark.map((c, i) => mix(mix(c, hue[i] * 0.8, t) * mix(0.55, 1.25, band), cream[i], rim)); } });
+  glow.sheet((u, v) => skin((1 - u * 2) * A, v, true), across, coarse ? 5 : 7, cream, { uv: [0.4 + 0.75 * rx, 1], tile: 1, trim: (u, v) => cream.map((c, i) => mix(mix(0.5, hue[i], 0.55), c, v ** 2) * gleam * mix(0.5, 1, v)) });
+}
+
+/** The roof of a shop underground: shelves of fungus trained over a beam, one great one and smaller ones above it. */
+export function fungusRoof(yard, wide, [z0, y0], [z1, y1], hue) {
+  const { timber } = yard, deep = z1 - z0, p = timber.world(vec(0, 0, 0)), q = p.x * 1.7 + p.z * 0.9; // its shape comes from where it stands
+  bracket(yard, vec(0, y0, z0), wide / 2 + 0.1, deep, { drop: y0 - y1, hue, wave: q, square: 0.56 });
+  bracket(yard, vec(-wide * 0.2, y0 + 0.2, z0 + 0.02), wide * 0.31, deep * 0.56, { drop: 0.16, thick: 0.12, hue: hue.map(c => c * 0.9), wave: q + 2 });
+  bracket(yard, vec(wide * 0.23, y0 + 0.34, z0 + 0.03), wide * 0.23, deep * 0.4, { drop: 0.12, thick: 0.1, hue: hue.map(c => c * 0.8), wave: q + 4 });
+  timber.pole([vec(-wide / 2 - 0.12, y0 - 0.02, z0), vec(wide / 2 + 0.12, y0 - 0.02, z0)], 0.075, 8, [0.6, 0.45, 0.33]);
+  for (const s of [-1, 1]) timber.pole([vec(s * wide * 0.44, y0 - 0.9, z0), vec(s * wide * 0.4, y0 - 0.32, z0 + deep * 0.28), vec(s * wide * 0.36, y0 - 0.24, z0 + deep * 0.62)], [0.05, 0.045, 0.03], 6, [0.6, 0.45, 0.33]);
+}

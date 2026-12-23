@@ -12,6 +12,7 @@ import { layRound, layRug } from './rugs.js';
 import { addPool } from './light.js';
 import { CYAN, GOLD, Nook, VIOLET, nookMaterials, ownMaterial, springWater, SOLID_GLSL, SPECK_GLSL } from './nook.js';
 import { crystals, mushroom } from './ancients.js';
+import { fungusRoof } from './canopy.js';
 import { guests } from './rooms.js';
 import { cafe, cafeTable, posts, turn } from './cafes.js';
 import { GLAZED, POWDER, ware } from './ware.js';
@@ -461,7 +462,7 @@ export function addMountain(scene, tex, forest, quality) {
     { const p = world(vec(0, 0, 0.25)); addBox(p.x, p.z, w + 0.08, 0.36, -a, F - 1, F + 1.3); }
     for (const x of [-1, -0.33, 0.33, 1]) { const p = world(vec(x, 0, 0.3)); feet.push([p.x, F, p.z, 0.95]); }
     for (const s of [-1, 1]) { timber.pole([vec(s * (w + 0.12), 0, 0.72), vec(s * (w + 0.12), 2.32, 0.72)], 0.05, 7, POST); timber.pole([vec(s * (w + 0.12), 0, -1.35), vec(s * (w + 0.12), 2.75, -1.35)], 0.05, 7, POST); solid(s * (w + 0.12), 0.72, 0.09); }
-    cloth.sheet((u, v) => vec((u - 0.5) * 2 * (w + 0.22), 2.78 - v * 0.55 - 0.07 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) - (v > 0.93 ? 0.07 * (1 + Math.cos(u * TAU * 7)) : 0), mix(-1.4, 1.02, Math.min(1, v * 1.07))), 55, 8, stripe, { pattern: u => (Math.floor(u * 11) % 2 ? CREAM : null) });
+    fungusRoof(hall, 2 * w + 0.5, [-1.42, 2.72], [1.06, 2.3], stripe);
     shopSign(hall, vec(0, 2.0, 0.86), vec(1, 0, 0), name, { high: 0.165, hang: 0.12 });
     hang(vec(-w + 0.3, 2.35, 0.35), 0.13, 0.1, 1.1, GOLD, 0.35); hang(vec(w - 0.3, 2.35, 0.35), 0.13, 0.1, 1.1, GOLD, 0.35);
     for (const h of [0.6, 1.1, 1.6]) timber.plank(vec(-w, h, -1.28), vec(w, h, -1.28), vec(w, h, -1.62), vec(-w, h, -1.62), 0.04, OAK);

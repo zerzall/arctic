@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { vec } from './kit.js';
 import { addSolid } from './world.js';
 import { addBox } from './hollows.js';
-import { HUES, leafRoof, parasol, wound } from './canopy.js';
+import { HUES, fungusRoof, leafRoof, parasol, wound } from './canopy.js';
 import { shopSign, write } from './signs.js';
 import { GLAZED, POWDER, RIBBED, ware } from './ware.js';
 
@@ -103,10 +103,7 @@ export function cafe(yard, { name, stripe = [0.62, 0.2, 0.09], wide = 2.9, angle
     const posts = [[-w - 0.22, 0.95, 2.35], [w + 0.22, 0.95, 2.35], [-w - 0.14, back - 0.1, 2.85], [w + 0.14, back - 0.1, 2.85]];
     for (const [x, z, h] of posts) { if (yard.leafage) wound(yard, vec(x, 0, z), vec(x, h, z), 0.05, 1.4); else timber.pole([vec(x, 0, z), vec(x, h, z)], [0.065, 0.05], 8, tone(POST)); const c = world(vec(x, 0, z)); addSolid(c.x, c.z, 0.12, c.y - 0.5, c.y + 2.2); }
     if (yard.leafage) leafRoof(yard, wide + 0.75, [back - 0.32, 2.92], [1.3, 2.36], leaf);
-    else {
-      for (const [i, j] of [[0, 1], [2, 3], [0, 2], [1, 3]]) timber.pole([posts[i], posts[j]].map(([x, z, h]) => vec(x, h - 0.05, z)), 0.045, 6, POST);
-      cloth.sheet((u, v) => vec((u - 0.5) * (wide + 0.75), 2.92 - v * 0.62 - 0.1 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) - (v > 0.94 ? 0.075 * (1 + Math.cos(u * TAU * 9)) + 0.05 : 0), mix2(back - 0.3, 1.32, Math.min(1, v * 1.06))), 70, 9, stripe, { pattern: u => (Math.floor(u * 14) % 2 ? CREAM : null) });
-    }
+    else fungusRoof(yard, wide + 0.4, [back - 0.32, 2.86], [1.34, 2.3], stripe); // under the mountain
   }
   const signAt = vec(0, 2.02, 1.0);
   shopSign(yard, signAt, vec(1, 0, 0), name, { high: 0.19, hang: 0.14 });
