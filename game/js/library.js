@@ -143,7 +143,8 @@ export function addLibrary(scene, tex, forest, quality) {
   }
 
   nook.place(M);
-  // -- floors
+  // -- floors, with darkness between the boards
+  const under = [0.09, 0.055, 0.035]; timber.lathe([[12.5, -0.022], [0.01, -0.022]], 48, under); timber.lathe([[15.1, -0.02], [12.3, -0.02]], 64, under, { from: Q.from + Q.sweep + Q.end + 0.01, sweep: TAU - Q.sweep - Q.end - 0.02 });
   const slab = (a0, a1, r0, r1, y, c, under) => { // a board that lies across the ring
     const p = (a, r, h) => at(a, r, y + h);
     timber.quad(p(a0, r0, 0), p(a0, r1, 0), p(a1, r1, 0), p(a1, r0, 0), [0, rnd(), r1 - r0, 0], c); // laid flat
@@ -159,7 +160,7 @@ export function addLibrary(scene, tex, forest, quality) {
   // A compass of coloured woods and brass in the middle.
   for (let k = 0; k < 16; k++) { const a = k / 16 * TAU, r = k % 4 === 0 ? 2.2 : k % 2 === 0 ? 1.6 : 1.15, w = 0.2, y = 0.012 + (k % 4 === 0 ? 0.004 : k % 2 === 0 ? 0.002 : 0); for (const s of [1, -1]) { const p = [at(0, 0, y), at(a + s * w, r * 0.32, y), at(a, r, y)]; timber.quad(p[0], s > 0 ? p[1] : p[2], s > 0 ? p[2] : p[1], s > 0 ? p[2] : p[1], [0, 0, 0.5, 1], s > 0 ? PALE : [0.5, 0.2, 0.1]); } }
   timber.lathe([[2.32, 0.007], [0.01, 0.007]], 40, [0.75, 0.5, 0.32], { tile: 0.8 });
-  for (const r of [2.3, 1.2]) brass.lathe([[r, 0.02], [r - 0.06, 0.021]], 48, [0.75, 0.5, 0.2]);
+  for (const [r, w] of [[2.3, 0.022], [2.235, 0.01], [1.2, 0.016]]) brass.lathe([[r, 0.02], [r - w, 0.021]], 96, [0.5, 0.32, 0.13]);
 
   // -- pillars, from the floor through both galleries, and ribs that carry the dome
   const ends = L.rows.map(z => Math.sqrt(10.5 ** 2 - z * z)), posts = [];
@@ -234,7 +235,7 @@ export function addLibrary(scene, tex, forest, quality) {
   };
   const pile = (x, y, z, n) => { let h = y; for (let i = 0; i < n; i++) h += book(vec(x + (rnd() - 0.5) * 0.04, h, z + (rnd() - 0.5) * 0.04), rnd() * TAU, false, 0.9 + rnd() * 0.3); };
   const candle = (x, y, z, power = 0.5) => { stone.at.multiply(new THREE.Matrix4().makeTranslation(x, y, z)); glow.at.multiply(new THREE.Matrix4().makeTranslation(x, y, z)); brass.at.multiply(new THREE.Matrix4().makeTranslation(x, y, z));
-    brass.lathe([[0.1, 0], [0.09, 0.02], [0.02, 0.04], [0.018, 0.2], [0.05, 0.22]], 12, [0.75, 0.5, 0.2]); glow.lathe([[0.02, 0.22], [0.09, 0.27], [0.115, 0.35], [0.09, 0.43], [0.03, 0.47]], 12, [1, 0.66, 0.34]);
+    brass.lathe([[0.1, 0], [0.102, 0.008], [0.088, 0.02], [0.04, 0.032], [0.02, 0.05], [0.016, 0.1], [0.027, 0.12], [0.016, 0.14], [0.018, 0.2], [0.05, 0.222], [0.06, 0.236]], 16, [0.75, 0.5, 0.2]); glow.lathe(Array.from({ length: 9 }, (_, i) => { const b = (i / 8 - 0.5) * 2.7; return [0.115 * Math.cos(b) + 0.004, 0.345 + 0.126 * Math.sin(b)]; }), 20, [1, 0.66, 0.34]);
     for (const k of [stone, glow, brass]) k.at.copy(M); return nook.shine(vec(x, y + 0.36, z), power); };
   for (const sx of [1, -1]) {
     const x = sx * 6.6, half = 2.1;
@@ -244,11 +245,8 @@ export function addLibrary(scene, tex, forest, quality) {
     box(x, 0, half, 0.62, 0, -0.5, 1.2);
     for (const c of [-1.05, 1.05]) lamps.push(candle(x + c, 0.78, 0, 0.75));
     for (const [cx, cz] of [[-1.45, 1], [0, 1], [1.45, 1], [-1.45, -1], [0, -1], [1.45, -1]]) {
-      const X = x + cx, Z = cz * 1.02, back = Z + cz * 0.2;
-      timber.plank(vec(X - 0.21, 0.46, Z - 0.2), vec(X - 0.21, 0.46, Z + 0.2), vec(X + 0.21, 0.46, Z + 0.2), vec(X + 0.21, 0.46, Z - 0.2), 0.045, OAK);
-      for (const a of [-0.17, 0.17]) { timber.pole([vec(X + a, 0, back), vec(X + a, 0.46, back), vec(X + a * 0.95, 1.02, back + cz * 0.09)], 0.022, 5, DARK); timber.pole([vec(X + a, 0, Z - cz * 0.17), vec(X + a, 0.44, Z - cz * 0.17)], 0.022, 5, DARK); }
-      for (const h of [0.68, 0.82, 0.96]) timber.beam(vec(X - 0.18, h, back + cz * 0.05), vec(X + 0.18, h, back + cz * 0.05), 0.02, 0.07, OAK);
-      cloth.sheet((u, v) => vec(X + (u - 0.5) * 0.38, 0.475 + 0.035 * Math.sin(u * PI) * Math.sin(v * PI), Z + (v - 0.5) * 0.36), 4, 4, [RUST, TEAL, OCHRE][Math.abs(Math.round(cx * 2 + cz)) % 3]);
+      const X = x + cx, Z = cz * 1.02;
+      readingChair(cloth, timber, X, Z, cz, [RUST, TEAL, OCHRE][Math.abs(Math.round(cx * 2 + cz)) % 3]);
       if (cx || sx < 0) solid(vec(X, 0, Z + cz * 0.1), 0.24, -0.5, 1.2);
       const kind = rnd(); if (kind < 0.55) book(vec(X, 0.785, cz * 0.36), cz > 0 ? 0 : PI, true); else pile(X, 0.785, cz * 0.34, 2 + Math.floor(rnd() * 4));
     }
@@ -258,7 +256,7 @@ export function addLibrary(scene, tex, forest, quality) {
   for (const k of [0, 1]) layRug(rug, 'runner', (u, v) => vec((u - 0.5) * 1.9, 0.018 + 0.003 * Math.sin((k + v) * 30), mix(-2.5, -14.8, (k + v) / 2)), 6, 14);
   // The keeper's lectern, a globe of Oru, ladders against the shelves, books left lying about.
   { const c = at(0.62, 3.25), a = 0.62; timber.pole([0, 0.1, 0.6, 1.02].map(h => c.clone().setY(h)), [0.26, 0.12, 0.08, 0.1], 10, OAK); const s = vec(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(0.34), o = vec(Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.24), p = (i, j) => c.clone().addScaledVector(s, i).addScaledVector(o, j).setY(1.08 - j * 0.09); timber.plank(p(-1, -1), p(-1, 1), p(1, 1), p(1, -1), 0.05, PALE); book(c.clone().setY(1.09), a + PI, true, 1.15); solid(c, 0.34, -0.5, 1.4); }
-  { const c = vec(-3.1, 0, -2.5); brass.at.multiply(new THREE.Matrix4().makeTranslation(c.x, 1.02, c.z)); stone.at.copy(brass.at); stone.lathe(Array.from({ length: 13 }, (_, i) => { const b = (i / 12 - 0.5) * PI; return [Math.max(0.004, Math.cos(b) * 0.46), Math.sin(b) * 0.46]; }), 28, [0.5, 0.24, 0.14], { shade: (h, q) => 0.7 + 0.75 * noise(h * 11, Math.sin(q) * 0.7) }); brass.lathe([[0.62, -0.012], [0.98, -0.012], [0.98, 0.012], [0.62, 0.012]], 48, [0.8, 0.55, 0.22]); brass.pole(Array.from({ length: 24 }, (_, i) => vec(Math.cos(i / 24 * TAU) * 0.52, Math.sin(i / 24 * TAU) * 0.52, 0)), 0.02, 6, [0.7, 0.46, 0.18], { closed: true }); stone.at.copy(M); brass.at.copy(M); for (let k = 0; k < 3; k++) { const a = k / 3 * TAU; timber.pole([c.clone().add(vec(Math.cos(a) * 0.45, 0, Math.sin(a) * 0.45)), c.clone().add(vec(Math.cos(a) * 0.1, 0.45, Math.sin(a) * 0.1))], 0.035, 6, OAK); } solid(c, 0.6, -0.5, 1.6); }
+  { const c = vec(-3.1, 0, -2.5); brass.at.multiply(new THREE.Matrix4().makeTranslation(c.x, 1.02, c.z)); stone.at.copy(brass.at); stone.lathe(Array.from({ length: 13 }, (_, i) => { const b = (i / 12 - 0.5) * PI; return [Math.max(0.004, Math.cos(b) * 0.46), Math.sin(b) * 0.46]; }), 28, [0.5, 0.24, 0.14], { shade: (h, q) => 0.7 + 0.75 * noise(h * 11, Math.sin(q) * 0.7) }); for (const [r0, r1, h, hue] of [[0.62, 0.72, 0.008, [0.6, 0.36, 0.16]], [0.728, 0.86, 0.013, [0.82, 0.56, 0.23]], [0.868, 0.9, 0.006, [0.5, 0.3, 0.14]], [0.908, 0.98, 0.011, [0.72, 0.48, 0.2]]]) brass.lathe([[r0, -h], [r1, -h], [r1, h], [r0, h], [r0, -h]], 64, hue); brass.pole(Array.from({ length: 24 }, (_, i) => vec(Math.cos(i / 24 * TAU) * 0.52, Math.sin(i / 24 * TAU) * 0.52, 0)), 0.02, 6, [0.7, 0.46, 0.18], { closed: true }); stone.at.copy(M); brass.at.copy(M); for (let k = 0; k < 3; k++) { const a = k / 3 * TAU; timber.pole([c.clone().add(vec(Math.cos(a) * 0.45, 0, Math.sin(a) * 0.45)), c.clone().add(vec(Math.cos(a) * 0.1, 0.45, Math.sin(a) * 0.1))], 0.035, 6, OAK); } solid(c, 0.6, -0.5, 1.6); }
   for (const [a, y, h] of [[0.45, 0, 3.5], [-2.45, 0, 3.5], [-0.35, 4.6, 3.4], [2.6, 9.2, 3.2]]) { const s = vec(Math.cos(a), 0, -Math.sin(a)); for (const q of [-0.22, 0.22]) timber.pole([at(a, 13.5, y).addScaledVector(s, q), at(a, 14.45, y + h).addScaledVector(s, q)], 0.03, 6, PALE); for (let r = 1; r < 11; r++) { const p = at(a, mix(13.5, 14.45, r / 11), y + h * r / 11); timber.pole([p.clone().addScaledVector(s, -0.22), p.clone().addScaledVector(s, 0.22)], 0.017, 5, PALE); } solid(at(a, 13.65), 0.25, y - 0.3, y + 2); }
   for (const [a, r, y, n] of [[0.3, 13.9, 0, 5], [-0.6, 13.8, 0, 7], [-1.02, 13.7, 4.6, 6], [1.9 + 0.5, 13.8, 4.6, 8], [0.4, 13.8, 9.2, 5], [-1.5, 13.7, 9.2, 7], [2.7, 11.3, 0, 4]]) { const p = at(a, r, y); pile(p.x, y, p.z, n); }
   for (const o of L.windows) { // a cushioned seat under every window, and a rug before it
@@ -372,7 +370,8 @@ function hiddenRoom(q, M, { t, wall, world, solid, lamp }) {
   rind.sheet((u, v) => { const a = c + (u - 0.5) * 2 * gap, w = Math.sin(a - c) * R, h = 2.55 - 0.9 * (Math.abs(w) / 1) ** 2.4; return at(a, R, y + mix(h - 0.05, 2.75, v)); }, 10, 2, EARTH, { tile: 3.1 });
   rind.lathe([[R, y + 2.65], [R * 0.93, y + 3.3], [R * 0.75, y + 3.95], [R * 0.45, y + 4.4], [0.01, y + 4.6]], 40, EARTH, { tile: 3.1, inside: true });
   for (let k = 0; k < 9; k++) { const a = k / 9 * TAU + c + 0.35; timber.pole([[R - 0.1, -0.1], [R - 0.12, 2.6], [R * 0.9, 3.3], [R * 0.72, 3.88], [R * 0.42, 4.32], [0.4, 4.5]].map(([r, h]) => at(a, r, y + h)), [0.24, 0.16, 0.15, 0.13, 0.11, 0.09], 7, OAK); }
-  for (let z = -R; z < R; z += 0.26) { const a = Math.sqrt(Math.max(0, R * R - Math.max(z * z, (z + 0.26) ** 2))) + 0.1; for (let x = -a; x < a; x += 1.6) timber.quad(vec(x, y, z + 0.254), vec(Math.min(a, x + 1.594), y, z + 0.254), vec(Math.min(a, x + 1.594), y, z), vec(x, y, z), [rnd(), 0, rnd() + 1.5, 0.26], q.tone([0.8, 0.56, 0.38], 0.4)); }
+  for (let z = -R; z < R; z += 0.26) { const a = Math.sqrt(Math.max(0, R * R - Math.max(z * z, (z + 0.26) ** 2))) + 0.1; for (let x = -a - rnd() * 1.2; x < a; x += 1.6) { const x0 = Math.max(-a, x), x1 = Math.min(a, x + 1.594), u = rnd() * 4; if (x1 <= x0) continue; timber.quad(vec(x0, y, z + 0.254), vec(x1, y, z + 0.254), vec(x1, y, z), vec(x0, y, z), [0, 0, 1, 1], q.tone([0.8, 0.56, 0.38], 0.4)); const i = timber.count - 4; [[0, x0], [0, x1], [0.254, x1], [0.254, x0]].forEach(([s, v], k) => { timber.uv[(i + k) * 2] = u + s; timber.uv[(i + k) * 2 + 1] = u * 3.1 + v; }); } }
+  timber.lathe([[R + 0.1, y - 0.02], [0.01, y - 0.02]], 32, [0.09, 0.055, 0.035]);
   for (let k = 0; k < 9; k++) { // shelves between the ribs, their books older than the ones above
     const a = k / 9 * TAU + c + 0.35 + TAU / 18;
     if (Math.abs(wrap(a - c)) < 0.4) continue;
@@ -383,12 +382,34 @@ function hiddenRoom(q, M, { t, wall, world, solid, lamp }) {
   stone.at.multiply(new THREE.Matrix4().makeTranslation(0, y, 0)); glow.at.copy(stone.at); brass.at.copy(stone.at);
   stone.lathe([[1.5, 0], [1.46, 0.16], [1.15, 0.18], [1.12, 0.32], [0.01, 0.33]], 30, [0.34, 0.33, 0.36], { shade: (h, a) => 0.8 + 0.4 * noise(a * 5, h * 9) });
   for (const [r, w] of [[1.3, 0.03], [0.98, 0.02]]) glow.lathe([[r + w, r > 1.2 ? 0.182 : 0.335], [r, r > 1.2 ? 0.184 : 0.337]], 40, CYAN.map(v => v * 0.6));
-  for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; rind.pole([vec(Math.sin(a) * 0.55, y + 0.3, Math.cos(a) * 0.55), vec(Math.sin(a + 0.8) * 0.22, y + 0.75, Math.cos(a + 0.8) * 0.22), vec(Math.sin(a + 1.7) * 0.32, y + 1.22, Math.cos(a + 1.7) * 0.32)], [0.1, 0.06, 0.05], 6, [1.2, 0.95, 0.7], { grain: 0.32 }); }
-  glow.at.multiply(new THREE.Matrix4().makeRotationY(c).multiply(new THREE.Matrix4().makeTranslation(0, 1.27, 0)));
-  for (const f of [1, -1]) for (let i = 0; i < 4; i++) { const x = k => f * k * 0.09, h = k => 0.05 * Math.sin(Math.min(1, k / 4 + 0.1) * PI), e = [vec(x(i), h(i), 0.24), vec(x(i + 1), h(i + 1), 0.24), vec(x(i + 1), h(i + 1), -0.24), vec(x(i), h(i), -0.24)]; if (f < 0) e.reverse(); glow.quad(...e, [0, 0, 1, 1], [0.75, 0.95, 0.85]); }
+  const vine = (points, radii, sides, colour) => { const n = (points.length - 1) * 3, last = radii.length - 1; rind.pole(new THREE.CatmullRomCurve3(points).getPoints(n), Array.from({ length: n + 1 }, (_, i) => { const f = i / 3, j = Math.min(last - 1, Math.floor(f)); return mix(radii[j], radii[j + 1], f - j); }), sides, colour, { grain: 0.32 }); };
+  for (let k = 0; k < 7; k++) { // roots wind up out of the stone, cross, and hold it in their tips
+    const a = k / 7 * TAU, line = [[0.72, 0.31, 0], [0.5, 0.345, 0.14], [0.3, 0.48, 0.42], [0.17, 0.7, 0.86], [0.15, 0.9, 1.3], [0.24, 1.08, 1.66], [0.35, 1.2, 1.86], [0.385, 1.31, 1.93], [0.36, 1.36, 1.95]];
+    vine(line.map(([r, h, t]) => vec(Math.sin(a + t) * r * (1 + 0.12 * Math.sin(k * 5 + h * 4)), y + h, Math.cos(a + t) * r * (1 + 0.12 * Math.cos(k * 3 + h * 5)))), [0.028, 0.05, 0.062, 0.055, 0.047, 0.036, 0.026, 0.017, 0.006], 9, [1.2, 0.95, 0.7]);
+    if (k % 2) vine([[0.24, 0.55, 0.5], [0.38, 0.62, 0.7], [0.44, 0.74, 0.95], [0.4, 0.84, 1.1]].map(([r, h, t]) => vec(Math.sin(a + t) * r, y + h, Math.cos(a + t) * r)), [0.022, 0.017, 0.011, 0.003], 6, [1.1, 0.95, 0.6]);
+  }
+  const turned = new THREE.Matrix4().makeRotationY(c).multiply(new THREE.Matrix4().makeRotationX(0.16).setPosition(0, 1.27, 0)), laid = M.clone().multiply(new THREE.Matrix4().makeTranslation(0, y, 0)).multiply(turned);
+  glow.at.copy(laid); cloth.at.copy(laid);
+  const leaf = k => 0.012 + 0.052 * Math.sin(Math.min(1, k * 0.93 + 0.07) * PI) ** 0.8 * (1 - k * 0.45); // how high a page stands, from the fold to its edge
+  for (const f of [1, -1]) {
+    for (let i = 0; i < 10; i++) {
+      const x = k => f * k * 0.033, h = k => leaf(k / 10), face = (d, z, [k0, k1], kit, hue, shades) => { const e = [vec(x(k0), h(k0) - d, z), vec(x(k1), h(k1) - d, z), vec(x(k1), h(k1) - d, -z), vec(x(k0), h(k0) - d, -z)]; if (f < 0) e.reverse(); kit.quad(...e, [0, 0, 1, 1], hue, shades); };
+      face(0, 0.235, [i, i + 1], glow, [0.3, 0.37, 0.33], f > 0 ? [0.55 + i * 0.05, 0.6 + i * 0.05, 0.6 + i * 0.05, 0.55 + i * 0.05].map(v => Math.min(1, v)) : [0.6 + i * 0.05, 0.55 + i * 0.05, 0.55 + i * 0.05, 0.6 + i * 0.05].map(v => Math.min(1, v)));
+      for (const z of [0.235, -0.235]) { const e = [vec(x(i), -0.012, z), vec(x(i + 1), -0.012, z), vec(x(i + 1), h(i + 1), z), vec(x(i), h(i), z)]; if (f * z < 0) e.reverse(); cloth.quad(...e, [0, 0, 0.2, 0.05], CREAM, [0.45, 0.45, 0.8, 0.8]); }
+    }
+    { const e = [vec(f * 0.33, -0.012, 0.235), vec(f * 0.33, -0.012, -0.235), vec(f * 0.33, leaf(1), -0.235), vec(f * 0.33, leaf(1), 0.235)]; if (f < 0) e.reverse(); cloth.quad(...e, [0, 0, 0.3, 0.05], CREAM, [0.5, 0.5, 0.85, 0.85]); }
+    cloth.cushion(0.352, 0.018, 0.5, new THREE.Matrix4().makeTranslation(f * 0.176, -0.02, 0), PLUM, { round: 0.008, cuts: 3 });
+    for (let l = 0; l < 11; l++) { // the writing moves on by itself, line after line
+      if (f > 0 && l > 7) continue;
+      const z = -0.185 + l * 0.036; let k = 1.3;
+      while (k < 9) { const n = 0.12 + rnd() ** 2 * 0.6, k1 = Math.min(9, k + n), g = q => leaf(q / 10) + 0.0035, w = 0.003 + rnd() * 0.0055, e = [vec(f * k * 0.033, g(k), z + w), vec(f * k1 * 0.033, g(k1), z + w), vec(f * k1 * 0.033, g(k1), z - w), vec(f * k * 0.033, g(k), z - w)]; if (f < 0) e.reverse(); glow.quad(...e, [0, 0, 1, 1], [0.12, 0.95, 0.9]); k = k1 + (rnd() < 0.3 ? 0.34 : 0.1); }
+    }
+  }
+  cloth.pole([vec(0.02, 0.03, 0.22), vec(0.03, 0.02, 0.27), vec(0.05, -0.1, 0.29), vec(0.035, -0.24, 0.285)], [0.005, 0.006, 0.006, 0.004], 4, RUST); // a ribbon
+  cloth.at.copy(M);
   for (let k = 0; k < 22; k++) { // its pages, on their way up
     const a = k * 2.4, r = 0.2 + 0.034 * k, h = 0.35 + k * 0.115, m = glow.at.clone(); glow.at.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rnd() * 1.2 - 0.6, a, rnd() * 1.4 - 0.7)).setPosition(Math.cos(a) * r, h, Math.sin(a) * r));
-    for (const e of [[vec(-0.07, 0, 0.1), vec(0.07, 0, 0.1), vec(0.07, 0, -0.1), vec(-0.07, 0, -0.1)]]) { glow.quad(...e, [0, 0, 1, 1], [0.42, 0.66, 0.6]); glow.quad(...e.reverse(), [0, 0, 1, 1], [0.3, 0.5, 0.46]); } glow.at.copy(m);
+    const curl = 0.02 + rnd() * 0.03, g = i => vec(-0.075 + i * 0.03, curl * Math.sin(i / 5 * PI) - curl * 0.7 * (i > 3 ? i - 3 : 0), 0); for (let i = 0; i < 5; i++) { const [p0, p1] = [g(i), g(i + 1)], e = [[p0, 0.1], [p1, 0.1], [p1, -0.1], [p0, -0.1]].map(([v, z]) => v.clone().setZ(z)), k0 = 0.7 + 0.3 * Math.sin(i * 0.9 + k); glow.quad(...e, [0, 0, 1, 1], [0.36 * k0, 0.58 * k0, 0.53 * k0]); glow.quad(...e.reverse().map(v => v.clone().setY(v.y - 0.003)), [0, 0, 1, 1], [0.26 * k0, 0.44 * k0, 0.41 * k0]); } glow.at.copy(m);
   }
   stone.at.copy(M); glow.at.copy(M); brass.at.copy(M);
   lamp(q.shine(vec(0, y + 1.9, 0), 2.6, CYAN)); q.shine(vec(0, y + 3.2, 0), 1.6, CYAN, false);
@@ -400,10 +421,47 @@ function hiddenRoom(q, M, { t, wall, world, solid, lamp }) {
   for (const k of [0, 1]) { // two deep chairs
     const a = c + PI + (k ? 0.75 : -0.75), m = M.clone().multiply(new THREE.Matrix4().makeRotationY(a + PI).setPosition(at(a, 4.1, y)));
     for (const kit of [cloth, timber]) kit.at.copy(m);
-    const hue = k ? RUST : TEAL, pad = (x, h, z, w, t, l, tilt = 0) => { const g = new THREE.BoxGeometry(w, t, l, 4, 2, 4); const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const u = P.getX(i) / w * 2, v = P.getZ(i) / l * 2; P.setY(i, P.getY(i) * (1.25 - 0.35 * Math.max(u * u, v * v))); } g.computeVertexNormals(); cloth.add(g, new THREE.Matrix4().makeRotationX(tilt).setPosition(x, h, z), hue, 0.5); };
-    pad(0, 0.4, 0, 0.72, 0.24, 0.7); pad(0, 0.82, -0.36, 0.72, 0.2, 0.8, -1.35); for (const e of [-0.43, 0.43]) pad(e, 0.56, 0, 0.17, 0.22, 0.76);
-    for (const [x, z] of [[-0.36, 0.28], [0.36, 0.28], [-0.36, -0.3], [0.36, -0.3]]) timber.pole([vec(x, 0, z), vec(x, 0.3, z)], 0.035, 6, DARK);
+    armchair(cloth, timber, k ? RUST : TEAL, k ? CREAM : OCHRE);
     solid(at(a, 4.1), 0.5, y - 0.5, y + 1.2);
   }
   q.place(M);
+}
+
+/** A deep chair with rolled arms: a frame, a loose seat, a back that leans, and a small pillow. It looks along +z. */
+export function armchair(cloth, timber, hue, other) {
+  const place = (x, h, z, tilt = 0, turn = 0, lean = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tilt, turn, lean, 'YXZ')).setPosition(x, h, z);
+  const dim = hue.map(v => v * 0.82), low = (x, h) => 0.72 + 0.28 * Math.min(1, h * 0.5 + 0.5), pale = hue.map((v, i) => v * 0.8 + other[i] * 0.16);
+  cloth.cushion(0.74, 0.2, 0.72, place(0, 0.265, 0.01), dim, { round: 0.045, shade: low });
+  cloth.cushion(0.57, 0.17, 0.64, place(0, 0.435, 0.05), hue, { round: 0.065, puff: 0.028, shade: (x, h, z) => (0.8 + 0.2 * Math.min(1, h + 1)) * (1 - 0.35 * Math.max(0, -z - 0.45) - 0.22 * Math.max(0, Math.abs(x) - 0.75)) });
+  cloth.cushion(0.8, 0.13, 0.8, place(0, 0.62, -0.345, Math.PI / 2 - 0.2), dim, { round: 0.06, shade: (x, h, z) => 1 - 0.24 * Math.max(0, z) });
+  cloth.cushion(0.56, 0.17, 0.56, place(0, 0.76, -0.24, Math.PI / 2 - 0.22), hue, { round: 0.07, puff: 0.035, shade: (x, h, z) => (1 - 0.3 * Math.max(0, z - 0.4)) * (1 - 0.22 * Math.max(0, Math.abs(x) - 0.72)) });
+  for (const e of [-1, 1]) {
+    cloth.cushion(0.14, 0.36, 0.72, place(e * 0.355, 0.42, 0.01), dim, { round: 0.05, shade: low });
+    cloth.cushion(0.2, 0.17, 0.78, place(e * 0.37, 0.61, 0.02, 0.04), hue, { round: 0.083, cuts: 8, shade: (x, h) => 0.86 + 0.14 * h });
+    cloth.cushion(0.1, 0.34, 0.26, place(e * 0.352, 0.86, -0.27, -0.2), dim, { round: 0.045 });
+    for (const z of [0.31, -0.29]) timber.pole([vec(e * 0.33, 0, z * 1.06), vec(e * 0.325, 0.09, z * 1.02), vec(e * 0.31, 0.18, z)], [0.017, 0.024, 0.036], 8, DARK);
+    const roll = []; for (let i = 0; i < 18; i++) { const t = i / 18 * TAU; roll.push(vec(e * 0.37 + Math.cos(t) * 0.064, 0.602 + Math.sin(t) * 0.05, 0.405)); }
+    cloth.pole(roll, 0.006, 5, pale, { closed: true });
+  }
+  const seam = []; for (let i = 0; i <= 10; i++) { const x = i / 5 - 1; seam.push(vec(x * 0.25, 0.485, 0.352 - 0.012 * x * x)); }
+  cloth.pole(seam, 0.006, 5, pale);
+  cloth.cushion(0.36, 0.1, 0.34, place(0.1, 0.665, -0.075, Math.PI / 2 - 0.42, 0, 0.12), other, { round: 0.045, puff: 0.045, shade: (x, h, z) => 1 - 0.18 * Math.max(0, z) });
+}
+
+/** A chair to read in: turned legs, a bowed back with slim rods, and a tied cushion. `f`: which way its back is, along z. */
+function readingChair(cloth, timber, X, Z, f, hue) {
+  const q = (x, h, z) => vec(X + x, h, Z + z * f), back = h => 0.185 + Math.max(0, h - 0.46) * 0.2 + Math.max(0, h - 0.46) ** 2 * 0.12, bow = x => 0.045 * (1 - (x / 0.2) ** 2), LEG = [0, 0.05, 0.13, 0.17, 0.3, 0.45];
+  for (const e of [-1, 1]) {
+    timber.pole(LEG.map(h => q(e * (0.185 - h * 0.03), h, -0.175 + h * 0.02)), [0.013, 0.019, 0.024, 0.016, 0.021, 0.025], 8, DARK);
+    timber.pole([0, 0.2, 0.45, 0.62, 0.82, 1.0].map(h => q(e * (0.18 - Math.max(0, 0.45 - h) * 0.03 + Math.max(0, h - 0.5) * 0.03), h, h < 0.45 ? 0.185 + (0.45 - h) * 0.1 : back(h))), [0.017, 0.022, 0.024, 0.021, 0.018, 0.015], 8, DARK);
+    timber.pole([q(e * 0.18, 0.16, -0.172), q(e * 0.182, 0.17, 0), q(e * 0.18, 0.16, 0.2)], [0.009, 0.014, 0.009], 6, OAK);
+    timber.beam(q(e * 0.18, 0.425, -0.17), q(e * 0.18, 0.425, 0.185), 0.02, 0.055, OAK);
+    timber.beam(q(-0.18, 0.425, e * 0.178), q(0.18, 0.425, e * 0.178), 0.02, 0.055, OAK);
+  }
+  timber.pole([q(-0.18, 0.165, 0.01), q(0, 0.17, 0.01), q(0.18, 0.165, 0.01)], [0.009, 0.014, 0.009], 6, OAK);
+  const place = new THREE.Matrix4(), rail = (h, tall, arch) => timber.cushion(0.4, tall, 0.022, place.makeTranslation(X, h, Z + back(h) * f), OAK, { round: 0.009, cuts: 8, tile: 1, turn: true, bend: at => { const k = 1 - (at.x / 0.2) ** 2; at.z += (0.045 * k + at.y * 0.22) * f; at.y += arch * k * (at.y > 0 ? 1.6 : 1); } });
+  timber.cushion(0.43, 0.028, 0.41, place.makeTranslation(X, 0.462, Z), OAK, { round: 0.012, cuts: 4, tile: 1 });
+  rail(0.965, 0.1, 0.022); rail(0.6, 0.034, 0);
+  for (let i = -2; i <= 2; i++) { const x = i * 0.062; timber.pole([q(x, 0.6, back(0.6) + bow(x)), q(x, 0.77, back(0.77) + bow(x) + 0.004), q(x, 0.94, back(0.94) + bow(x))], [0.007, 0.0105, 0.007], 6, DARK); }
+  cloth.cushion(0.39, 0.055, 0.37, place.makeTranslation(X, 0.5, Z - f * 0.012), hue, { round: 0.025, puff: 0.018, cuts: 5, shade: (x, h) => 0.82 + 0.18 * h });
 }

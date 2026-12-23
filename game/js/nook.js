@@ -54,9 +54,11 @@ export function ownMaterial(material, key, cuts, core) {
     if (cut) Object.assign(shader.uniforms, cut.uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lit; varying vec4 vLit; varying vec3 vSpot;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit; vSpot = position;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vLit; varying vec3 vSpot; uniform float uTime, uDusk;\n${cut ? cut.glsl : ''}${wooden ? NOISE_GLSL + CLOSE_GLSL + HEARTWOOD : key === 'stone' ? NOISE_GLSL + CLOSE_GLSL + RIVERSTONE : key === 'rug' ? WOOL_GLSL : ''}`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vLit; varying vec3 vSpot; uniform float uTime, uDusk;\n${cut ? cut.glsl : ''}${wooden ? NOISE_GLSL + CLOSE_GLSL + HEARTWOOD : key === 'stone' ? NOISE_GLSL + CLOSE_GLSL + RIVERSTONE : key === 'rug' ? WOOL_GLSL : key === 'brass' ? NOISE_GLSL + CLOSE_GLSL : ''}`)
       .replace('#include <map_fragment>', `${cut ? 'if (cutAway(vSpot)) discard;' : ''}\n${wooden ? 'diffuseColor.rgb = heartwood(vSpot, carved);' : key === 'rug' ? WOOL : '#include <map_fragment>'}${key === 'cloth' ? '\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.4,.4,.2))) * 1.5;' : ''}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>${key === 'stone' ? '\ndiffuseColor.rgb = riverstone(diffuseColor.rgb, vSpot);' : ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>${key === 'stone' ? '\ndiffuseColor.rgb = riverstone(diffuseColor.rgb, vSpot);' : key === 'brass' ? `
+{ float tarnish = vnoise(vSpot.xz * 5.3 + vSpot.y * 3.1) * .6 + vnoise(vSpot.zy * 17. + vSpot.x * 9.) * .4; // handled bright in places, brown in others
+  diffuseColor.rgb *= mix(vec3(.5, .4, .34), vec3(1.05, 1., .95), smoothstep(.22, .62, tarnish)); }` : ''}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.indirectDiffuse *= vLit.a * mix(vec3(1.), vec3(.85, .8, .8), uDusk);
         reflectedLight.indirectSpecular *= vLit.a * ${key === 'brass' ? '1.6' : '.5'};
@@ -64,12 +66,14 @@ export function ownMaterial(material, key, cuts, core) {
         { vec3 lamp = vLit.rgb * (1. + .04 * sin(uTime * 6.1 + vSpot.x) * sin(uTime * 2.7 + vSpot.z)) * mix(1.05, 1.2, uDusk) * material.diffuseColor; float peak = max(lamp.r, max(lamp.g, lamp.b)), over = max(peak - .42, 0.);
           reflectedLight.directDiffuse += lamp * (peak - over + over / (1. + over * 1.7)) / max(peak, 1e-4); } // white things close to a lamp keep their shape
         ${key === 'brass' ? `{ vec3 back = reflect(-normalize(vViewPosition), normal); // brass shows bright and dark as it turns
-          reflectedLight.directSpecular += min(vLit.rgb, 1.5) * material.specularColor * (.16 + .5 * smoothstep(-.1, .95, back.y) + 1.5 * pow(max(dot(back, vec3(.45, .62, .64)), 0.), 14.) + .5 * pow(max(dot(back, vec3(-.7, .3, .64)), 0.), 20.)); }`
+          reflectedLight.directSpecular += min(vLit.rgb, 1.5) * material.specularColor * (.07 + .34 * smoothstep(-.1, .95, back.y) * (.45 + 1.1 * vnoise(back.xz * 3.4 + 2.)) + 1.5 * pow(max(dot(back, vec3(.45, .62, .64)), 0.), 14.) + .5 * pow(max(dot(back, vec3(-.7, .3, .64)), 0.), 20.)); }`
     : 'reflectedLight.directSpecular += vLit.rgb * material.specularColor * .12;'}`);
   };
   if (wooden || key === 'stone') { const before = material.onBeforeCompile; material.onBeforeCompile = shader => { before(shader); shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
     { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
       normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dFdx(carved) * r1 + dFdy(carved) * r2) * ${wooden ? '.055' : '.026'} * nearness(26.)); ${wooden ? 'normal = normalize(normal + (viewMatrix * vec4(grained, 0.)).xyz * .9 * nearness(30.));' : ''} }`); }; }
+  if (key === 'brass') { const before = material.onBeforeCompile; material.onBeforeCompile = shader => { before(shader); shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
+    { float close = nearness(9.); vec3 beat = vec3(vnoise(vSpot.zy * 34.), vnoise(vSpot.xz * 34. + 5.), vnoise(vSpot.xy * 34. + 9.)) - .5; normal = normalize(normal + (viewMatrix * vec4(beat, 0.)).xyz * .2 * close); }`); }; } // beaten by hand
   material.customProgramCacheKey = () => `own-${key}-${cuts ? cuts.length : 0}`;
   return material;
 }

@@ -132,6 +132,33 @@ export class Kit {
     }
   }
 
+  /** A stuffed block, `w` wide, `t` thick and `l` long, with edges as round as `round`; its two broad faces swell by `puff`.
+   * `bend(at)` may move each point; `turn` lays the picture the other way. */
+  cushion(w, t, l, matrix, colour, { round = 0.05, puff = 0, tile = 0.5, cuts = 6, shade = () => 1, bend, turn } = {}) {
+    const H = [w / 2, t / 2, l / 2], base = this.count, at = vec(), out = vec();
+    this.shift += 0.219;
+    for (let f = 0; f < 6; f++) {
+      const n = f >> 1, u = (n + 1) % 3, v = (n + 2) % 3, side = f % 2 ? 1 : -1, first = this.count;
+      for (let j = 0; j <= cuts; j++) for (let i = 0; i <= cuts; i++) {
+        const c = [0, 0, 0], q = [0, 0, 0], d = [0, 0, 0];
+        c[n] = side; c[u] = Math.sin((i / cuts - 0.5) * Math.PI); c[v] = Math.sin((j / cuts - 0.5) * Math.PI);
+        for (let k = 0; k < 3; k++) { const inner = Math.max(0, H[k] - round); q[k] = Math.min(inner, Math.max(-inner, c[k] * H[k])); d[k] = c[k] * H[k] - q[k]; }
+        const long = Math.hypot(...d) || 1, x = c[0], z = c[2], up = Math.sign(d[1]) * Math.abs(d[1]) / long;
+        at.set(q[0] + d[0] / long * round, q[1] + d[1] / long * round + up * puff * (1 - x * x) * (1 - z * z), q[2] + d[2] / long * round);
+        out.set(d[0] / long + Math.abs(up) * 2 * puff * x * (1 - z * z) / H[0], d[1] / long, d[2] / long + Math.abs(up) * 2 * puff * z * (1 - x * x) / H[2]).normalize();
+        const k = shade(at.x / H[0], at.y / H[1], at.z / H[2]);
+        const a = c[u] * H[u] / tile + this.shift, b = c[v] * H[v] / tile;
+        if (bend) bend(at);
+        this.vertex(at.applyMatrix4(matrix), out.transformDirection(matrix), turn ? b : a, turn ? a : b, colour, k);
+      }
+      for (let j = 0; j < cuts; j++) for (let i = 0; i < cuts; i++) {
+        const a = first + j * (cuts + 1) + i, b = a + cuts + 1;
+        if (side > 0) this.index.push(a, a + 1, b, a + 1, b + 1, b); else this.index.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    return base;
+  }
+
   /** A hanging cloth: `at(u, v)` gives points for u, v in 0..1. uv: how often the picture repeats, instead of tile. */
   sheet(at, across, down, colour, { tile = 0.6, trim, uv } = {}) {
     const base = this.count, grid = [];

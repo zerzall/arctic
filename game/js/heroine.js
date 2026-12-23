@@ -81,6 +81,8 @@ function dressUp(root, sway, stride) {
               if (uSoak > 0.) { float turn_ = atan(vLock.x, -vLock.z - .02), clump = vnoise(vec2(turn_ * 14., vLock.y * 5.)) * .6 + vnoise(vec2(turn_ * 41., vLock.y * 9.)) * .4; // rain draws it together into darker strands
                 diffuseColor.rgb *= mix(vec3(1.), vec3(.8, .77, .73) * (.72 + .56 * clump), uSoak * (1. - near_)); } }`) // in a portrait she has dried it // the inside of it, behind her neck, lies in the dark
           .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+            { vec3 own_ = max(diffuseColor.rgb, vec3(.02)), falls_ = reflectedLight.indirectDiffuse / own_; // out of doors the green light of the wood must not turn her hair khaki
+              reflectedLight.indirectDiffuse = own_ * mix(falls_, dot(falls_, vec3(.3, .59, .11)) * vec3(1.07, .99, .93), .75 * clamp((1. - uSheen) * 2., 0., 1.)); }
             float pale_ = .15 + .85 * smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33)));
             reflectedLight.directSpecular *= pale_ * (1.5 - uSheen) * (1.7 - 1.4 * uSheen) * (1. + .5 * uSoak * clamp((1. - uSheen) * 2., 0., 1.)); reflectedLight.indirectSpecular *= mix(1., pale_, .7);
               { float high = dot(normalize(vNormal), normalize((viewMatrix * vec4(${sun}, 0.)).xyz)); // in a portrait the lamp behind her only rims the crown
