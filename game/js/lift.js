@@ -55,14 +55,38 @@ export function addLift(scene, yard, pool, quality) {
     const a = (k + 0.5) / 14 * TAU, at = (r, y) => vec(Math.cos(a) * r, y, Math.sin(a) * r);
     timber.pole([at(girdle, -6.5), at(girdle + 0.35, -3.6), at(ring - 0.9, -1.4), at(ring - 0.2, -0.3)], [0.1, 0.17, 0.15, 0.1], 7, ROOT);
   }
-  const posts = 22, open = 0.44, rails = [];
-  for (let k = 0; k <= posts; k++) {
-    const a = mix(open, TAU - open, k / posts), p = vec(Math.cos(a) * (ring - 0.16), 0, Math.sin(a) * (ring - 0.16));
-    turned(stone, p, [[0.075, 0], [0.05, 0.1], [0.075, 0.38], [0.045, 0.62], [0.07, 0.86]], 8, PALE);
-    rails.push(p.clone().setY(0.92));
-  }
-  stone.pole(rails, 0.075, 6, PALE);
-  gold.pole(rails.map(p => p.clone().setY(1.0)), 0.025, 5, GOLD);
+  const open = 0.44, plain = quality.town < 1, posts = plain ? 42 : 58;
+  /** A moulding drawn along a line of points: profile is [across, up] from the inside round to the outside. */
+  const moulding = (kit, points, profile, colour) => {
+    const side = points.map((p, i) => { const d = points[Math.min(points.length - 1, i + 1)].clone().sub(points[Math.max(0, i - 1)]); return vec(-d.z, 0, d.x).normalize(); });
+    const at = (i, [q, y]) => points[i].clone().addScaledVector(side[i], q).add(vec(0, y, 0));
+    let u = 0;
+    for (let i = 1; i < points.length; i++) {
+      const long = points[i].distanceTo(points[i - 1]); let v = 0;
+      for (let k = 1; k < profile.length; k++) { const w = Math.hypot(profile[k][0] - profile[k - 1][0], profile[k][1] - profile[k - 1][1]); kit.quad(at(i - 1, profile[k - 1]), at(i, profile[k - 1]), at(i, profile[k]), at(i - 1, profile[k]), [u, v, u + long, v + w], colour); v += w; }
+      u += long;
+    }
+  };
+  const HANDRAIL = [[0.06, 0.84], [0.075, 0.865], [0.075, 0.885], [0.11, 0.905], [0.115, 0.94], [0.085, 0.975], [0.045, 0.99], [-0.045, 0.99], [-0.085, 0.975], [-0.115, 0.94], [-0.11, 0.905], [-0.075, 0.885], [-0.075, 0.865], [-0.06, 0.84], [0.06, 0.84]];
+  const PLINTH = [[0.13, 0], [0.13, 0.055], [0.1, 0.075], [-0.1, 0.075], [-0.13, 0.055], [-0.13, 0]];
+  /** Turned balusters between a foot and a moulded rail, with a thread of gold let into the top. */
+  const balustrade = (points, count) => {
+    moulding(stone, points, HANDRAIL, PALE); moulding(stone, points, PLINTH, PALE);
+    gold.pole(points.map(p => p.clone().add(vec(0, 0.99, 0))), 0.017, 5, GOLD);
+    const run = [0]; for (let i = 1; i < points.length; i++) run.push(run[i - 1] + points[i].distanceTo(points[i - 1]));
+    for (let k = 0; k < count; k++) {
+      const d = run.at(-1) * (k + 0.5) / count, i = Math.min(points.length - 1, Math.max(1, run.findIndex(v => v >= d))), p = points[i - 1].clone().lerp(points[i], (d - run[i - 1]) / (run[i] - run[i - 1]));
+      turned(stone, p, [[0.066, 0.075], [0.066, 0.115], [0.044, 0.135], [0.036, 0.16], [0.06, 0.215], [0.078, 0.29], [0.072, 0.37], [0.046, 0.5], [0.032, 0.63], [0.034, 0.7], [0.054, 0.722], [0.036, 0.744], [0.05, 0.78], [0.066, 0.81], [0.066, 0.86]], plain ? 7 : 11, PALE);
+    }
+  };
+  /** The square post a balustrade ends on, with a gilded bud. */
+  const pier = p => {
+    const box = (w, h, y) => stone.add(new THREE.BoxGeometry(w, h, w), new THREE.Matrix4().makeTranslation(p.x, p.y + y + h / 2, p.z), PALE);
+    box(0.34, 0.1, 0); box(0.3, 0.04, 0.1); box(0.25, 0.84, 0.14); box(0.3, 0.035, 0.98); box(0.35, 0.06, 1.015);
+    turned(stone, p, [[0.13, 1.075], [0.075, 1.1], [0.06, 1.13]], 12, PALE);
+    turned(gold, p, [[0.06, 1.13], [0.1, 1.17], [0.115, 1.23], [0.09, 1.3], [0.04, 1.36], [0.004, 1.45]], plain ? 10 : 16, GOLD);
+  };
+  balustrade(Array.from({ length: 49 }, (_, i) => { const a = mix(open, TAU - open, i / 48); return vec(Math.cos(a) * (ring - 0.16), 0, Math.sin(a) * (ring - 0.16)); }), posts);
   const torch = (x, z, h = 0) => {
     turned(stone, vec(x, h, z), [[0.2, 0], [0.2, 0.14], [0.12, 0.22], [0.1, 1.15], [0.2, 1.28], [0.2, 1.34], [0.05, 1.35]], 8, PALE);
     const p = vec(x, h + 1.56, z);
@@ -75,11 +99,11 @@ export function addLift(scene, yard, pool, quality) {
   const along = Array.from({ length: n + 1 }, (_, i) => mix(a0, a1, i / n));
   for (const s of [-1, 1]) {
     for (let i = 0; i < n; i++) stone.beam(vec(along[i], high(along[i]) - 0.08, s * (half + 0.16)), vec(along[i + 1] + 0.01, high(along[i + 1]) - 0.08, s * (half + 0.16)), 0.36, 0.3, PALE);
-    for (let i = 0; i <= n; i++) if (along[i] < TANK.from - 0.1 || along[i] > TANK.to + 0.1) turned(stone, vec(along[i], high(along[i]) + 0.06, s * (half + 0.2)), [[0.075, 0], [0.05, 0.1], [0.075, 0.34], [0.045, 0.58], [0.07, 0.8]], 8, PALE);
-    for (const [x0, x1] of [[a0, TANK.from], [TANK.to, a1]]) {
-      stone.pole([x0, x1].map(x => vec(x, high(x) + 0.92, s * (half + 0.2))), 0.075, 6, PALE);
-      gold.pole([x0, x1].map(x => vec(x, high(x) + 1.0, s * (half + 0.2))), 0.025, 5, GOLD);
+    for (const [x0, x1] of [[4.2, TANK.from - 0.06], [TANK.to + 0.06, a1]]) {
+      const line = Array.from({ length: 5 }, (_, i) => { const x = mix(x0, x1, i / 4); return vec(x, high(x) + 0.06, s * (half + 0.2)); });
+      balustrade(line, Math.max(2, Math.round((x1 - x0) / 0.3)));
     }
+    pier(vec(4.15, 0, s * (half + 0.2))); pier(vec(a1, high(a1), s * (half + 0.2)));
     yard.cedar.pole(along.map(x => vec(x, high(x) - 0.08, s * (half + 0.35))), 0.045, 5, [0.42, 0.33, 0.29]);
     torch(a1 - 0.75, s * (half + 0.75), high(a1 - 0.75) - 0.1);
     for (let x = a0; x < a1 + 0.3; x += 0.42) { const q = world(vec(x, 0, s * (half + 0.3))); addSolid(q.x, q.z, 0.2, top - 0.6, top + 1.5); }
