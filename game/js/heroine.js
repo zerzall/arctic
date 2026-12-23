@@ -27,7 +27,7 @@ export function paleHair(k) {
 }
 
 // Her running shirt, and her sweatpants, whose larger folds are really there (tools/sweats.py).
-const TEE = { hip: 1.04, hem: 0.945, waist: 1.03, chest: 1.17, deep: 0.007, calm: 0.55, pulled: true }, SWEATS = { hip: 0.88, hem: 0.7, waist: 0.8, chest: 0.94, deep: 0.0012, crumple: 0.75, calm: 0.5 };
+const TEE = { hip: 1.04, hem: 0.945, waist: 1.03, chest: 1.17, deep: 0.007, calm: 0.42, pulled: true }, SWEATS = { hip: 0.88, hem: 0.7, waist: 0.8, chest: 0.94, deep: 0.0012, crumple: 0.75, calm: 0.5 };
 const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
 
 // Her hair is woven of pale thread and takes its colour here: `far` out of doors, `near` in a portrait; `curve` holds the threads apart;
@@ -213,7 +213,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
         shader.uniforms.uSoak = soak;
         if (!tee) shader.uniforms.uLabel = { value: label() };
         drape(shader, { ...(tee ? TEE : SWEATS), stride, sway, sleeves: true, swing: tee ? 0.08 : 0 });
-        trueColour(shader, 0.3, '1., 1., .99', `${tee ? '.7' : '.9'} * clamp((1. - uSheen) * 2., 0., 1.)`);
+        trueColour(shader, 0.3, '1., 1., .99', `${tee ? '1.5' : '.9'} * clamp((1. - uSheen) * 2., 0., 1.)`);
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vEdge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = uv;');
         // Seams, trim and knit are drawn from how far each spot is from an edge, so they stay crisp at any size.
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
@@ -223,13 +223,13 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             float line(float at, float where, float half_){ float w = fwidth(at) + 1e-6; return clamp((half_ - abs(at - where)) / w + .5, 0., 1.) * min(1., half_ * 2. / w); }`)
           .replace('#include <color_fragment>', tee ? `#include <color_fragment>
             { float round_ = atan(vCut.x, vCut.z), soft_ = max(fwidth(vEdge.y), 1e-5), collar = 1. - smoothstep(-soft_, soft_, vEdge.y - .017);
-              vec3 navy = vec3(.045, .075, .13);
+              float day_ = clamp((1. - uSheen) * 2., 0., 1.); vec3 navy = mix(vec3(.045, .075, .13), vec3(.022, .036, .078), day_);
               diffuseColor.rgb = mix(diffuseColor.rgb, navy * (.8 + .4 * sin(round_ * 260.) * smoothstep(2., .5, length(vViewPosition))), collar);
               float stitch = max(line(vEdge.x, .019, .0007), line(vEdge.x, .0225, .0007)) + line(vEdge.y, .0205, .0006);
               diffuseColor.rgb *= 1. - .32 * min(stitch, 1.);
               float arm = smoothstep(.17, .19, abs(vCut.x)) * step(1., vCut.y); // a navy band round each sleeve
               diffuseColor.rgb = mix(diffuseColor.rgb, navy, arm * line(vEdge.x, .036, .0035));
-              float knit = sin(vCut.x * 2600.) * sin(vCut.y * 2600.); vec3 step_ = fwidth(vCut) * 2600.; diffuseColor.rgb *= 1. + .07 * knit * smoothstep(1., .4, max(step_.x, step_.y));
+              diffuseColor.rgb *= 1. - .1 * day_ * (1. - collar); float knit = sin(vCut.x * 2600.) * sin(vCut.y * 2600.); vec3 step_ = fwidth(vCut) * 2600.; diffuseColor.rgb *= 1. + .07 * knit * smoothstep(1., .4, max(step_.x, step_.y));
               float damp_ = uSoak * clamp((1. - uSheen) * 2., 0., 1.) * smoothstep(.35, .75, smoothstep(1.22, 1.44, vCut.y) * .85 + .18 * sin(vCut.x * 31. + sin(vCut.y * 27.) * 1.4) * sin(vCut.y * 38. + vCut.z * 21.) + .3 * (uSoak - .6)); // rain darkens the shoulders first
               diffuseColor.rgb *= mix(vec3(1.), vec3(.74, .77, .81), damp_); }` : `#include <color_fragment>
             { // Brushed fleece, spun from grey and white wool: short dashes of thread, a little uneven in the piece.
