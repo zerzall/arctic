@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image
 
 RNG = np.random.default_rng(11)
-STEPS = 24
+STEPS = 30
 LANES = 8  # strips in the picture: five full locks, two thin ones, and one of single hairs
 
 
@@ -129,20 +129,22 @@ class Strips:
 
     def __init__(self):
         self.pos, self.nrm, self.uv, self.tint, self.along, self.tris = [], [], [], [], [], []
+        self.over = []  # how far a strip counts as nearer to the eye, so that two that touch never swap places along their way: 1 not at all, 0.5 the most
         self.count = 0
 
-    def add(self, pos, nrm, uv, tint, along, tris):
+    def add(self, pos, nrm, uv, tint, along, tris, over=0.0):
         for into, what in zip((self.pos, self.nrm, self.uv, self.tint, self.along), (pos, nrm, uv, tint, along)):
             into.append(np.asarray(what, dtype=float))
         self.tris.append(np.asarray(tris) + self.count)
         self.count += len(pos)
+        self.over.append(np.full(len(pos), 1 - 0.5 * min(max(over, 0), 1)))
 
     def onto(self, hero, name, weights, material):
         unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
         tint = np.concatenate(self.tint)
         hero.add(name, hero.body.to_metres(np.concatenate(self.pos)), unit(np.concatenate(self.nrm)), np.concatenate(self.uv),
                  np.tile(weights, (self.count, 1)), np.concatenate(self.tris), material,
-                 tint, along=unit(np.concatenate(self.along)))
+                 tint, along=unit(np.concatenate(self.along)) * np.concatenate(self.over)[:, None])
 
 
 def make_hair(hero):
@@ -180,7 +182,7 @@ def make_hair(hero):
     sheet, columns, row = Strips(), 44, STEPS + 1
     for side in (-1, 1):
         mirror, pos, nrm, uv, tint, along, tris = np.array([side, 1, 1]), [], [], [], [], [], []
-        for c, f in enumerate(np.linspace(0.015, 1.06, columns)):
+        for c, f in enumerate(np.linspace(0.03, 1.06, columns)):
             path = settle(strand(f, s * 0.955), -0.045)
             out = outward(path)
             path = path - out * (0.05 * smooth(s, 0.1, 0.4))[:, None]
@@ -198,7 +200,7 @@ def make_hair(hero):
     # -- the locks
     locks = Strips()
 
-    def lock(side, f, lift, width, lane, level, longer=0.0, wave=1.0, turn=0.0, gather=1.0):
+    def lock(over, side, f, lift, width, lane, level, longer=0.0, wave=1.0, turn=0.0, gather=1.0):
         # Layered: the pieces beside her face are the shortest; towards the ends the locks gather in twos and threes.
         longer = longer + 0.012 - 0.012 * (1 - smooth(f, 0.02, 0.16))
         t = s * (1 + longer)
@@ -226,26 +228,26 @@ def make_hair(hero):
         # Thin pieces are drawn only softly (heroine.js), and come in once they are clear of the parting.
         full = np.full(STEPS + 1, 1.0) if lane < 5 else 0.49 * smooth(s, 0.12, 0.34)
         colour = np.repeat(np.column_stack([np.clip(shade, 0, 1.3), full]), 3, axis=0)
-        locks.add(flat(pos) * mirror, flat(nrm) * mirror, uv, colour, flat(np.gradient(path, axis=0)[:, None]) * mirror, tris)
+        locks.add(flat(pos) * mirror, flat(nrm) * mirror, uv, colour, flat(np.gradient(path, axis=0)[:, None]) * mirror, tris, over)
 
     def tone(level):
         return level * (1 + RNG.normal(0, 0.03)) * (1 + np.array([0.01, 0, -0.022]) * RNG.normal(0, 1))
 
-    for count, lift, level, wide, last in ((34, 0.0, 0.88, 0.105, 0.985), (44, 0.022, 0.95, 0.085, 1.005), (56, 0.044, 1.0, 0.07, 1.03)):  # the lower ones stop short of the middle of the back, or they would come out on top there
+    for layer, (count, lift, level, wide, last) in enumerate(((34, 0.0, 0.88, 0.105, 0.985), (44, 0.022, 0.95, 0.085, 1.005), (56, 0.044, 1.0, 0.07, 1.03))):  # the lower ones stop short of the middle of the back, or they would come out on top there
         for side in (-1, 1):
             for i in range(count):
                 f = 0.01 + (i + RNG.uniform(0, 1)) / count * last
-                lock(side, f, lift + 0.012 * (i * 0.382 % 1), wide * RNG.uniform(0.8, 1.25), RNG.integers(0, 5),
+                lock(0.06 + (layer + i * 0.382 % 1) * 0.19, side, f, lift + 0.012 * (i * 0.382 % 1), wide * RNG.uniform(0.8, 1.25), RNG.integers(0, 5),
                      tone(level), RNG.normal(-0.002, 0.012), RNG.uniform(0.94, 1.06))
     for side in (-1, 1):
         for i in range(10):  # brighter pieces that frame the face
-            lock(side, -0.012 + 0.07 * (i * 0.618 % 1), 0.046 + 0.003 * i, RNG.uniform(0.045, 0.07),
+            lock(0.64 + 0.01 * i, side, -0.012 + 0.07 * (i * 0.618 % 1), 0.046 + 0.003 * i, RNG.uniform(0.045, 0.07),
                  RNG.integers(0, 6), tone(1.08), RNG.normal(-0.006, 0.012), 0.9)
         for i in range(34):  # thin pieces over the rest
-            lock(side, RNG.uniform(-0.01, 1.0), 0.06 + 0.0008 * i, RNG.uniform(0.04, 0.075), RNG.integers(5, 7), tone(1.04),
+            lock(0.75 + 0.003 * i, side, RNG.uniform(-0.01, 1.0), 0.06 + 0.0008 * i, RNG.uniform(0.04, 0.075), RNG.integers(5, 7), tone(1.04),
                  RNG.normal(0.0, 0.016), RNG.uniform(1.0, 1.7), RNG.normal(0, 0.02))
         for i in range(22):  # and single hairs that stand off
-            lock(side, RNG.uniform(-0.02, 1.0), 0.068 + 0.0022 * i, RNG.uniform(0.05, 0.1), 7, tone(1.08),
+            lock(0.87 + 0.005 * i, side, RNG.uniform(-0.02, 1.0), 0.068 + 0.0022 * i, RNG.uniform(0.05, 0.1), 7, tone(1.08),
                  RNG.normal(0.004, 0.02), RNG.uniform(1.3, 2.4), RNG.normal(0, 0.03), 0.3)
     locks.onto(hero, "hair", weights, hero.glb.material("hair", hero.texture(strand_picture(), "PNG", "hair"),
                                                         alpha="MASK", cutoff=0.5, roughness=0.6, double=True))

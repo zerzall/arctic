@@ -63,7 +63,10 @@ function dressUp(root, sway, stride) {
         shader.uniforms.uSheen = sheen;
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec3 vLock, vAlong; attribute vec3 _along; uniform vec3 uSway; uniform float uTime; uniform vec2 uWind;')
-          .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvAlong = normalMatrix * (skinMatrix * vec4(_along, 0.)).xyz;')
+          .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvAlong = normalMatrix * (skinMatrix * vec4(_along / max(length(_along), .1), 0.)).xyz;')
+          // Locks that touch keep their order along their whole way: how short their direction is says how far each counts as nearer to the eye.
+          .replace('#include <project_vertex>', `#include <project_vertex>
+            { vec4 nearer = projectionMatrix * (mvPosition + vec4(0., 0., clamp(1. - length(_along), 0., .5) * .016, 0.)); gl_Position.z = nearer.z / nearer.w * gl_Position.w; }`)
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             float loose = smoothstep(1.53, 1.34, position.y); loose *= loose;
             float flutter = sin(uTime * 2.3 + position.x * 14. + position.y * 9.) * .5 + sin(uTime * 4.1 + position.z * 21.) * .25;
