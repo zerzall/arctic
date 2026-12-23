@@ -39,7 +39,7 @@ import { createLift } from './lift.js';
 import { addBoats } from './boats.js';
 import { addAnimals, loadAnimals } from './animals.js';
 import { addNight } from './wake.js';
-import { createHeroine, paleHair, soak } from './heroine.js';
+import { TAMSIN_STANDS, createHeroine, paleHair, soak } from './heroine.js';
 import { createShelly } from './shelly.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
@@ -248,7 +248,7 @@ async function start() {
   setHour(1);
 
   scene.traverse(o => { if (o.isMesh && !o.renderOrder && o.material.alphaTest > 0 && !o.material.transparent) o.renderOrder = 0.5; }); // leaves after the solid things that hide many of them
-  const crowd = addPeople(scene, tex, QUALITY), her = createHeroine(heroine), scarf = addScarf(her), shoes = addShoes(her, scene);
+  const crowd = addPeople(scene, tex, QUALITY), her = createHeroine(heroine, { style: TAMSIN_STANDS }), scarf = addScarf(her), shoes = addShoes(her, scene);
   scene.add(her.group);
   her.group.userData.stay = true;
   her.group.traverse(o => o.layers.set(1));
