@@ -299,6 +299,33 @@ export function arch(o, n = 14, grow = 0) {
   return o.pane ? out.slice(1).map(([s, h]) => [s, Math.max(0, h)]) : out;
 }
 
+/** Where a tree has closed round a wound: wood swollen into thick strands that run round the opening and spread like toes at the foot. */
+function healed(bark, o, outer, put, lip, fine) {
+  const line = arch(o, 60, lip * 0.35), step = fine ? 0.2 : 0.36, path = [], far = [], seed = o.a * 5, TIGHT = 2.6;
+  let left = 0;
+  for (let i = 1; i < line.length; i++) { // the same distance from one to the next all the way
+    const [s0, h0] = line[i - 1], [s1, h1] = line[i], d = Math.hypot(s1 - s0, h1 - h0);
+    for (; left <= d; left += step) path.push([mix(s0, s1, left / d), mix(h0, h1, left / d)]);
+    left -= d;
+  }
+  path.push(line[line.length - 1]);
+  const n = path.length - 1, near = Math.round(0.8 / step);
+  for (const [s, h] of path) far.push(outer(s, h, 0.02));
+  const calm = far.map((_, i) => { let sum = 0, all = 0; for (let k = -near; k <= near; k++) { const w = Math.exp(-((k / near) ** 2) * 2); sum += w * far[Math.min(n, Math.max(0, i + k))]; all += w; } return sum / all; });
+  const mids = path.map(([s, h], i) => put(calm[i], s + Math.sign(s) * lip * 0.55 * Math.exp(-Math.max(0, h + 0.2) / 0.5), h)), out = put(1, 0, 0).sub(put(0, 0, 0)).setY(0).normalize();
+  const girth = path.map(([, h], i) => lip * (0.78 + 0.42 * noise(i * step * 0.55 + seed, 3) + 0.62 * Math.exp(-Math.max(0, h + 0.1) / 0.55)));
+  const spot = f => { const i = Math.min(n - 1, Math.floor(f)); return [i, f - i]; }, ax = vec(), sx = vec(), sy = vec();
+  bark.shift += 0.317;
+  bark.sheet((u, v) => {
+    const f = v * n, [i, k] = spot(f), run = f * step, r = mix(girth[i], girth[i + 1], k), at = mids[i].clone().lerp(mids[i + 1], k);
+    ax.subVectors(mids[Math.min(n, i + 2)], mids[Math.max(0, i - 1)]).normalize();
+    sx.copy(out).addScaledVector(ax, -out.dot(ax)).normalize(); sy.crossVectors(ax, sx);
+    const a = Math.PI - u * TAU, twist = a + run * 0.22 + noise(run * 0.35, seed) * 1.6; // the join lies at the back, in the wood
+    const strands = 0.13 * Math.abs(Math.sin(twist * TIGHT)) ** 0.7 + 0.07 * Math.sin(twist * 5 + run * 0.7) + 0.16 * (noise(Math.cos(a) * 1.4 + seed, Math.sin(a) * 1.4 + run * 0.9) - 0.5) - 0.06;
+    return at.addScaledVector(sx, Math.cos(a) * r * (1 + strands)).addScaledVector(sy, Math.sin(a) * r * (1 + strands));
+  }, fine ? 26 : 14, n, [1, 1, 1], { tile: 3.1, uv: [Math.max(0.4, lip * 0.95 * TAU / 3.1), n * step / 3.1] });
+}
+
 /** A way through the wood from the room at `from` metres out to the bark, with a swollen lip where the tree has healed. */
 export function passage(nook, t, o, from, { warm = [1.15, 0.86, 0.62], rough = 1, lip = 0.3, bark, sill = false } = {}) {
   const dx = Math.cos(o.a), dz = Math.sin(o.a), foot = t.level + o.up, line = arch(o), put = (on, s, h) => vec(t.x + dx * on - dz * s, foot + h, t.z + dz * on + dx * s);
@@ -313,10 +340,10 @@ export function passage(nook, t, o, from, { warm = [1.15, 0.86, 0.62], rough = 1
   }, n * 2, rows, warm, { tile: 3.1 });
   if (sill) nook.timber.quad(put(from - 0.1, -o.half, 0), put(from - 0.1, o.half, 0), put(outer(0, 0, -0.1), o.half, 0), put(outer(0, 0, -0.1), -o.half, 0), [0, 0, o.half * 2, long], [1.1, 0.88, 0.66]);
   // The lips: outside thick and uneven, inside a rounded edge.
-  if (bark) {
-    const wide = arch(o, 18, lip * 0.35), far = wide.map(([s, h]) => outer(s, h, 0.02)), pts = wide.map(([s, h], i) => put((2 * far[i] + far[Math.max(0, i - 1)] + far[Math.min(far.length - 1, i + 1)]) / 4, s, h)), size = wide.map(([, h], i) => lip * (0.8 + 0.5 * noise(i * 0.7 + o.a * 5, 3) + (o.pane ? 0 : 0.7 * smooth(1.2, -0.3, h))));
-    if (o.pane) bark.pole(pts, size, 7, [1, 1, 1], { closed: true, grain: 0.32 }); else bark.pole(pts, size, 9, [1, 1, 1], { grain: 0.32 });
-  }
+  if (bark && o.pane) {
+    const wide = arch(o, 18, lip * 0.35), far = wide.map(([s, h]) => outer(s, h, 0.02)), pts = wide.map(([s, h], i) => put((2 * far[i] + far[Math.max(0, i - 1)] + far[Math.min(far.length - 1, i + 1)]) / 4, s, h));
+    bark.pole(pts, wide.map((_, i) => lip * (0.8 + 0.5 * noise(i * 0.7 + o.a * 5, 3))), 7, [1, 1, 1], { closed: true, grain: 0.32 });
+  } else if (bark) healed(bark, o, outer, put, lip, nook.fine >= 1);
   const inside = arch(o, 14, 0.04).map(([s, h]) => put(Math.sqrt(from * from - s * s) - 0.02, s, h));
   nook.rind.pole(inside, o.pane ? 0.1 : 0.17, 6, warm.map(c => c * 1.15), { grain: 0.32 });
   return { put, outer, long, base };

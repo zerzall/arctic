@@ -176,9 +176,12 @@ export function addMother(scene, tex, forest, quality) {
   girdle(out, full);
   for (const o of t.doors.slice(0, 2)) for (const s of [-1, 1]) { // tall lamps before the doors
     const on = t.skin(o.a, foot + 2) + 4.2, x = t.x + Math.cos(o.a) * on - Math.sin(o.a) * s * 3.7, z = t.z + Math.sin(o.a) * on + Math.cos(o.a) * s * 3.7, y = heightAt(x, z), i = vec(Math.sin(o.a) * s, 0, -Math.cos(o.a) * s);
-    wild.limbs.push(limb([vec(x, y - 0.5, z), vec(x, y + 1.6, z).addScaledVector(i, -0.18), vec(x, y + 3.1, z).addScaledVector(i, 0.02), vec(x, y + 3.75, z).addScaledVector(i, 0.5), vec(x, y + 3.6, z).addScaledVector(i, 0.95)], [0.24, 0.15, 0.12, 0.09, 0.05], 9));
+    { // grown, not made: it leans, thickens where a twig was, and ends in a crook
+      const line = new THREE.CatmullRomCurve3([[-0.5, 0.05], [0.5, 0.02], [1.6, -0.16], [2.6, -0.1], [3.35, 0.1], [3.85, 0.42], [3.95, 0.78], [3.72, 1.0], [3.5, 0.92]].map(([h, w]) => vec(x, y + h, z).addScaledVector(i, w))).getPoints(full ? 40 : 22), end = line.length - 1;
+      wild.limbs.push(limb(line, line.map((_, k) => { const f = k / end; return mix(0.17, 0.04, f ** 0.85) + 0.09 * Math.exp(-f * 14) + 0.022 * Math.exp(-(((f - 0.43) / 0.03) ** 2)) + 0.015 * Math.exp(-(((f - 0.66) / 0.025) ** 2)); }), full ? 14 : 9));
+    }
     for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; wild.limbs.push(limb([vec(x + Math.cos(a) * 0.55, y - 0.15, z + Math.sin(a) * 0.55), vec(x + Math.cos(a) * 0.22, y + 0.2, z + Math.sin(a) * 0.22), vec(x, y + 0.75, z)], [0.05, 0.1, 0.12], 6)); }
-    const p = lampAt(out.lantern(vec(x, y + 3.62, z).addScaledVector(i, 0.95), 0.3, 0.25, 1.6)); addPool(p, 1.1); addSolid(x, z, 0.3, y - 1, y + 3);
+    const p = lampAt(out.lantern(vec(x, y + 3.7, z).addScaledVector(i, 1), 0.3, 0.25, 1.6)); addPool(p, 1.1); addSolid(x, z, 0.3, y - 1, y + 3);
   }
   lookout(out, wild, lampAt, full);
   longBough(out, wild, full, lampAt, rail, glade);

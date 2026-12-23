@@ -86,7 +86,7 @@ export function rooted(t, a, y, r) {
 export const barkNear = (x, z, far) => barks.filter(b => Math.hypot(b.x - x, b.z - z) < b.r * 2.4 + far);
 export const inBark = (near, x, y, z, clear = 0.28) => near.some(b => { const d = Math.hypot(x - b.x, z - b.z); return y < b.top && d < b.r * 2.4 && d < b.skin(Math.atan2(z - b.z, x - b.x), y) + clear; });
 
-function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: spread = 1, straight = false, cut = 1, detail = 2, roots = 2.6, ivy = 6 }) {
+function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: spread = 1, straight = false, cut = 1, detail = 2, roots = 2.6, ivy = 6, low = 2 }) { // low: how closely the rings of its trunk crowd towards the foot
   const rnd = random(seed), parts = [], clumps = [], drapes = [], climbers = [];
   const lean = straight ? 0 : (rnd() - 0.5) * 0.05, bend = rnd() * TAU, wander = straight ? 0.12 : 0.6;
   const spine = t => vec(Math.sin(t * 3 + bend) * r * wander * t + lean * height * t, t * height, Math.cos(t * 2.4 + bend) * r * wander * t);
@@ -108,13 +108,13 @@ function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: 
 
   const position = [], uv = [], index = [], around = Math.max(1, Math.round(r * TAU / BARK));
   // Bark is measured along the wood itself, so that it doesn't smear where the foot spreads out.
-  const along = [0], tall = i => (i / 60) ** 2 * cut * height, wide = y => { let q = 0; for (let k = 0; k < 24; k++) q += skin(k / 24 * TAU, y); return q / 24; };
+  const along = [0], tall = i => (i / 60) ** low * cut * height, wide = y => { let q = 0; for (let k = 0; k < 24; k++) q += skin(k / 24 * TAU, y); return q / 24; };
   for (let i = 1, last = wide(0); i <= 60; i++) { const q = wide(tall(i)); along.push(along[i - 1] + Math.hypot(tall(i) - tall(i - 1), q - last)); last = q; }
   const barkAt = t => { const f = Math.min(t * 60, 59.999), i = Math.floor(f); return mix(along[i], along[i + 1], f - i); };
   if (simple) { sides = Math.ceil(sides * 0.42); rings = Math.ceil(rings * 0.5); }
   const longer = new Float32Array(sides + 1); // how much further it is down each line of the trunk than on the average, over the fins of the foot
   for (let i = rings, above = null; i >= 0; i--) {
-    const y = Math.pow(i / rings, 2.0) * cut * height, v = barkAt(i / rings) - (i ? 0 : 5.5), points = [], round = [0];
+    const y = (i / rings) ** low * cut * height, v = barkAt(i / rings) - (i ? 0 : 5.5), points = [], round = [0];
     for (let k = 0; k <= sides; k++) {
       const p = on(k / sides * TAU, y);
       points.push(p);
@@ -200,7 +200,7 @@ function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: 
   if (cut === 1) for (let k = 0; k < 5; k++) { const a = k * 2.4; clumps.push({ at: spine(0.98).add(vec(Math.cos(a) * height * 0.035, height * (0.02 * (k % 2) - 0.02), Math.sin(a) * height * 0.035)), size: height * 0.052, dir: vec(Math.cos(a), 0, Math.sin(a)) }); }
   /** The same, but as the trunk is really drawn, from corner to corner: what must sit close on the bark goes by this. */
   const drawn = (a, y) => {
-    const f = Math.min(rings - 1e-4, Math.sqrt(Math.max(0, y) / (cut * height)) * rings), i = Math.floor(f), v = (y - (i / rings) ** 2 * cut * height) / ((((i + 1) / rings) ** 2 - (i / rings) ** 2) * cut * height);
+    const f = Math.min(rings - 1e-4, (Math.max(0, y) / (cut * height)) ** (1 / low) * rings), i = Math.floor(f), v = (y - (i / rings) ** low * cut * height) / ((((i + 1) / rings) ** low - (i / rings) ** low) * cut * height);
     const c = Math.cos(a), d = Math.sin(a), q = ((a / TAU * sides) % sides + sides) % sides, k = Math.min(sides - 1, Math.floor(q)), corner = (j, axis) => mix(position[(i * (sides + 1) + j) * 3 + axis], position[((i + 1) * (sides + 1) + j) * 3 + axis], v);
     const x0 = corner(k, 0), z0 = corner(k, 2), x1 = corner(k + 1, 0), z1 = corner(k + 1, 2), e0 = c * z0 - d * x0, e1 = c * z1 - d * x1, s = clamp(Math.abs(e0 - e1) > 1e-9 ? e0 / (e0 - e1) : 0.5);
     return Math.hypot(mix(x0, x1, s), mix(z0, z1, s));
@@ -381,13 +381,15 @@ float ridges(vec2 p){
   float x = p.x * 1.75 + sway + rag * .16, i = floor(x), a = abs(x - i - .5) * 2.; i = floor(x + .5); float d = smoothstep(.12, .6, vnoise(vec2(i * 3.7, p.y * .31 + i)));
   float z = p.x * 5.1 + sway * 1.7 + vnoise(vec2(p.x * 3., p.y * .9)) * 1.1 + rag * .3, k = floor(z + .5), b = abs(z - floor(z) - .5) * 2., e = smoothstep(.3, .7, vnoise(vec2(k * 5.3, p.y * .55 + k)));
   return clamp(1. - .85 * d * a * a * a * a - .5 * e * b * b * b + .3 * (rag - .5) + .16 * (vnoise(p * vec2(17., 5.)) - .5), 0., 1.2); }
+/** Moss grown in pads: round heads with creases between them, large ones and small. */
+float pads(vec2 p){ return sqrt(abs(2. * vnoise(p * vec2(3.3, 2.7) + 11.) - 1.)) * .62 + sqrt(abs(2. * vnoise(p * vec2(8.7, 7.3) + 5.) - 1.)) * .38; }
 float cushion(vec3 p){ float i = floor(p.y), f = p.y - i; return mix(vnoise(p.xz + i * vec2(17.3, 9.1)), vnoise(p.xz + (i + 1.) * vec2(17.3, 9.1)), f * f * (3. - 2. * f)); }\n${cut ? cut.glsl : ''}`)
         .replace('#include <map_fragment>', `
           if (overMosque(vAt, 12.)) discard;
           ${cut ? 'if (cutAway(vAt)) discard;' : ''}
           vec3 facing = normalize(vOut);
           vec2 barkUv = vMapUv + (vec2(vnoise(vMapUv * .7 + 3.), vnoise(vMapUv * .6 + 17.)) - .5) * vec2(.35, .7); // bent a little, so that no two patches line up
-          vec2 along = dFdx(barkUv), down = dFdy(barkUv);
+          vec2 along = dFdx(barkUv), down = dFdy(barkUv), roundBy = dFdx(vMapUv) * ${BARK.toFixed(1)}, upBy = dFdy(vMapUv) * ${BARK.toFixed(1)};
           float closeBy = nearness(7.);
           ${deep ? `{ // Cracks have depth: follow the line of sight down into them.
             float how = nearness(16.) * smoothstep(.55, .95, dot(normalize(cameraPosition - vAt), facing)) * smoothstep(.9, 2.6, distance(cameraPosition, vAt)); // not along the trunk or with the eye against it, where it would smear
@@ -410,7 +412,7 @@ float cushion(vec3 p){ float i = floor(p.y), f = p.y - i; return mix(vnoise(p.xz
           vec3 broad = texture2D(map, vMapUv * vec2(.27, .19) + .37).rgb;
           diffuseColor.rgb *= .42 + broad * 1.5;
           float fold = .8, folded = nearness(70.) * smoothstep(.09, .02, length(fwidth(vAt)));
-          if (folded > 0.) { vec2 q = vMapUv * ${BARK.toFixed(1)}, dx = dFdx(q), dy = dFdy(q); fold = ridges(q); folds = (vec2(ridges(q + dx), ridges(q + dy)) - fold) * .1 * folded; fold = mix(.8, clamp(fold + (dot(diffuseColor.rgb, vec3(.6, 1.1, .4)) - .22) * .7, 0., 1.2), folded); diffuseColor.rgb *= mix(.36, 1.16, smoothstep(.1, .95, fold)); }
+          if (folded > 0.) { vec2 q = vMapUv * ${BARK.toFixed(1)}; fold = ridges(q); folds = (vec2(ridges(q + roundBy), ridges(q + upBy)) - fold) * .1 * folded; fold = mix(.8, clamp(fold + (dot(diffuseColor.rgb, vec3(.6, 1.1, .4)) - .22) * .7, 0., 1.2), folded); diffuseColor.rgb *= mix(.36, 1.16, smoothstep(.1, .95, fold)); }
           float lum = dot(diffuseColor.rgb, vec3(.3,.59,.11));
           float deep = smoothstep(.62, .3, relief);
           diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, .7) * mix(vec3(1.32,1.16,.98), vec3(.62,.54,.47), deep);
@@ -419,11 +421,15 @@ float cushion(vec3 p){ float i = floor(p.y), f = p.y - i; return mix(vnoise(p.xz
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36,.4,.33) * (.35 + lum * 2.2), pale * .4 * (1. - deep));
           // Moss sits on top of things, low down, and on the side away from the sun.
           float snug = nearness(20.) * smoothstep(.05, .012, length(fwidth(vAt))), tuft = snug > 0. ? cushion(vAt * 9.) * .5 + cushion(vAt * 24.) * .5 : .5; // cushions, and threads on them
-          float moss = smoothstep(.5, .74, blot * .62 + smoothstep(16., 0., vLow) * .24 + max(facing.y, 0.) * .5 + dot(facing.xz, vec2(.34, .54)) * .16 + speck * .13 + .06 + (tuft - .5) * .34 * snug + (fold - .8) * .3 - .3 * smoothstep(.42, .72, fbm2(vMapUv * vec2(.95, .34) + 31.)));
+          float moss = smoothstep(.5, .74, blot * .62 + smoothstep(16., 0., vLow) * .24 + max(facing.y, 0.) * .5 + dot(facing.xz, vec2(.34, .54)) * .16 + speck * .13 - .035 + (tuft - .5) * .34 * snug + (fold - .8) * .4 - .46 * smoothstep(.36, .64, fbm2(vMapUv * vec2(1.25, .4) + 31.)));
+          float pad = .62; vec3 kindOf = vec3(1.);
+          if (moss > .02 && folded > 0.) { vec2 q = vMapUv * ${BARK.toFixed(1)}; float h = pads(q); pad = mix(pad, h, folded); moss *= mix(1., smoothstep(-.05, .3, h + moss - .75), folded);
+            folds = folds * (1. - .5 * moss) + (vec2(pads(q + roundBy), pads(q + upBy)) - h) * .034 * folded * moss; }
+          if (moss > .02) { float grown = fbm2(vMapUv * vec2(.62, .4) + 50.); kindOf = mix(mix(vec3(.86, .98, 1.), vec3(1.12, 1., .95), smoothstep(.3, .46, grown)), vec3(1.75, 1.16, .7), smoothstep(.48, .68, grown)) * mix(.62, 1.3, smoothstep(.1, .95, pad)); } // several mosses, in the dips between them the dark
           float fur = 1.; if (moss > .02) { vec2 n1 = texture2D(uMossN, vAt.zy * .47).xy * 2. - 1., n2 = texture2D(uMossN, vAt.xy * .47).xy * 2. - 1.; sprigs = mix(vec3(0., n1.y, n1.x), vec3(n2, 0.), smoothstep(.3, .7, facing.z * facing.z / max(dot(facing.xz, facing.xz), 1e-4))) * moss * nearness(26.); float side = smoothstep(.3, .7, facing.z * facing.z / max(dot(facing.xz, facing.xz), 1e-4)); // sprigs and threads, from a picture of real moss
             vec3 near_ = mix(texture2D(uMoss, vAt.zy * .47).rgb, texture2D(uMoss, vAt.xy * .47).rgb, side), wide = mix(texture2D(uMoss, vAt.zy * .47, 5.).rgb, texture2D(uMoss, vAt.xy * .47, 5.).rgb, side);
             fur = clamp(dot(near_, vec3(.35, .5, .15)) / max(dot(wide, vec3(.35, .5, .15)), .01), .25, 2.2); }
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(1., fur, .85) * mix(vec3(.036,.066,.018), vec3(.125,.172,.045), clamp(speck * .4 + relief * .3 + tuft * .5 * snug + .12 * (1. - snug), 0., 1.)) * (.72 + lum * 1.15) * mix(.42, 1.12, smoothstep(.15, .95, fold)), moss * .9);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(1., fur, .85) * mix(vec3(.042,.062,.02), vec3(.148,.17,.056), clamp(speck * .4 + relief * .3 + tuft * .5 * snug + .12 * (1. - snug), 0., 1.)) * (.72 + lum * 1.15) * mix(.5, 1.12, smoothstep(.15, .95, fold)) * kindOf, moss * .92);
           relief += (tuft - .5) * .16 * nearness(9.) * moss * snug;
           diffuseColor.rgb *= .42 + .58 * smoothstep(-.4, 3., vLow);
           if (uNight > 0.) { // sap of light climbs the old trunks in fine veins
@@ -540,7 +546,7 @@ export function addForest(scene, tex, quality) {
   const { cards, sides } = quality, fineness = sides > 40 ? 2 : 1, rings = Math.round(sides * 0.75);
   const giantOf = s => [s, { r: 5.9, height: 270, sides, rings, boughs: fineness > 1 ? 15 : 12, crown: 0.21, reach: 0.56, flare: 0.95, roots: 1.8, ivy: 12, detail: fineness }], slimOf = (s, i) => [s, { r: 0.8, height: 54, sides: 12, rings: 10, boughs: i ? 9 : 12, crown: i ? 0.42 : 0.26, reach: i ? 0.8 : 0.62, flare: 0.8, detail: 1, roots: 1.8, ivy: 0 }];
   const giants = [11, 23, 37].map(s => growTree(...giantOf(s))), slim = [5, 9].map((s, i) => growTree(...slimOf(s, i)));
-  const elder = growTree(77, { r: 13, height: 325, sides: Math.round(sides * 1.6), rings: rings + 8, boughs: 17, crown: 0.19, reach: 0.58, flare: 0.7, roots: 1.8, ivy: 26, detail: fineness });
+  const elder = growTree(77, { r: 13, height: 325, sides: Math.round(sides * 1.6), rings: rings + 8, boughs: 17, crown: 0.19, reach: 0.58, flare: 0.7, roots: 1.8, ivy: 26, detail: fineness, low: 2.4 });
   const tall = { r: TRUNK.r, height: TRUNK.height, sides: sides + 14, rings: rings + 8, crown: 0.25, flare: 0.17, reach: 0.4, straight: true, roots: 1.2, ivy: 20, detail: fineness };
   const homes = [71, 19].map(s => growTree(s, { ...tall, boughs: fineness > 1 ? 18 : 14 }));
   const cut = TREES.pad.y, stump = growTree(45, { ...tall, boughs: 0, cut: cut / tall.height }), high = TREES.mosque.y, mast = growTree(46, { ...tall, height: MAST, rings: rings + 26, boughs: 0, cut: high / MAST });
@@ -649,7 +655,7 @@ export function addForest(scene, tex, quality) {
   }
   // The very old ones, each grown for its place, with openings cut through.
   for (const t of Object.values(OLD)) {
-    const fat = t === OLD.library, tree = growTree(t.seed, { r: t.r, height: t.height, sides: Math.round(sides * (fat ? 2.2 : 1.7)), rings: rings + 14, boughs: fineness > 1 ? 16 : 12, crown: fat ? 0.24 : 0.2, reach: fat ? 0.42 : 0.52, straight: true, flare: fat ? 0.1 : 0.32, roots: fat ? 0.42 : 1.1, ivy: 0, detail: fineness });
+    const fat = t === OLD.library, tree = growTree(t.seed, { r: t.r, height: t.height, sides: Math.round(sides * (fat ? 2.2 : 1.7)), rings: rings + 14, boughs: fineness > 1 ? 16 : 12, crown: fat ? 0.24 : 0.2, reach: fat ? 0.42 : 0.52, straight: true, flare: fat ? 0.1 : 0.32, roots: fat ? 0.42 : 1.1, ivy: 0, detail: fineness, low: 2.6 });
     const at = { x: t.x, y: t.level - 0.15, z: t.z, ry: 0, s: 1 };
     tree.drapes = tree.drapes.filter(d => d.at.y - d.long > 62);
     t.skin = settled(tree, at);
@@ -659,7 +665,7 @@ export function addForest(scene, tex, quality) {
     addSolid(t.x, t.z, t.r * 1.25, -Infinity, -50); // nothing grows in it; walking about inside is in hollows.js
   }
   { // The Skymother
-    const t = MOTHER, tree = growTree(t.seed, { r: t.r, height: t.height, sides: Math.round(sides * 2.8), rings: rings + 30, boughs: fineness > 1 ? 24 : 17, crown: 0.175, reach: 0.6, straight: true, flare: 0.45, roots: 1, ivy: 0, detail: fineness });
+    const t = MOTHER, tree = growTree(t.seed, { r: t.r, height: t.height, sides: Math.round(sides * 2.8), rings: rings + 30, boughs: fineness > 1 ? 24 : 17, crown: 0.175, reach: 0.6, straight: true, flare: 0.45, roots: 1, ivy: 0, detail: fineness, low: 2.6 });
     const at = { x: t.x, y: t.level - 0.15, z: t.z, ry: 0, s: 1 };
     tree.drapes = tree.drapes.filter(d => d.at.y - d.long > 60);
     t.skin = settled(tree, at);

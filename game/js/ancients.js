@@ -148,7 +148,7 @@ export function addAncients(scene, tex, forest, quality) {
     finish(nook, t, materials, daylight(t), quality.town < 1 ? 38 : 60);
     lips(bark, t);
   }
-  fallen(scene, tex, forest, finish, lampAt);
+  fallen(scene, tex, forest, finish, lampAt, quality);
   emberShelves(scene, quality);
   const glow = gloamcaps(quality), wishes = wishField(scene, quality);
   function lampAt(p) { lamps.push(p); }
@@ -222,10 +222,10 @@ function winding(nook, t, bark, exit, lampAt) {
 }
 
 /** The tree that fell: bark outside, a round tunnel inside, holes that let the light in. */
-function fallen(scene, tex, forest, finish, lampAt) {
+function fallen(scene, tex, forest, finish, lampAt, quality) {
   const t = LOG, nook = new Nook(71), bark = new Kit(8), c = Math.cos(t.a), s = Math.sin(t.a), mid = t.level + t.in - t.sunk;
   const at = (on, a, r) => vec(t.x + c * on - s * Math.sin(a) * r, mid + Math.cos(a) * r, t.z + s * on + c * Math.sin(a) * r); // a: 0 is up
-  const holes = [[-7, 0.5, 1.2], [0.5, -0.45, 1.5], [7.6, 0.35, 1.0]], open = (on, a) => holes.some(([o, b, r]) => Math.hypot(on - o, (a - b) * t.out) < r);
+  const holes = [[-7, 0.5, 1.2], [0.5, -0.45, 1.5], [7.6, 0.35, 1.0]], open = (on, a) => holes.some(([o, b, r]) => Math.hypot(on - o, (a - b) * t.out) < r + 0.32);
   const across = 72, along = 110, torn = (a, end) => end * (t.half + 0.9 * noise(a * 2.4 + 9, end * 3) + 0.5 * noise(a * 7, 5)), skin = (on, a) => t.out * (0.98 + 0.13 * noise(Math.cos(a) * 3 + 5, on * 0.12 + Math.sin(a) * 3) + 0.06 * noise(a * 9, on * 0.1));
   const tube = (kit, r, colour) => {
     const base = kit.count;
@@ -240,12 +240,20 @@ function fallen(scene, tex, forest, finish, lampAt) {
       if (kit === bark) kit.index.push(k, k + 1, l, k + 1, l + 1, l); else kit.index.push(k, l, k + 1, k + 1, l, l + 1);
     }
   };
+  const lining = (on, a) => t.in * (1 + 0.07 * noise(a * 4, on * 0.5));
   tube(bark, skin, [1, 1, 1]);
-  tube(nook.rind, (on, a) => t.in * (1 + 0.07 * noise(a * 4, on * 0.5)), [1.1, 0.84, 0.6]);
+  tube(nook.rind, (on, a) => lining(on, a), [1.1, 0.84, 0.6]);
   const rim = (points, r, closed = false) => bark.pole(points, r, 7, [1, 1, 1], { closed, grain: 0.32 });
   for (const end of [-1, 1]) rim(Array.from({ length: 40 }, (_, i) => { const a = (i / 40 - 0.5) * TAU; return at(torn(a, end), a, (t.in + skin(torn(a, end), a)) / 2); }), 0.42, true);
-  for (const [o, b, r] of holes) for (const q of [t.in + 0.06, (t.in + t.out) / 2, t.out]) { // the edges of the holes, healed over
-    rim(Array.from({ length: 20 }, (_, i) => { const k = i / 20 * TAU, e = r * (1.12 + 0.12 * noise(k * 2.2, o)); return at(o + Math.cos(k) * e, b + Math.sin(k) * e / t.out, q); }), 0.3, true);
+  const steps = [[0.95, 0, 0.1], [0.7, 0, -0.06], [0.42, 0, -0.2], [0.14, 0, -0.17], [0, 0.1, 0], [-0.03, 0.4, 0], [0.02, 0.75, 0], [0.16, 1, 0], [0.5, 1, -0.25]]; // how far out from the hole, how far through the wood, how far off it
+  const round = (o, r, k) => r * (0.98 + 0.13 * noise(Math.cos(k) * 1.5 + o, Math.sin(k) * 1.5));
+  for (const [o, b, r] of holes) { // holes that have healed over: smooth lips of wood, inside and out
+    nook.timber.sheet((v, u) => { // the grain runs round the hole
+      const k = u * TAU, f = v * 8, i = Math.min(7, Math.floor(f)), g = f - i, ease = g * g * (3 - 2 * g), [d, deep, off] = [0, 1, 2].map(n => mix(steps[i][n], steps[i + 1][n], ease)), fold = 0.06 * Math.sin(k * 9 + v * 3 + o) + 0.05 * Math.sin(k * 5 - v * 4);
+      const e = round(o, r, k) + d + fold * (1 - 0.5 * d), on = o + Math.cos(k) * e, a = b + Math.sin(k) * e / t.out;
+      return at(on, a, mix(lining(on, a), skin(on, a), deep) + off);
+    }, 16, quality.town < 1 ? 32 : 56, WOOD, { tile: 1, uv: [2.6, Math.round(r * TAU / 1.6)], trim: v => { const k = 1.5 - 0.75 * smooth(0.3, 0.9, v); return [1.1 * k, 0.82 * k, 0.58 * k]; } });
+    rim(Array.from({ length: 28 }, (_, i) => { const k = i / 28 * TAU, e = round(o, r, k) + 0.42, on = o + Math.cos(k) * e, a = b + Math.sin(k) * e / t.out; return at(on, a, skin(on, a) + 0.02); }), Array.from({ length: 28 }, (_, i) => 0.33 + 0.12 * noise(i * 0.9 + o, 5)), true);
   }
   // The plate of its roots at one end, and broken boughs.
   for (let k = 0; k < 15; k++) { const a = k / 15 * TAU + 0.2, long = 2.2 + 2.4 * noise(k * 3.1, 7); if (Math.cos(a) < -0.6) continue; rim([at(-t.half + 0.8, a, 3.1), at(-t.half - 0.7, a + 0.05, 3.6 + long * 0.35), at(-t.half - 1.2 - noise(k, 3), a + 0.2, 3.4 + long)], [0.5, 0.28, 0.07]); }
