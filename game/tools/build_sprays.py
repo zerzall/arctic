@@ -90,16 +90,19 @@ def shapes(wide):
 
 
 def crown(count):
-    """Where leaves want to be: a ragged fan, open in places, x -0.5..0.5, y 0.1..1, a little thick."""
-    lobes = [(0.0, 0.70, 0.27), (-0.26, 0.60, 0.19), (0.27, 0.57, 0.18), (-0.15, 0.80, 0.16), (0.17, 0.80, 0.15), (-0.32, 0.40, 0.12), (0.31, 0.36, 0.13), (0.02, 0.45, 0.15), (-0.13, 0.33, 0.09), (0.14, 0.27, 0.08)]
-    holes = [(-0.115, 0.52, 0.045), (0.14, 0.62, 0.04), (-0.20, 0.71, 0.03), (0.20, 0.45, 0.04), (0.03, 0.86, 0.03)]
+    """Where leaves want to be: tufts at the ends of side twigs, each reaching outwards, with air between them; x -0.5..0.5, y 0.1..1, a little thick."""
+    tufts = [(0.05, 0.84, 0.13, 0.078, 82), (-0.17, 0.77, 0.125, 0.07, 116), (0.24, 0.735, 0.125, 0.07, 56), (0.01, 0.615, 0.115, 0.075, 96), (-0.345, 0.60, 0.125, 0.066, 146),
+             (0.36, 0.53, 0.12, 0.062, 26), (-0.175, 0.535, 0.10, 0.06, 132), (0.19, 0.53, 0.10, 0.058, 44), (-0.325, 0.385, 0.12, 0.052, 172), (0.305, 0.345, 0.11, 0.05, 4), (-0.115, 0.36, 0.075, 0.045, 150), (0.125, 0.375, 0.07, 0.045, 30)]
     out = []
     while len(out) < count:
-        x, y = RNG.uniform(-0.47, 0.47), RNG.uniform(0.12, 0.965)
-        if any(math.hypot(x - a, y - b) < r for a, b, r in holes):
-            continue
-        if any(math.hypot(x - a, y - b) < r * (1 + 0.16 * math.sin(7 * math.atan2(y - b, x - a) + a * 40)) for a, b, r in lobes):
-            out.append((x, y, RNG.normal(0, 0.045)))
+        x, y = RNG.uniform(-0.48, 0.48), RNG.uniform(0.12, 0.975)
+        for k, (a, b, long, wide, lies) in enumerate(tufts):
+            c, s = math.cos(math.radians(lies)), math.sin(math.radians(lies))
+            along, across = ((x - a) * c + (y - b) * s) / long, (-(x - a) * s + (y - b) * c) / wide
+            across *= 1 + 0.35 * along  # broad at its foot, pointed at its tip
+            if math.hypot(along, across) < 1 + 0.2 * math.sin(5 * math.atan2(across, along) + k * 40):
+                out.append((x, y, RNG.normal(0, 0.05)))
+                break
     return np.array(out)
 
 

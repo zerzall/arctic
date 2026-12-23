@@ -643,7 +643,7 @@ export function addForest(scene, tex, quality) {
     scatterTrees(scene, crownOf(tree, cards, 31 + i), crownOf(tree, cards, 31 + i, { lite: true }), leaves, sets.giants[i], { near: fineness > 1 ? 200 : 130, shade });
   });
   slim.forEach((tree, i) => {
-    const crown = lite => crownOf(tree, Math.ceil(cards * 0.8), 51 + i, { kind: i ? 1 : 0, deep: 1.7, lite });
+    const crown = lite => crownOf(tree, Math.ceil(cards * 0.8), 51 + i, { kind: i ? 1 : 2, deep: 1.7, lite });
     scatterTrees(scene, tree.trunk, plain(...slimOf([5, 9][i], i)).trunk, bark, bare(sets.slim[i]), { near: fineness > 1 ? 60 : 35, reach: 230 });
     scatterTrees(scene, crown(false), crown(true), leaves, sets.slim[i], { near: fineness > 1 ? 90 : 55, shade, reach: 230 });
   });
@@ -754,7 +754,7 @@ export function addForest(scene, tex, quality) {
     slim.forEach((tree, i) => {
       if (!crest[i].length) return;
       scatter(scene, plain(...slimOf([5, 9][i], i)).trunk, bark, bare(crest[i]), { cell: 120 });
-      scatter(scene, crownOf(tree, Math.ceil(cards * 0.8), 51 + i, { kind: i ? 1 : 0, deep: 1.7, lite: true }), leaves, crest[i], { cell: 120 });
+      scatter(scene, crownOf(tree, Math.ceil(cards * 0.8), 51 + i, { kind: i ? 1 : 2, deep: 1.7, lite: true }), leaves, crest[i], { cell: 120 });
     });
     mounds.forEach((g, i) => tuft[i].length && scatter(scene, g, leaves, tuft[i], { cell: 120 }));
   }
