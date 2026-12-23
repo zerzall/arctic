@@ -494,6 +494,20 @@ function levelHems(root) {
   }
 }
 
+/** Whether a picture of hair has hair at a spot, read once from a small copy of it. */
+const seenThere = new Map();
+function opaque(map) {
+  const image = map?.image;
+  if (!image) return () => true;
+  if (!seenThere.has(image)) {
+    const n = 192, c = document.createElement('canvas'); c.width = c.height = n;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(image, 0, 0, n, n);
+    seenThere.set(image, g.getImageData(0, 0, n, n).data);
+  }
+  const data = seenThere.get(image), n = 192, wrap = v => Math.min(n - 1, Math.floor((v - Math.floor(v)) * n));
+  return (u, v) => data[(wrap(map.flipY ? 1 - v : v) * n + wrap(u)) * 4 + 3] > 110;
+}
+
 /** How close each point of the scalp and brow is to the hair, so the skin can darken into the roots rather than end at a hard edge. */
 function findRoots(root) {
   const hair = [], skins = [];
@@ -501,8 +515,9 @@ function findRoots(root) {
   if (!hair.length || skins.some(o => o.geometry.attributes.rooted)) return;
   const cell = 0.03, grid = new Map(), key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + z + 512;
   for (const h of hair) {
-    const p = h.geometry.attributes.position;
+    const p = h.geometry.attributes.position, uv = h.geometry.attributes.uv, there = opaque(h.material.map);
     for (let i = 0; i < p.count; i++) {
+      if (uv && !there(uv.getX(i), uv.getY(i))) continue; // locks begin and end in thin air: only what one sees counts
       const at = [p.getX(i), p.getY(i), p.getZ(i)], k = key(...at.map(v => Math.floor(v / cell)));
       if (!grid.has(k)) grid.set(k, []);
       grid.get(k).push(at);
@@ -518,9 +533,10 @@ function findRoots(root) {
       let best = cell * cell;
       const cx = Math.floor(x / cell), cy = Math.floor(y / cell), cz = Math.floor(z / cell);
       for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const q of grid.get(key(cx + a, cy + b, cz + c)) || []) best = Math.min(best, (q[0] - x) ** 2 + (q[1] - y) ** 2 + (q[2] - z) ** 2);
-      out[i] = (1 - smooth(0.007, 0.026, Math.sqrt(best))) * smooth(top - 0.13, top - 0.095, y);
+      out[i] = (1 - smooth(0.004, 0.021, Math.sqrt(best))) * smooth(top - 0.13, top - 0.095, y);
     }
     s.geometry.setAttribute('rooted', new THREE.BufferAttribute(out, 1));
+    s.geometry.userData.crown = top;
   }
 }
 
@@ -662,11 +678,12 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
       slack(m, 0.03);
       m.roughness = 0.46;
       m.color.setScalar(tone);
-      const roots = { value: colours[8] };
+      const roots = { value: colours[8] }, crown = { value: mesh.geometry.userData.crown || 1.7 };
       patch(m, `town${kind}`, shader => {
-        shader.uniforms.uRoots = roots;
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float rooted; varying float vRooted;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRooted = rooted;');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRoots; varying float vRooted;')
+        shader.uniforms.uRoots = roots; shader.uniforms.uCrown = crown;
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float rooted; varying float vRooted; varying vec3 vHead;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRooted = rooted; vHead = position;');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRoots; uniform float uCrown; varying float vRooted; varying vec3 vHead;')
+          .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float graze = 1. - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.); reflectedLight.indirectSpecular *= (1. - .9 * vRooted) * mix(1., .35, smoothstep(.45, .9, graze)); reflectedLight.indirectDiffuse *= 1. - .3 * vRooted; } // no sky shines on it beside and under the hair')
           .replace('#include <opaque_fragment>', `{ // fair skin keeps its colour in full sun
               float bright = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
               if (bright > .3) outgoingLight *= (.3 + (bright - .3) / (1. + (bright - .3) * 2.6 * (1. - uDusk))) / bright; }
@@ -682,7 +699,11 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
               float shine = max(dot(normalize(normal), key) * .85 + .15, 0.), lum = dot(diffuseColor.rgb, vec3(.33));
               totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .77, .58) * shine * uDusk * mix(.62, .22, smoothstep(.04, .34, lum)) * smoothstep(16., 5., length(vViewPosition));
             }`);
-        shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .25 + uRoots * .5, vRooted * .8 * (1. - smoothstep(.05, .45, uRoots.g)));');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+            if (vRooted > .01) { // fine hairs come out of the skin before the locks begin, each of its own length
+              vec2 on = vec2(vHead.x, vHead.y - uCrown + .115); float turn_ = atan(on.x, on.y); turn_ += (vnoise(vec2(turn_ * 14., vRooted * 2.5)) - .5) * .07;
+              float wide_ = fwidth(turn_) * 230., thin_ = mix(smoothstep(.42, .68, vnoise(vec2(turn_ * 230., 7.))), .42, smoothstep(.35, 1.1, wide_)), long_ = .12 + .62 * vnoise(vec2(turn_ * 150., 31.)), grown_ = smoothstep(long_, long_ + .3, vRooted);
+              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .07 + uRoots * mix(.62, .26, smoothstep(.15, .5, uRoots.g)), max(smoothstep(.5, .95, vRooted) * .86, grown_ * thin_ * .9) * (1. - .45 * smoothstep(.05, .45, uRoots.g))); }`);
         // Pores and fine lines, seen only from close by; they also break up the shine.
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE_GLSL}
             float pore(vec2 p){ return vnoise(p) * .6 + vnoise(p * 2.3 + 7.) * .4; }`)
