@@ -137,7 +137,7 @@ export function addTerrain(scene, tex) {
         if (closeBy > 0.) nor.xy += (mix(texture2D(n_moss, a * 3.7 + .31).xy, texture2D(n_path, a * 3.5 + .31).xy, max(max(wTrail, wShore), wLitter)) * 2. - 1.) * closeBy * .7;
         bump = vec3(nor.x, 0., -nor.y) * .9;
         // Where the ground is steep, as on the banks, the turf hangs over in tongues; between them lie bare earth, stones and roots.
-        float steep = smoothstep(.085, .19, 1. - up.y + (fine - .5) * .05) * (1. - wCliff) * (1. - wTrail);
+        float steep = smoothstep(.085, .19, 1. - up.y + (fine - .5) * .05) * (1. - wCliff) * (1. - wTrail), turfy = smoothstep(.08, .4, g.a);
         if (steep > 0.) {
           vec3 w = pow(abs(up), vec3(2.)); w.y *= .35; w /= w.x + w.y + w.z; vec2 sx = vLand.zy * .33, sz = vLand.xy * .33, face = vec2(vLand.x * .78 - vLand.z * .62, vLand.y);
           vec3 turf = texture2D(t_moss, sx).rgb * w.x + texture2D(t_moss, a).rgb * w.y + texture2D(t_moss, sz).rgb * w.z, soil = texture2D(t_path, sx * .8).rgb * w.x + texture2D(t_path, a).rgb * w.y + texture2D(t_path, sz * .8).rgb * w.z;
@@ -148,7 +148,7 @@ export function addTerrain(scene, tex) {
           turf *= mix(vec3(.5,.66,.36), vec3(.4,.62,.46), smoothstep(.3,.65,broad)) * mix(.55, 1.25, clods);
           soil *= vec3(1.02, .84, .66) * mix(.42, 1.2, clods) * mix(.7, 1.2, seam);
           soil = mix(soil, vec3(.2, .145, .095) * (.6 + clods), root); soil *= mix(.45, 1., smoothstep(.47, .72, hang)); // shade under the overhanging edge
-          col = mix(col, mix(turf, soil, bare), steep);
+          col = mix(col, mix(turf, soil, bare), steep); turfy = mix(turfy, 1. - bare, steep);
           float swell = (clods * .5 + root * .5 - bare * .55) * .5; vec3 px = dFdx(vLand), py = dFdy(vLand), q1 = cross(py, up), q2 = cross(up, px); float det = dot(px, q1);
           vec3 slope_ = sign(det) * (dFdx(swell) * q1 + dFdy(swell) * q2) / max(abs(det), 1e-5); bump = mix(bump, clamp(-slope_ * .3, -1.2, 1.2), steep * nearness(45.));
         }
@@ -175,6 +175,18 @@ export function addTerrain(scene, tex) {
         col *= .78 + .44 * broad;
         float tufts = vnoise(at * .9) * .62 + vnoise(at * 2.9 + 11.) * .38; // seen from the town, the moss is not a lawn
         col = mix(col, col * vec3(.5, .6, .46), smoothstep(.46, .72, tufts) * .62 * (1. - max(wTrail, wCliff)));
+        // Further off than the thick grass reaches, the turf still stands up: the eye runs down through a layer of tufts until it meets one.
+        float off_ = length(vLand - cameraPosition), stands = smoothstep(9., 20., off_) * smoothstep(150., 90., off_) * turfy * (1. - max(max(wTrail, wShore), wCliff)) * (1. - .8 * wLitter);
+        if (stands > .01) {
+          vec3 look_ = normalize(cameraPosition - vLand); vec2 along = look_.xz / max(look_.y, .1) * .34; float met = 0., tone = .5;
+          for (int i = 0; i < 6; i++) {
+            float h = 1. - float(i) / 6.; vec2 p = at + along * h;
+            float tall = .5 + (vnoise(p * .9 + 7.) - .5) * .8 + (vnoise(p * 3.7) - .5) * 1.1 + (vnoise(p * 13. + 3.) - .5) * .9;
+            if (tall > h) { met = h; tone = vnoise(p * 6.1 + 40.); break; }
+          }
+          vec3 blades = mix(vec3(.022, .042, .014), mix(vec3(.12, .2, .045), vec3(.21, .23, .08), tone), smoothstep(.1, .95, met)) * mix(vec3(1.), vec3(.72, .95, .85), smoothstep(.35, .65, broad));
+          col = mix(col, blades, stands * .92); bump = mix(bump, vec3(0.), stands * .6);
+        }
         // From high up, where no blade is drawn, the meadow keeps its tufts, its lights and its drifts of flowers.
         float aloft = smoothstep(26., 70., length(vLand - cameraPosition)) * (1. - max(max(wTrail, wShore), wCliff));
         if (aloft > 0.) {
