@@ -161,11 +161,19 @@ export class Kit {
   }
 
   /** A hanging cloth: `at(u, v)` gives points for u, v in 0..1. uv: how often the picture repeats, instead of tile. */
-  sheet(at, across, down, colour, { tile = 0.6, trim, uv } = {}) {
+  sheet(at, across, down, colour, { tile = 0.6, trim, pattern, uv } = {}) {
     const base = this.count, grid = [];
     for (let j = 0; j <= down; j++) for (let i = 0; i <= across; i++) grid.push(at(i / across, j / down));
     const wide = uv ? uv[0] * tile : grid[0].distanceTo(grid[across]), tall = uv ? uv[1] * tile : grid[0].distanceTo(grid[down * (across + 1)]);
     const g = (i, j) => grid[Math.min(down, Math.max(0, j)) * (across + 1) + Math.min(across, Math.max(0, i))];
+    if (pattern) { // woven or dyed in another colour cell by cell, with a clean edge between two colours
+      const known = new Map(), corner = (i, j, c) => {
+        const key = `${i},${j},${c}`; if (known.has(key)) return known.get(key);
+        const normal = e1.subVectors(g(i + 1, j), g(i - 1, j)).cross(e2.subVectors(g(i, j - 1), g(i, j + 1))).clone(); if (normal.lengthSq() < 1e-12) normal.set(0, 1, 0);
+        const at_ = this.vertex(g(i, j), normal.normalize(), i / across * wide / tile, j / down * tall / tile, c); known.set(key, at_); return at_; };
+      for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) { const c = pattern((i + 0.5) / across, (j + 0.5) / down) || colour, a = corner(i, j, c), b = corner(i, j + 1, c), d = corner(i + 1, j, c); this.index.push(a, b, d, d, b, corner(i + 1, j + 1, c)); }
+      return;
+    }
     for (let j = 0; j <= down; j++) {
       for (let i = 0; i <= across; i++) {
         const normal = e1.subVectors(g(i + 1, j), g(i - 1, j)).cross(e2.subVectors(g(i, j - 1), g(i, j + 1))).clone();

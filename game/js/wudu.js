@@ -64,7 +64,7 @@ export function addWashing(scene, yard, court, mats, pool, quality) {
         for (let i = -4; i <= 4; i++) solid(i * 0.25, A - 0.02, 0.2, 1.2, m);
         for (const i of [-0.62, 0.02, 0.64]) {
           const c = [[0.86, 0.82, 0.72], [0.12, 0.42, 0.42], [0.86, 0.82, 0.72]][(k + Math.round(i * 2 + 3)) % 3];
-          cloth.sheet((u, v) => { const q = v * 1.05 - 0.38; return vec(i + (u - 0.5) * 0.36, q < 0 ? 0.55 - q * 0.02 + (0.38 + q) * 0.95 : 0.93 - Math.max(0, q - 0.03) * 0.98, q < 0 ? 0.215 : -0.012 - 0.012 * Math.sin(u * 9 + k)); }, 8, 12, c, { trim: (u, v) => (v > 0.88 && v < 0.94 ? [0.6, 0.36, 0.12] : null) });
+          cloth.sheet((u, v) => { const q = v * 1.05 - 0.38; return vec(i + (u - 0.5) * 0.36, q < 0 ? 0.55 - q * 0.02 + (0.38 + q) * 0.95 : 0.93 - Math.max(0, q - 0.03) * 0.98, q < 0 ? 0.215 : -0.012 - 0.012 * Math.sin(u * 9 + k)); }, 8, 12, c, { pattern: (u, v) => (v > 0.84 && v < 0.92 ? [0.6, 0.36, 0.12] : null) });
         }
         const box = vec(0, 0.1, 0.42);
         cedar.beam(box.clone().setX(-0.9), box.clone().setX(0.9), 0.26, 0.24, WALNUT);
@@ -277,7 +277,7 @@ export function addWashing(scene, yard, court, mats, pool, quality) {
     place();
     for (const [i, x] of [-0.7, 0, 0.7].entries()) { // towels on a rail
       const c = [[0.86, 0.82, 0.72], [0.1, 0.4, 0.42], [0.82, 0.5, 0.28]][i], z = hz - T - 0.13;
-      cloth.sheet((u, v) => vec(x + (u - 0.5) * 0.46, 1.3 - v * 0.72, z - 0.012 * Math.sin(u * 11 + i)), 10, 6, c, { trim: (u, v) => (v > 0.84 && v < 0.92 ? [0.62, 0.38, 0.14] : null) });
+      cloth.sheet((u, v) => vec(x + (u - 0.5) * 0.46, 1.3 - v * 0.72, z - 0.012 * Math.sin(u * 11 + i)), 10, 8, c, { pattern: (u, v) => (v > 0.76 && v < 0.87 ? [0.62, 0.38, 0.14] : null) });
     }
     gold.pole([vec(-1.1, 1.31, hz - T - 0.12), vec(1.1, 1.31, hz - T - 0.12)], 0.013, 6, GOLD);
     yard.pot(vec(-hx + 0.45, 0, -hz + 0.45), 0.95, [0.72, 0.42, 1.35]);

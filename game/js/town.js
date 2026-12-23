@@ -8,6 +8,7 @@ import { BRIDGE, BRIDGES, DECK, PATIO, RAMP, TREES, FLOORS, HOUSE, HOUSES, UPPER
 import { barkAt, foliage, glowTexture, lamps, rooted } from './forest.js';
 import { scatter } from './scatter.js';
 import { Kit, vec } from './kit.js';
+import { POWDER, ware } from './ware.js';
 import { addPool } from './light.js';
 import { addGates } from './gates.js';
 import { addLift } from './lift.js';
@@ -223,9 +224,9 @@ class Yard {
   }
   /** A clay pot with something in flower. */
   pot(at, size, colour) {
-    turned(this.stone, at, [[0.13, 0], [0.2, 0.3], [0.235, 0.31], [0.235, 0.38], [0.2, 0.38], [0.19, 0.33]].map(([r, y]) => [r * size, y * size]), 14, shaded(CLAY, 0.85 + this.rnd() * 0.35));
+    ware(this.stone, at, [[0.13, 0], [0.165, 0.15], [0.2, 0.3], [0.232, 0.31], [0.238, 0.345], [0.235, 0.378], [0.215, 0.386], [0.2, 0.375], [0.19, 0.33]].map(([r, y]) => [r * size, y * size]), this.fine < 1 ? 20 : 28, shaded(CLAY, 0.85 + this.rnd() * 0.35), 1 + Math.floor(Math.abs(at.x * 7 + at.z * 13)) % 3, { round: 1 });
     const top = at.clone().add(vec(0, 0.52 * size, 0));
-    turned(this.stone, at, [[0.2, 0.335], [0.12, 0.36], [0.005, 0.37]].map(([r, y]) => [r * size, y * size]), 14, [0.075, 0.05, 0.034]); // dark earth
+    ware(this.stone, at, [[0.2, 0.335], [0.12, 0.36], [0.005, 0.37]].map(([r, y]) => [r * size, y * size]), 14, [0.09, 0.06, 0.04], POWDER); // dark earth
     this.bush(top, 0.36 * size, 9, 0);
     this.bush(at.clone().add(vec(0, 0.42 * size, 0)), 0.3 * size, 7, 0);
     this.flowers(top, 0.25 * size, 18, colour);
@@ -477,7 +478,7 @@ function home(yard, R, { simple = false, door = true, windows = [1.5, -1.5, 2.55
       yard.cloth.sheet((u, v) => vec(s * (w * (open ? 1.12 : 0.98) - u * ((open ? 0.17 : 0.5) + 0.12 * Math.sin(v * 3))), 1.9 - v * 1.72, r + 0.05 + Math.sin(u * 19) * 0.035), 12, 5, shaded(cloth, 0.9));
       const reach = 1.35, top = 2.36, wide = 0.95;
       yard.cloth.sheet((u, v) => vec((u - 0.5) * 2 * wide * (1 + v * 0.12), top + 0.12 - v * 0.42 - 0.1 * Math.sin(u * Math.PI) * v - (v > 0.93 ? 0.1 * (1 + Math.cos(u * TAU * 5)) : 0), r - 0.1 + v * reach),
-        20, 8, cloth, { trim: (u, v) => (v > 0.86 ? shaded(CREAM, 0.85) : null) });
+        20, 8, cloth, { pattern: (u, v) => (v > 0.86 ? shaded(CREAM, 0.85) : null) });
       for (const x of [-1, 1]) timber.pole([vec(x * wide, 1.0, r - 0.02), vec(x * wide * 1.06, 1.62, r + reach * 0.62), vec(x * wide * 1.1, top - 0.3, r + reach * 0.97)], 0.028, 5, POST);
     }
   }
@@ -819,7 +820,7 @@ export function addTown(scene, tex, models, forest, quality) {
     const spot = (s, o, h) => c.clone().addScaledVector(side, s).addScaledVector(out, o).add(vec(0, h, 0));
     y.timber.plank(spot(-1.1, 0.35, 0.9), spot(-1.1, -0.35, 0.9), spot(1.1, -0.35, 0.9), spot(1.1, 0.35, 0.9), 0.07, y.tone(PALE));
     for (const [s, o] of [[-1, -0.28], [1, -0.28], [-1, 0.28], [1, 0.28]]) y.timber.pole([spot(s, o, 0), spot(s, o, o > 0 ? 2.5 : 2.15)], 0.05, 6, y.tone(POST));
-    y.cloth.sheet((u, v) => spot((u - 0.5) * 2.7, 0.6 - v * 1.6, 2.58 - v * 0.48 - Math.sin(u * Math.PI) * 0.1 - (v > 0.95 ? 0.08 * (1 + Math.cos(u * TAU * 6)) : 0)), 24, 6, OCHRE, { trim: u => (Math.floor(u * 8) % 2 ? CREAM : null) });
+    y.cloth.sheet((u, v) => spot((u - 0.5) * 2.7, 0.6 - v * 1.6, 2.58 - v * 0.48 - Math.sin(u * Math.PI) * 0.1 - (v > 0.95 ? 0.08 * (1 + Math.cos(u * TAU * 6)) : 0)), 24, 6, OCHRE, { pattern: u => (Math.floor(u * 8) % 2 ? CREAM : null) });
     [-0.8, -0.35, 0.2, 0.7].forEach((s, i) => y.prop(['wicker_basket_01', 'ceramic_vase_01', 'wicker_basket_01', 'ceramic_vase_01'][i], spot(s, 0, 0.9), [0.7, 0.8, 0.8, 0.65][i]));
     for (const s of [-0.7, 0, 0.7]) addSolid(spot(s, 0, 0).x, spot(s, 0, 0).z, 0.42, t.y - 0.5, t.y + 1.6);
     y.lantern(spot(0, -0.5, 2.2), 0.14, 0.1);
@@ -994,7 +995,7 @@ function dressFloors({ onTree, onDeck, bench, planter, stack, line }) {
     seatsAt(y, t, c, 1.12, angles);
     if (!shade) return;
     y.timber.pole([c, c.clone().add(vec(0, 2.75, 0))], [0.05, 0.035], 7, y.tone(POST));
-    y.cloth.sheet((u, v) => c.clone().add(vec(Math.cos(u * TAU) * v * 1.65, 2.8 - v * v * 0.5 - v * 0.12 - (v > 0.95 ? 0.1 * (1 + Math.cos(u * TAU * 12)) : 0), Math.sin(u * TAU) * v * 1.65)), 96, 7, shade, { trim: u => (Math.floor(u * 12) % 2 ? CREAM : null) });
+    y.cloth.sheet((u, v) => c.clone().add(vec(Math.cos(u * TAU) * v * 1.65, 2.8 - v * v * 0.5 - v * 0.12 - (v > 0.95 ? 0.1 * (1 + Math.cos(u * TAU * 12)) : 0), Math.sin(u * TAU) * v * 1.65)), 96, 7, shade, { pattern: u => (Math.floor(u * 12) % 2 ? CREAM : null) });
     y.lantern(c.clone().add(vec(0.3, 2.62, 0)), 0.11, 0.1, false);
   };
   /** A hammock between two posts, with a cushion left in it. */
@@ -1003,7 +1004,7 @@ function dressFloors({ onTree, onDeck, bench, planter, stack, line }) {
     for (const e of [p, q]) { y.timber.pole([e, e.clone().add(vec(0, 1.75, 0))], [0.075, 0.06], 7, y.tone(POST)); addSolid(e.x, e.z, 0.12, t.y - 0.5, t.y + 1.8); }
     const top = (e, o) => e.clone().add(vec(0, 1.5, 0)).lerp(o.clone().add(vec(0, 1.5, 0)), 0.16);
     const A = top(p, q), B = top(q, p), at = (u, v) => A.clone().lerp(B, u).add(vec(0, -0.75 * 4 * u * (1 - u) - 0.28 * Math.sin(v * Math.PI) * Math.sin(u * Math.PI) - 0.14, 0)).addScaledVector(out, (v - 0.5) * (0.35 + 0.65 * Math.sin(u * Math.PI)));
-    y.cloth.sheet(at, 22, 10, colour, { trim: (u, v) => (Math.floor(v * 10) % 3 === 0 ? shaded(CREAM, 0.9) : null) });
+    y.cloth.sheet(at, 22, 10, colour, { pattern: (u, v) => (Math.floor(v * 10) % 3 === 0 ? shaded(CREAM, 0.9) : null) });
     for (const [e, u] of [[p, 0], [q, 1]]) for (let k = 0; k <= 5; k++) y.timber.pole([e.clone().add(vec(0, 1.5, 0)), at(u, k / 5)], 0.009, 3, ROPE);
     y.cloth.add(new THREE.SphereGeometry(1, 14, 9), new THREE.Matrix4().makeScale(0.2, 0.09, 0.2).setPosition(at(0.24, 0.5).add(vec(0, 0.1, 0))), CREAM, 0.4);
     const m = p.clone().lerp(q, 0.5);

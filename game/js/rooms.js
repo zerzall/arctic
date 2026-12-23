@@ -5,6 +5,7 @@ import { mix, smooth } from './world.js';
 import { byHour, patch } from './shading.js';
 import { Kit, vec } from './kit.js';
 import { turned } from './mosque.js';
+import { ware, wares } from './ware.js';
 
 const TAU = Math.PI * 2;
 const OAK = [1.2, 0.98, 0.76], PALE = [1.6, 1.36, 1.04], DARK = [0.6, 0.48, 0.38], ROPE = [1.6, 1.36, 0.98], POST = [0.94, 0.75, 0.58];
@@ -102,7 +103,7 @@ function roomMaterials(tex, lamp) {
     timber: roomLit(S({ map: tex.timber, normalMap: tex.timber_n, roughness: 0.78 }), 'timber', lamp),
     weave: roomLit(S({ map: tex.weave, normalMap: tex.weave_n, roughness: 0.9 }), 'weave', lamp),
     cloth: roomLit(cloth, 'cloth', lamp),
-    stone: roomLit(S({ roughness: 0.6 }), 'stone', lamp),
+    stone: wares(roomLit(S({ roughness: 0.6 }), 'stone', lamp)),
     brass: roomLit(S({ roughness: 0.32, metalness: 0.85 }), 'brass', lamp),
     art: roomLit(S({ map: shared.art, roughness: 0.8 }), 'art', lamp),
     pane: shared.pane,
@@ -168,7 +169,7 @@ function shell(y, o) {
     const rod = h + r + 0.16, far = r + 0.34;
     const bow = x => 0.15 + x * x * 0.2; // follows the round of the wall
     timber.pole([-1, -0.5, 0, 0.5, 1].map(s => c.clone().setY(rod).addScaledVector(side, s * far).addScaledVector(out, bow(s * far))), 0.02, 6, DARK);
-    for (const s of [-1, 1]) y.cloth.sheet((u, v) => c.clone().setY(rod - v * (r * 2 + 0.42)).addScaledVector(side, s * (far - 0.02 - u * (0.3 - 0.1 * Math.sin(Math.min(1, v * 1.35) * Math.PI)))).addScaledVector(out, bow(far - 0.02 - u * 0.3) + 0.03 * Math.sin(u * 17)), 9, 14, o.cloth, { trim: (u, v) => (v > 0.93 ? shaded(CREAM, 0.8) : null) });
+    for (const s of [-1, 1]) y.cloth.sheet((u, v) => c.clone().setY(rod - v * (r * 2 + 0.42)).addScaledVector(side, s * (far - 0.02 - u * (0.3 - 0.1 * Math.sin(Math.min(1, v * 1.35) * Math.PI)))).addScaledVector(out, bow(far - 0.02 - u * 0.3) + 0.03 * Math.sin(u * 17)), 9, 14, o.cloth, { pattern: (u, v) => (v > 0.93 ? shaded(CREAM, 0.8) : null) });
   }
   return { ri, top };
 }
@@ -213,7 +214,7 @@ export function furnish(y, o, theme, solid) {
     const puff = (u, v) => 0.52 + 0.05 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) + 0.012 * Math.sin(u * 23) * Math.sin(v * 15);
     cloth.sheet((u, v) => p(mix(-L + 0.05, L - 0.05, u), puff(u, v) - 0.02, mix(-W + 0.02, W - 0.02, v)), 12, 6, CREAM);
     cloth.sheet((u, v) => { const q = (v - 0.5) * 2, over = Math.max(0, Math.abs(q) - 0.8) / 0.2; return p(mix(-L + 0.52, L - 0.04, u), puff(u, 0.5) + 0.02 - over * 0.3 - 0.01 * Math.sin(u * 30) * over, Math.sign(q) * Math.min(1, Math.abs(q) / 0.8) * (W + 0.03) ); }, 24, 12, colour,
-      { trim: (u, v) => (u < 0.1 ? shaded(CREAM, 0.95) : (Math.floor(u * 8) + Math.floor(v * 7)) % 2 ? second : null) });
+      { pattern: (u, v) => (u < 0.1 ? shaded(CREAM, 0.95) : (Math.floor(u * 8) + Math.floor(v * 7)) % 2 ? second : null) });
     cloth.add(new THREE.SphereGeometry(1, 16, 10), new THREE.Matrix4().makeRotationY(a).premultiply(new THREE.Matrix4().makeTranslation(...p(-L + 0.29, 0.62, 0).toArray())).multiply(new THREE.Matrix4().makeScale(0.2, 0.085, 0.34)), CREAM, 0.4);
     for (const s of [-0.7, 0, 0.7]) { const q = p(s, 0, 0); solid(q.x, q.z, 0.36, 0.7); }
   };
@@ -239,7 +240,7 @@ export function furnish(y, o, theme, solid) {
           b += 0.02;
         } else if (kind === 'jars') {
           const s = 0.07 + rnd() * 0.05, hue = [CLAY, [0.16, 0.24, 0.24], [0.62, 0.5, 0.34], [0.3, 0.13, 0.08]][Math.floor(rnd() * 4)];
-          turned(stone, on(b + s / r, r, h), [[s * 0.6, 0], [s, s * 0.7], [s * 0.96, s * 1.3], [s * 0.55, s * 1.8], [s * 0.62, s * 2]], 14, shaded(hue, 0.8 + rnd() * 0.5));
+          ware(stone, on(b + s / r, r, h), [[s * 0.6, 0], [s, s * 0.7], [s * 0.96, s * 1.3], [s * 0.55, s * 1.8], [s * 0.62, s * 2]], 16, shaded(hue, 0.8 + rnd() * 0.5), 1 + Math.floor(b * 7 + h * 5) % 3);
           turned(timber, on(b + s / r, r, h + s * 2), [[s * 0.6, 0], [s * 0.6, 0.025], [0.004, 0.035]], 10, PALE);
           b += (s * 2 + 0.05) / r;
         } else if (kind === 'cloths') {
@@ -406,7 +407,7 @@ export function furnish(y, o, theme, solid) {
   for (let k = 0; k < 44; k++) { const a = mix(gap, TAU - gap, (k + 0.5) / 44); timber.beam(on(a, o.wall(0) - 0.14, 0.05), on(a, o.wall(0.9) - 0.14, 0.92), 0.018, 0.012, DARK); }
   for (let k = 0; k < 6; k++) { // cloth gathered from the ring of the roof to the wall
     const a = (k + 0.5) / 6 * TAU, colour = shaded(k % 2 ? CREAM : o.cloth, k % 2 ? 0.62 : 0.8);
-    cloth.sheet((u, v) => { const b = a + (u - 0.5) * (0.34 + 0.5 * v), r = mix(0.3, o.wall(top) - 0.2, v); return on(b, r, top + 1.12 * (1 - v) - 0.42 * Math.sin(v * P) * (0.75 + 0.25 * Math.cos((u - 0.5) * TAU)) + 0.025 * Math.sin(u * 25) + 0.03); }, 14, 10, colour, { trim: u => (u < 0.08 || u > 0.92 ? shaded(OCHRE, 0.7) : null) });
+    cloth.sheet((u, v) => { const b = a + (u - 0.5) * (0.34 + 0.5 * v), r = mix(0.3, o.wall(top) - 0.2, v); return on(b, r, top + 1.12 * (1 - v) - 0.42 * Math.sin(v * P) * (0.75 + 0.25 * Math.cos((u - 0.5) * TAU)) + 0.025 * Math.sin(u * 25) + 0.03); }, 14, 10, colour, { pattern: u => (u < 0.08 || u > 0.92 ? shaded(OCHRE, 0.7) : null) });
   }
   for (let k = 0; k < 26; k++) { // bunting
     const a0 = mix(gap + 0.1, TAU - gap - 0.1, k / 26), a1 = mix(gap + 0.1, TAU - gap - 0.1, (k + 0.86) / 26), h = 2.38 * o.tall - 0.07 * Math.sin((k + 0.5) / 26 * 6 * P) ** 2, r = o.wall(h) - 0.2, c = shaded(trims[k % 5], 1.9);
@@ -416,11 +417,11 @@ export function furnish(y, o, theme, solid) {
     const p = local(s * 0.56, o.wall(1.5) - 0.17); timber.beam(p(-0.32, 1.62, 0), p(0.32, 1.62, 0), 0.03, 0.09, PALE);
     for (const q of [-0.2, 0.02, 0.22]) timber.pole([p(q, 1.62, 0), p(q, 1.66, -0.09)], 0.013, 5, DARK);
     const c = shaded(trims[(s > 0 ? 3 : 0) + (theme.length % 2)], 0.75), front = (u, v) => -0.1 + 0.05 * Math.sin(u * 14) * v - 0.05 * Math.sin(u * P);
-    if (s > 0) cloth.sheet((u, v) => p(-0.2 + (u - 0.5) * (0.1 + 0.42 * Math.min(1, v * 2.5)), 1.64 - v * 0.82, front(u, v)), 14, 12, c, { trim: (u, v) => (v > 0.93 || Math.abs(u - 0.5) < 0.03 ? shaded(CREAM, 0.7) : null) });
+    if (s > 0) cloth.sheet((u, v) => p(-0.2 + (u - 0.5) * (0.1 + 0.42 * Math.min(1, v * 2.5)), 1.64 - v * 0.82, front(u, v)), 15, 14, c, { pattern: (u, v) => (v > 0.93 || Math.abs(u - 0.5) < 0.03 ? shaded(CREAM, 0.7) : null) });
     else { cloth.pole([p(-0.2, 1.64, -0.08), p(-0.28, 1.36, -0.07), p(-0.12, 1.36, -0.07), p(-0.19, 1.64, -0.08)], 0.01, 5, ROPE); cloth.add(new THREE.SphereGeometry(1, 14, 10), new THREE.Matrix4().makeRotationY(s * 0.56).setPosition(p(-0.2, 1.25, -0.08)).multiply(new THREE.Matrix4().makeScale(0.15, 0.16, 0.06)), c, 0.3); }
     const hat = p(0.22, 1.62, -0.07), m = cloth.at.clone(); cloth.at.multiply(new THREE.Matrix4().makeTranslation(hat.x, hat.y, hat.z).multiply(new THREE.Matrix4().makeRotationY(s * 0.56 + P)).multiply(new THREE.Matrix4().makeRotationX(1.25))); cloth.lathe([[0.2, 0], [0.11, 0.01], [0.1, 0.1], [0.06, 0.13], [0.001, 0.135]], 20, [0.72, 0.56, 0.32], { tile: 0.2 }); cloth.lathe([[0.113, 0.012], [0.11, 0.045]], 20, c, { tile: 0.2 }); cloth.at.copy(m);
   }
-  const mat = local(0, ri - 0.55); cloth.sheet((u, v) => mat((u - 0.5) * 0.95, floor + 0.018, (v - 0.5) * 0.55), 20, 8, [0.42, 0.32, 0.18], { trim: (u, v) => (u < 0.08 || u > 0.92 || Math.floor(v * 8) % 4 === 1 ? shaded(o.cloth, 0.7) : null) });
+  const mat = local(0, ri - 0.55); cloth.sheet((u, v) => mat((u - 0.5) * 0.95, floor + 0.018, (v - 0.5) * 0.55), 20, 8, [0.42, 0.32, 0.18], { pattern: (u, v) => (u < 0.08 || u > 0.92 || Math.floor(v * 8) % 4 === 1 ? shaded(o.cloth, 0.7) : null) });
   y.lantern(vec(0, top + 1.2, 0), 0.23, 0.85, false);
 }
 

@@ -14,6 +14,7 @@ import { CYAN, GOLD, Nook, VIOLET, nookMaterials, ownMaterial, springWater, SOLI
 import { crystals, mushroom } from './ancients.js';
 import { guests } from './rooms.js';
 import { cafe, cafeTable, posts, turn } from './cafes.js';
+import { GLAZED, POWDER, ware } from './ware.js';
 import { addSmoke } from './town.js';
 import { hangMap, shopSign, signpost } from './signs.js';
 
@@ -456,31 +457,31 @@ export function addMountain(scene, tex, forest, quality) {
     const w = 1.25, world = p => timber.world(p), solid = (x, z, r, h = 1.3) => { const p = world(vec(x, 0, z)); addSolid(p.x, p.z, r, F - 1, F + h); };
     for (let k = 0; k < 9; k++) timber.beam(vec(-w + (k + 0.5) / 9 * 2 * w, 0.03, 0.5), vec(-w + (k + 0.5) / 9 * 2 * w, 0.84, 0.5), 0.04, 2 * w / 9 - 0.012, hall.tone(OAK, 0.3));
     timber.plank(vec(-w - 0.08, 0.92, 0.62), vec(w + 0.08, 0.92, 0.62), vec(w + 0.08, 0.92, -0.12), vec(-w - 0.08, 0.92, -0.12), 0.07, PALE);
-    cloth.sheet((u, v) => vec((u - 0.5) * 2 * (w + 0.02), 0.935 - Math.max(0, v - 0.55) * 1.05 - (v > 0.97 ? 0.05 * Math.abs(Math.sin(u * TAU * 5)) : 0), 0.1 + Math.min(v, 0.55) / 0.55 * 0.535 + Math.max(0, v - 0.55) * 0.05 * Math.sin(u * 40)), 40, 9, stripe, { trim: (u, v) => (v > 0.88 ? CREAM : Math.floor(u * 9) % 2 && v > 0.55 ? dim(stripe, 0.6) : null) });
+    cloth.sheet((u, v) => vec((u - 0.5) * 2 * (w + 0.02), 0.935 - Math.max(0, v - 0.55) * 1.05 - (v > 0.97 ? 0.05 * Math.abs(Math.sin(u * TAU * 5)) : 0), 0.1 + Math.min(v, 0.55) / 0.55 * 0.535 + Math.max(0, v - 0.55) * 0.05 * Math.sin(u * 40)), 45, 18, stripe, { pattern: (u, v) => { const i = Math.floor(u * 45) % 9; return v > 0.94 ? CREAM : v > 0.83 && v < 0.88 ? dim(stripe, 0.5) : i === 4 ? CREAM : i === 2 || i === 6 ? dim(stripe, 0.55) : null; } });
     { const p = world(vec(0, 0, 0.25)); addBox(p.x, p.z, w + 0.08, 0.36, -a, F - 1, F + 1.3); }
     for (const x of [-1, -0.33, 0.33, 1]) { const p = world(vec(x, 0, 0.3)); feet.push([p.x, F, p.z, 0.95]); }
     for (const s of [-1, 1]) { timber.pole([vec(s * (w + 0.12), 0, 0.72), vec(s * (w + 0.12), 2.32, 0.72)], 0.05, 7, POST); timber.pole([vec(s * (w + 0.12), 0, -1.35), vec(s * (w + 0.12), 2.75, -1.35)], 0.05, 7, POST); solid(s * (w + 0.12), 0.72, 0.09); }
-    cloth.sheet((u, v) => vec((u - 0.5) * 2 * (w + 0.22), 2.78 - v * 0.55 - 0.07 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) - (v > 0.93 ? 0.07 * (1 + Math.cos(u * TAU * 7)) : 0), mix(-1.4, 1.02, Math.min(1, v * 1.07))), 56, 8, stripe, { trim: u => (Math.floor(u * 11) % 2 ? CREAM : null) });
+    cloth.sheet((u, v) => vec((u - 0.5) * 2 * (w + 0.22), 2.78 - v * 0.55 - 0.07 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) - (v > 0.93 ? 0.07 * (1 + Math.cos(u * TAU * 7)) : 0), mix(-1.4, 1.02, Math.min(1, v * 1.07))), 55, 8, stripe, { pattern: u => (Math.floor(u * 11) % 2 ? CREAM : null) });
     shopSign(hall, vec(0, 2.0, 0.86), vec(1, 0, 0), name, { high: 0.165, hang: 0.12 });
     hang(vec(-w + 0.3, 2.35, 0.35), 0.13, 0.1, 1.1, GOLD, 0.35); hang(vec(w - 0.3, 2.35, 0.35), 0.13, 0.1, 1.1, GOLD, 0.35);
     for (const h of [0.6, 1.1, 1.6]) timber.plank(vec(-w, h, -1.28), vec(w, h, -1.28), vec(w, h, -1.62), vec(-w, h, -1.62), 0.04, OAK);
     for (const x of [-w, 0, w]) timber.beam(vec(x, 0, -1.6), vec(x, 1.95, -1.6), 0.06, 0.06, DARK);
     if (kind === 'pots') {
       for (const [n, x, z, s] of [['ceramic_vase_01', -0.9, 0.12, 0.9], ['jug_01', -0.45, 0.22, 1], ['brass_vase_03', 0.05, 0.08, 1], ['brass_pot_01', 0.55, 0.2, 1], ['wooden_bowl_02', 0.98, 0.25, 1]]) hall.prop(n, world(vec(x, 0.94, z)), s);
-      for (const h of [0.6, 1.1, 1.6]) for (let x = -1.05; x < 1.1; x += 0.3) { const s = 0.75 + rnd() * 0.45; turn(stone, vec(x + rnd() * 0.05, h, -1.45), [[0.06, 0], [0.1, 0.07], [0.105, 0.13], [0.05, 0.21], [0.045, 0.25], [0.065, 0.27]].map(([r, y]) => [r * s, y * s]), 14, [[0.55, 0.22, 0.1], [0.12, 0.3, 0.34], [0.75, 0.6, 0.42], [0.3, 0.12, 0.08]][Math.floor(rnd() * 4)]); }
-      for (const [x, s] of [[w + 0.55, 1.5], [w + 0.5, 0.95]]) turn(stone, vec(x, 0, s === 1.5 ? 0.1 : 0.7), [[0.13, 0], [0.24, 0.16], [0.26, 0.32], [0.13, 0.52], [0.12, 0.6], [0.17, 0.64], [0.12, 0.62]].map(([r, y]) => [r * s, y * s]), 18, [0.5, 0.2, 0.1]);
+      for (const h of [0.6, 1.1, 1.6]) for (let x = -1.05; x < 1.1; x += 0.3) { const s = 0.75 + rnd() * 0.45; ware(stone, vec(x + rnd() * 0.05, h, -1.45), [[[0.06, 0], [0.1, 0.07], [0.105, 0.13], [0.05, 0.21], [0.045, 0.25], [0.065, 0.27]], [[0.05, 0], [0.085, 0.05], [0.115, 0.14], [0.1, 0.2], [0.06, 0.225], [0.072, 0.245]], [[0.055, 0], [0.07, 0.03], [0.075, 0.17], [0.05, 0.24], [0.028, 0.29], [0.042, 0.33]]][Math.floor(x * 10 + h * 8 + 20) % 3].map(([r, y]) => [r * s, y * s]), big ? 24 : 18, [[0.5, 0.2, 0.09], [0.07, 0.24, 0.28], [0.62, 0.5, 0.34], [0.26, 0.1, 0.06]][Math.floor(rnd() * 4)], 1 + Math.floor(x * 5 + h * 11 + 20) % 3); }
+      for (const [x, s] of [[w + 0.55, 1.5], [w + 0.5, 0.95]]) ware(stone, vec(x, 0, s === 1.5 ? 0.1 : 0.7), [[0.13, 0], [0.24, 0.16], [0.26, 0.32], [0.13, 0.52], [0.12, 0.6], [0.17, 0.64], [0.12, 0.62]].map(([r, y]) => [r * s, y * s]), big ? 36 : 26, s === 1.5 ? [0.08, 0.25, 0.28] : [0.5, 0.2, 0.1], s === 1.5 ? 1 : 2);
     } else if (kind === 'spice') {
-      const hues = [[0.85, 0.35, 0.05], [0.7, 0.1, 0.04], [0.9, 0.65, 0.12], [0.35, 0.18, 0.08], [0.45, 0.5, 0.15], [0.8, 0.2, 0.25]];
-      hues.forEach((c, k) => { const x = -1.02 + k * 0.41, z = 0.08 + (k % 2) * 0.2; turn(timber, vec(x, 0.94, z), [[0.1, 0], [0.165, 0.09], [0.15, 0.09]], 14, OAK); turn(stone, vec(x, 1.02, z), [[0.15, 0], [0.075, 0.09], [0.004, 0.17]], 14, c); });
-      for (const h of [0.6, 1.1, 1.6]) for (let x = -1.1; x < 1.12; x += 0.17) turn(stone, vec(x, h, -1.45), [[0.055, 0], [0.06, 0.02], [0.06, 0.14], [0.035, 0.17], [0.04, 0.19], [0.002, 0.2]], 9, dim(hues[Math.floor(rnd() * 6)], 0.75));
-      for (const [x, z, c] of [[w + 0.45, 0.35, hues[2]], [w + 0.5, -0.3, hues[1]]]) { turn(cloth, vec(x, 0, z), [[0.2, 0], [0.27, 0.12], [0.25, 0.4], [0.27, 0.5], [0.22, 0.46]], 14, [0.62, 0.48, 0.3], { tile: 0.4 }); turn(stone, vec(x, 0.42, z), [[0.23, 0], [0.12, 0.09], [0.004, 0.14]], 12, c); }
+      const hues = [[0.62, 0.2, 0.025], [0.46, 0.05, 0.02], [0.68, 0.36, 0.03], [0.24, 0.11, 0.045], [0.26, 0.25, 0.06], [0.42, 0.04, 0.05]];
+      hues.forEach((c, k) => { const x = -1.02 + k * 0.41, z = 0.08 + (k % 2) * 0.2; turn(timber, vec(x, 0.94, z), [[0.1, 0], [0.165, 0.09], [0.15, 0.09]], 14, OAK); ware(stone, vec(x, 1.02, z), [[0.152, 0], [0.12, 0.045], [0.066, 0.108], [0.022, 0.146], [0.003, 0.152]], 20, dim(c, 0.8), POWDER); });
+      for (const h of [0.6, 1.1, 1.6]) for (let x = -1.1; x < 1.12; x += 0.17) { ware(stone, vec(x, h, -1.45), [[0.05, 0], [0.06, 0.02], [0.06, 0.13], [0.045, 0.158], [0.038, 0.17]], 14, dim(hues[Math.floor(rnd() * 6)], 0.6), GLAZED); turn(timber, vec(x, h + 0.168, -1.45), [[0.04, 0], [0.043, 0.012], [0.038, 0.026], [0.002, 0.03]], 10, PALE); }
+      for (const [x, z, c] of [[w + 0.45, 0.35, hues[2]], [w + 0.5, -0.3, hues[1]]]) { turn(cloth, vec(x, 0, z), [[0.2, 0], [0.27, 0.12], [0.25, 0.4], [0.27, 0.5], [0.22, 0.46]], 14, [0.62, 0.48, 0.3], { tile: 0.4 }); ware(stone, vec(x, 0.42, z), [[0.23, 0], [0.17, 0.05], [0.08, 0.105], [0.003, 0.125]], 20, dim(c, 0.8), POWDER); }
       for (let k = 0; k < 7; k++) { const x = -1.0 + k * 0.33; timber.pole([vec(x, 2.3, 0.05), vec(x, 1.95, 0.05)], 0.01, 4, DARK); turn(stone, vec(x, 1.68, 0.05), [[0.002, 0], [0.045, 0.06], [0.05, 0.2], [0.012, 0.28]], 8, k % 2 ? [0.6, 0.08, 0.04] : [0.75, 0.7, 0.5]); }
     } else if (kind === 'gems') {
       [CYAN, VIOLET, ROSE, GOLD, CYAN, [0.4, 1, 0.5]].forEach((c, k) => { const x = -1.0 + k * 0.4; turn(timber, vec(x, 0.93, 0.14 + (k % 2) * 0.14), [[0.12, 0], [0.12, 0.03], [0.05, 0.05]], 12, DARK); crystals(hall, vec(x, 0.98, 0.14 + (k % 2) * 0.14), vec((rnd() - 0.5) * 0.4, 1, 0), 0.24 + rnd() * 0.14, c, 5); });
       for (const h of [0.6, 1.1, 1.6]) for (let x = -1.0; x < 1.1; x += 0.42) crystals(hall, vec(x, h + 0.02, -1.45), vec((rnd() - 0.5) * 0.4, 1, 0.1), 0.18 + rnd() * 0.13, [CYAN, VIOLET, ROSE, [0.4, 1, 0.5]][Math.floor(rnd() * 4)], 4);
     } else if (kind === 'cloth') {
       for (let k = 0; k < 8; k++) { const c = [RUST, TEAL, OCHRE, PLUM, CREAM, [0.1, 0.22, 0.12]][k % 6], y = 0.99 + (k > 4 ? 0.11 : 0), z = 0.0 + (k % 5) * 0.115 + (k > 4 ? 0.055 : 0); cloth.pole([vec(-0.75, y, z), vec(0.35, y, z)], 0.057, 10, c); }
-      for (let k = 0; k < 5; k++) { const c = [PLUM, OCHRE, TEAL, RUST, CREAM][k], x = -1.0 + k * 0.5; cloth.sheet((u, v) => vec(x + (u - 0.5) * 0.44, 2.45 - v * (1.3 + 0.2 * (k % 2)), -1.22 + 0.03 * Math.sin(u * 19 + v * 3)), 10, 8, c, { trim: (u, v) => (v > 0.86 && v < 0.92 ? CREAM : Math.floor(v * 14) % 4 === 0 && v > 0.4 ? dim(c, 1.6) : null) }); }
+      for (let k = 0; k < 5; k++) { const c = [PLUM, OCHRE, TEAL, RUST, CREAM][k], x = -1.0 + k * 0.5; cloth.sheet((u, v) => vec(x + (u - 0.5) * 0.44, 2.45 - v * (1.3 + 0.2 * (k % 2)), -1.22 + 0.03 * Math.sin(u * 19 + v * 3)), 10, 28, c, { pattern: (u, v) => (v > 0.86 && v < 0.92 ? CREAM : Math.floor(v * 14) % 4 === 0 && v > 0.4 ? dim(c, 1.6) : Math.floor(v * 28) % 8 === 2 && v > 0.4 ? CREAM : null) }); }
       hall.prop('spinning_wheel_01', world(vec(w + 0.75, 0, -0.1)), 1, a - 0.6); solid(w + 0.75, -0.1, 0.45);
       hall.prop('wicker_basket_01', world(vec(0.85, 0.94, 0.2)), 0.8);
     } else {
@@ -507,7 +508,7 @@ export function addMountain(scene, tex, forest, quality) {
     for (const z of [-7.4, -2.6, 2.6, 7.4]) { timber.pole([vec(X + from + 0.2, F, Z + z), vec(X + from + 0.2, F + 4.1, Z + z)], [0.2, 0.15], 10, POST); for (const h of [0.7, 3.5]) turn(brass, vec(X + from + 0.2, F + h, Z + z), [[0.2, -0.05], [0.25, 0], [0.2, 0.05]], 20, BRASS); addSolid(X + from + 0.2, Z + z, 0.24, F - 1, F + 4); hang(vec(X + from - 0.15, F + 3.9, Z + z), 0.2, 0.35, 1.6); }
     timber.beam(vec(X + from + 0.2, F + 4.2, Z - 7.9), vec(X + from + 0.2, F + 4.2, Z + 7.9), 0.24, 0.24, OAK);
     shopSign(hall, vec(X + from + 0.1, F + 3.95, Z), vec(0, 0, 1), 'The Singing Stone', { high: 0.36, back: 'Emberdeep Market' });
-    for (const [a, b] of [[-7.4, -2.6], [2.6, 7.4]]) cloth.sheet((u, v) => vec(X + from + 0.2 + 0.03 * Math.sin(u * 30), F + 4.08 - v * (0.35 + 0.42 * (2 * u - 1) ** 2), Z + mix(a, b, u)), 40, 5, RUST, { trim: (u, v) => (v > 0.86 ? OCHRE : null) });
+    for (const [a, b] of [[-7.4, -2.6], [2.6, 7.4]]) cloth.sheet((u, v) => vec(X + from + 0.2 + 0.03 * Math.sin(u * 30), F + 4.08 - v * (0.35 + 0.42 * (2 * u - 1) ** 2), Z + mix(a, b, u)), 40, 7, RUST, { pattern: (u, v) => (v > 0.86 ? OCHRE : null) });
   }
   { // the stage: a half round of boards, a painted cloth behind it, lights along its edge
     const x0 = X + stage.from, w = stage.half;
@@ -516,7 +517,7 @@ export function addMountain(scene, tex, forest, quality) {
     for (const s of [-1, 1]) timber.beam(vec(x0, (S + K) / 2 - 0.03, Z + s * w), vec(X + reachAt(w), (S + K) / 2 - 0.03, Z + s * w), 0.05, S - K, DARK);
     for (let k = 0; k < 9; k++) { const z = Z - w + 0.4 + k * (w * 2 - 0.8) / 8; turn(brass, vec(x0 + 0.16, S, z), [[0.075, 0], [0.085, 0.05], [0.03, 0.05]], 10, BRASS); turn(glow, vec(x0 + 0.16, S + 0.04, z), [[0.06, 0], [0.05, 0.05], [0.004, 0.09]], 9, GOLD); if (k % 2 === 0) hall.shine(vec(x0 + 0.35, S + 0.35, z), 0.8, GOLD, false); }
     const wide = 3.7, bx = X + reachAt(3.4) - 0.9;
-    for (const s of [-1, 1]) { timber.pole([vec(bx, S, Z + s * (wide + 0.25)), vec(bx, S + 3.9, Z + s * (wide + 0.25))], [0.13, 0.1], 9, POST); addSolid(bx, Z + s * (wide + 0.25), 0.18, F - 1, F + 5); cloth.sheet((u, v) => vec(bx - 0.12 + 0.07 * Math.sin(u * 26), S + 3.75 - v * 3.7, Z + s * (wide + 0.1 - u * mix(1.1, v < 0.6 ? 0.5 : 0.75, smooth(0, 0.6, v)))), 22, 8, RUST, { trim: (u, v) => (v > 0.95 || u > 0.94 ? OCHRE : null) }); }
+    for (const s of [-1, 1]) { timber.pole([vec(bx, S, Z + s * (wide + 0.25)), vec(bx, S + 3.9, Z + s * (wide + 0.25))], [0.13, 0.1], 9, POST); addSolid(bx, Z + s * (wide + 0.25), 0.18, F - 1, F + 5); cloth.sheet((u, v) => vec(bx - 0.12 + 0.07 * Math.sin(u * 26), S + 3.75 - v * 3.7, Z + s * (wide + 0.1 - u * mix(1.1, v < 0.6 ? 0.5 : 0.75, smooth(0, 0.6, v)))), 24, 16, RUST, { pattern: (u, v) => (v > 0.95 || u > 0.94 ? OCHRE : null) }); }
     timber.pole([vec(bx, S + 3.8, Z - wide - 0.5), vec(bx, S + 3.8, Z + wide + 0.5)], 0.07, 7, OAK);
     backdrop.sheet((u, v) => vec(bx + 0.12 + 0.03 * Math.sin(u * 20), S + 3.75 - v * 3.7, Z + (u - 0.5) * 2 * wide), 60, 4, [1, 1, 1], { uv: [1, 1], tile: 1 });
     for (const z of [-2.2, 0, 2.2]) hang(vec(x0 + 1.0, S + 4.6, Z + z), 0.22, 0.5, 2.2, [1, 0.7, 0.42], 1.0);
@@ -653,7 +654,7 @@ export function addMountain(scene, tex, forest, quality) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOut; uniform sampler2D t_cliff, n_cliff; ${NOISE_GLSL}\nvec3 bump = vec3(0.);${key === 'cave' ? `${SPECK_GLSL} ${SOLID_GLSL} float crack = 0., ember = 0.; vec2 slope = vec2(0.);
         /** The cavern's living rock: beds of hard and soft stone, split by joints. How far a spot stands out, in metres. */
         float bedrock(vec3 p, out float split, out float seam){ float y = p.y * .92 + 2.6 * sandy(p * .1) + .55 * sandy(p * .47 + 3.), k = floor(y), f = y - k, hard = speck(vec2(k, 3.)), n = sandy(p * vec3(.62, .2, .62) + k * 5.7), broken = sandy(p * 1.7 + 11.);
-          float gap = abs(n + .1 * broken - .55); split = 1. - smoothstep(.0, .05, gap); seam = 1. - smoothstep(.003, .011 + .02 * speck(vec2(k, 9.)) * broken, gap); float h = (.08 + .34 * hard) * (1. - pow(abs(f * 2. - 1.), 5.)) - .2 * split + .24 * broken + .1 * abs(sandy(p * 4.3) * 2. - 1.); return h + .035 * sandy(p * 11.); }` : ''}`)
+          float gap = abs(n + .1 * broken - .55); split = 1. - smoothstep(.0, .05, gap); seam = n + .1 * broken - .55; float h = (.08 + .34 * hard) * (1. - pow(abs(f * 2. - 1.), 5.)) - .2 * split + .24 * broken + .1 * abs(sandy(p * 4.3) * 2. - 1.); return h + .035 * sandy(p * 11.); }` : ''}`)
         .replace('#include <map_fragment>', `
           vec3 w = pow(abs(normalize(vOut)), vec3(4.)); w /= w.x + w.y + w.z;
           vec2 sx = vSpot.zy * .19, sz = vSpot.xy * .19, sy = vSpot.xz * .19;
@@ -664,9 +665,10 @@ export function addMountain(scene, tex, forest, quality) {
           diffuseColor.rgb *= rock;
           vec3 nx = texture2D(n_cliff, sx).xyz * 2. - 1., nz = texture2D(n_cliff, sz).xyz * 2. - 1., ny = texture2D(n_cliff, sy).xyz * 2. - 1.;
           bump = vec3(0., nx.y, nx.x) * w.x + vec3(nz.x, nz.y, 0.) * w.z + vec3(ny.x, 0., ny.y) * w.y;${key === 'cave' ? `
-          if (vSpot.y > ${(F + 0.12).toFixed(2)}) { vec3 px = dFdx(vSpot), py = dFdy(vSpot); float thin, h = bedrock(vSpot, crack, thin), o, o2; slope = (vec2(bedrock(vSpot + px, o, o2), bedrock(vSpot + py, o, o2)) - h) * (1. - smoothstep(18., 46., length(vViewPosition)));
+          if (vSpot.y > ${(F + 0.12).toFixed(2)}) { vec3 px = dFdx(vSpot), py = dFdy(vSpot); float line, h = bedrock(vSpot, crack, line), o, l1, l2; slope = (vec2(bedrock(vSpot + px, o, l1), bedrock(vSpot + py, o, l2)) - h) * (1. - smoothstep(18., 46., length(vViewPosition)));
             float most = length(px) * 1.3; slope = clamp(slope, -most, most); diffuseColor.rgb *= mix(.62, 1.16, smoothstep(.02, .5, h)) * (1. - .55 * crack);
-            ember = (thin + .16 * crack * crack) * smoothstep(.56, .72, sandy(vSpot * .16 + 20.)) * (.55 + .45 * sin(uTime * .7 + vSpot.y * .9 + 6. * sandy(vSpot * .5))) * (.4 + .9 * sandy(vSpot * 3.1)) * smoothstep(${(POOL.rim + 2).toFixed(1)}, ${(POOL.rim + 3.5).toFixed(1)}, length(vSpot.xz - vec2(${POOL.x.toFixed(2)}, ${POOL.z.toFixed(2)}))); }` : ''}`)
+            float off = abs(line) / max(length(vec2(l1 - line, l2 - line)) / max(length(px) + length(py), 1e-5) * 2., .12), fine_ = max(.016, length(px)); // metres from the middle of the joint, so that a vein is thin wherever it runs
+            ember = ((1. - smoothstep(fine_ * .4, fine_ * 1.4, off)) * min(1., .016 / fine_) + .1 * exp(-off * 14.)) * smoothstep(.56, .72, sandy(vSpot * .16 + 20.)) * (.55 + .45 * sin(uTime * .7 + vSpot.y * .9 + 6. * sandy(vSpot * .5))) * (.4 + .9 * sandy(vSpot * 3.1)) * smoothstep(${(POOL.rim + 2).toFixed(1)}, ${(POOL.rim + 3.5).toFixed(1)}, length(vSpot.xz - vec2(${POOL.x.toFixed(2)}, ${POOL.z.toFixed(2)}))); }` : ''}`)
         .replace('#include <normal_fragment_maps>', key === 'cave' ? `vec3 plain = normal; { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (slope.x * r1 + slope.y * r2)); } normal = normalize(normal + mat3(viewMatrix) * bump * .55);` : 'normal = normalize(normal + mat3(viewMatrix) * bump * .8);')
         .replace('#include <aomap_fragment>', key === 'cave' ? `#include <aomap_fragment>
           { vec3 to = normalize((viewMatrix * vec4(${X.toFixed(2)}, ${(F + 4.5).toFixed(2)}, ${Z.toFixed(2)}, 1.)).xyz + vViewPosition), up_ = mat3(viewMatrix) * vec3(0., 1., 0.); vec3 from_ = normalize(to + up_ * .35); // the lamps hang in the middle, over the square

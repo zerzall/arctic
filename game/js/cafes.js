@@ -5,6 +5,7 @@ import { vec } from './kit.js';
 import { addSolid } from './world.js';
 import { addBox } from './hollows.js';
 import { shopSign, write } from './signs.js';
+import { GLAZED, POWDER, RIBBED, ware } from './ware.js';
 
 const TAU = Math.PI * 2, OAK = [1.15, 0.85, 0.58], PALE = [1.7, 1.36, 0.96], DARK = [0.5, 0.37, 0.27], POST = [0.9, 0.7, 0.52];
 const CREAM = [0.95, 0.86, 0.68], CUP = [0.92, 0.88, 0.78], CLAY = [0.5, 0.2, 0.1], BRASS = [0.72, 0.46, 0.18], COPPER = [0.6, 0.27, 0.13], COFFEE = [0.05, 0.022, 0.01], SACK = [0.62, 0.48, 0.3];
@@ -87,13 +88,13 @@ export function cafe(yard, { name, stripe = [0.62, 0.2, 0.09], wide = 2.9, angle
     if (Math.abs(x) < 0.07) continue;
     const at = vec(x + (rnd() - 0.5) * 0.03, h, back + 0.03 + (rnd() - 0.5) * 0.05);
     if (kinds === 'cups') turn(stone, at, [[0.024, 0], [0.044, 0.05], [0.049, 0.07], [0.04, 0.066]], 9, [CUP, dim(CLAY, 1.6), [0.2, 0.34, 0.36]][Math.floor(rnd() * 3)]);
-    else if (kinds === 'jar') { const s = 0.85 + rnd() * 0.4; turn(stone, at, [[0.05, 0], [0.068, 0.03], [0.068, 0.14], [0.045, 0.165], [0.045, 0.18]].map(([r, y]) => [r * s, y * s]), 11, [[0.2, 0.09, 0.04], [0.34, 0.2, 0.08], [0.12, 0.17, 0.12], [0.44, 0.3, 0.16]][Math.floor(rnd() * 4)]); turn(timber, at.clone().add(vec(0, 0.18 * s, 0)), [[0.05 * s, 0], [0.05 * s, 0.022], [0.002, 0.024]], 9, PALE); }
+    else if (kinds === 'jar') { const s = 0.85 + rnd() * 0.4; ware(stone, at, [[0.05, 0], [0.068, 0.03], [0.068, 0.14], [0.045, 0.165], [0.045, 0.18]].map(([r, y]) => [r * s, y * s]), 14, [[0.2, 0.09, 0.04], [0.34, 0.2, 0.08], [0.12, 0.17, 0.12], [0.44, 0.3, 0.16]][Math.floor(rnd() * 4)], s < 1.05 ? GLAZED : RIBBED); turn(timber, at.clone().add(vec(0, 0.18 * s, 0)), [[0.05 * s, 0], [0.05 * s, 0.022], [0.002, 0.024]], 9, PALE); }
     else turn(metal, at, [[0.05, 0], [0.066, 0.05], [0.04, 0.11], [0.03, 0.16], [0.045, 0.18], [0.004, 0.2]], 10, rnd() < 0.5 ? COPPER : BRASS);
   }
   box(0, back, w + 0.05, 0.2, -0.5, 2.2);
   for (const [x, z, s] of [[w + 0.4, -1.1, 1], [w + 0.42, -0.62, 0.9], [w + 0.78, -1.0, 0.85]]) { // sacks of beans, one of them open
     turn(cloth, vec(x, 0, z), [[0.2, 0], [0.26, 0.1], [0.255, 0.36], [0.215, 0.47], [0.24, 0.53], [0.2, 0.5]].map(([r, y]) => [r * s, y * s]), 14, SACK, { tile: 0.4 });
-    turn(stone, vec(x, 0.47 * s, z), [[0.215 * s, 0], [0.12 * s, 0.035], [0.003, 0.05]], 12, [0.09, 0.04, 0.018]);
+    ware(stone, vec(x, 0.47 * s, z), [[0.215 * s, 0], [0.12 * s, 0.035], [0.003, 0.05]], 16, [0.12, 0.055, 0.025], POWDER);
     const c = world(vec(x, 0, z)); addSolid(c.x, c.z, 0.26 * s, c.y - 0.5, c.y + 0.7);
   }
   // Posts, a striped awning, the name, lanterns, and what there is today.
@@ -101,7 +102,7 @@ export function cafe(yard, { name, stripe = [0.62, 0.2, 0.09], wide = 2.9, angle
     const posts = [[-w - 0.22, 0.95, 2.35], [w + 0.22, 0.95, 2.35], [-w - 0.14, back - 0.1, 2.85], [w + 0.14, back - 0.1, 2.85]];
     for (const [x, z, h] of posts) { timber.pole([vec(x, 0, z), vec(x, h, z)], [0.065, 0.05], 8, tone(POST)); const c = world(vec(x, 0, z)); addSolid(c.x, c.z, 0.12, c.y - 0.5, c.y + 2.2); }
     for (const [i, j] of [[0, 1], [2, 3], [0, 2], [1, 3]]) timber.pole([posts[i], posts[j]].map(([x, z, h]) => vec(x, h - 0.05, z)), 0.045, 6, POST);
-    cloth.sheet((u, v) => vec((u - 0.5) * (wide + 0.75), 2.92 - v * 0.62 - 0.1 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) - (v > 0.94 ? 0.075 * (1 + Math.cos(u * TAU * 9)) + 0.05 : 0), mix2(back - 0.3, 1.32, Math.min(1, v * 1.06))), 72, 9, stripe, { trim: u => (Math.floor(u * 14) % 2 ? CREAM : null) });
+    cloth.sheet((u, v) => vec((u - 0.5) * (wide + 0.75), 2.92 - v * 0.62 - 0.1 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) - (v > 0.94 ? 0.075 * (1 + Math.cos(u * TAU * 9)) + 0.05 : 0), mix2(back - 0.3, 1.32, Math.min(1, v * 1.06))), 70, 9, stripe, { pattern: u => (Math.floor(u * 14) % 2 ? CREAM : null) });
   }
   const signAt = vec(0, 2.02, 1.0);
   shopSign(yard, signAt, vec(1, 0, 0), name, { high: 0.19, hang: 0.14 });
@@ -134,7 +135,7 @@ export function cafeTable(yard, at, seats, { angle = 0, sweet = true, candle = t
   if (sweet) yard.prop('croissant', timber.world(top.clone().add(vec(-0.2, 0, -0.12))), 1, 1.2);
   if (shade) {
     timber.pole([at, at.clone().add(vec(0, 2.7, 0))], [0.05, 0.035], 7, POST);
-    yard.cloth.sheet((u, v) => at.clone().add(vec(Math.cos(u * TAU) * v * 1.6, 2.78 - v * v * 0.5 - v * 0.12 - (v > 0.95 ? 0.1 * (1 + Math.cos(u * TAU * 12)) : 0), Math.sin(u * TAU) * v * 1.6)), 72, 6, shade, { trim: u => (Math.floor(u * 12) % 2 ? CREAM : null) });
+    yard.cloth.sheet((u, v) => at.clone().add(vec(Math.cos(u * TAU) * v * 1.6, 2.78 - v * v * 0.5 - v * 0.12 - (v > 0.95 ? 0.1 * (1 + Math.cos(u * TAU * 12)) : 0), Math.sin(u * TAU) * v * 1.6)), 72, 6, shade, { pattern: u => (Math.floor(u * 12) % 2 ? CREAM : null) });
   }
   return seats.map(a => {
     const p = at.clone().add(vec(Math.sin(a) * 1.08, 0, Math.cos(a) * 1.08)), s = timber.world(p);

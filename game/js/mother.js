@@ -99,7 +99,7 @@ export function addMother(scene, tex, forest, quality) {
   for (let q = from; q < to; q += 0.42) { const p = (r, h) => polar(W.from - q, r, TOP + h); nook.rind.pole([p(t.room + 0.3, -2.6), p(t.room - 0.5, -1.9), p(t.room - 1.7, -0.75), p(W.in + 0.1, -0.24)], [0.3, 0.23, 0.17, 0.1], full ? 8 : 6, ROOT, { grain: 0.32 }); }
   for (let k = 0; k < 9; k++) { // long banners, let down into the hall
     const q = W.end + 0.62 + k * 0.52, a = W.from - q, c = CLOTHS[k % 5], c2 = CLOTHS[(k + 2) % 5], long = 7.5 + (k * 3 % 4) * 1.6, half = 0.062;
-    nook.cloth.sheet((u, v) => polar(a + (u - 0.5) * half * 2, W.in - 0.17 - 0.06 * Math.sin(v * 9 + k) * v - 0.03 * Math.cos(u * 14 + v * 5) * v, TOP - 0.1 - v * (long - Math.abs(u - 0.5) * 1.3)), full ? 14 : 8, full ? 34 : 18, c, { trim: (u, v) => (u < 0.1 || u > 0.9 || v > 0.94 || Math.abs((v * 4 + 0.5) % 1 - 0.5) < 0.05 ? c2 : null) });
+    nook.cloth.sheet((u, v) => polar(a + (u - 0.5) * half * 2, W.in - 0.17 - 0.06 * Math.sin(v * 9 + k) * v - 0.03 * Math.cos(u * 14 + v * 5) * v, TOP - 0.1 - v * (long - Math.abs(u - 0.5) * 1.3)), full ? 14 : 10, full ? 34 : 20, c, { pattern: (u, v) => (u < 0.1 || u > 0.9 || v > 0.94 || Math.abs((v * 4 + 0.5) % 1 - 0.5) < 0.05 ? c2 : null) });
   }
   for (let k = 0; k < 7; k++) { // seats against the wall, with cushions
     const q = from + 0.38 + k * 0.66, seat = (dq, r, h) => polar(W.from - q - dq, r, TOP + h);

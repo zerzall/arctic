@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mix, noise, random, smooth } from './world.js';
 import { CLOSE_GLSL, NOISE_GLSL, byHour, dusk, patch, time, PEBBLES_GLSL } from './shading.js';
 import { cutting, glowTexture } from './forest.js';
+import { wares } from './ware.js';
 import { Kit, vec } from './kit.js';
 import { WOOL, WOOL_GLSL, rugMaterial } from './rugs.js';
 
@@ -98,7 +99,7 @@ export function nookMaterials(tex, cuts, core) {
     rind: ownMaterial(S({ roughness: 0.78 }), 'rind', null, core),
     timber: ownMaterial(S({ map: tex.timber, normalMap: tex.timber_n, roughness: 0.72 }), 'timber'),
     cloth: ownMaterial(S({ map: tex.cloth, normalMap: tex.cloth_n, roughness: 0.95 }), 'cloth'),
-    stone: ownMaterial(S({ roughness: 0.7 }), 'stone'),
+    stone: wares(ownMaterial(S({ roughness: 0.7 }), 'stone')),
     brass: ownMaterial(S({ roughness: 0.3, metalness: 0.8 }), 'brass'),
     glow: glowing(),
     gem: gemstone(),

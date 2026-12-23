@@ -11,6 +11,7 @@ import { basinWater, threads } from './fountain.js';
 import { addSolid, mix, random } from './world.js';
 import { READERS, TERRACE } from './decks.js';
 import { vec } from './kit.js';
+import { wares } from './ware.js';
 import { slack } from './light.js';
 
 const TAU = Math.PI * 2;
@@ -184,7 +185,7 @@ export function mosqueMaterials() {
       .replace('#include <opaque_fragment>', '{ float l = dot(outgoingLight, vec3(.32, .55, .13)), lit = smoothstep(.22, .75, l) * (1. - .7 * uDusk); outgoingLight = mix(outgoingLight, l * vec3(1.42, .93, .56), .5 * lit) * (1. - .2 * lit); }\n#include <opaque_fragment>');
   };
   const mats = {
-    stone: patch(standard({ roughness: 0.82 }), 'plaster', shader => {
+    stone: wares(patch(standard({ roughness: 0.82 }), 'plaster', shader => {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
       // Lime laid on by hand: sweeps of the trowel, a grain of sand, a hair crack here and there, and years of weather.
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt; uniform float uDusk;\n${NOISE_GLSL}
@@ -211,7 +212,7 @@ export function mosqueMaterials() {
           { vec2 wx = dFdx(onWall), wy = dFdy(onWall); vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
             if (nearBy > 0.) { float h = lime(onWall, sandy); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
               vec3 slope = sign(det) * ((lime(onWall + wx, sandy) - h) * r1 + (lime(onWall + wy, sandy) - h) * r2); normal = normalize(abs(det) * normal - slope * nearBy * faceDirection); } }`);
-    }),
+    })),
     tile: patch(standard({ map: stars_, bumpMap: starsHigh, bumpScale: 2.4, roughness: 0.55, color: new THREE.Color(1.75, 1.95, 2.05) }), 'tile', warm), // stars of joined wood
     carved: patch(standard({ map: vine, bumpMap: vineHigh, bumpScale: 2.6, roughness: 0.6, color: new THREE.Color(1.7, 1.9, 2.0) }), 'carved', warm),
     cedar: patch(standard({ map: plain, bumpMap: plainHigh, bumpScale: 0.8, roughness: 0.5, color: new THREE.Color(1, 1.12, 1.15) }), 'cedar', warm),

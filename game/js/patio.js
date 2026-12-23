@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { vec } from './kit.js';
 import { arch, slab, turned, voussoirs } from './mosque.js';
+import { GLAZED, ware } from './ware.js';
 import { TABLE, cafeTable, cup, machine, posts } from './cafes.js';
 import { GRILL, PATIO, TERRACE, TREES } from './decks.js';
 import { addBox } from './hollows.js';
@@ -258,8 +259,8 @@ export function addPatio(scene, yard, court, pool, quality) {
   for (const [h, kind] of [[0.5, 'pot'], [1.02, 'jar'], [1.5, 'jar'], [1.96, 'pan']]) for (let x = -W + 0.16; x < W - 0.1; x += kind === 'jar' ? 0.165 : 0.27) {
     if ([-0.5, 1.02].some(q => Math.abs(x - q) < 0.08)) continue;
     const at = vec(x + (rnd() - 0.5) * 0.03, h, back + 0.1 + (rnd() - 0.5) * 0.05), s = 0.85 + rnd() * 0.35;
-    if (kind === 'jar') { turned(stone, at, [[0.045, 0], [0.056, 0.02], [0.056, 0.13], [0.04, 0.155]].map(q => q.map(v => v * s)), 12, spices[Math.floor(rnd() * 6)]); turned(cedar, at.clone().add(vec(0, 0.155 * s, 0)), [[0.046 * s, 0], [0.046 * s, 0.024], [0.002, 0.026]], 10, HONEY); }
-    else if (kind === 'pot') turned(stone, at, [[0.06, 0], [0.1, 0.06], [0.1, 0.17], [0.065, 0.24], [0.08, 0.27], [0.06, 0.26]].map(q => q.map(v => v * s)), 14, [[0.42, 0.17, 0.08], PALE, [0.1, 0.24, 0.27]][Math.floor(rnd() * 3)]);
+    if (kind === 'jar') { ware(stone, at, [[0.045, 0], [0.056, 0.02], [0.056, 0.13], [0.04, 0.155]].map(q => q.map(v => v * s)), 15, spices[Math.floor(rnd() * 6)], GLAZED); turned(cedar, at.clone().add(vec(0, 0.155 * s, 0)), [[0.046 * s, 0], [0.046 * s, 0.024], [0.002, 0.026]], 10, HONEY); }
+    else if (kind === 'pot') ware(stone, at, [[0.06, 0], [0.1, 0.06], [0.1, 0.17], [0.065, 0.24], [0.08, 0.27], [0.06, 0.26]].map(q => q.map(v => v * s)), 20, [[0.42, 0.17, 0.08], PALE, [0.1, 0.24, 0.27]][Math.floor(rnd() * 3)], 1 + Math.floor(Math.abs(x) * 9) % 3);
     else turned(gold, at, [[0.06, 0], [0.09, 0.05], [0.055, 0.12], [0.035, 0.18], [0.05, 0.2], [0.004, 0.24]].map(q => q.map(v => v * s)), 14, rnd() < 0.5 ? COPPER : GOLD);
   }
   for (const [x, c, r, n] of [[-0.9, [0.86, 0.8, 0.68], 0.03, 9], [0.3, [0.5, 0.03, 0.015], 0.017, 16], [1.35, [0.86, 0.8, 0.68], 0.03, 8]]) for (let k = 0; k < n; k++) { const a = k * 2.4; stone.add(new THREE.SphereGeometry(r, 8, 6), shift(x + Math.cos(a) * r * 0.9, 2.34 - k * r * 1.15, back + 0.34 + Math.sin(a) * r * 0.9).multiply(new THREE.Matrix4().makeScale(1, c[0] > 0.8 ? 0.95 : 2.1, 1)), shade(c, 0.8 + rnd() * 0.4)); }
@@ -284,7 +285,7 @@ export function addPatio(scene, yard, court, pool, quality) {
   }
   const ridge = 3.42, x1 = W + 0.52, zm = -0.62, stripes = u => (Math.floor(u * 17) % 2 ? CREAM : null);
   const slope = (z1, low) => (u, v) => { const hang = v > 0.86 ? (v - 0.86) / 0.14 : 0, q = Math.min(1, v / 0.86), x = (u - 0.5) * 2 * x1; return vec(x, mix(ridge, low, q) - 0.13 * Math.sin(q * Math.PI) - hang * (0.17 + 0.05 * Math.cos(u * 17 * TAU)) - 0.03 * Math.sin(u * Math.PI * 4) ** 2 * q, mix(zm, z1, q) + (z1 > zm ? 1 : -1) * hang * 0.02); };
-  { const f = slope(out, 2.72), b = slope(back - 0.45, 2.7); cloth.sheet(f, 68, 14, TEAL, { trim: (u, v) => (v > 0.87 && v < 0.9 ? SAFFRON : stripes(u)) }); cloth.sheet((u, v) => b(1 - u, v), 68, 14, TEAL, { trim: (u, v) => (v > 0.87 && v < 0.9 ? SAFFRON : stripes(1 - u)) }); }
+  { const f = slope(out, 2.72), b = slope(back - 0.45, 2.7); cloth.sheet(f, 68, 14, TEAL, { pattern: (u, v) => (v > 0.8 && v < 0.88 ? SAFFRON : stripes(u)) }); cloth.sheet((u, v) => b(1 - u, v), 68, 14, TEAL, { pattern: (u, v) => (v > 0.8 && v < 0.88 ? SAFFRON : stripes(1 - u)) }); }
   cedar.pole([vec(-x1, ridge - 0.02, zm), vec(x1, ridge - 0.02, zm)], 0.05, 8, HONEY);
   for (const s of [-1, 1]) {
     cloth.sheet((u, v) => { const z = mix(out - 0.15, back - 0.3, s > 0 ? u : 1 - u), k = z > zm ? (z - zm) / (out - zm) : (zm - z) / (zm - back + 0.45); return vec(s * (x1 - 0.05), mix(mix(ridge, 2.72, k) - 0.05, 2.66, v), z); }, 24, 3, shade(CREAM, 0.9));
@@ -377,7 +378,7 @@ export function addPatio(scene, yard, court, pool, quality) {
     for (let k = 0; k < 3; k++) cup(yard, vec(Math.sin(k * 2.1) * 0.36, 0.382, 0.1 + Math.cos(k * 2.1) * 0.36), 0.85, [PALE, TEAL, SAFFRON][k]);
     const roof = [[-a - 0.7, -b - 0.7, 2.5], [a + 0.7, -b - 0.7, 2.85], [a + 0.7, b + 0.5, 2.45], [-a - 0.7, b + 0.5, 2.9]];
     for (const [x, z, h] of roof) { cedar.pole([vec(x, 0, z), vec(x, h + 0.06, z)], [0.06, 0.045], 8, HONEY); turned(gold, vec(x, h + 0.06, z), [[0.05, 0], [0.06, 0.04], [0.004, 0.13]], 9, GOLD); solid(x, z, 0.13, 2.4); }
-    cloth.sheet((u, v) => { const [p, q, r, s] = roof, x = mix(mix(p[0], q[0], u), mix(s[0], r[0], u), v), z = mix(mix(p[1], q[1], u), mix(s[1], r[1], u), v), h = mix(mix(p[2], q[2], u), mix(s[2], r[2], u), v), e = 0.16; return vec(x * (1 - e * 4 * v * (1 - v) * Math.abs(u * 2 - 1) ** 3), h - 0.34 * 16 * u * (1 - u) * v * (1 - v) * 0.6, z * (1 - e * 4 * u * (1 - u) * Math.abs(v * 2 - 1) ** 3)); }, 26, 22, SAFFRON, { trim: (u, v) => (Math.min(u, v, 1 - u, 1 - v) < 0.05 ? CREAM : Math.floor(u * 9) % 2 ? shade(SAFFRON, 0.86) : null) });
+    cloth.sheet((u, v) => { const [p, q, r, s] = roof, x = mix(mix(p[0], q[0], u), mix(s[0], r[0], u), v), z = mix(mix(p[1], q[1], u), mix(s[1], r[1], u), v), h = mix(mix(p[2], q[2], u), mix(s[2], r[2], u), v), e = 0.16; return vec(x * (1 - e * 4 * v * (1 - v) * Math.abs(u * 2 - 1) ** 3), h - 0.34 * 16 * u * (1 - u) * v * (1 - v) * 0.6, z * (1 - e * 4 * u * (1 - u) * Math.abs(v * 2 - 1) ** 3)); }, 27, 22, SAFFRON, { pattern: (u, v) => (Math.min(u, v, 1 - u, 1 - v) < 0.05 ? CREAM : Math.floor(u * 9) % 2 ? shade(SAFFRON, 0.86) : null) });
     yard.lantern(vec(0, 2.35, 0), 0.17, 0.3);
     { const c = world(0, 0, -b - 0.12); addBox(c.x, c.z, a + 0.5, 0.42, -TERRACE.way - 1.35, floor - 0.5, floor + 0.5); }
     for (const s of [-1, 1]) { const c = world(s * (a + 0.24), 0, 0.05); addBox(c.x, c.z, 0.4, b - 0.1, -TERRACE.way - 1.35, floor - 0.5, floor + 0.5); }
