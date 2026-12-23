@@ -340,7 +340,7 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
             vAt = (modelMatrix * vec4(position, 1.)).xyz; vOut = mat3(modelMatrix) * normal;
           #endif`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut; float relief; vec3 alight = vec3(0.); uniform float uTime, uNight;\n${HIGH_GLSL}\n${NOISE_GLSL}\n${CLOSE_GLSL}\n${cut ? cut.glsl : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut; float relief; vec3 alight = vec3(0.); uniform float uTime, uNight;\n${HIGH_GLSL}\n${NOISE_GLSL}\n${CLOSE_GLSL}\nfloat cushion(vec3 p){ float i = floor(p.y), f = p.y - i; return mix(vnoise(p.xz + i * vec2(17.3, 9.1)), vnoise(p.xz + (i + 1.) * vec2(17.3, 9.1)), f * f * (3. - 2. * f)); }\n${cut ? cut.glsl : ''}`)
         .replace('#include <map_fragment>', `
           if (overMosque(vAt, 12.)) discard;
           ${cut ? 'if (cutAway(vAt)) discard;' : ''}
@@ -375,8 +375,10 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
           float pale = smoothstep(.56, .7, fbm2(vMapUv * vec2(1.6, 1.1) + 9.)) * smoothstep(.35, .7, speck);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36,.4,.33) * (.35 + lum * 2.2), pale * .4 * (1. - deep));
           // Moss sits on top of things, low down, and on the side away from the sun.
-          float moss = smoothstep(.5, .74, blot * .62 + smoothstep(16., 0., vLow) * .24 + max(facing.y, 0.) * .5 + dot(facing.xz, vec2(.34, .54)) * .16 + speck * .13 + .06);
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.045,.085,.02), vec3(.15,.21,.045), speck * .55 + relief * .5) * (.5 + lum * 1.8), moss * .88);
+          float snug = nearness(20.) * smoothstep(.05, .012, length(fwidth(vAt))), tuft = snug > 0. ? cushion(vAt * 9.) * .5 + cushion(vAt * 24.) * .5 : .5; // cushions, and threads on them
+          float moss = smoothstep(.5, .74, blot * .62 + smoothstep(16., 0., vLow) * .24 + max(facing.y, 0.) * .5 + dot(facing.xz, vec2(.34, .54)) * .16 + speck * .13 + .06 + (tuft - .5) * .34 * snug);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.036,.066,.018), vec3(.125,.172,.045), clamp(speck * .4 + relief * .3 + tuft * .5 * snug + .12 * (1. - snug), 0., 1.)) * (.72 + lum * 1.15), moss * .9);
+          relief += (tuft - .5) * moss * .16 * snug * nearness(9.);
           diffuseColor.rgb *= .42 + .58 * smoothstep(-.4, 3., vLow);
           if (uNight > 0.) { // sap of light climbs the old trunks in fine veins
             float reach = smoothstep(62., 6., vLow) * smoothstep(.36, .62, blot + .12), v1 = 1. - abs(2. * vnoise(vec2(vMapUv.x * 1.7 + vnoise(vMapUv * .5) * 1.6, vMapUv.y * .34)) - 1.), v2 = 1. - abs(2. * vnoise(vec2(vMapUv.x * 4.1 + 7., vMapUv.y * .8)) - 1.);

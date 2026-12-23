@@ -18,14 +18,14 @@ vec2 adzeAt(vec2 p){ p *= vec2(4.6, 2.7); vec2 i = floor(p), f = fract(p) - .5; 
   return vec2(near, tone); }
 vec3 heartwood(vec3 p, out float height){
   vec3 face = normalize(cross(dFdx(p), dFdy(p))), w = abs(face); w /= w.x + w.y + w.z;
-  vec2 away = p.xz - uCore; float bent = fbm2(vec2(away.x * .7 + p.y * .05, away.y * .7 - p.y * .11)) * 1.3 + vnoise(vec2(p.y * .4, away.x + away.y)) * .2;
-  float ring = (length(away) + bent) * 6.5, year = floor(ring), within = fract(ring), late = smoothstep(.25, .8, within) * (1. - smoothstep(.8, 1., within)) * (.35 + .65 * hash21(vec2(year, 3.))) * smoothstep(.7, .2, fwidth(ring));
+  vec2 away = p.xz - uCore, way = away / max(length(away), 2.) * 3.4; float bent = fbm2(vec2(way.x + p.y * .075, way.y - p.y * .05)) * 3.4 + vnoise(vec2(p.y * .8, (away.x + away.y) * 2.6)) * .07; // tall flames, as where a saw goes along the rings
+  float ring = (length(away) + bent) * 6., year = floor(ring), within = fract(ring), late = smoothstep(.25, .8, within) * (1. - smoothstep(.8, 1., within)) * (.35 + .65 * hash21(vec2(year, 3.))) * smoothstep(.7, .2, fwidth(ring));
   float close = nearness(14.), fibre = mix(.5, mix(fibresAt(p.x, p.y), fibresAt(p.z, p.y), smoothstep(.35, .65, w.x / max(w.x + w.z, 1e-3))) * (1. - w.y * .6) + .3 * w.y, close);
   vec2 stroke = mix(adzeAt(p.xy), adzeAt(p.zy), step(w.z, w.x)); if (w.y > .55) stroke = adzeAt(p.xz);
   float c = mix(vnoise(vec2(p.x * 4.3, p.y * .38)), vnoise(vec2(p.z * 4.3 + 5., p.y * .38)), step(w.z, w.x)), thin = max(fwidth(c) * 2.4, .024), crack = (1. - smoothstep(0., thin, abs(c - .5))) * min(1., .03 / thin) * smoothstep(.52, .66, vnoise(vec2(p.y * .5 + 9., (p.x + p.z) * .7))) * (1. - w.y);
   float broad = fbm2(vec2((p.x - p.z) * .45, p.y * .28));
   height = stroke.x * .9 + fibre * .18 * close;
-  vec3 wood = mix(vec3(.215, .147, .092), vec3(.112, .062, .034), late * .9);
+  vec3 wood = mix(vec3(.215, .147, .092), vec3(.112, .062, .034), late * .72);
   wood = mix(wood, wood * vec3(1.18, 1.08, .92), smoothstep(.45, .7, broad)) * mix(.72, 1.12, smoothstep(.25, .6, broad));
   return wood * (.72 + .56 * fibre) * (.91 + .18 * stroke.y) * (1. - .28 * smoothstep(.18, .5, stroke.x)) * (1. - .8 * crack);
 }`;
