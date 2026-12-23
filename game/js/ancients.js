@@ -8,7 +8,7 @@ import { allBarks, cutsOf, glowTexture, lamps } from './forest.js';
 import { addPool } from './light.js';
 import { Kit, vec } from './kit.js';
 import { scatter } from './scatter.js';
-import { gloamcaps } from './gloam.js';
+import { fungus, gloamcaps } from './gloam.js';
 import { CYAN, GOLD, Nook, VIOLET, hollow, nookMaterials, passage, dreamWater, springWater } from './nook.js';
 
 const TAU = Math.PI * 2;
@@ -33,6 +33,7 @@ export function crystals(nook, at, up, size, colour, n = 7) {
 }
 /** A mushroom that glows below its cap. */
 export function mushroom(nook, at, size, colour, lean = 0) {
+  if (size > 0.3) return fungus(nook.glow.world(at), size, colour, lean); // one that is looked at
   const m = new THREE.Matrix4().makeRotationZ(lean).setPosition(at), was = nook.glow.at.clone();
   for (const k of ['glow', 'stone']) nook[k].at.multiply(m);
   nook.glow.lathe([[0.13, -0.03], [0.1, 0.06], [0.074, 0.2], [0.062, 0.45], [0.064, 0.7], [0.082, 0.92]].map(([r, h]) => [r * size, h * size]), size > 0.6 ? 14 : 9, colour.map(c => c * 0.3), { shade: h => 0.4 + h / size });
@@ -148,7 +149,7 @@ export function addAncients(scene, tex, forest, quality) {
   }
   fallen(scene, tex, forest, finish, lampAt);
   emberShelves(scene, quality);
-  const glow = gloamcaps(scene, quality), wishes = wishField(scene, quality);
+  const glow = gloamcaps(quality), wishes = wishField(scene, quality);
   function lampAt(p) { lamps.push(p); }
 
   return {

@@ -25,6 +25,7 @@ import { addHalos } from './nook.js';
 import { addRise, createRide } from './rise.js';
 import { addLibrary } from './library.js';
 import { addMother } from './mother.js';
+import { addFungi } from './gloam.js';
 import { addTown, setOut } from './town.js';
 import { addWords } from './signs.js';
 import { addMountain } from './mountain.js';
@@ -137,6 +138,7 @@ async function start() {
   const visit = addPlaces(scene, tex, QUALITY), mysteries = addMysteries(scene, tex, QUALITY);
   const boating = addBoats(scene, tex, QUALITY), gliding = addGliding(scene, QUALITY);
   addPlants(scene, models, QUALITY);
+  addFungi(scene, QUALITY);
   const awake = addNight(scene, QUALITY);
   paintGround((x, z) => {
     const s = PLACES.stones;

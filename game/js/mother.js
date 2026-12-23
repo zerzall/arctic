@@ -1,7 +1,7 @@
 // The Skymother: the great hall inside the greatest tree of the valley, the way that winds up through it, the window over
 // the falls, and the bough that reaches out across the river to a nest. Where one can stand is in decks.js; her trunk grows in forest.js.
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addSolid, heightAt, mix, noise, pathAt, random, smooth } from './world.js';
 import { byHour, time } from './shading.js';
 import { MOTHER } from './hollows.js';
@@ -153,18 +153,11 @@ export function addMother(scene, tex, forest, quality) {
     lampAt(nook.lantern(polar(a, r, top), 0.28 + (k * 5 % 4) * 0.09, top - high, 1.9, k % 6 === 4 ? CYAN : k % 9 === 7 ? [1, 0.45, 0.4] : GOLD));
   }
   { // the pool
-    const R = 4.4;
+    const R = 4.4; // the stones round it lie in plants.js
     nook.stone.at.makeTranslation(t.x, 0, t.z);
     nook.stone.lathe([[R + 0.35, foot - 0.4], [R + 0.3, foot + 0.2], [R + 0.12, foot + 0.32], [R - 0.12, foot + 0.3], [R - 0.2, foot]], 48, [0.12, 0.125, 0.11]);
     nook.stone.at.identity();
     const water = springWater(R - 0.1, [1.5, 1, 0.62]); water.position.set(t.x, foot + 0.2, t.z); scene.add(water);
-    const own = random(97);
-    for (let k = 0; k < 30; k++) { // stones round it, no two alike
-      const a = (k + own() * 0.4) / 30 * TAU, s = 0.34 + own() * 0.24, ball = new THREE.IcosahedronGeometry(1, full ? 3 : 2), g = (ball.deleteAttribute('normal'), ball.deleteAttribute('uv'), mergeVertices(ball)), P = g.attributes.position, c = 0.12 + own() * 0.09;
-      for (let i = 0; i < P.count; i++) { const v = vec(P.getX(i), P.getY(i), P.getZ(i)), q = 0.86 + 0.28 * noise(v.x * 1.7 + k * 3, v.z * 1.7 + v.y * 1.3); P.setXYZ(i, v.x * q, v.y * q, v.z * q); }
-      g.computeVertexNormals(); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(P.count * 2), 2));
-      nook.stone.add(g, new THREE.Matrix4().compose(polar(a, R + 0.1 + own() * 0.12, foot + 0.12), new THREE.Quaternion().setFromEuler(new THREE.Euler(own() * 0.5, -a + own() * 0.6, own() * 0.4)), vec(s * 0.8, s * 0.62, s * 1.25)), [c * 0.8, c * 0.82, c * 0.7]);
-    }
     addSolid(t.x, t.z, R + 0.42, foot - 1, foot + 1);
     addPool(vec(t.x, foot + 1.2, t.z), 1.2);
     for (let k = 0; k < 6; k++) nook.shine(polar(k / 6 * TAU, 2.6, foot + 0.9), 0.5, k % 2 ? [1, 0.7, 0.4] : CYAN, false);

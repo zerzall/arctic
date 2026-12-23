@@ -362,6 +362,10 @@ export function addPlants(scene, models, quality) {
     sets[k].push({ x, y: y - r.height * scale * 0.3, z, ry: turn[1] * TAU, s: scale, sy: scale * (0.8 + turn[2] * 0.4), tilt: (turn[2] - 0.5) * 0.7, roll: (turn[3] - 0.5) * 0.7 });
     if (s > 1.1) foot.push([x, z, s * 0.4, -Infinity, y + s * 0.7]);
   }
+  { // and round the pool inside the Skymother
+    const own = random(97), t = MOTHER, n = 27;
+    for (let i = 0; i < n; i++) { const a = (i + 0.5 * own()) / n * TAU, s = 1.0 + own() * 0.45, k = Math.floor(own() * rocks.length), r = rocks[k], scale = s / r.width; sets[k].push({ x: t.x + Math.cos(a) * (4.52 + own() * 0.14), y: t.level - r.height * scale * 0.12 - 0.04, z: t.z + Math.sin(a) * (4.52 + own() * 0.14), ry: own() * TAU, s: scale, sy: scale * (0.75 + own() * 0.35), tilt: (own() - 0.5) * 0.3, roll: (own() - 0.5) * 0.3 }); }
+  }
   const stone = rocks[0].material;
   const rockMaterial = mossy(new THREE.MeshStandardMaterial({ map: stone.map, normalMap: stone.normalMap, roughness: 0.85, color: 0xc9d2cf }));
   rocks.forEach((r, i) => scatter(scene, r.geometry, rockMaterial, sets[i], { far: 120, cast: true }));

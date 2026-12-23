@@ -12,7 +12,8 @@ const TAU = Math.PI * 2, OAK = [1.15, 0.9, 0.66], PALE = [1.7, 1.38, 1.0], DARK 
 
 // -- the sheet of words ------------------------------------------------------------------------------
 
-const W = 1024, H = 2048, ROW = 64, known = new Map(), board = new Kit(91);
+const W = 1024, H = 3840, ROW = 64, // two lines side by side: room for 120
+  known = new Map(), board = new Kit(91);
 let sheet, place = 0;
 /** Where a line of words is on the sheet: [u0, v0, u1, v1, how many times wider than tall]. */
 function words(text, { fancy = false } = {}) {
@@ -20,7 +21,7 @@ function words(text, { fancy = false } = {}) {
   if (known.has(key)) return known.get(key);
   if (!sheet) { sheet = document.createElement('canvas'); sheet.width = W; sheet.height = H; }
   const c = sheet.getContext('2d'), x = place % 2 * W / 2, y = Math.floor(place / 2) * ROW, size = fancy ? 42 : 40;
-  place++;
+  if (++place > H / ROW * 2) console.error('no room on the sheet for the words', text);
   c.save();
   c.font = `${fancy ? 'italic 600' : '700'} ${size}px Georgia, "Times New Roman", serif`;
   if ('letterSpacing' in c && !fancy) c.letterSpacing = '1.5px';
@@ -43,6 +44,8 @@ export function write(text, at, right, high, { most = 1e9, up = vec(0, 1, 0), fa
   board.quad(p(-1, -1), p(1, -1), p(1, 1), p(-1, 1), [u0, v0, u1, v1], colour);
   return w;
 }
+/** How many lines there are on the sheet. */
+export const written = () => place;
 export const wideness = (text, how) => words(text, how)[4];
 
 // -- the map ------------------------------------------------------------------------------------------------

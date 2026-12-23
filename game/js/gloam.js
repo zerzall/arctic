@@ -57,12 +57,20 @@ function shape({ cap, low, stem, veil, hem }, k, fine) {
   return kit.geometry();
 }
 
-export function gloamcaps(scene, quality) {
-  const place = PLACES.gloam, rnd = random(404), own = random(405), near = { value: 0 }, fine = quality.plants < 1 ? 1 : 2;
-  const m = patch(new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide }), 'gloamcap', shader => {
+const near = { value: 0 }, big = KINDS.map(() => []), small = KINDS.map(() => []), own = random(405);
+const seedOf = (x, z) => { const q = x * 37.1 + z * 71.3; return q - Math.floor(q); };
+/** One more, inside a tree or in the mountain: `at` its foot, in the world; its glow comes nearest to `colour`. */
+export function fungus(at, s, colour, lean = 0) {
+  const hue = colour[0] > 0.8 && colour[2] < 0.7 ? 2 : colour[0] > 0.45 ? 1 : 0, want = hue * 0.335 + 0.06 + own() * 0.2, k = Math.floor(own() * 3);
+  let x = at.x; x += ((want - seedOf(x, at.z) + 1.5) % 1 - 0.5) / 37.1; // a hair's breadth aside: the place tells the colour
+  (s > 1 ? big : small)[k].push({ x, y: at.y - 0.02 * s, z: at.z, ry: own() * TAU, s, sy: s * (0.88 + own() * 0.26), tilt: lean });
+}
+/** All that have been planted, as meshes. */
+export function addFungi(scene, quality) {
+  const fine = quality.plants < 1 ? 1 : 2, m = patch(new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide }), 'gloamcap', shader => {
     shader.uniforms.uNear = near;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 color; varying vec3 vPart; varying vec3 vLocal; varying vec2 vAt; varying vec2 vSelf;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = color; vLocal = position; vAt = uv; vSelf = vec2(fract(instanceMatrix[3].x * .37 + instanceMatrix[3].z * .71), length(instanceMatrix[1].xyz));');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = color; vLocal = position; vAt = uv; vSelf = vec2(fract(instanceMatrix[3].x * 37.1 + instanceMatrix[3].z * 71.3), length(instanceMatrix[1].xyz));');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vPart; varying vec3 vLocal; varying vec2 vAt; varying vec2 vSelf; uniform float uTime, uDusk, uNear; vec2 here_;
       ${NOISE_GLSL}
@@ -111,7 +119,12 @@ export function gloamcaps(scene, quality) {
         float shine = vPart.x > .75 ? mix(.04, 1., uDusk) * (thin_ * .2 + rim * .24 + fuzz * .1 * step(vPart.y, .25)) : vPart.x > .25 ? mix(.2, 1.15, uDusk) * (.3 + .7 * gill * gill) * mix(.5, 1.1, here_.y) : mix(.2, .8, uDusk) * .55 * smoothstep(.25, .9, vLocal.y) * (.6 + .4 * vPart.z);
         totalEmissiveRadiance += hue * shine * breath * (.65 + .6 * uNear);`);
   });
-  const big = KINDS.map(() => []), small = KINDS.map(() => []), glows = [], put = (x, z, s, lean) => {
+  KINDS.forEach((kind, k) => { if (big[k].length) scatter(scene, shape(kind, k, fine), m, big[k], { far: 130, cast: quality.plantShadows, cell: 60 }); if (small[k].length) scatter(scene, shape(kind, k, 0), m, small[k], { far: 70, cast: quality.plantShadows, cell: 60 }); });
+}
+
+/** The hollow itself; what comes back wakes them when she is near. */
+export function gloamcaps(quality) {
+  const place = PLACES.gloam, rnd = random(404), glows = [], put = (x, z, s, lean) => {
     const y = heightAt(x, z) - 0.05 * s, k = Math.floor(rnd() * 3);
     (s > 1 ? big : small)[k].push({ x, y, z, ry: rnd() * TAU, s, sy: s * (0.88 + own() * 0.26), tilt: lean });
     if (s > 1) { addSolid(x, z, s * 0.14, -Infinity, y + s); glows.push([x, y + s * 0.72, z, s]); addPool(vec(x, y + s * 0.72, z), Math.min(1.2, s * 0.22)); }
@@ -123,6 +136,5 @@ export function gloamcaps(scene, quality) {
     n++;
   }
   for (let k = 0; k < 150 * quality.plants + 60; k++) { const a = rnd() * TAU, d = Math.sqrt(rnd()) * (place.r + 6), x = place.x + Math.cos(a) * d, z = place.z + Math.sin(a) * d; if (pathAt(x, z) > 0.8) put(x, z, 0.2 + rnd() * 0.6, (rnd() - 0.5) * 0.5); }
-  KINDS.forEach((kind, k) => { scatter(scene, shape(kind, k, fine), m, big[k], { far: 130, cast: quality.plantShadows, cell: 60 }); scatter(scene, shape(kind, k, 0), m, small[k], { far: 70, cast: quality.plantShadows, cell: 60 }); });
   return (dt, at) => { near.value += ((Math.hypot(at.x - place.x, at.z - place.z) < place.r + 3 ? 1 : 0) - near.value) * (1 - Math.exp(-1.1 * dt)); };
 }
