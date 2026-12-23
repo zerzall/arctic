@@ -14,6 +14,7 @@ import { addGates } from './gates.js';
 import { addLift } from './lift.js';
 import { addPatio } from './patio.js';
 import { HOLY, addMosque, mosqueMaterials, turned } from './mosque.js';
+import { addPrayerHall } from './prayerhall.js';
 import { furnish, lintel, openRoom } from './rooms.js';
 import { addTownHall } from './townhall.js';
 import { TABLE, cafe, cafeTable, posts } from './cafes.js';
@@ -895,7 +896,8 @@ export function addTown(scene, tex, models, forest, quality) {
     const t = TREES.mosque, y = onTree.mosque = yard(13);
     deck(y, PATIO, t.y, { R: PATIO.r, inner: 6, struts: 12, stout: 2.1, girth: mastRadius, framed: true, trunk: t });
     deckRail(y, PATIO, t.y, gapsFor(t).map(([a]) => [a, 0.11]), PATIO.r);
-    const { tub, court, doorways } = addMosque(y, t, addPool);
+    const { tub, court, doorways, tools } = addMosque(y, t, addPool);
+    addPrayerHall(y, tools);
     holyDoors = doorways;
     addGarden(scene, y, court, tub, quality);
     washing = addWashing(scene, y, court, mats, addPool, quality);
@@ -1079,7 +1081,7 @@ function finishYards(scene, yards, mats, models, forest) {
       if (!y[k].count) continue;
       const mesh = new THREE.Mesh(y[k].geometry(), mats[k]);
       mesh.receiveShadow = k !== 'glow' && k !== 'screen';
-      mesh.castShadow = mesh.receiveShadow && !['gold', 'tile', 'script', 'carpet'].includes(k); // these lie on walls that cast already
+      mesh.castShadow = mesh.receiveShadow && !['gold', 'tile', 'script', 'carpet', 'inlay', 'lapis', 'vault'].includes(k); // these lie on walls that cast already
       mesh.matrixAutoUpdate = false;
       scene.add(mesh);
     }

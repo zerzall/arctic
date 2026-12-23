@@ -1,6 +1,7 @@
 // The treetop town as plain numbers: where its decks, bridges and ramp are, and
 // what is underfoot at any height. town.js builds what this file describes.
 import { heightAt, mix } from './world.js';
+import { PRAYER } from './prayer.js';
 import { LIBRARY, MOTHER, OLD, RISE, WIND } from './old.js';
 import { LEDGE, deepFloors } from './deep.js';
 import { secretFloors } from './secrets.js';
@@ -59,7 +60,7 @@ export function bridgeHeight(b, s) {
 }
 
 // The mosque stands on a stone terrace on its deck: eight-sided, up a flight of steps from the side the bridge comes to.
-export const TERRACE = { rise: 3, back: 5, apothem: 11.8, half: 2.7, steps: 12, tread: 0.38, way: Math.atan2(-LAST.dx, -LAST.dz) };
+export const TERRACE = { rise: 3, back: 8.6, apothem: 15.4, half: 2.7, steps: 12, tread: 0.38, way: Math.atan2(-LAST.dx, -LAST.dz) };
 // Beside the terrace: the washing place, the walk that dries one's feet on the way to the steps, and the washroom. x and z as in the court, z towards the gate.
 export const WASH = { x: 14.6, z: 7.6, r: 3.3, sill: 0.1, walk: { x: 8.45, z: 9.76, long: 3.1, half: 0.78, rise: 0.05 }, turn: Math.atan2(-0.944, 0.331), room: { x: 17.8, z: -3.2, hx: 1.9, hz: 2.6, door: 0.95, wide: 1.2, high: 2.9 } };
 /** The patio reaches far out on both sides and behind the mosque; its front edge, where the bridge comes in, is where the tree's deck would end. `x` and `z` are its middle, `off` how far that lies behind the trunk. */
@@ -96,11 +97,11 @@ export function inHall(x, z) {
   return { x: t.x + x * c + far * s, y: t.y + TERRACE.rise, z: t.z - x * s + far * c };
 }
 /** Whether a spot lies within the prayer hall, on its carpet, where nobody wears shoes. */
-export const onCarpet = (x, z, y) => { if (y < TREES.mosque.y - 1) return false; const c = inCourt(x, z); return eight(c.x, c.z + TERRACE.back) < 6.3; };
+export const onCarpet = (x, z, y) => { if (y < TREES.mosque.y - 1) return false; const c = inCourt(x, z); return eight(c.x, c.z + TERRACE.back) < PRAYER.a - 0.1; };
 /** The rack beside its door: from here to there, how deep, the height of its upper shelf, and the place that is kept for a guest. */
-export const SHOES = { from: -2.52, to: -1.44, z: 5.74, high: 0.415, hers: [-1.62, 5.66] };
+export const SHOES = { from: -2.52, to: -1.44, z: PRAYER.a - 0.74, high: 0.415, hers: [-1.62, PRAYER.a - 0.82] };
 /** Where people sit and read in it: x, z, and which way they face. */
-export const READERS = [...[2.5, -0.35, -1.9].map(a => [-2.75 + Math.sin(a) * 1.5, -0.9 + Math.cos(a) * 1.5, a + Math.PI]), [3.3, -0.2, Math.PI]];
+export const READERS = [...[2.5, -0.35, -1.9].map(a => [-3.1 + Math.sin(a) * 1.5, -2.2 + Math.cos(a) * 1.5, a + Math.PI]), [3.1, -1.6, Math.PI]];
 
 // A ramp winds twice round the north-western tree, from the forest floor up to its deck.
 export const RAMP = { tree: TREES.stair, in: DECK + 0.05, out: DECK + 2.1, from: 0.5, sweep: 5.2 + TAU, landing: 0.42, foot: 0 };

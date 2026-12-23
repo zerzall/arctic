@@ -1,6 +1,7 @@
 // Shared light, colour and haze. Every material picks these up through three's
 // own fog chunks, so the whole valley sits in the same air.
 import * as THREE from 'three';
+import { PRAYER } from './prayer.js';
 
 export const SUN = new THREE.Vector3(-0.42, 0.62, -0.66).normalize(); // low and ahead: everything is rim-lit
 export const time = { value: 0 };
@@ -107,10 +108,22 @@ const LAMP_GLSL = /* glsl */`
 uniform highp sampler2D uLampMap; uniform float uLampPower; uniform vec4 uLitHall; uniform float uHallTurn;
 float indoors(vec3 at){ // eight walls, the drum above them, and the niche at the back
   float high = at.y - uLitHall.y;
-  if (high < -.1 || high > 12.) return 0.;
+  if (high < -.1 || high > ${(PRAYER.high + PRAYER.light + 1.6).toFixed(2)}) return 0.;
   vec2 d = at.xz - uLitHall.xz, q = vec2(d.x * uLitHall.w - d.y * uHallTurn, d.x * uHallTurn + d.y * uLitHall.w), a = abs(q);
-  if (high > 7.4) return step(length(d), 4.95);
-  return max(step(max(max(a.x, a.y), (a.x + a.y) * .7071), 6.15), step(a.x, 1.) * step(q.y, 0.) * step(a.y, 7.) * step(high, 3.7)); }
+  if (high > ${(PRAYER.high - 0.2).toFixed(2)}) return step(length(d), ${(PRAYER.drum + 0.25).toFixed(2)});
+  return max(step(max(max(a.x, a.y), (a.x + a.y) * .7071), ${(PRAYER.a - 0.25).toFixed(2)}), step(a.x, 1.3) * step(q.y, 0.) * step(a.y, ${(PRAYER.a + 0.9).toFixed(2)}) * step(high, 5.1)); }
+// Sunlight that falls into the hall has come through coloured glass: follow it back to the wall and see which pane it passed.
+vec3 stained(vec3 at, vec3 sun){
+  mat2 turn = mat2(uLitHall.w, uHallTurn, -uHallTurn, uLitHall.w);
+  vec2 q = turn * (at.xz - uLitHall.xz), s = turn * sun.xz; float far = 1e3, along = 0., front = 0.;
+  for (int k = 0; k < 8; k++) { float a = float(k) * .785398; vec2 n = vec2(sin(a), cos(a)); float f = dot(s, n); if (f < .02) continue; float t = (${PRAYER.a.toFixed(2)} - dot(q, n)) / f; if (t < far) { far = t; along = dot(q + s * t, vec2(n.y, -n.x)); front = k == 0 ? 1. : 0.; } }
+  vec2 on = vec2(along, at.y - uLitHall.y + sun.y * far);
+  if (front > .5 && abs(on.x) < 1.35 && on.y < 4.6) return vec3(1.); // the door stands open
+  vec2 cell = on / .425, i = floor(cell), f = fract(cell) - .5, c = abs(fract(cell + .5) - .5); float odd = mod(i.x + i.y, 2.);
+  vec3 hue = mix(vec3(.22, .5, 1.25), vec3(.2, 1.05, .85), smoothstep(-.2, .2, sin(atan(f.y, f.x) * 4.)));
+  hue = mix(hue, mix(vec3(1.7, .95, .3), vec3(1.7, .6, .2), odd), smoothstep(.36, .26, length(f)));
+  hue = mix(hue, mix(vec3(1.7, .28, .2), vec3(.3, 1.2, .7), mod(floor(cell.x + .5) + floor(cell.y + .5), 2.)), smoothstep(.25, .15, length(c)));
+  return hue * 1.25; }
 vec3 lampWay = vec3(0., 1., 0.), lampHue = vec3(0.);
 // What is smooth or damp gives the lamps back as a soft glint. The map knows only where the lamplight comes from on the whole, so the glint is broad.
 vec3 lampGlint(vec3 facing, vec3 toEye, float rough){
@@ -131,7 +144,7 @@ vec3 lampLight(vec3 at, vec3 facing){
   #ifdef OWN_LIGHT
   vec3 lamp = vec3(.47, .34, .23) * min(much, .26); // kinder to faces
   #else
-  vec3 lamp = vec3(1., .52, .19) * much;
+  vec3 lamp = mix(vec3(1., .52, .19), vec3(1., .74, .47), inside) * much; // white marble and blue stone need a whiter light
   #endif
   lampWay = way; lampHue = lamp * power;
   return lamp * power * max(dot(facing, way / (length(way) + .25)) * .8 + .2, 0.);
@@ -185,7 +198,7 @@ export function patch(material, key, edit) {
     shader.uniforms.uLampPower = lampPower;
     shader.uniforms.uLitHall = litHall;
     shader.uniforms.uHallTurn = hallTurn;
-    shader.fragmentShader = LAMP_GLSL + shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nfloat roofed = indoors(cameraPosition - vViewPosition * mat3(viewMatrix));\nreflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(.55, .42, .34), roofed);\nreflectedLight.indirectSpecular *= mix(vec3(1.), vec3(.9, .56, .3), roofed);\nreflectedLight.directDiffuse += lampLight(cameraPosition - vViewPosition * mat3(viewMatrix), normal * mat3(viewMatrix)) * material.diffuseColor * (1. - .4 * metalnessFactor * (1. - roofed)) * .3183;\n#ifndef OWN_LIGHT\nif (lampHue.r > .001 && roughnessFactor < .75) reflectedLight.directSpecular += lampGlint(normal * mat3(viewMatrix), normalize(vViewPosition) * mat3(viewMatrix), roughnessFactor) * mix(vec3(1.), material.diffuseColor * 7., metalnessFactor);\n#endif');
+    shader.fragmentShader = LAMP_GLSL + shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nfloat roofed = indoors(cameraPosition - vViewPosition * mat3(viewMatrix));\n#if NUM_DIR_LIGHTS > 0\nif (roofed > .5 && dot(reflectedLight.directDiffuse, vec3(1.)) > .001) { vec3 pane = stained(cameraPosition - vViewPosition * mat3(viewMatrix), directionalLights[0].direction * mat3(viewMatrix)); reflectedLight.directDiffuse *= pane; reflectedLight.directSpecular *= pane; }\n#endif\nreflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(.96, .8, .64), roofed);\nreflectedLight.indirectSpecular *= mix(vec3(1.), vec3(1.1, .8, .55), roofed);\nreflectedLight.directDiffuse += lampLight(cameraPosition - vViewPosition * mat3(viewMatrix), normal * mat3(viewMatrix)) * material.diffuseColor * (1. - .4 * metalnessFactor * (1. - roofed)) * .3183;\n#ifndef OWN_LIGHT\nif (lampHue.r > .001 && roughnessFactor < .75) reflectedLight.directSpecular += lampGlint(normal * mat3(viewMatrix), normalize(vViewPosition) * mat3(viewMatrix), roughnessFactor) * mix(vec3(1.), material.diffuseColor * 7., metalnessFactor);\n#endif');
   };
   material.customProgramCacheKey = () => key;
   return material;

@@ -105,7 +105,7 @@ export function addGarden(scene, yard, court, at, quality) {
   for (let k = 1; k < 8; k++) {
     side_.makeRotationY(k * TAU / 8).setPosition(0, 0, -back);
     yard.place(court.clone().multiply(side_));
-    const c = Math.cos(k * TAU / 8), q = Math.sin(k * TAU / 8), out = (x, z) => [x * c + z * q, -x * q + z * c - back], half = 4.45, z0 = apothem + 0.12, z1 = z0 + 1.02, low = 0.36;
+    const c = Math.cos(k * TAU / 8), q = Math.sin(k * TAU / 8), out = (x, z) => [x * c + z * q, -x * q + z * c - back], half = 5.9, z0 = apothem + 0.12, z1 = z0 + 1.02, low = 0.36;
     bed(yard, [[half, z0], [half, z1 - 0.25], [half - 0.25, z1], [-half + 0.25, z1], [-half, z1 - 0.25], [-half, z0]].reverse(), low, rnd);
     { const [x, z] = out(0, (z0 + z1) / 2), p = at(x, z); addBox(p.x, p.z, half, 0.53, -way - k * TAU / 8, floor - 1, floor + 0.9); }
     hedge(yard, [-half + 0.2, z1 - 0.2], [half - 0.2, z1 - 0.2], low - 0.06, 0.2, rnd, 0.27);
@@ -115,7 +115,7 @@ export function addGarden(scene, yard, court, at, quality) {
       const u = (x + half) / (half * 2) * 4 + k * 1.7 + (rnd() - 0.5) * 0.7, [name, size] = kinds[Math.floor(u) % 4], [X, Z] = out(x + (rnd() - 0.5) * 0.1, z + (rnd() - 0.5) * 0.14);
       plant(name, X, name === 'periwinkle_plant' ? low - 0.11 : low - 0.06, Z, size);
     }
-    for (const [n, x0] of [-3.3, -1.1, 1.1, 3.3].entries()) { // climbers, each fanning out from one stem
+    for (const [n, x0] of [-4.4, -1.5, 1.5, 4.4].entries()) { // climbers, each fanning out from one stem
       const colour = [ROSE, WHITE, BLUSH, WHITE][(n + k) % 4], face = apothem + 0.1;
       for (let arm = 0; arm < 4; arm++) {
         const lean = (arm - 1.5) * 0.5, tall = 2.55 - Math.abs(lean) * 0.55, pts = Array.from({ length: 6 }, (_, i) => { const t = i / 5; return vec(x0 + lean * t ** 0.8 * 1.25 + 0.07 * Math.sin(t * 9 + arm * 2 + n), low + tall * t, face + 0.05 + 0.05 * Math.sin(t * 7 + arm)); });
@@ -128,7 +128,7 @@ export function addGarden(scene, yard, court, at, quality) {
   yard.place(court);
 
   // Orange trees in tubs by the steps and round the outer walk.
-  for (const [x, z, fruit] of [[4.1, 10.3, 1], [-4.1, 10.3, 1], [-20.8, -10.2, 1], [-16.2, -8.2, 0], [15.4, -13.6, 1], [-16.2, -13.4, 1], [25.6, -1.2, 1], [25.4, -11.4, 0]]) {
+  for (const [x, z, fruit] of [[4.1, 10.3, 1], [-4.1, 10.3, 1], [-22.6, -10.2, 1], [-19.4, -7.6, 0], [19.2, -14.6, 1], [-19.6, -14.2, 1], [25.6, -1.2, 1], [25.4, -11.4, 0]]) {
     const { timber, stone } = yard, o = vec(x, 0, z);
     for (let k = 0; k < 14; k++) { const a = (k + 0.5) / 14 * TAU, c = vec(x + Math.cos(a) * 0.4, -0.02, z + Math.sin(a) * 0.4), d = vec(x + Math.cos(a) * 0.5, 0.62, z + Math.sin(a) * 0.5), w = 0.21, t = vec(-Math.sin(a), 0, Math.cos(a)), out = shade(OAK, 0.8 + rnd() * 0.35); timber.quad(c.clone().addScaledVector(t, w * 0.44), c.clone().addScaledVector(t, -w * 0.44), d.clone().addScaledVector(t, -w * 0.52), d.clone().addScaledVector(t, w * 0.52), [0, 0, 0.2, 0.6], out, [0.6, 0.6, 1, 1]); }
     turned(timber, o, [[0.462, 0], [0.445, 0.012], [0.3, 0.012]], 20, shade(OAK, 0.16)); // damp and dark round its foot
@@ -152,7 +152,7 @@ export function addGarden(scene, yard, court, at, quality) {
   yard.place(new THREE.Matrix4());
 
   const homes = [];
-  for (let k = 0; k < (quality.town < 1 ? 16 : 36); k++) { const s = k % 3; const [x, z, r] = s === 0 ? [5.5, 14.5, 2.4] : s === 1 ? [-5.5, 14.5, 2.4] : (() => { const a = rnd() * 4 - 2 + Math.PI; return [Math.sin(a) * 14, -5 + Math.cos(a) * 14, 1.8]; })(), p = at(x, z); homes.push([p.x, floor + 1.5, p.z, r]); }
+  for (let k = 0; k < (quality.town < 1 ? 16 : 36); k++) { const s = k % 3; const [x, z, r] = s === 0 ? [5.5, 14.5, 2.4] : s === 1 ? [-5.5, 14.5, 2.4] : (() => { const a = rnd() * 4 - 2 + Math.PI; return [Math.sin(a) * (apothem + 2.2), -back + Math.cos(a) * (apothem + 2.2), 1.8]; })(), p = at(x, z); homes.push([p.x, floor + 1.5, p.z, r]); }
   addButterflies(scene, homes);
   clipped.build(scene);
 }
