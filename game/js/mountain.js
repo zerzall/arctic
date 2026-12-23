@@ -48,9 +48,9 @@ function crag(tex, cut) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLand, vUpward;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position; vUpward = normal;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vLand, vUpward; uniform float uDusk; uniform sampler2D t_cliff, n_cliff, t_moss;
-        ${NOISE_GLSL}
+        ${NOISE_GLSL} ${CLOSE_GLSL}
         ${cut ? cut.glsl : ''}
-        vec3 bump = vec3(0.);`)
+        vec3 bump = vec3(0.), lift = vec3(0.);`)
       .replace('#include <map_fragment>', `
         ${cut ? 'if (cutAway(vLand)) discard;' : ''}
         vec3 up = normalize(vUpward), w = pow(abs(up), vec3(4.)); w /= w.x + w.y + w.z;
@@ -63,13 +63,27 @@ function crag(tex, cut) {
         rock = mix(rock, vec3(dot(rock, vec3(.3, .5, .2))) * mix(vec3(1.16, .98, .82), vec3(.88, .97, 1.08), smoothstep(.3, .7, vnoise(face * .035 + 9.))), .55);
         rock *= mix(.55, 1.4, smoothstep(.25, .75, beds)) * mix(.34, 1., smoothstep(0., .2, cleft)) * mix(1., .6, wet) * vColor.r;
         float lies = up.y + (vnoise(vLand.xz * .9) - .5) * .35 + (vnoise(vLand.xz * 4.3 + vLand.y * 2.) - .5) * .3 + (rock.g - .25) * .5, high_ = smoothstep(74., 112., vLand.y + (vnoise(vLand.xz * .13) - .5) * 22.);
-        vec3 moss = texture2D(t_moss, vLand.xz * .31 + vLand.y * .1).rgb * mix(vec3(.46, .68, .34), vec3(.68, .74, .36), smoothstep(.5, .75, vnoise(vLand.xz * .11 + 3.))) * (.72 + .56 * vnoise(vLand.xz * 6. + vLand.y * 3.));
-        float grown = smoothstep(.34, .62, lies) * (1. - high_) + smoothstep(.55, .8, vnoise(face * .16 + 20.)) * .45 * smoothstep(60., 12., vLand.y) + wet * .3 * (1. - high_);
-        rock = mix(rock, moss, clamp(grown, 0., 1.));
+        // Moss lies like a rug over everything flat, thick at its edge, and hangs down in tongues where the stone falls away.
+        float closeBy = nearness(11.), crumbs = nearness(34.) * (vnoise(face * 7.) * .55 + vnoise(vLand.xz * 11. + vLand.y * 5.) * .45 - .5);
+        float tongue = vnoise(vec2(face.x * .9, face.y * .3 + 3.)) * .6 + vnoise(vec2(face.x * 3.1, face.y * .8 + 9.)) * .4;
+        float settled = lies + (tongue - .5) * .42 * (1. - smoothstep(.7, .95, up.y)) + crumbs * .22;
+        float grown = max(smoothstep(.43, .54, settled) * (1. - high_), max(smoothstep(.6, .72, vnoise(face * .16 + 20.) + crumbs * .16) * .7 * smoothstep(60., 12., vLand.y), wet * .3 * (1. - high_)));
+        rock *= mix(1., .58, smoothstep(.27, .45, settled) * (1. - smoothstep(.43, .54, settled)) * (1. - high_)); // it shades the stone under its edge
+        if (grown > 0.) {
+          vec3 m = pow(abs(up), vec3(2.)); m.y *= .8; m /= m.x + m.y + m.z; vec2 mx = vLand.zy * .33, mz = vLand.xy * .33, my = vLand.xz * .31;
+          vec3 moss = texture2D(t_moss, mx).rgb * m.x + texture2D(t_moss, my).rgb * m.y + texture2D(t_moss, mz).rgb * m.z;
+          moss *= closeUp(t_moss, (m.y > max(m.x, m.z) ? my : m.x > m.z ? mx : mz) * 3.7 + .31, closeBy * .8);
+          float tuft = vnoise(vLand.xz * 2.3 + vLand.y * 1.1) * .55 + vnoise(face * vec2(5.3, 6.1) + 4.) * .45, broad = vnoise(vLand.xz * .11 + 3.) * .65 + vnoise(face * .37 + 6.) * .35;
+          moss *= mix(vec3(.42, .62, .3), vec3(.66, .72, .36), smoothstep(.4, .72, broad)) * mix(.5, 1.32, smoothstep(.2, .78, tuft));
+          moss = mix(moss, moss * vec3(1.5, 1.08, .62), smoothstep(.62, .8, vnoise(face * .9 + 40.)) * .5); // here and there it has dried
+          rock = mix(rock, moss, clamp(grown, 0., 1.));
+          float swell = (tuft * .11 + moss.g * .1 * closeBy + smoothstep(.4, .56, settled) * .09) * nearness(48.); vec3 px = dFdx(vLand), py = dFdy(vLand), q1 = cross(py, up), q2 = cross(up, px); float det = dot(px, q1);
+          lift = clamp(-sign(det) * (dFdx(swell) * q1 + dFdy(swell) * q2) / max(abs(det), 1e-5), -1.1, 1.1) * clamp(grown, 0., 1.);
+        }
         rock = mix(rock, vec3(.78, .84, .92), high_ * smoothstep(.12, .42, lies));
         diffuseColor.rgb = rock;
         vec3 nx = texture2D(n_cliff, sx).xyz * 2. - 1., nz = texture2D(n_cliff, sz).xyz * 2. - 1.;
-        bump = (vec3(0., nx.y, nx.x) * w.x + vec3(nz.x, nz.y, 0.) * w.z) * (1. - .6 * clamp(grown, 0., 1.)) * 1.2;`)
+        bump = (vec3(0., nx.y, nx.x) * w.x + vec3(nz.x, nz.y, 0.) * w.z) * (1. - .75 * clamp(grown, 0., 1.)) * 1.2 + lift;`)
       .replace('#include <color_fragment>', '')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * bump);');
   });

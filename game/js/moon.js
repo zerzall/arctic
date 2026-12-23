@@ -2,7 +2,7 @@
 // signs on it wake, its round door rolls aside, and inside there is a night sky one can walk about in.
 import * as THREE from 'three';
 import { addSolid, clamp, fbm, heightAt, mix, noise, random, smooth } from './world.js';
-import { NOISE_GLSL, byHour, patch, time } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, byHour, patch, time } from './shading.js';
 import { cutting, glowTexture } from './forest.js';
 import { Kit, vec } from './kit.js';
 import { Nook, nookMaterials } from './nook.js';
@@ -23,7 +23,17 @@ export function moonstone(key, { cut, signs = false, ground = L } = {}) {
     if (cut) Object.assign(shader.uniforms, cut.uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vStone;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvStone = position;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vStone; uniform float uTime, uAwake; float pits, shine = 0.; ${NOISE_GLSL} ${cut ? cut.glsl : ''}
+        varying vec3 vStone; uniform float uTime, uAwake; float shine = 0., green = 0.; ${NOISE_GLSL} ${CLOSE_GLSL} ${cut ? cut.glsl : ''}
+        vec3 hash33(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+        float solid(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 o = vec2(0., 1.); // noise all through the stone, so that nothing shows from which side it was painted
+          return mix(mix(mix(hash33(i).x, hash33(i + o.yxx).x, f.x), mix(hash33(i + o.xyx).x, hash33(i + o.yyx).x, f.x), f.y), mix(mix(hash33(i + o.xxy).x, hash33(i + o.yxy).x, f.x), mix(hash33(i + o.xyy).x, hash33(i + o.yyy).x, f.x), f.y), f.z); }
+        /** Round pits with raised rims: height, and how far inside one lies. */
+        vec2 struck(vec3 p, float keep){ vec3 i = floor(p - .5); vec2 got = vec2(0.);
+          for (int k = 0; k < 8; k++) { vec3 c = i + vec3(float(k & 1), float((k >> 1) & 1), float(k >> 2)), h = hash33(c + 3.7); if (h.y < keep) continue; float wide = .07 + .42 * h.x * h.x * h.x, l = length(p - c - .3 - .4 * hash33(c + 19.)) / (wide * (.92 + .16 * solid(p * 4.3)));
+            if (l < 1.7) { float worn = .35 + .65 * h.z; got.x += wide * worn * ((l < 1. ? (l * l - 1.) * .62 : 0.) + .13 * exp(-(l - 1.) * (l - 1.) * 14.)); got.y = max(got.y, smoothstep(1., .5, l) * worn); } }
+          return got; }
+        float skinOf(vec3 p, float close_){ vec2 a = struck(p * .8, .3), b = struck(p * 2.9 + 7., .52); float h = a.x * 1.25 + b.x * .345 + (solid(p * 2.1) * .5 + solid(p * 5.) * .3 + solid(p * 11.) * .2) * .07;
+          return close_ > 0. ? h + (solid(p * 31.) * .6 + solid(p * 67.) * .4) * .006 * close_ : h; }
         float stroke(float d){ return smoothstep(.075 + fwidth(d), .045, abs(d)); }
         /** One sign in a cell: rings, a crescent, dots about a middle, or a stem with arms. */
         float glyph(vec2 p, float h){ float r = length(p), a = atan(p.y, p.x);
@@ -32,12 +42,12 @@ export function moonstone(key, { cut, signs = false, ground = L } = {}) {
           if (h < .75) return max(smoothstep(.11, .07, length(vec2(r - .31, (fract(a / 6.2832 * 6.) - .5) * 1.7 * r))), smoothstep(.1, .06, r));
           return max(stroke(p.x) * step(abs(p.y), .4), stroke(length(p - vec2(0., .32)) - .3) * step(p.y, .32)); }`)
       .replace('#include <map_fragment>', `${cut ? 'if (cutAway(vStone)) discard;' : ''}
-        vec3 w = abs(normalize(cross(dFdx(vStone), dFdy(vStone)))); vec2 q = w.y > .62 ? vStone.xz : w.x > w.z ? vStone.zy : vStone.xy;
-        float broad = fbm2(q * .55 + 3.), grain = vnoise(q * 9.) * .6 + vnoise(q * 27.) * .4, pit = smoothstep(.62, .82, vnoise(q * 3.1 + 11.));
-        pits = grain * .35 - pit * .9;
-        diffuseColor.rgb *= mix(vec3(.74, .77, .82), vec3(1.12, 1.08, 1.), smoothstep(.3, .62, broad)) * (.8 + .4 * grain) * (1. - .28 * pit);
-        float low = vStone.y - ${ground.toFixed(2)}, green = smoothstep(.5, .78, fbm2(q * 1.3 + 9.) + smoothstep(${key === 'door' ? '-9., -10.' : '2.6, -.2'}, low) * .42);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.075, .125, .045) * (.7 + grain * .7), green * .9);
+        float close_ = nearness(15.), broad = solid(vStone * .42 + 3.) * .6 + solid(vStone * 1.1 + 9.) * .4, grain = solid(vStone * 9.) * .5 + solid(vStone * 27.) * .5; vec2 big = struck(vStone * .8, .3), few = struck(vStone * 2.9 + 7., .52);
+        diffuseColor.rgb *= mix(vec3(.66, .7, .77), vec3(1.16, 1.12, 1.04), smoothstep(.32, .62, broad)) * (.78 + .44 * grain) * (1. - .4 * big.y) * (1. - .3 * few.y) * (1. + 1.5 * max(big.x, 0.));
+        float low = vStone.y - ${ground.toFixed(2)}, crumbs = (solid(vStone * 7.) * .45 + solid(vStone * 17.) * .3 + solid(vStone * 43.) * .25 - .5) * (.5 + .5 * nearness(40.));
+        green = smoothstep(.6, .73, solid(vStone * vec3(.9, .55, .9) + 9.) * .62 + solid(vStone * vec3(2.6, 1.5, 2.6)) * .38 + smoothstep(${key === 'door' ? '-9., -10.' : '2.6, -.2'}, low) * .34 + crumbs * .34 + big.y * .07);
+        { float tuft = solid(vStone * 13.) * .6 + solid(vStone * 41.) * .4; vec3 moss = mix(vec3(.045, .075, .02), vec3(.24, .3, .09), smoothstep(.25, .75, tuft)) * mix(.55, 1.1, green) * mix(vec3(1.), vec3(1.25, 1., .75), smoothstep(.5, .7, broad));
+          diffuseColor.rgb = mix(diffuseColor.rgb, moss, green); }
         ${signs ? `{ vec3 d = vStone - vec3(${X.toFixed(1)}, ${(L + C).toFixed(2)}, ${Z.toFixed(1)}); float round = atan(d.z, d.x), up = atan(d.y, length(d.xz));
           for (int k = 0; k < 2; k++) { // two rows of signs, each between two lines
             float n = k == 0 ? 40. : 22., mid = k == 0 ? .2 : .86, tall = k == 0 ? .125 : .125, along = round / 6.28318 * n, id = floor(along); vec2 p = vec2(fract(along) - .5, (up - mid) / tall);
@@ -45,8 +55,9 @@ export function moonstone(key, { cut, signs = false, ground = L } = {}) {
             float rail = smoothstep(.05, .02, abs(abs(p.y) - .66)); float run = .45 + .55 * pow(.5 + .5 * sin(round * 3. - uTime * .7 + float(k) * 2.), 3.);
             shine = max(shine, max(on, rail * .7) * run); diffuseColor.rgb *= 1. - .5 * max(on, rail); }
           float vein = 1. - abs(2. * fbm2(vec2(round * 2.2, up * 3.) + 40.) - 1.); shine = max(shine, smoothstep(.985, 1., vein) * .35 * (1. - green)); }` : ''}`)
-      .replace('#include <normal_fragment_maps>', `{ vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1), near = 1. - smoothstep(8., 40., length(vViewPosition));
-        normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dFdx(pits) * r1 + dFdy(pits) * r2) * .05 * near); }`)
+      .replace('#include <normal_fragment_maps>', `{ vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1), near = 1. - smoothstep(16., 70., length(vViewPosition)), here = skinOf(vStone, close_);
+        float hx = skinOf(vStone + dFdx(vStone), close_) - here, hy = skinOf(vStone + dFdy(vStone), close_) - here;
+        normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (hx * r1 + hy * r2) * (1. - .6 * green) * near); }`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(.3, .72, 1.) * shine * uAwake * 5.;');
   });
 }
