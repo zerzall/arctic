@@ -74,6 +74,9 @@ for im in doc['images']:
         picture, pack = Image.open(io.BytesIO(raw)), io.BytesIO()
         picture.save(pack, 'WEBP', lossless=True, exact=True, quality=100, method=6)
         assert np.array_equal(np.asarray(Image.open(io.BytesIO(pack.getvalue())).convert('RGBA')), np.asarray(picture.convert('RGBA')))
+        if im.get('name') == 'hair':  # thousands of fine lines: only which spots they cover must be kept to the letter
+            pack = io.BytesIO()
+            picture.save(pack, 'WEBP', quality=88, alpha_quality=100, exact=True, method=6)
         if pack.tell() < len(raw):
             raw, im['mimeType'], webp = pack.getvalue(), 'image/webp', True
     im['bufferView'] = view(raw)

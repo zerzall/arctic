@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image
 
 RNG = np.random.default_rng(11)
-STEPS = 36
+STEPS = 40
 LANES = 8  # strips in the picture: five full locks, two thin ones, and one of single hairs
 
 
@@ -23,13 +23,13 @@ def wander(rows, count, knots, amount):
     return k[i] * (1 - f) + k[i + 1] * f
 
 
-def strand_picture(width=1024, height=1024):
+def strand_picture(width=2048, height=2048):
     """Hairs side by side. They lie close in the middle of a lock and come apart at its edges and its end."""
     lane = width // LANES
     light, alpha = np.full((height, width), 0.5, np.float32), np.zeros((height, width), np.float32)
     v, x = np.linspace(0, 1, height)[:, None], np.arange(lane) + 0.5
     for strip in range(LANES):
-        count, spread = (165, 0.98) if strip < 5 else (38, 0.95) if strip < 7 else (9, 0.8)
+        count, spread = (270, 0.98) if strip < 5 else (60, 0.95) if strip < 7 else (14, 0.8)
         # Close in the middle, thinner and finer towards the edges, so that a lock ends in single hairs and not in a line.
         at = np.sort(np.concatenate([RNG.uniform(-0.7, 0.7, count - count // 3), RNG.uniform(-1, 1, count // 3)])) * spread if strip < 5 else np.sort(RNG.uniform(-1, 1, count)) * spread
         order = RNG.permutation(count)
@@ -41,7 +41,7 @@ def strand_picture(width=1024, height=1024):
         # Cut soft: fewer and fewer hairs reach the end, so that a lock thins out and never stops in a row of points.
         end = 0.99 - np.abs(RNG.normal(0, 0.034, count)) - RNG.uniform(0, 0.016, group.max() + 1)[group] - 0.025 * far ** 2 * (strip < 5)
         end -= (RNG.random(count) < 0.16) * RNG.uniform(0, 0.1, count) + (strip >= 5) * RNG.uniform(0, 0.16, count)
-        thick = RNG.uniform(1.0, 2.1, count) if strip < 7 else RNG.uniform(0.7, 1.15, count)
+        thick = RNG.uniform(1.2, 2.5, count) if strip < 7 else RNG.uniform(1.0, 1.6, count)
         thick *= 1 - 0.45 * smooth(far, 0.6, 0.95) * (strip < 5)
         drift = np.cumsum(wander(height, count, 7, 0.0016), axis=0) / 24 * (1 + 2.5 * smooth(far, 0.6, 0.95)) + wander(height, 1, 4, 0.012) * (strip >= 5)
         pull = (group + 0.5) / bands - 1  # towards the end each group draws together
@@ -88,27 +88,27 @@ def sheet_picture(width=512, height=512):
 # behind it, and down the back. Root to tip, in the source units (decimetres), measured from the reference pictures.
 GUIDES = np.array([
     [(.004, 7.67, 1.19), (.25, 7.60, 1.255), (.455, 7.39, 1.275), (.575, 7.07, 1.25), (.625, 6.70, 1.18),
-     (.655, 6.30, 1.10), (.65, 5.92, 1.02), (.63, 5.55, .97), (.60, 5.19, .95), (.555, 4.83, 1.01)],
+     (.655, 6.30, 1.10), (.65, 5.92, 1.02), (.63, 5.55, .97), (.60, 5.19, .95), (.555, 4.83, 1.01), (.50, 4.47, 1.06)],
     [(.002, 7.84, .93), (.29, 7.785, 1.01), (.545, 7.53, 1.02), (.70, 7.17, .96), (.785, 6.72, .88),
-     (.835, 6.24, .80), (.84, 5.85, .76), (.82, 5.49, .74), (.79, 5.13, .77), (.745, 4.78, .90)],
+     (.835, 6.24, .80), (.84, 5.85, .76), (.82, 5.49, .74), (.79, 5.13, .77), (.745, 4.78, .90), (.69, 4.43, 1.0)],
     [(.0, 7.90, .52), (.37, 7.845, .53), (.65, 7.57, .47), (.79, 7.16, .37), (.85, 6.63, .30),
-     (.885, 6.13, .20), (.88, 5.79, .06), (.85, 5.46, -.16), (.80, 5.14, -.42), (.74, 4.79, -.68)],
+     (.885, 6.13, .20), (.88, 5.79, .06), (.85, 5.46, -.16), (.80, 5.14, -.42), (.74, 4.79, -.68), (.67, 4.44, -.80)],
     [(.0, 7.86, .12), (.32, 7.83, .02), (.56, 7.565, -.20), (.69, 7.11, -.36), (.745, 6.61, -.40),
-     (.765, 6.12, -.39), (.75, 5.78, -.42), (.71, 5.42, -.51), (.66, 5.08, -.66), (.61, 4.72, -.75)],
+     (.765, 6.12, -.39), (.75, 5.78, -.42), (.71, 5.42, -.51), (.66, 5.08, -.66), (.61, 4.72, -.75), (.56, 4.36, -.81)],
     [(.0, 7.76, -.12), (.035, 7.75, -.31), (.04, 7.46, -.53), (.035, 7.06, -.62), (.025, 6.60, -.64),
-     (.01, 6.10, -.60), (-.01, 5.78, -.58), (-.03, 5.42, -.59), (-.05, 5.07, -.63), (-.06, 4.72, -.68)],
+     (.01, 6.10, -.60), (-.01, 5.78, -.58), (-.03, 5.42, -.59), (-.05, 5.07, -.63), (-.06, 4.72, -.68), (-.07, 4.36, -.74)],
 ])
 # On her left (+x) the front of it is swept back over the temple and lies behind the ear; a little comes forward again below.
 TUCKED = np.array([
     [(.004, 7.67, 1.19), (.31, 7.57, 1.235), (.57, 7.28, 1.09), (.715, 7.05, .77), (.775, 6.985, .38),
-     (.76, 6.56, .10), (.77, 6.04, .09), (.80, 5.68, .17), (.83, 5.33, .33), (.81, 4.95, .56)],
+     (.76, 6.56, .10), (.77, 6.04, .09), (.80, 5.68, .17), (.83, 5.33, .33), (.81, 4.95, .56), (.77, 4.58, .76)],
     [(.002, 7.84, .93), (.31, 7.775, 1.00), (.58, 7.53, .93), (.75, 7.25, .64), (.80, 6.99, .22),
-     (.79, 6.48, .02), (.81, 5.98, -.03), (.81, 5.62, -.15), (.785, 5.28, -.40), (.73, 4.93, -.68)],
+     (.79, 6.48, .02), (.81, 5.98, -.03), (.81, 5.62, -.15), (.785, 5.28, -.40), (.73, 4.93, -.68), (.67, 4.57, -.80)],
     [(.0, 7.90, .52), (.37, 7.845, .53), (.65, 7.57, .41), (.785, 7.20, .20), (.82, 6.74, -.01),
-     (.815, 6.24, -.10), (.815, 5.86, -.18), (.79, 5.50, -.36), (.745, 5.16, -.58), (.69, 4.80, -.74)],
+     (.815, 6.24, -.10), (.815, 5.86, -.18), (.79, 5.50, -.36), (.745, 5.16, -.58), (.69, 4.80, -.74), (.63, 4.44, -.82)],
     GUIDES[3], GUIDES[4],
 ])
-LONG = 1.25  # how much longer than the bob it was first cut as; what happens near the head is told in lengths of that bob
+LONG = 1.375  # how much longer than the bob it was first cut as; what happens near the head is told in lengths of that bob
 PART = {1: (0.12, 0.08), -1: (0.375, 0.1)}  # at each shoulder it divides, before and behind: where, and how wide the gap is
 
 
@@ -129,7 +129,7 @@ def strand(f, t, side=-1):
     """Points of the strand `f` of the way from the face to the back; side: 1 her left, -1 her right."""
     guides, (at, gap) = TUCKED if side > 0 else GUIDES, PART[side]
     low = at + (1 if f > at else -1) * max(abs(f - at), gap)
-    k = smooth(np.asarray(t), 0.58, 0.8)[:, None]
+    k = smooth(np.asarray(t), 0.52, 0.72)[:, None]
     return bend(bend(guides, np.array([f]))[0], t) * (1 - k) + bend(bend(guides, np.array([low]))[0], t) * k
 
 
@@ -229,14 +229,15 @@ def make_hair(hero):
             edge = 1 - smooth(f, 0.0, 0.09)  # beside her face it lies close under the locks, so that no skin shows between them
             path = clear(settle(strand(f, s * 0.905, side), -0.045 + 0.07 * edge), 0.13)
             out = outward(path)
+            path[0, 0] = 0.0  # the two sides meet; what shows of her scalp there is drawn on it (heroine.js)
             path = path - out * ((1 - edge) * 0.05 * smooth(r, 0.1, 0.4) * (1 - smooth(r, 0.7, 0.9)))[:, None]
             shade = roots(path, f) * (0.86 - 0.14 * smooth(r, 0.12, 0.4))[:, None] * broad(f, side)
-            pos.append(path * mirror), nrm.append(out * mirror), tint.append(np.column_stack([shade, np.ones(row)])), along.append(np.gradient(path, axis=0) * mirror)
+            pos.append(path * mirror), nrm.append(out * mirror), tint.append(np.column_stack([shade, 1 - (1 - smooth(f, -0.05, -0.01)) * (1 - smooth(r, 0.3, 0.42))])), along.append(np.gradient(path, axis=0) * mirror)
             uv.append(np.column_stack([np.full(row, c / (columns - 1)), s]))
         spread = np.linspace(-0.035, 1.06, columns)
         for c in range(columns - 1):
             for k in range(STEPS):
-                if s[k] > 0.8 and (spread[c] > PART[side][0]) != (spread[c + 1] > PART[side][0]):
+                if s[k] > 0.72 and (spread[c] > PART[side][0]) != (spread[c + 1] > PART[side][0]):
                     continue  # it comes apart over the shoulder
                 a, d = c * row + k, (c + 1) * row + k
                 tris += [(a, d, a + 1), (d, d + 1, a + 1)] if side < 0 else [(a, a + 1, d), (d, a + 1, d + 1)]
@@ -307,5 +308,41 @@ def make_hair(hero):
         for i in range(22):  # and single hairs that stand off
             lock(0.87 + 0.005 * i, side, RNG.uniform(0.1, 1.0), 0.068 + 0.0022 * i, RNG.uniform(0.05, 0.1), 7, tone(1.08),
                  RNG.normal(0.004, 0.03), RNG.uniform(0.8, 1.5), RNG.normal(0, 0.07), 0.3)
+    # -- the hairline: short fine hairs that come out of her brow and temples and lie back over the rest, so that it does not begin in an edge
+    def at(path, t):
+        return np.column_stack([np.interp(t, r, path[:, k]) for k in range(3)])
+
+    fine, many = np.random.default_rng(57), 9
+    u = np.linspace(0, 1, many)
+    for side in (-1, 1):
+        mirror, brow = np.array([side, 1, 1]), settle(strand(-0.03, s, side), 0.0)
+        insides = [(p, roots(p, f)) for f, p in ((f, settle(strand(f, s, side), 0.05)) for f in (0.03, 0.055, 0.08))]
+        for i in range(110):
+            start, (inside, dark) = 0.004 + 0.36 * ((i + fine.uniform(0, 1)) / 110), insides[i % 3]
+            root, ahead = at(brow, [start])[0], at(brow, [start + 0.02])[0]
+            back = at(inside, [start])[0] - root
+            back, down = back / np.linalg.norm(back), (ahead - root) / np.linalg.norm(ahead - root)
+            here = root - back * (0.08 * fine.uniform(0, 1) ** 1.5 - 0.012)
+            free = here + np.outer(u, back * 0.24 + down * fine.uniform(0.12, 0.34))
+            joined = at(inside, start + 0.012 + u * fine.uniform(0.1, 0.17))
+            path = free + (joined - free) * smooth(u, 0.1, 0.9)[:, None]
+            near = ((path[:, None] - skin[None]) ** 2).sum(-1).argmin(1)
+            gap = ((path - skin[near]) * skin_n[near]).sum(1)
+            onto = skin_n[near] * ((0.012 + 0.11 * smooth(u, 0.05, 0.6) - gap) * (1 - smooth(u, 0.45, 0.85)))[:, None]
+            for _ in range(3):
+                onto[1:-1] = (onto[:-2] + 2 * onto[1:-1] + onto[2:]) / 4
+            path = path + onto
+            out, run = outward(path), np.gradient(path, axis=0)
+            across = np.cross(run, out)
+            across /= np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-9)
+            half, lane, edge = fine.uniform(0.03, 0.055) * (0.9 + 0.4 * u), (i % 5, 7, 5, 7, 6)[i % 5], np.array([-1.0, 0.0, 1.0])[None, :, None]
+            pos = path[:, None] + across[:, None] * edge * half[:, None, None]
+            flat = lambda a: np.broadcast_to(a, (many, 3, 3)).reshape(-1, 3)
+            uv = np.stack([np.broadcast_to((lane + 0.5 + 0.49 * edge[..., 0]) / LANES, (many, 3)), np.broadcast_to((0.08 + 0.4 * u)[:, None], (many, 3))], axis=-1).reshape(-1, 2)
+            tris = [(a, a + 1, a + 3) for k in range(many - 1) for a in (k * 3, k * 3 + 1)] + [(a + 1, a + 4, a + 3) for k in range(many - 1) for a in (k * 3, k * 3 + 1)]
+            tris = tris if side > 0 else [(x, z, y) for x, y, z in tris]
+            shade = at(dark, start + 0.15 * u) * (0.3 + 0.35 * u)[:, None]
+            colour = np.repeat(np.column_stack([shade, (0.3 if i % 5 == 0 else 0.49) * fine.uniform(0.7, 1) * smooth(u, -0.02, 0.45) * (1 - smooth(u, 0.6, 1.0))]), 3, axis=0)
+            locks.add(flat(pos) * mirror, flat(out[:, None]) * mirror, uv, colour, flat(run[:, None]) * mirror, tris, 0.99)
     locks.onto(hero, "hair", weights, hero.glb.material("hair", hero.texture(strand_picture(), "PNG", "hair"),
                                                         alpha="MASK", cutoff=0.5, roughness=0.6, double=True))
