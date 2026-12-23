@@ -30,6 +30,11 @@ export function paleHair(k) {
 const TEE = { hip: 0.95, hem: 0.79, waist: 1.0, chest: 1.17, deep: 0.007, calm: 0.55, pulled: true }, TIGHTS = { hip: 0.92, hem: 0.7, waist: 1.0, chest: 1.1, deep: 0.001, crumple: 0.3 };
 const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
 
+// Her hair is woven of pale thread and takes its colour here: `far` out of doors, `near` in a portrait; `curve` holds the threads apart;
+// `shine` is how bright the light on it is, of its own and by how pale a thread is; `glint` and `glow` colour the narrow and the wide shine.
+const HAIR = { curve: 2.1, far: [0.026, 0.024, 0.026], near: [0.034, 0.032, 0.036], shine: [0.12, 0.75], glint: [0.86, 0.94, 1.08], glow: [0.1, 0.082, 0.078], inside: [0.3, 0.29, 0.3], rim: [0.4, 0.46, 0.56] };
+const rgb = list => `vec3(${list.map(v => v.toFixed(3)).join(', ')})`;
+
 function dressUp(root, sway, stride) {
   // The finest ends and edges of her hair are drawn a second time, softly, over what lies behind them.
   const locks = [];
@@ -70,42 +75,46 @@ function dressUp(root, sway, stride) {
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             float loose = smoothstep(1.53, 1.34, position.y); loose *= loose;
             float flutter = sin(uTime * 2.3 + position.x * 14. + position.y * 9.) * .5 + sin(uTime * 4.1 + position.z * 21.) * .25;
-            transformed += loose * (uSway + vec3(.006, .002, .006) * flutter);
+            vec2 off_ = normalize(position.xz - vec2(0., .02) + 1e-5); float low_ = smoothstep(1.42, 1.34, position.y); // what lies on her shoulders cannot swing into them
+            vec3 swing_ = uSway + vec3(.006, .002, .006) * flutter; swing_.xz -= off_ * min(dot(swing_.xz, off_), 0.) * low_; transformed += loose * swing_ * (1. - .35 * low_);
             vLock = position;`);
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock, vAlong; uniform vec3 uRim; uniform float uSheen, uVeil, uSoak; ${NOISE_GLSL}`)
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock, vAlong; uniform vec3 uRim; uniform float uSheen, uVeil, uSoak; float thread_ = .7, part_ = 1.; ${NOISE_GLSL}`)
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);')
           // Which side of a lock one sees says nothing about where it lies: every strand is lit as the outside of her head.
           .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;')
-          // Honey over darker roots: the pale thread it is woven from takes the colour of her own hair here.
+          // The pale thread it is woven from takes the colour of her own hair here.
           .replace('#include <color_fragment>', `#include <color_fragment>
             ${m.userData.soft ? 'diffuseColor.a = min(1., diffuseColor.a * 2.);' : ''}
-            { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(1.22)) * mix(vec3(.685, .67, .645), vec3(.6, .612, .69), near_);
-              diffuseColor.rgb *= mix(vec3(.46, .42, .39), vec3(1.), smoothstep(-.35, .1, dot(normalize(vNormal), normalize(vViewPosition))));
+            { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(${HAIR.curve})) * mix(${rgb(HAIR.far)}, ${rgb(HAIR.near)}, near_); thread_ = pale.g; part_ = mix(1., .15 + .85 * smoothstep(.002, .026, abs(vLock.x)), smoothstep(1.56, 1.6, vLock.y)); // the two sides meet in the dark
+             
+              diffuseColor.rgb *= mix(${rgb(HAIR.inside)}, vec3(1.), smoothstep(-.35, .1, dot(normalize(vNormal), normalize(vViewPosition))));
               if (uSoak > 0.) { float turn_ = atan(vLock.x, -vLock.z - .02), clump = vnoise(vec2(turn_ * 14., vLock.y * 5.)) * .6 + vnoise(vec2(turn_ * 41., vLock.y * 9.)) * .4; // rain draws it together into darker strands
                 diffuseColor.rgb *= mix(vec3(1.), vec3(.8, .77, .73) * (.72 + .56 * clump), uSoak * (1. - near_)); } }`) // in a portrait she has dried it // the inside of it, behind her neck, lies in the dark
           .replace('#include <aomap_fragment>', `#include <aomap_fragment>
             { vec3 own_ = max(diffuseColor.rgb, vec3(.02)), falls_ = reflectedLight.indirectDiffuse / own_; // out of doors the green light of the wood must not turn her hair khaki
               reflectedLight.indirectDiffuse = own_ * mix(falls_, dot(falls_, vec3(.3, .59, .11)) * vec3(1.07, .99, .93), .75 * clamp((1. - uSheen) * 2., 0., 1.)); }
             { float out_ = clamp((1. - uSheen) * 2., 0., 1.), much_ = dot(reflectedLight.directDiffuse, vec3(.3333)), sun_ = out_ * 1.9 * max(much_ - .1, 0.); // nor full sun make it yellow
-              reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, much_ * vec3(1.12, .99, .82), .38 * out_) / (1. + sun_); reflectedLight.directSpecular /= 1. + sun_; }
-            float pale_ = .15 + .85 * smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33)));
-            reflectedLight.directSpecular *= pale_ * (1.5 - uSheen) * (1.7 - 1.4 * uSheen) * (1. + .5 * uSoak * clamp((1. - uSheen) * 2., 0., 1.)); reflectedLight.indirectSpecular *= mix(1., pale_, .7);
+              reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, much_ * vec3(1.02, .99, .97), .7 * out_) / (1. + sun_); reflectedLight.directSpecular /= 1. + sun_; }
+            // The light lies on it in thin streaks, along threads and between locks, and hardly at all on the inside.
+            float turned_ = atan(vLock.x, -vLock.z - .02), streak_ = vnoise(vec2(turned_ * 34. + vLock.y * 4., vLock.y * 3.)) * .55 + vnoise(vec2(turned_ * 90., vLock.y * 6.)) * .45;
+            float pale_ = part_ * (.12 + 1.1 * smoothstep(.25, .8, thread_)) * (.25 + 1.2 * smoothstep(.3, .75, streak_)) * .42 * smoothstep(-.1, .35, dot(normalize(vNormal), normalize(vViewPosition)));
+            reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, vec3(.3333)) * vec3(1.02, 1., .98), .7) * pale_ * .8 * (1.5 - uSheen) * (1.7 - 1.4 * uSheen) * (1. + .5 * uSoak * clamp((1. - uSheen) * 2., 0., 1.)); reflectedLight.indirectSpecular = dot(reflectedLight.indirectSpecular, vec3(.33)) * vec3(.93, .99, 1.1) * pale_ * 2.2;
               { float high = dot(normalize(vNormal), normalize((viewMatrix * vec4(${sun}, 0.)).xyz)); // in a portrait the lamp behind her only rims the crown
                 reflectedLight.directDiffuse *= 1. - (uSheen - .5) * 2. * mix(.45, .95, smoothstep(-.1, .4, high)); } // dark roots do not glare`)
           .replace('#include <emissivemap_fragment>', `
             if (vLock.y > uVeil) discard;
             vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sun}, 0.)).xyz);
             float rim = pow(1. - abs(dot(normalize(vNormal), toEye)), 2.5);
-            totalEmissiveRadiance += diffuseColor.rgb * uRim * (rim * .55 + .2) * (.5 + .5 * max(dot(-toEye, sunDir), 0.));
+            totalEmissiveRadiance += diffuseColor.rgb * uRim * ${rgb(HAIR.rim)} * (rim * .55 + .2) * (.5 + .5 * max(dot(-toEye, sunDir), 0.));
             // Seen from afar her hair parts into locks; up close (uSheen at 1) it is left as it is.
             float round_ = atan(vLock.x, -vLock.z - .02), lock = vnoise(vec2(round_ * 9. + vLock.y * 3., vLock.y * 2.)) * .6 + vnoise(vec2(round_ * 23., vLock.y * 5.)) * .4;
             float parted = (1. - uSheen) * 2.;
             diffuseColor.rgb *= mix(1., (.62 + .62 * lock) * mix(.8, 1.04, smoothstep(1.37, 1.5, vLock.y)), parted * .8);
             // Each hair is a thin round thread: a pale glint where it lies across the light, and a wider warm one nearer the root.
             vec3 n = normalize(vNormal), thread = normalize(vAlong + vec3(0., -1e-4, 0.)), from = normalize(vec3(-.25, .75, .6)), half_ = normalize(toEye + from);
-            float own = (sampledDiffuseColor.g - .7) * clamp(.0011 / max(fwidth(vMapUv.x), 1e-6), 0., 1.) + (lock - .5) * .3 * parted, a1 = dot(normalize(thread + n * (own * .34 - .1)), half_), a2 = dot(normalize(thread + n * (own * .5 + .16)), half_), lum = dot(diffuseColor.rgb, vec3(.33));
+            float own = (sampledDiffuseColor.g - .7) * clamp(.0011 / max(fwidth(vMapUv.x), 1e-6), 0., 1.) + (lock - .5) * .3 * parted, a1 = dot(normalize(thread + n * (own * .34 - .1)), half_), a2 = dot(normalize(thread + n * (own * .5 + .16)), half_), lum = (${HAIR.shine[0].toFixed(3)} + ${HAIR.shine[1].toFixed(3)} * thread_ * thread_) * part_ * mix(.35, 1., smoothstep(1.3, 1.43, vLock.y));
             float lit = smoothstep(-.25, .55, dot(n, from)), glint = pow(max(1. - a1 * a1, 0.), 42.), warm = pow(max(1. - a2 * a2, 0.), 14.);
-            totalEmissiveRadiance += (vec3(1., .96, .9) * glint * lum * .4 + diffuseColor.rgb * vec3(1.08, .95, .8) * warm * (.1 + .5 * lum)) * lit * uSheen;`);
+            totalEmissiveRadiance += (${rgb(HAIR.glint)} * glint * lum * .4 + ${rgb(HAIR.glow)} * warm * (.1 + .5 * lum)) * lit * uSheen;`);
       });
     } else if (m.name === 'skin' || m.name === 'face') {
       m.envMapIntensity = 1.7;
@@ -132,10 +141,10 @@ function dressUp(root, sway, stride) {
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
             { vec2 at = vPore * ${m.name === 'face' ? '900.' : '1300.'}; float fine = max(fwidth(at.x), fwidth(at.y)), seen_ = smoothstep(1.1, .3, fine);
               if (seen_ > 0.) { float e = .35, h = pore(at), hx = pore(at + vec2(e, 0.)), hy = pore(at + vec2(0., e)); vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); vec2 du = dFdx(vPore), dv = dFdy(vPore);
-                float det = du.x * dv.y - du.y * dv.x; if (abs(det) > 1e-14) { vec3 T = normalize((dx * dv.y - dy * du.y) / det), B = normalize((dy * du.x - dx * dv.x) / det); normal = normalize(normal + (T * (h - hx) + B * (h - hy)) * .34 * seen_ * smoothstep(.12, .5, dot(normal, normalize(vViewPosition)))); } } }`)
+                float det = du.x * dv.y - du.y * dv.x; if (abs(det) > 1e-14) { vec3 T = normalize((dx * dv.y - dy * du.y) / det), B = normalize((dy * du.x - dx * dv.x) / det); normal = normalize(normal + (T * (h - hx) + B * (h - hy)) * ${m.name === 'face' ? '.34' : '.2'} * seen_ * smoothstep(.12, .5, dot(normal, normalize(vViewPosition)))); } } }`)
           .replace('#include <common>', `#include <common>\nvarying vec2 vPore; ${NOISE_GLSL}
             float pore(vec2 p){ return vnoise(p) * .6 + vnoise(p * 2.3 + 7.) * .4; }`);
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPore;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPore = ' + (m.name === 'face' ? 'uv' : 'vec2(atan(position.x, position.z + .02) * .09, position.y)') + ';');
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPore;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPore = ' + (m.name === 'face' ? 'uv' : 'abs(position.x) < .2 ? vec2(atan(position.x, position.z + .02) * .09, position.y) : vec2(atan(position.z - .025, abs(position.x) * .69 + position.y * .72 - 1.016) * .04, abs(position.x) * .72 - position.y * .69)') + ';');
       });
     } else if (m.name === 'tee' || m.name === 'leggings') {
       const tee = m.name === 'tee';
@@ -168,13 +177,19 @@ function dressUp(root, sway, stride) {
               diffuseColor.rgb *= 1. - .4 * (line(vEdge.x, .016, .0007) + outer * line(abs(vEdge.y), .0085, .0006)); }`)
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
             { float seen_ = smoothstep(.02, .3, abs(dot(normalize(vNormal), normalize(vViewPosition)))); // the last thread of the outline must not sparkle
-              reflectedLight.directDiffuse *= mix(.3, 1., seen_); reflectedLight.directSpecular *= seen_; }`)
+              reflectedLight.directDiffuse *= mix(.3, 1., seen_); reflectedLight.directSpecular *= seen_;${tee ? '' : ' float lum_ = dot(reflectedLight.directDiffuse, vec3(.3333)); reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, lum_ * vec3(.72, .98, 1.3), .7) / (1. + 5. * lum_); /* thick navy knit, whatever the light */'} }`)
           .replace('#include <emissivemap_fragment>', `
             { // Out of doors the low light catches her outline.
               vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sun}, 0.)).xyz); float turned = 1. - max(dot(normalize(vNormal) * faceDirection, toEye), 0.);
               totalEmissiveRadiance += (diffuseColor.rgb * .8 + .03) * uRim * pow(turned, 2.6) * smoothstep(1., .86, turned) * (.25 + .75 * max(dot(-toEye, sunDir), 0.)) * smoothstep(-.35, .35, dot(normalize(vNormal) * faceDirection, sunDir)) * clamp((1. - uSheen) * 2., 0., 1.) * 1.5; }` + (tee ? '' : `
             { float edge = 1. - max(dot(normalize(vNormal) * faceDirection, normalize(vViewPosition)), 0.); // the soft shine of stretched knit
               totalEmissiveRadiance += vec3(.016, .02, .028) * edge * edge * 1.6; }`));
+      });
+    } else if (m.name === 'gold') {
+      m.envMapIntensity = 1.3;
+      m.color.setRGB(1, 0.58, 0.27);
+      patch(m, 'gold', shader => { // it mirrors the green of the wood, and must still look like gold
+        shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular = dot(reflectedLight.indirectSpecular, vec3(.35, .35, .3)) * vec3(1.5, 1.02, .5);\n#include <aomap_fragment>');
       });
     } else if (m.name === 'shoe' || m.name === 'foam') {
       patch(m, m.name, shader => trueColour(shader, 0.4, '1., 1., .99'));
@@ -210,6 +225,8 @@ function dressUp(root, sway, stride) {
               float spot = smoothstep(.00105 + e, .00105 - e, length((at - vec2(-.0017, .0019)) * vec2(1., .82))), low = smoothstep(.0011, .0002, length((at - vec2(.0021, -.0021)) * vec2(.8, 1.)));
               outgoingLight += vec3(.95, .97, 1.) * spot * .85 + vec3(.5, .5, .48) * low * .22; }
             #include <opaque_fragment>`);
+        // Warm light must not turn her blue-grey eyes olive: what falls on them is half white.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', '{ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), .22); vec3 own_ = max(diffuseColor.rgb, vec3(.02)), sun_ = reflectedLight.directDiffuse / own_, sky_ = reflectedLight.indirectDiffuse / own_; reflectedLight.directDiffuse = own_ * mix(sun_, vec3(.93, 1., 1.1) * dot(sun_, vec3(.3333)), .75); reflectedLight.indirectDiffuse = own_ * mix(sky_, vec3(.95, 1., 1.08) * dot(sky_, vec3(.3333)), .6); }\n#include <aomap_fragment>');
         // A little light inside the iris.
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * .1;');
       });

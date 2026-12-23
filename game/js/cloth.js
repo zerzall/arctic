@@ -33,12 +33,12 @@ export function drape(shader, { hip, hem, waist, chest, deep, stride, sway, slee
       float dent = 0.; // how deep in a crease a spot lies, 0 to 1
       ${pulled ? `// Creases that spread like a fan: r is the way from where they start, up the way none of them goes, many how close they lie.
       float fan(vec2 r, vec2 up, float many, float own, float inner, float outer, float deep, float much){
-        float l = length(r), a = atan(up.x * r.y - up.y * r.x, -dot(up, r)), on = smoothstep(inner * .4, inner, l) * smoothstep(outer, outer * .45, l) * smoothstep(3.1, 2.3, abs(a)) * much; if (on < .01) return 0.;
+        float l = length(r), a = atan(up.x * r.y - up.y * r.x, -dot(up, r)), on = smoothstep(inner * .4, inner, l) * smoothstep(outer, outer * .45, l) * smoothstep(3.1, 2.3, abs(a)) * much; on = max(on - .01, 0.); if (on <= 0.) return 0.;
         float t = abs(vnoise(vec2(a * many + own + 1.1 * vnoise(r * 13. + own), l * 9. + own)) * 2. - 1.), some = .35 + .65 * smoothstep(.3, .65, vnoise(vec2(a * many * .5 - own, 3.)));
         dent = max(dent, on * some * smoothstep(.42, .03, t)); return on * some * deep * (sqrt(t * t + .012) - .5); }
       float drawn(vec3 p, float front){
         float x = abs(p.x), left = p.x < 0. ? 1. : 0., who = 5. + 12. * left + (front < 0. ? 31. : 0.), edge = smoothstep(.02, .4, abs(front)), apart = smoothstep(.0, .035, x);
-        float h = fan(vec2(x - .144, p.y - 1.19), vec2(.4, -.917), 2.9, who, .035, .15, .0058, edge * apart * (front > 0. ? smoothstep(.055, .1, length(vec2(x - .062, p.y - 1.15))) : 1.)); // smooth over the bust
+        float h = fan(vec2(x - .144, p.y - 1.19), vec2(.4, -.917), 2.9, who, .055, .15, .0054, edge * apart * (front > 0. ? smoothstep(.055, .1, length(vec2(x - .062, p.y - 1.15))) : 1.)); // smooth over the bust
         h += fan(vec2(x - .15, p.y - 1.045 + .035 * left), vec2(1., 0.), 4.2, who + 3., .06, front > 0. ? .13 : .16, .0034, edge * apart);
         if (front > 0.) h += fan(vec2(x - .062, p.y - 1.15), vec2(0., 1.), 2.6, who + 8., .075, .2, .0034, .7 * edge * apart * smoothstep(1.2, 1.12, p.y));
         return h; }` : ''}
@@ -47,7 +47,7 @@ export function drape(shader, { hip, hem, waist, chest, deep, stride, sway, slee
         float h = tube(p, 1.2) * hang(p) * ${f(deep)};
         float side = p.x * 5.;
         // Soft slanting creases where the body bends.
-        float gather = exp(-pow((p.y - ${f(waist)}) / .085, 2.)), slant = p.y * 17. + side * (d.y < 0. ? 1.1 : 1.8) + vnoise(d * 2.2) * 3. + vnoise(vec2(p.x * 9., p.y * 7.)) * 1.6;
+        float gather = exp(-pow((p.y - ${f(waist)}) / .085, 2.)), slant = p.y * 17. + side * mix(1.1, 1.8, smoothstep(-.4, .4, d.y)) + vnoise(d * 2.2) * 3. + vnoise(vec2(p.x * 9., p.y * 7.)) * 1.6;
         h += crease(vnoise(vec2(slant, d.x * 1.7 + 4.))) * gather * .0034;
         h += crease(vnoise(vec2(slant * .55 + 9., d.y * 2.3))) * exp(-pow((p.y - ${f((waist + chest) / 2)}) / .11, 2.)) * .0022;
         h *= 1. - ${f(calm)} * smoothstep(-.1, .75, d.y); // flat over the stomach
