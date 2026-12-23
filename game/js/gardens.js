@@ -7,6 +7,7 @@ import { TERRACE } from './decks.js';
 import { addBox } from './hollows.js';
 import { vec } from './kit.js';
 import { turned } from './mosque.js';
+import { Topiary } from './topiary.js';
 
 const TAU = Math.PI * 2, OAK = [1.1, 0.72, 0.46], CEDAR = [1.35, 0.72, 0.42], STONE = [0.86, 0.79, 0.66], SOIL = [0.1, 0.066, 0.042], BARK = [0.5, 0.36, 0.26];
 const ROSE = [1.25, 0.14, 0.24], BLUSH = [1.45, 0.72, 0.72], WHITE = [1.45, 1.38, 1.22], ORANGE = [1.4, 0.5, 0.05], LILAC = [0.72, 0.42, 1.35], DEEP = [0.05, 0.1, 0.035];
@@ -39,36 +40,28 @@ function hedge(yard, a, b, y, size, rnd, gap = 0.24) {
   const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / gap / (yard.fine < 1 ? 0.75 : 1)));
   for (let k = 0; k <= n; k++) yard.bush(vec(a[0] + (b[0] - a[0]) * k / n, y + size * 0.55 + rnd() * 0.03, a[1] + (b[1] - a[1]) * k / n), size * (0.92 + rnd() * 0.16), 6, 0);
 }
+let clipped = null; // the trees of this garden, all in one mesh
 /** A clipped cypress, slim and dark. */
 function cypress(yard, x, y, z, high, rnd) {
   const wide = t => 0.4 * Math.sin(Math.PI * Math.min(1, 0.2 + t * 0.86)) ** 0.8;
-  turned(yard.cloth, vec(x, y, z), [0, 0.12, 0.3, 0.55, 0.8, 0.97].map(t => [Math.max(0.01, wide(t) * 0.78), high * t]).map(([r, h]) => [r, h + 0.12]), 10, shade(DEEP, 0.55));
+  turned(yard.cloth, vec(x, y, z), [0, 0.12, 0.3, 0.55, 0.8, 0.97].map(t => [Math.max(0.01, wide(t) * 0.66), high * t]).map(([r, h]) => [r, h + 0.12]), 10, shade(DEEP, 0.55));
   yard.timber.pole([vec(x, y - 0.05, z), vec(x, y + 0.3, z)], 0.07, 6, BARK);
-  // Scale-like sprays close over each other like flames, all the way up; the young tips are the lightest.
   for (let k = Math.round(high / 0.2); k > 0; k--) rnd();
-  const kit = yard.cloth, own = random(Math.round(x * 71 + z * 193 + high * 1000) >>> 0), n = Math.round(high * (yard.fine < 1 ? 95 : 190));
-  for (let k = 0; k < n; k++) {
-    const t = ((k + own()) / n) ** 0.93, a = k * 2.39996 + own() * 0.7, r = wide(t) * (0.76 + own() * 0.2), c = Math.cos(a), q = Math.sin(a), size = (0.6 + 0.4 * wide(t) / 0.4) * (0.8 + own() * 0.5) * (yard.fine < 1 ? 1.35 : 1);
-    const lean = (own() - 0.5) * 0.07, half = 0.046 * size, long = 0.21 * size, y0 = y + 0.12 + high * t * 0.97, tone = 0.75 + own() * 0.9, green = [0.05 + own() * 0.03, 0.105, 0.036];
-    const at = (o, s_, up) => vec(x + c * (r + o) - q * (s_ + lean * up / 0.2), y0 + up, z + q * (r + o) + c * (s_ + lean * up / 0.2)), out = (s_, up) => vec(c - q * s_, up, q + c * s_).normalize();
-    const i = kit.vertex(at(0.005, 0, -0.02), out(0, -0.3), 0, 0, green, tone * 0.42);
-    kit.vertex(at(0.02, -half, long * 0.36), out(-0.75, 0.2), 0, 0.1, green, tone * 0.8); kit.vertex(at(0.055 * size, 0, long * 0.4), out(0, 0.25), 0.04, 0.1, green, tone);
-    kit.vertex(at(0.02, half, long * 0.36), out(0.75, 0.2), 0.08, 0.1, green, tone * 0.8); kit.vertex(at(0.03 * size, 0, long), out(0, 0.6), 0.04, 0.2, green, tone * 1.7);
-    kit.index.push(i, i + 2, i + 1, i, i + 3, i + 2, i + 1, i + 2, i + 4, i + 2, i + 3, i + 4);
-  }
+  clipped.cypress(yard.cloth.at, x, y, z, high, wide);
 }
 /** A small tree grown to a ball on one stem: roses, or oranges. */
 function standard(yard, x, y, z, high, size, colour, rnd, fruit = false) {
   yard.timber.pole([vec(x, y - 0.05, z), vec(x + 0.03, y + high * 0.5, z - 0.02), vec(x, y + high, z)], [0.045, 0.034, 0.03], 7, BARK);
   const c = vec(x, y + high + size * 0.45, z);
-  yard.cloth.add(new THREE.SphereGeometry(size * 0.72, 12, 9), new THREE.Matrix4().setPosition(c), DEEP);
-  for (let k = 0; k < 13; k++) { const h = 1 - (k + 0.5) / 13 * 1.8, w = Math.sqrt(1 - Math.min(1, h * h)), a = k * 2.4; yard.bush(c.clone().add(vec(Math.cos(a) * w, h, Math.sin(a) * w).multiplyScalar(size * 0.62)), size * 0.56, 7, fruit ? 1 : 0); }
-  if (fruit) for (let k = 0; k < 16; k++) { const h = 0.75 - k / 16 * 1.5, w = Math.sqrt(1 - h * h), a = k * 2.4 + 1; yard.stone.add(new THREE.SphereGeometry(0.062, 10, 8), new THREE.Matrix4().setPosition(c.clone().add(vec(Math.cos(a) * w, h, Math.sin(a) * w).multiplyScalar(size * 1.02))), shade(ORANGE, 0.8 + rnd() * 0.3)); }
+  yard.cloth.add(new THREE.SphereGeometry(size * 0.66, 12, 9), new THREE.Matrix4().setPosition(c), DEEP);
+  clipped.crown(yard.cloth.at, c, size, fruit ? 0.27 : 0.2, fruit ? [1, 1, 1] : [0.72, 0.86, 0.72]);
+  if (fruit) for (let k = 0; k < 16; k++) { const h = 0.75 - k / 16 * 1.5, w = Math.sqrt(1 - h * h), a = k * 2.4 + 1; yard.stone.add(new THREE.SphereGeometry(0.062, 10, 8), new THREE.Matrix4().setPosition(c.clone().add(vec(Math.cos(a) * w, h, Math.sin(a) * w).multiplyScalar(size * 0.93))), shade(ORANGE, 0.8 + rnd() * 0.3)); }
   else { yard.flowers(c, size * 1.0, 46, colour); yard.flowers(c.clone().add(vec(0, -size * 0.35, 0)), size * 0.98, 16, colour); }
 }
 
 /** `court` stands where the way in meets the deck, looking out along it (z); `at(x, z)` gives a place in the world. */
 export function addGarden(scene, yard, court, at, quality) {
+  clipped = new Topiary(yard.fine);
   const rnd = random(2024), { way, back, apothem } = TERRACE, floor = at(0, 0).y, high = 0.46;
   const side_ = new THREE.Matrix4(), plant = (kind, x, y, z, s) => { const p = at(x, z); yard.prop(kind, vec(p.x, floor + y, p.z), s * (0.85 + rnd() * 0.35), rnd() * TAU); };
   yard.place(court);
@@ -157,6 +150,7 @@ export function addGarden(scene, yard, court, at, quality) {
   const homes = [];
   for (let k = 0; k < (quality.town < 1 ? 16 : 36); k++) { const s = k % 3; const [x, z, r] = s === 0 ? [5.5, 14.5, 2.4] : s === 1 ? [-5.5, 14.5, 2.4] : (() => { const a = rnd() * 4 - 2 + Math.PI; return [Math.sin(a) * 14, -5 + Math.cos(a) * 14, 1.8]; })(), p = at(x, z); homes.push([p.x, floor + 1.5, p.z, r]); }
   addButterflies(scene, homes);
+  clipped.build(scene);
 }
 
 /** Butterflies, each wandering round its own home [x, y, z, how far]. */

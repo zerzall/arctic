@@ -215,6 +215,8 @@ export function mosqueMaterials() {
     gold: patch(standard({ metalness: 1, roughness: 0.24, envMapIntensity: 1.5, emissive: 0x3a1f06, emissiveIntensity: 0.22 }), 'gold', shader => {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt; uniform float uDusk;\n${NOISE_GLSL}`)
+        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+          { float before = length(vViewPosition); if (before < 1.7 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(.9, 1.7, before)) discard; } // the bars of a lamp right before the lens thin away`)
         // Leaf laid by hand: a little uneven, darker where it turns away, and not green under green leaves.
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(mix(vec3(1.22, .86, .62), vec3(1.12, .82, .76), indoors(cameraPosition - vViewPosition * mat3(viewMatrix))), vec3(1.), uDusk);')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor += (vnoise(vAt.xy * 5. + vAt.z * 4.) - .5) * .2;')
@@ -328,8 +330,14 @@ export function addMosque(yard, t, pool) {
   const shine = (x, y, z, power, m = none) => pool(vec(x, y, z).applyMatrix4(m).applyMatrix4(base), power);
   const lamp = (at, size) => { // a glass lamp, standing or hanging
     const start = glow.count;
-    turned(glow, at, [[0.03, -1], [0.62, -0.62], [0.8, 0], [0.5, 0.55], [0.6, 0.95], [0.04, 1]].map(([r, y]) => [r * size, y * size]), 16, WHITE);
-    for (let i = start; i < glow.count; i++) glow.uv.splice(i * 2, 2, 0.985, 0.985);
+    const line = size < 0.16 ? [[0.03, -1], [0.62, -0.72], [0.82, -0.15], [0.7, 0.34], [0.48, 0.64], [0.6, 0.95], [0.04, 1]] : [[0.03, -1], [0.4, -0.92], [0.68, -0.68], [0.82, -0.32], [0.84, 0], [0.75, 0.29], [0.57, 0.52], [0.47, 0.68], [0.5, 0.84], [0.6, 0.96], [0.04, 1]], sides = size < 0.16 ? 10 : 18;
+    turned(glow, at, line.map(([r, y]) => [r * size, y * size]), sides, WHITE);
+    const row = sides + 1; // the flame stands low in it: brightest there, amber towards the neck and the foot
+    for (let i = start; i < glow.count; i++) { const y = line[Math.floor((i - start) / row) % line.length][1], k = 0.42 + 0.72 * Math.exp(-((y + 0.12) ** 2) * 2.6); glow.uv.splice(i * 2, 2, 0.985, 0.985); glow.colour.splice(i * 3, 3, k, k * (0.72 + 0.26 * k), k * (0.42 + 0.48 * k)); }
+    if (size > 0.16) { // held by bars of brass that follow its belly
+      for (let b = 0; b < 6; b++) { const a = b / 6 * TAU; gold.pole(line.slice(0, -1).map(([r, y]) => vec(at.x + Math.sin(a) * (r * size + 0.004), at.y + y * size, at.z + Math.cos(a) * (r * size + 0.004))), 0.03 * size, 4, GOLD); }
+      for (const [r, y] of [[0.69, -0.67], [0.49, 0.68]]) turned(gold, vec(at.x, at.y + y * size, at.z), [[r * size, -0.025 * size], [(r + 0.055) * size, 0], [r * size, 0.045 * size]], sides, GOLD);
+    }
   };
   const label = (key, x, y, z, wide, high) => { const [w, h] = [wide / 2, high / 2]; ink.quad(vec(x - w, y - h, z), vec(x + w, y - h, z), vec(x + w, y + h, z), vec(x - w, y + h, z), words(key), WHITE); };
   const panel = (kit, points, holes, depth, colour, size = 1, at = [0, 0, 0]) => kit.add(slab(points, holes, depth), shift(...at), colour, size);
@@ -342,9 +350,10 @@ export function addMosque(yard, t, pool) {
     turned(carved, vec(x, 0.36, z), [[r * 1.03, 0], [r * 1.02, 0.4]], 12, WHITE);
   };
   const torch = (x, y, z, m = none) => { // a lamp on a post of stone
-    turned(stone, vec(x, y, z), [[0.24, 0], [0.24, 0.16], [0.15, 0.24], [0.13, 0.95], [0.24, 1.08], [0.24, 1.14], [0.05, 1.15]], 8, PALE);
+    turned(stone, vec(x, y, z), [[0.24, 0], [0.24, 0.13], [0.225, 0.16], [0.18, 0.185], [0.15, 0.24], [0.138, 0.6], [0.13, 0.93], [0.15, 0.955], [0.15, 0.975], [0.17, 1.0], [0.225, 1.06], [0.24, 1.08], [0.24, 1.14], [0.05, 1.15]], 8, PALE);
     lamp(vec(x, y + 1.34, z), 0.2);
-    turned(gold, vec(x, y + 1.54, z), [[0.17, -0.02], [0.1, 0.08], [0.02, 0.24]], 8, GOLD);
+    turned(gold, vec(x, y + 1.14, z), [[0.13, 0], [0.15, 0.015], [0.12, 0.03], [0.03, 0.035]], 16, GOLD);
+    turned(gold, vec(x, y + 1.53, z), [[0.1, -0.01], [0.15, 0], [0.155, 0.018], [0.125, 0.045], [0.085, 0.085], [0.05, 0.14], [0.022, 0.185], [0.03, 0.205], [0.022, 0.225], [0.008, 0.25], [0.001, 0.3]], 16, GOLD);
     yard.halos.push(timber.world(vec(x, y + 1.34, z)));
     shine(x, y + 1.34, z, 0.75, m);
   };
