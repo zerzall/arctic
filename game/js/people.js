@@ -50,12 +50,12 @@ const CLOTHES = {
   isa: wear('#d9cdb4', '#54483b', '#a8502f', '#3e6f69', '#50321f', '#ead3a0', '#5e4029', '#1c1511', '#3a2a1e'),
 };
 
-// People in the mosque, in plain light clothes.
+// People in the mosque, in plain light clothes, their shoes left at the door: only socks on the carpet.
 Object.assign(CLOTHES, {
-  yusuf: wear('#e9e4d8', '#d9d3c4', '#ece7db', '#ece7db', '#6b4a2f', '#cbb27a', '#7a5a3c', '#1a1410', '#231b17'),
-  karim: wear('#ddd6c6', '#cfc7b6', '#b9c4bd', '#b9c4bd', '#5a4230', '#d6c391', '#6b4e36', '#191411', '#c4beb2'),
-  idris: wear('#ece8de', '#d6d2c6', '#8fa6b4', '#d9dcd8', '#53351f', '#e3d3a4', '#54392a', '#1b1512', '#231913'),
-  amina: wear('#e4dccb', '#6a665c', '#5b7f86', '#466a72', '#4a3524', '#d9c896', '#5a3d28', '#1d1612', '#d8d2c6'),
+  yusuf: wear('#e9e4d8', '#d9d3c4', '#ece7db', '#ece7db', '#6b4a2f', '#cbb27a', '#d9d2c2', '#b9b09c', '#231b17'),
+  karim: wear('#ddd6c6', '#cfc7b6', '#b9c4bd', '#b9c4bd', '#5a4230', '#d6c391', '#cfc8b8', '#aea592', '#c4beb2'),
+  idris: wear('#ece8de', '#d6d2c6', '#8fa6b4', '#d9dcd8', '#53351f', '#e3d3a4', '#dcd6c8', '#b9b09c', '#231913'),
+  amina: wear('#e4dccb', '#6a665c', '#5b7f86', '#466a72', '#4a3524', '#d9c896', '#d6cdbb', '#b3a994', '#d8d2c6'),
 });
 
 const polar = (t, a, r) => ({ x: t.x + Math.cos(a) * (r + WIDER), z: t.z + Math.sin(a) * (r + WIDER) });
@@ -108,8 +108,8 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
   const top = Math.max(...points.map(q => q.y)), near = points.filter(q => q.y > top - 0.13 && Math.abs(q.x) < 0.2), span = k => { const l = near.map(q => q[k]); return [(Math.min(...l) + Math.max(...l)) / 2, (Math.max(...l) - Math.min(...l)) / 2]; };
   const [cx, rx] = span('x'), [cz, rz] = span('z'), kit = new Kit();
   if (kind === 'cap') {
-    const ring = (h, k) => a => new THREE.Vector3(cx + Math.sin(a) * rx * k, top + h - Math.cos(a) * 0.012, cz - 0.004 + Math.cos(a) * rz * k), rows = [[-0.062, 1.05], [-0.05, 1.065], [0.004, 1.0], [0.017, 0.9], [0.022, 0.6], [0.024, 0.001]].reverse();
-    kit.sheet((u, v) => { const j = Math.min(rows.length - 1, Math.round(v * (rows.length - 1))); return ring(...rows[j])(u * Math.PI * 2); }, 28, rows.length - 1, colour);
+    const ring = (h, k) => a => new THREE.Vector3(cx + Math.sin(a) * rx * k, top + h - Math.cos(a) * 0.012 * k, cz - 0.004 + Math.cos(a) * rz * k), rows = [[-0.064, 1.035], [-0.063, 1.062], [-0.056, 1.068], [-0.034, 1.066], [-0.031, 1.054], [-0.012, 1.042], [0.003, 1.012], [0.012, 0.965], [0.018, 0.88], [0.0215, 0.7], [0.0235, 0.4], [0.024, 0.001]].reverse();
+    kit.sheet((u, v) => { const j = Math.min(rows.length - 1, Math.round(v * (rows.length - 1))); return ring(...rows[j])(u * Math.PI * 2); }, 48, rows.length - 1, colour, { pattern: (u, v) => { const j = Math.floor(v * (rows.length - 1)); return j === 7 && Math.floor(u * 48) % 3 ? [0.3, 0.2, 0.09] : null; } }); // a stitched band round it
   } else {
     if (hair) hair.visible = false;
     // From the crown over the brow, close along the cheeks, together under the chin, then out over the shoulders.
@@ -166,7 +166,7 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
   }
   const g = kit.geometry();
   g.computeVertexNormals();
-  if (cut) { // no seam down the front where the two edges of the sheet meet
+  { // no seam down the front where the two edges of the sheet meet
     const at = g.attributes.position, n = g.attributes.normal, seen = new Map();
     for (let i = 0; i < at.count; i++) { const k = [at.getX(i), at.getY(i), at.getZ(i)].map(q => Math.round(q * 2e4)).join(); (seen.get(k) || seen.set(k, []).get(k)).push(i); }
     for (const l of seen.values()) if (l.length > 1) { p.set(0, 0, 0); for (const i of l) { p.x += n.getX(i); p.y += n.getY(i); p.z += n.getZ(i); } p.normalize(); for (const i of l) n.setXYZ(i, p.x, p.y, p.z); }
@@ -464,13 +464,13 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
       for (const [n, size] of Object.entries(shape)) data[n] = n === 'skinIndex' ? new Uint16Array(points * size) : new Float32Array(points * size);
       let p = 0, c = 0;
       for (const m of meshes) {
-        const proud = m.name.startsWith('cape') ? 0.008 : 0, shy = m.name === 'tunic' ? 0.012 : 0; // the cape lies over the tunic, never in it
+        const proud = m.name.startsWith('cape') || m.name.startsWith('mantle') ? 0.004 : 0, shy = m.name === 'tunic' ? 0.008 : 0, under = m.material.name === 'trousers'; // the cape lies over the tunic, never in it, and the legs stay inside the skirt
         const g = m.geometry, count = g.attributes.position.count, tint = linear.copy(colours[FABRICS.indexOf(m.material.name)]).toArray();
         for (const [n, size] of Object.entries(shape)) {
           const a = g.attributes[n];
           for (let i = 0; i < count; i++) for (let k = 0; k < size; k++) {
             const v = a ? a.getComponent(i, k) : 1;
-            data[n][(p + i) * size + k] = n === 'color' && k < 3 ? v * tint[k] : n === 'position' && (proud || (shy && g.attributes.position.getY(i) > cut.chest - 0.2)) ? v + (proud - shy) * g.attributes.normal.getComponent(i, k) : v;
+            data[n][(p + i) * size + k] = n === 'color' && k < 3 ? v * tint[k] : n === 'position' && (proud || under || (shy && g.attributes.position.getY(i) > cut.chest - 0.2)) ? v + (under ? -0.03 * smooth(cut.hem + 0.01, cut.hem + 0.12, g.attributes.position.getY(i)) : proud - shy) * g.attributes.normal.getComponent(i, k) : v;
           }
         }
         // Leggings high under a long skirt are never seen, except where a stride would push them through it: leave them out.
@@ -497,11 +497,21 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
             diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.33)) * 1.5 + .2); // the weave, without its own brown`)
           .replace('#include <color_fragment>', `
             #include <color_fragment>
-            { // two stitched lines and a row of leaves above each hem
-              float up = vColor.a, side = fract(vMapUv.x * 7.) - .5, leaf = abs(side) * 2.;
-              float stitch = smoothstep(.05, .02, abs(up - .17)) + smoothstep(.05, .02, abs(up - .62));
-              stitch += smoothstep(.13, .03, abs(leaf - .62 * (1. - pow(abs(up - .4) / .17, 2.)))) * step(abs(up - .4), .17);
-              diffuseColor.rgb = mix(diffuseColor.rgb, uTrim, clamp(stitch, 0., 1.) * .8 * step(up, .8)); }`)
+            { // a stitched band above each hem: a stem that winds along it, a leaf in every bend, berries between, and a line on either side
+              float cm = vColor.a * 20., x = vMapUv.x * 44., soft = clamp(fwidth(x) + fwidth(cm), .02, 2.);
+              if (cm < 11.) {
+                float bend = sin(x * .785), way = sign(bend), stem = 5.3 + .95 * bend, cell = mod(x, 4.) - 2.;
+                vec2 r = vec2(cell, cm - 5.3 + way * .55); r = mat2(.83, -.56 * way, .56 * way, .83) * r;
+                float leaf = abs(r.y) - .62 * (1. - r.x * r.x / 2.1), rib = abs(r.y) - .07;
+                float berry = min(length(vec2(cell + 1.55, cm - 5.3 - way * 1.35)), length(vec2(cell - 1.3, cm - 5.3 - way * 1.75))) - .24;
+                float line_ = min(abs(cm - 2.15) - .16, abs(cm - 8.45) - .16), dash = max(min(abs(cm - 2.75), abs(cm - 7.85)) - .1, abs(fract(x * .9) - .5) - .3);
+                float sewn = min(min(max(leaf, .05 - abs(rib + .07)), abs(cm - stem) - .1), min(berry, min(line_, dash)));
+                float on = smoothstep(soft * .6, -soft * .6, sewn), near_ = smoothstep(1., .15, soft);
+                float thread = mix(1., .8 + .34 * sin(dot(r, vec2(5., 26.)) + 3. * vMapUv.y), near_ * .8);
+                diffuseColor.rgb *= 1. - .34 * smoothstep(1.55, 1.95, cm) * smoothstep(9., 8.6, cm); // a darker strip sewn on underneath
+                diffuseColor.rgb *= 1. - .3 * smoothstep(.22, .0, sewn) * near_;
+                diffuseColor.rgb = mix(diffuseColor.rgb, uTrim * .82 * thread, on * .86);
+              } }`)
           .replace('#include <emissivemap_fragment>', `
             diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), diffuseColor.rgb, .74); // plant dyes, washed often
             vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sunward}, 0.)).xyz);
@@ -528,16 +538,17 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
             vec3 up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), nn = normalize(normal), lie = normalize(up - nn * dot(up, nn) + 1e-4);
             float tilt = dot(lie, normalize(toEye + up)), band = pow(max(1. - tilt * tilt, 0.), 9.), strand = texture2D(map, vMapUv).r;
             totalEmissiveRadiance += (diffuseColor.rgb * .5 + vec3(.05, .055, .055)) * band * strand * strand * smoothstep(-.2, .6, dot(nn, up));
+            totalEmissiveRadiance += diffuseColor.rgb * .07; // light also passes through from behind
             totalEmissiveRadiance += (diffuseColor.rgb * 1.3 + .035) * vec3(1.2, .9, .6) * rim * (.15 + .85 * max(dot(-toEye, sunDir), 0.));`);
       });
-    } else if (kind === 'brows') m.color.copy(colours[8]).multiplyScalar(0.7);
+    } else if (kind === 'brows') m.color.copy(colours[8]).multiplyScalar(0.7).lerp(new THREE.Color(0.115, 0.08, 0.06), Math.min(0.55, colours[8].g)); // even on a white-haired head the brows keep some brown
     else if (kind === 'skin' || kind === 'face') {
       m.envMapIntensity = 1.8;
       slack(m, 0.03);
       m.roughness = 0.46;
       m.color.setScalar(tone);
       const roots = { value: colours[8] };
-      patch(m, 'townskin', shader => {
+      patch(m, `town${kind}`, shader => {
         shader.uniforms.uRoots = roots;
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float rooted; varying float vRooted;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRooted = rooted;');
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRoots; varying float vRooted;')
@@ -550,28 +561,36 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float deep = 1. - smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33))); diffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.8, .8, .8)), deep); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.4, .45, .15))) * vec3(1.12, .96, .84), deep * (.12 + .26 * uDusk)); }');
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
             float rim = pow(1. - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.), 2.);
-            totalEmissiveRadiance += diffuseColor.rgb * (vec3(.14, .105, .085) + vec3(.26, .15, .1) * rim);
+            totalEmissiveRadiance += diffuseColor.rgb * (vec3(.1, .072, .056) + vec3(.26, .14, .09) * rim);
             if (uDusk > 0.) { // in the evening a little lantern light from beside whoever is looking, so that a face keeps its shape
               vec3 eye = normalize(vViewPosition), up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), key = normalize(eye + up * .45 + vec3(-.55, 0., 0.));
               float shine = max(dot(normalize(normal), key) * .85 + .15, 0.), lum = dot(diffuseColor.rgb, vec3(.33));
               totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .77, .58) * shine * uDusk * mix(.62, .22, smoothstep(.04, .34, lum)) * smoothstep(16., 5., length(vViewPosition));
             }`);
         shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * .25 + uRoots * .5, vRooted * .8 * (1. - smoothstep(.05, .45, uRoots.g)));');
+        // Pores and fine lines, seen only from close by; they also break up the shine.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE_GLSL}
+            float pore(vec2 p){ return vnoise(p) * .6 + vnoise(p * 2.3 + 7.) * .4; }`)
+          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+            { vec2 at = vMapUv * ${kind === 'face' ? '720.' : '2100.'}, du = dFdx(at), dv = dFdy(at); float fine = max(length(du), length(dv)), seen_ = smoothstep(1.2, .3, fine), det = du.x * dv.y - du.y * dv.x;
+              vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+              if (seen_ > 0. && abs(det) > 1e-9) { float e = .35, h = pore(at), hx = pore(at + vec2(e, 0.)), hy = pore(at + vec2(0., e)); vec3 T = normalize((dx * dv.y - dy * du.y) / det), B = normalize((dy * du.x - dx * dv.x) / det);
+                normal = normalize(normal + (T * (h - hx) + B * (h - hy)) * .42 * seen_ * smoothstep(.12, .5, dot(normal, normalize(vViewPosition)))); } }`);
         shader.fragmentShader = 'uniform float uDusk;\n' + shader.fragmentShader;
       });
     }
     if (kind === 'eyes') { // never lost in the shade of the brow
       m.envMapIntensity = 0.7;
-      Object.assign(m, { emissive: new THREE.Color(1, 0.95, 0.9), emissiveMap: m.map, emissiveIntensity: 0.08 });
+      Object.assign(m, { emissive: new THREE.Color(1, 0.95, 0.9), emissiveMap: m.map, emissiveIntensity: 0.05 });
       patch(m, 'towneyes', shader => {
         // Brown eyes keep their colour, and each has a small bright window in it.
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <map_fragment>', '#include <map_fragment>\nfloat iris = max(1. - smoothstep(.16, .34, dot(diffuseColor.rgb, vec3(.33))), smoothstep(.45, .7, 1. - diffuseColor.b / max(diffuseColor.r, .004))); float red = smoothstep(.25, .8, (diffuseColor.r - diffuseColor.g) / max(diffuseColor.r, .004)); vec3 brown = mix(diffuseColor.rgb * mix(vec3(1.), vec3(.15, .115, .13), smoothstep(.02, .12, diffuseColor.g)), pow(vec3(diffuseColor.r), vec3(.85)) * vec3(.8, .4, .19), red); diffuseColor.rgb = mix(diffuseColor.rgb * vec3(.76, .74, .72), brown, iris);')
+          .replace('#include <map_fragment>', '#include <map_fragment>\nfloat iris = max(1. - smoothstep(.16, .34, dot(diffuseColor.rgb, vec3(.33))), smoothstep(.45, .7, 1. - diffuseColor.b / max(diffuseColor.r, .004))); float red = smoothstep(.25, .8, (diffuseColor.r - diffuseColor.g) / max(diffuseColor.r, .004)); vec3 brown = mix(diffuseColor.rgb * mix(vec3(1.), vec3(.15, .115, .13), smoothstep(.02, .12, diffuseColor.g)), pow(vec3(diffuseColor.r), vec3(.95)) * vec3(.56, .27, .125), red); diffuseColor.rgb = mix(diffuseColor.rgb * vec3(.66, .635, .61), brown, iris);\n{ float lid = dot(normalize(vNormal), normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)); diffuseColor.rgb *= 1. - .55 * smoothstep(.0, .42, lid) - .2 * smoothstep(-.2, -.5, lid); }')
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             vec3 toEye = normalize(vViewPosition), back = reflect(-toEye, normalize(vNormal));
             totalEmissiveRadiance += diffuseColor.rgb * iris * .22 + vec3(1., .95, .88) * smoothstep(.986, .996, dot(back, normalize(vec3(-.26, .3, .9)))) * .6;`);
       });
-      byHour(k => { m.emissiveIntensity = 0.08 + 0.1 * k; });
+      byHour(k => { m.emissiveIntensity = 0.05 + 0.1 * k; });
       mesh.receiveShadow = false;
     }
     if (kind === 'teeth') { m.envMapIntensity = 0.25; m.roughness = 0.8; m.color.multiply(new THREE.Color(0.78, 0.69, 0.6)); m.emissive.set(0xffe6d0); m.emissiveMap = m.map; byHour(k => { m.emissiveIntensity = 0.1 + 0.16 * k; }); } // in the shade of the lips, not bright with sky

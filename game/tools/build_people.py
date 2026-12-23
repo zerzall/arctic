@@ -2,8 +2,8 @@
 """Build the people of Highbough as skinned GLBs that share Tamsin's skeleton.
 
 Bodies, faces, hair and eyes come from CC0 MakeHuman data. Their clothes are
-made here: a shirt and trousers drawn off the body, a sleeveless tunic with a
-leaf-cut hem, a belt, a shoulder cape and soft boots. Colours are chosen in
+made here: a shirt and trousers drawn off the body, a sleeveless tunic, a belt
+with a buckle, a shoulder cape and soft boots. Colours are chosen in
 the game, so one file can dress more than one person.
 
     python3 game/tools/build_people.py [--cache DIR] [--only NAME]
@@ -18,7 +18,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 import build_heroine as h
-from meshops import hull, nearest, ray_to_hull, split_by_uv, tube, vertex_normals
+from meshops import hull, nearest, ray_to_hull, ribbon, split_by_uv, tube, vertex_normals
 from drape_cloth import settle
 from locks import BAND, SIDE, grow
 from mhdata import fetch
@@ -51,22 +51,29 @@ OPEN_BROW = {"expression/units/caucasian/eyebrows-$-inner-up": 1.0, "expression/
 
 # hem: 0 at the knee, 1 at the ankle, below 0 up the thigh.
 PEOPLE = {
-    "maren": dict(shape=frame("female", {"caucasian": 0.4, "african": 0.6}, 0.6, 0.15, tall=-0.15), skin="middleage_african_female",
+    "maren": dict(shape=frame("female", {"caucasian": 0.4, "african": 0.6}, 0.6, 0.15, tall=-0.15, extra=OPEN_BROW), skin="middleage_african_female",
                   hair="hair_rehmanpolanski_hair_bun_brown", locks=dict(way="back", length=0.06, lift=0.002, width=0.011, count=1000), eyes="brown", hem=0.75, cape=0.16),
     "osk": dict(shape=frame("male", {"caucasian": 0.45, "asian": 0.55}, 0.3, 0.12, "max", 0.12, {"head/head-square": 0.4} | OPEN_BROW), skin="middleage_asian_male",
                 hair="hair_short04", locks=dict(way="back", length=0.055, lift=0.0035, width=0.01, count=1000), eyes="brownlight", iris=(0.72, 0.55, 0.45), hem=-0.35, cape=0, beard=0.42),
-    "ilva": dict(shape=frame("female", {"african": 0.85, "caucasian": 0.15}, 0.12, -0.15, tall=0.2, extra={"head/head-oval": 0.5}), skin="young_african_female",
+    "ilva": dict(shape=frame("female", {"african": 0.85, "caucasian": 0.15}, 0.12, -0.15, tall=0.2, extra={"head/head-oval": 0.5} | OPEN_BROW), skin="young_african_female",
                  hair="hair_afro01", locks=dict(way="out", count=2600, length=0.021, width=0.013), eyes="brown", hem=0.05, cape=0.115),
     "dorrin": dict(shape=frame("male", {"caucasian": 1.0}, 0.66, 0.45, tall=-0.1, extra={"nose/nose-hump-incr": 0.3}), skin="old_caucasian_male",
-                   hair="hair_short02", locks=dict(length=0.042, lift=0.007, width=0.011, count=1000), eyes="grey", hem=0.1, cape=0.15, beard=0.72, whiskers=(150, 142, 132)),
+                   hair="hair_short02", locks=dict(length=0.042, lift=0.0045, width=0.0085, count=1400), eyes="grey", hem=0.1, cape=0.15, beard=0.72, whiskers=(150, 142, 132)),
     "sefa": dict(shape=frame("female", {"asian": 0.8, "caucasian": 0.2}, 0.28, 0.1, extra={"head/head-round": 0.4} | OPEN_BROW), skin="middleage_asian_female",
                  hair="hair_braid01", locks=dict(length=0.08, width=0.012, lift=0.0025, count=1000, past=0.12), eyes="brownlight", iris=(0.72, 0.55, 0.45), hem=0.35, cape=0),
-    "teo": dict(shape=frame("male", {"african": 0.55, "caucasian": 0.45}, 0.06, -0.25, tall=0.1), skin="young_african_male",
+    "teo": dict(shape=frame("male", {"african": 0.55, "caucasian": 0.45}, 0.06, -0.25, tall=0.1, extra=OPEN_BROW), skin="young_african_male",
                 hair="hair_short01", locks=dict(length=0.022, width=0.009, lift=0.004, count=1300), eyes="brownlight", hem=-0.5, cape=0.115),
 }
 
 
 YOKE = 0.105  # how far down the chest a tunic's own shoulders reach, for those who wear no cape
+
+
+def tinted(image, colour, opacity=1.0):
+    data = np.asarray(image.convert("RGBA"), dtype=np.float32).copy()
+    data[..., :3] = np.array(colour, dtype=np.float32)
+    data[..., 3] *= opacity
+    return Image.fromarray(data.astype("u1"), "RGBA")
 
 
 def cloth_from_skin(hero, name, chosen, off, material, rounds=6, held=None):
@@ -107,12 +114,6 @@ def rings_round(cloud, heights, theta, reach=0.012):
         out[1:-1] = out[1:-1] * 0.5 + (out[:-2] + out[2:]) * 0.25
         middle[1:-1] = middle[1:-1] * 0.5 + (middle[:-2] + middle[2:]) * 0.25
     return out, middle, direction
-
-
-def leaf_cut(theta, count=14):
-    """A hem of leaf points: 0 between them, 1 at the tips."""
-    t = (theta / (2 * np.pi) * count) % 1
-    return 1 - np.abs(t * 2 - 1) ** 1.5
 
 
 def garment(hero, name, points, weights, material, shade=None):
@@ -199,7 +200,6 @@ def tunic(hero, hem, cape_at, material, trim, belt):
         radius = radius * 0.6 + (np.roll(radius, 1, axis=1) + np.roll(radius, -1, axis=1)) * 0.2
     grid = np.stack([radius * direction[:, 0], np.repeat(heights[:, None], FINE, axis=1),
                      radius * direction[:, 1] + middle[:, 1:]], axis=2)
-    grid[0, :, 1] -= 0.05 * leaf_cut(theta)
     # The armholes: the top edge dips under each arm and rises to front and back.
     grid[-1, :, 1] += 0.03 * np.cos(theta) ** 2
 
@@ -211,6 +211,9 @@ def tunic(hero, hem, cape_at, material, trim, belt):
                             for r in range(len(heights) - 1)])
     figure = b.used & (b.share("hand", "finger", "foreArm", "upperArm") < 0.5)  # arms hang in its way as the figure is modelled
     grid = settle(grid.reshape(-1, 3), faces, b.pos, b.faces[figure[b.faces].all(axis=1)], held).reshape(grid.shape)
+    # Hemmed to one level, whatever the folds took up.
+    level = hem + 0.006 * np.sin(2 * theta + 1) - grid[0, :, 1]
+    grid[..., 1] += level[None] * (1 - h.smooth(heights - hem, 0.0, 0.2))[:, None]
 
     points = grid.reshape(-1, 3)
     weights = owner[nearest(points, cloud)].copy()
@@ -229,7 +232,7 @@ def tunic(hero, hem, cape_at, material, trim, belt):
     shade = np.ones((len(heights), FINE))
     shade *= 1 - 0.14 * (np.sin(theta * 9 + 0.7) < -0.3) * h.smooth(hips - heights, 0, 0.3)[:, None]
     garment(hero, "tunic", grid, grid_weights, material, shade)
-    for row, size, mat in ((0, 0.0075, trim), (len(heights) - 1, 0.008, trim))[:1]:
+    for row, size, mat in ((0, 0.0038, trim),):
         pos, nrm, tri, src = tube(grid[row], size, closed=True)
         hero.add(f"tunic-trim-{row}", pos, nrm, np.zeros((len(pos), 2)), grid_weights[row][src], tri, mat)
     # A wide belt with a loose end.
@@ -238,11 +241,46 @@ def tunic(hero, hem, cape_at, material, trim, belt):
                      for y, k in ((-0.034, 0), (-0.03, 0.03), (0.03, 0.03), (0.034, 0))])
     band[..., 1] += heights[row] - grid[row, 0, 1]
     garment(hero, "belt", band, np.repeat(grid_weights[row][None], 4, axis=0), belt)
-    front = grid[row, FINE // 24] + [0.0, 0, 0.012]
-    tail = np.array([front + [0.012 * t, -0.3 * t, 0.012 + 0.01 * t] for t in np.linspace(0, 1, 6)])
-    pos, nrm, tri, src = tube(tail, 0.0125)
-    pos = pos * [1, 1, 1]
-    hero.add("belt-end", pos, nrm, np.zeros((len(pos), 2)), np.repeat(grid_weights[max(0, row - 6), FINE // 24][None], len(pos), axis=0), tri, belt)
+    at = FINE // 40
+    front, out = grid[row, at], direction[at]
+    out = np.array([out[0], 0, out[1]])
+    reach = np.hypot(grid[:, at, 0], grid[:, at, 2] - middle[:, 1])
+    tail, own = [], []
+    for t in np.linspace(0, 1, 9):  # it lies on the cloth all the way down
+        y = heights[row] - 0.27 * t
+        k = min(range(len(heights)), key=lambda i: abs(heights[i] - y))
+        clear = max(reach[max(0, k - 2):k + 3].max(), reach[row] * 1.03) + 0.006
+        tail.append([out[0] * clear + 0.012 * t, y, middle[k, 1] + out[2] * clear])
+        own.append(grid_weights[k, at])
+    made = ribbon(tail, np.tile(out, (len(tail), 1)), 0.019, 0.0028)
+    hero.add("belt-end", made[0], made[1], np.zeros((len(made[0]), 2)), np.array(own)[made[3]], made[2], belt)
+    side = np.array([out[2], 0, -out[0]])
+    centre = np.array([out[0], 0, out[2]]) * (reach[row] * 1.03 + 0.011) + [0, heights[row], middle[row, 1]]
+    turn = np.linspace(0, 2 * np.pi, 20, endpoint=False)
+    square = lambda a: np.sign(a) * np.abs(a) ** 0.55
+    loop = np.array([centre + side * 0.03 * square(np.cos(a)) + np.array([0, 1, 0]) * 0.041 * square(np.sin(a)) - out * 0.006 * np.cos(a) ** 2 for a in turn])
+    for part, path, thick, closed in (("buckle", loop, 0.0042, True), ("buckle-pin", np.array([centre - side * 0.028, centre + side * 0.03]) + out * 0.003, 0.003, False)):
+        pos, nrm, tri, src = tube(path, thick, closed=closed)
+        hero.add(part, pos, nrm, np.zeros((len(pos), 2)), np.repeat(grid_weights[row, at][None], len(pos), axis=0), tri, trim)
+
+
+def collar(hero, path, out, weights, material, columns=44):
+    """A flat band sewn along the neckline, folded over at its upper edge."""
+    step = np.r_[0, np.cumsum(np.linalg.norm(np.diff(np.vstack([path, path[:1]]), axis=0), axis=1))]
+    want = np.linspace(0, step[-1], columns, endpoint=False)
+    along = lambda a: np.stack([np.interp(want, step, np.r_[c, c[:1]]) for c in a.T], axis=1)
+    path, out, weights = along(path), along(out), along(weights)
+    for _ in range(4):
+        out = out * 0.5 + (np.roll(out, 1, axis=0) + np.roll(out, -1, axis=0)) * 0.25
+    out /= np.linalg.norm(out, axis=1, keepdims=True)
+    up = np.cross(np.roll(path, -1, axis=0) - np.roll(path, 1, axis=0), out)
+    up /= np.linalg.norm(up, axis=1, keepdims=True)
+    up *= np.sign(up[:, 1].mean())
+    grid = np.array([path + up * a + out * b for a, b in ((-0.0085, 0.0006), (-0.0077, 0.0026), (0, 0.0036), (0.0055, 0.0034), (0.0072, 0.0014), (0.0064, -0.002))])
+    if vertex_facing(grid, path.mean(axis=0) - [0, 0.05, 0]) < 0:
+        grid = grid[:, ::-1]
+        weights = weights[::-1]
+    garment(hero, "mantle-collar", grid, np.repeat(weights[None], len(grid), axis=0), material)
 
 
 def edges_of(tris):
@@ -280,7 +318,7 @@ def mantle(hero, long, material, trim, border):
     lift = ((points - b.pos) * b.normals).sum(axis=1)
     theta = np.arctan2(x, z)
     lying = h.smooth(-edge, -0.12, 0.0)
-    off = 0.015 + 0.012 * lying + (0.005 * np.sin(theta * 9) * lying if border else 0)
+    off = 0.012 + 0.006 * lying + (0.004 * np.sin(theta * 9) * lying if border else 0)
     points = points + b.normals * (np.maximum(lift, off) - lift)[:, None]
     # On the chest and back it lies over the tunic.
     trunk = b.used & (limb < 0.3) & (b.share("spine", "chest", "upperChest") > 0.5)
@@ -292,7 +330,7 @@ def mantle(hero, long, material, trim, border):
     mid = middle[r, 1] * (1 - f) + middle[r + 1, 1] * f
     turn = np.arctan2(points[:, 0], points[:, 2] - mid)
     column = np.round(turn / (2 * np.pi) * COLUMNS).astype(int) % COLUMNS
-    clear = radius[r, column] * (1 - f) + radius[r + 1, column] * f + 0.037
+    clear = radius[r, column] * (1 - f) + radius[r + 1, column] * f + 0.021
     have = np.hypot(points[:, 0], points[:, 2] - mid)
     push = np.clip(clear - have, 0, 0.05) * (1 - h.smooth(limb, 0.05, 0.4)) * h.smooth(shoulder[1] + 0.01 - y, 0, 0.05)
     points[:, 0] += np.sin(turn) * push
@@ -313,11 +351,16 @@ def mantle(hero, long, material, trim, border):
     joints = len(b.names)
     for run in edges_of(tris):
         lower = data[run, -2].mean() < data[run, -1].mean()
+        if lower and not border:
+            continue  # sewn to the tunic, with no edging of its own
         path = data[run, :3]
         for _ in range(3):
             path = path * 0.5 + (np.roll(path, 1, axis=0) + np.roll(path, -1, axis=0)) * 0.25
-        pos, nrm, tri, src = tube(path, 0.0055 if lower else 0.0085, closed=True)
-        hero.add("mantle-trim" if lower else "mantle-collar", pos, nrm, np.zeros((len(pos), 2)), data[run, 6:6 + joints][src], tri, trim)
+        if not lower:
+            collar(hero, path, data[run, 3:6], data[run, 6:6 + joints], trim)
+            continue
+        pos, nrm, tri, src = tube(path, 0.0034, closed=True)
+        hero.add("mantle-trim", pos, nrm, np.zeros((len(pos), 2)), data[run, 6:6 + joints][src], tri, trim)
     # Weave and embroidery run round the shoulders; the back seam gets its own points.
     around = np.arctan2(data[:, 0], data[:, 2]) / (2 * np.pi) * 3
     seam = np.ptp(around[tris], axis=1) > 1.5
@@ -339,6 +382,34 @@ def picture(hero, name, box=None, size=512):
         w, t = image.size
         image = image.crop((int(left * w), int(top * t), int(right * w), int(bottom * t)))
     return image.resize((size, size), Image.LANCZOS)
+
+
+def hollows(b, chosen, reach=0.05, rays=96):
+    """How shut in each chosen point of the body is: 0 in the open, 1 in a deep fold."""
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromPolygons(b.pos.tolist(), b.faces[b.used[b.faces].all(axis=1)].tolist())
+    turn, high = np.arange(rays) * 2.399963, np.sqrt((np.arange(rays) + 0.5) / rays)
+    ball = np.stack([np.cos(turn) * high, np.sin(turn) * high, np.sqrt(1 - high ** 2)], axis=1)
+    out = np.zeros(len(b.pos))
+    for i in np.flatnonzero(chosen):
+        n = b.normals[i]
+        a = np.cross(n, [0, 1, 0] if abs(n[1]) < 0.9 else [1, 0, 0])
+        a /= np.linalg.norm(a)
+        start = b.pos[i] + n * 0.0015
+        for d in ball @ np.stack([a, np.cross(n, a), n]):
+            hit = tree.ray_cast(start.tolist(), d.tolist(), reach)[3]
+            if hit is not None:
+                out[i] += 1 - hit / reach
+    return out / rays
+
+
+def shaded(b, image, shut, box=None):
+    """Lay the soft shade of eye sockets, nostrils, lips and ears into the picture of the skin, warm as shade on skin is."""
+    size = image.size[0]
+    k = np.asarray(h.paint_mask(b, np.clip(shut * 1.9, 0, 1), size, box), dtype=np.float32).reshape(size, size)
+    k = np.asarray(Image.fromarray((np.clip(k, 0, 1) * 255).astype("u1")).filter(ImageFilter.GaussianBlur(size * 0.004)), dtype=np.float32)[..., None] / 255
+    data = np.asarray(image.filter(ImageFilter.UnsharpMask(size * 0.004, 70, 0)), dtype=np.float32)
+    return Image.fromarray(np.clip(data * (1 - k * np.array([0.42, 0.56, 0.6], dtype=np.float32)), 0, 255).astype("u1"))
 
 
 def bearded(hero, face, strength, size, colour):
@@ -396,10 +467,12 @@ def build(assets, name, spec):
     skin_file = f"skin_{spec['skin']}.jpg"
     size = 896
     face = picture(hero, skin_file, (left, right, 1 - bottom_v, 1 - top_v), size)
+    shut = hollows(b, b.used & (b.share("head", "neck", "hand", "finger") > 0.3))
+    face = shaded(b, face, shut, h.FACE_UV)
     if spec.get("beard"):
         face = bearded(hero, face, spec["beard"], size, spec.get("whiskers", (58, 48, 42)))
     in_mouth = ~on_head & (b.share("head")[b.faces[keep]] > 0.9).all(axis=1) & (np.abs(b.moves["open"][b.faces[keep]]).max(axis=(1, 2)) > 1e-6)
-    looks = {"body": glb.material("skin", hero.texture(picture(hero, skin_file, None, 768), name="body"), roughness=0.55),
+    looks = {"body": glb.material("skin", hero.texture(shaded(b, picture(hero, skin_file, None, 768), shut), name="body"), roughness=0.55),
              "mouth": glb.material("mouth", color=(0.06, 0.012, 0.012, 1), roughness=0.6),
              "face": glb.material("face", hero.texture(face, name="face"), roughness=0.55)}
     for part_name, part in (("body", keep[~on_head & ~in_mouth]), ("mouth", keep[in_mouth]), ("face", keep[on_head])):
@@ -425,6 +498,7 @@ def build(assets, name, spec):
         reach = hand - shoulder
         along[mine] = ((b.pos[mine] - shoulder) @ reach) / (reach @ reach)
     held = np.maximum(1 - h.smooth(along, 0.1, 0.25), h.smooth(along, 0.8, 0.85))
+    held = np.maximum(held, 1 - h.smooth(loose, 0.55, 0.85))  # and close under the arm, inside the tunic
     sleeve = 0.004 + 0.011 * h.smooth(loose, 0.4, 1.0) * (1 - h.smooth(along, 0.78, 0.85))
     cloth_from_skin(hero, "shirt", shirt, sleeve, cloth["shirt"], held=held)
     tunic(hero, hem, joint["upperArm.L"][1] - (spec["cape"] or YOKE), cloth["tunic"], cloth["trim"], cloth["belt"])
@@ -443,9 +517,11 @@ def build(assets, name, spec):
         k = h.smooth(np.ptp(data[..., :3], axis=-1) / np.maximum(data[..., :3].max(axis=-1), 0.01), 0.15, 0.35)[..., None]
         data = np.dstack([data[..., :3] * (1 - k + k * np.array(spec["iris"])), data[..., 3]])
         iris = Image.fromarray((np.clip(data, 0, 1) * 255).astype("u1"), "RGBA")
+    elif spec["eyes"] == "grey":
+        iris = h.grey_blue_eyes(iris)
     hero.add_proxy("eyes", eyes, glb.material("eyes", hero.texture(iris, "PNG", "eyes"), roughness=0.15, alpha="MASK", cutoff=0.5))
     for part, pack, sheet in (("lashes", "proxies/eyelashes_eyelashes01.pack", "eyelashes_eyelashes01.png"), ("brows", "proxies/eyebrows_eyebrow008.pack", "eyebrows_eyebrow008.png")):
-        image = h.tinted(hero.source(sheet), (54, 42, 36) if part == "lashes" else (255, 255, 255), 0.95)
+        image = tinted(hero.source(sheet), (54, 42, 36) if part == "lashes" else (255, 255, 255), 0.95)
         image.thumbnail((256, 256), Image.LANCZOS)
         hero.add_proxy(part, hero.proxy(pack), glb.material(part, hero.texture(image, "PNG", part), alpha="BLEND", roughness=0.9, double=True))
     h.add_teeth(hero)
