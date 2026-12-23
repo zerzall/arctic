@@ -153,7 +153,7 @@ function dressUp(root, sway, stride) {
               diffuseColor.rgb *= 1. - .32 * min(stitch, 1.);
               float arm = smoothstep(.17, .19, abs(vCut.x)) * step(1., vCut.y); // a navy band round each sleeve
               diffuseColor.rgb = mix(diffuseColor.rgb, navy, arm * line(vEdge.x, .036, .0035));
-              float knit = sin(vCut.x * 2600.) * sin(vCut.y * 2600.); diffuseColor.rgb *= 1. + .07 * knit * smoothstep(1.6, .5, length(vViewPosition));
+              float knit = sin(vCut.x * 2600.) * sin(vCut.y * 2600.); vec3 step_ = fwidth(vCut) * 2600.; diffuseColor.rgb *= 1. + .07 * knit * smoothstep(1., .4, max(step_.x, step_.y));
               float damp_ = uSoak * clamp((1. - uSheen) * 2., 0., 1.) * smoothstep(.35, .75, smoothstep(1.22, 1.44, vCut.y) * .85 + .18 * sin(vCut.x * 31. + sin(vCut.y * 27.) * 1.4) * sin(vCut.y * 38. + vCut.z * 21.) + .3 * (uSoak - .6)); // rain darkens the shoulders first
               diffuseColor.rgb *= mix(vec3(1.), vec3(.74, .77, .81), damp_); }` : `#include <color_fragment>
             { float middle = .134 + (vCut.y < .472 ? (.472 - vCut.y) * .067 : (.472 - vCut.y) * .115), outer = step(middle, abs(vCut.x));

@@ -28,22 +28,23 @@ export function drape(shader, { hip, hem, waist, chest, deep, stride, sway, slee
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
       varying vec3 vCut; uniform float uStride; ${folds}
+      float crease(float n){ n = n * 2. - 1.; return 1.14 - 1.12 * sqrt(n * n + .045); } // a soft round fold, not a cut edge
       float cloth(vec3 p){ // how far the cloth stands off, in metres
         vec2 d = normalize(p.xz - vec2(0., .035) + 1e-4);
         float h = tube(p, 1.2) * hang(p) * ${f(deep)};
         float side = p.x * 5.;
         // Soft slanting creases where the body bends.
-        float gather = exp(-pow((p.y - ${f(waist)}) / .085, 2.)), slant = p.y * 21. + abs(side) * 2.2 + vnoise(d * 2.2) * 4.;
-        h += (1. - abs(vnoise(vec2(slant, d.x * 1.7 + 4.)) * 2. - 1.)) * gather * .0032;
-        h += (1. - abs(vnoise(vec2(slant * .55 + 9., d.y * 2.3)) * 2. - 1.)) * exp(-pow((p.y - ${f((waist + chest) / 2)}) / .11, 2.)) * .0022;
+        float gather = exp(-pow((p.y - ${f(waist)}) / .085, 2.)), slant = p.y * 17. + side * (d.y < 0. ? 1.1 : 1.8) + vnoise(d * 2.2) * 3. + vnoise(vec2(p.x * 9., p.y * 7.)) * 1.6;
+        h += crease(vnoise(vec2(slant, d.x * 1.7 + 4.))) * gather * .0034;
+        h += crease(vnoise(vec2(slant * .55 + 9., d.y * 2.3))) * exp(-pow((p.y - ${f((waist + chest) / 2)}) / .11, 2.)) * .0022;
         h *= 1. - ${f(calm)} * smoothstep(-.1, .75, d.y); // flat over the stomach
         // Pulled tight from hip to hip as the legs part.
         float pull = exp(-pow((p.y - ${f(hip)}) / .1, 2.));
-        h += (1. - abs(vnoise(vec2(p.y * 24. + side * sign(uStride) * 3.4, d.x * .8 + 2.)) * 2. - 1.)) * pull * min(abs(uStride) * .0075, .005);
+        h += crease(vnoise(vec2(p.y * 24. + side * sign(uStride) * 3.4, d.x * .8 + 2.))) * pull * min(abs(uStride) * .0075, .005);
         ${sleeves ? `float arm = smoothstep(.2, .27, abs(p.x)) * smoothstep(${f(hip)}, ${f(hip + 0.06)}, p.y);
-        h = mix(h, (1. - abs(vnoise(vec2(abs(p.x) * 23. - p.y * 13., p.z * 9. + p.y * 4.)) * 2. - 1.)) * .0062 + vnoise(vec2(abs(p.x) * 9. - p.y * 5., p.z * 14.)) * .006, arm);
+        h = mix(h, crease(vnoise(vec2(abs(p.x) * 23. - p.y * 13., p.z * 9. + p.y * 4.))) * .0062 + vnoise(vec2(abs(p.x) * 9. - p.y * 5., p.z * 14.)) * .006, arm);
         float leg = smoothstep(${f(hem + 0.02)}, ${f(hem - 0.05)}, p.y);
-        h = mix(h, (1. - abs(vnoise(vec2(p.y * 24. + p.x * 15., p.z * 9.)) * 2. - 1.)) * ${f(0.0045 * crumple)}, leg);` : ''}
+        h = mix(h, crease(vnoise(vec2(p.y * 24. + p.x * 15., p.z * 9.))) * ${f(0.0045 * crumple)}, leg);` : ''}
         return h; }`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       float lie = cloth(vCut);
