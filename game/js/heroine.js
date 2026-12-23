@@ -17,6 +17,8 @@ const GOLD = new THREE.Vector3(1.15, 1.0, 0.82), PALE = new THREE.Vector3(1.35, 
 const rim = { value: GOLD.clone() }, sheen = { value: 0.5 };
 /** How far down her scarf has come: above this height her hair is under it. */
 export const veil = { value: 9 };
+/** How wet the rain has made her, 0 to 1. */
+export const soak = { value: 0 };
 export function paleHair(k) {
   rim.value.lerpVectors(GOLD, PALE, k);
   sheen.value = 0.5 + 0.5 * k;
@@ -40,6 +42,7 @@ function dressUp(root, sway, stride) {
       patch(m, m.name, shader => {
         shader.uniforms.uSway = sway;
         shader.uniforms.uVeil = veil;
+        shader.uniforms.uSoak = soak;
         shader.uniforms.uRim = rim;
         shader.uniforms.uSheen = sheen;
         shader.vertexShader = shader.vertexShader
@@ -49,16 +52,19 @@ function dressUp(root, sway, stride) {
             float flutter = sin(uTime * 2.3 + position.x * 14. + position.y * 9.) * .5 + sin(uTime * 4.1 + position.z * 21.) * .25;
             transformed += loose * (uSway + vec3(.006, .002, .006) * flutter);
             vLock = position;`);
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock; uniform vec3 uRim; uniform float uSheen, uVeil; ${NOISE_GLSL}`)
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock; uniform vec3 uRim; uniform float uSheen, uVeil, uSoak; ${NOISE_GLSL}`)
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);')
           // Which side of a lock one sees says nothing about where it lies: every strand is lit as the outside of her head.
           .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;')
           // Honey over darker roots: the pale thread it is woven from takes the colour of her own hair here.
           .replace('#include <color_fragment>', `#include <color_fragment>
             { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(1.22)) * mix(vec3(.7, .675, .63), vec3(.53, .545, .555), near_);
-              diffuseColor.rgb *= mix(vec3(.46, .42, .39), vec3(1.), smoothstep(-.35, .1, dot(normalize(vNormal), normalize(vViewPosition)))); }`) // the inside of it, behind her neck, lies in the dark
+              diffuseColor.rgb *= mix(vec3(.46, .42, .39), vec3(1.), smoothstep(-.35, .1, dot(normalize(vNormal), normalize(vViewPosition))));
+              if (uSoak > 0.) { float turn_ = atan(vLock.x, -vLock.z - .02), clump = vnoise(vec2(turn_ * 14., vLock.y * 5.)) * .6 + vnoise(vec2(turn_ * 41., vLock.y * 9.)) * .4; // rain draws it together into darker strands
+                diffuseColor.rgb *= mix(vec3(1.), vec3(.8, .77, .73) * (.72 + .56 * clump), uSoak * (1. - near_)); } }`) // in a portrait she has dried it // the inside of it, behind her neck, lies in the dark
           .replace('#include <aomap_fragment>', `#include <aomap_fragment>
             float pale_ = .15 + .85 * smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33)));
-            reflectedLight.directSpecular *= pale_ * (1.5 - uSheen); reflectedLight.indirectSpecular *= mix(1., pale_, .7);
+            reflectedLight.directSpecular *= pale_ * (1.5 - uSheen) * (1. + .5 * uSoak * clamp((1. - uSheen) * 2., 0., 1.)); reflectedLight.indirectSpecular *= mix(1., pale_, .7);
               reflectedLight.directDiffuse *= 1. - .45 * (uSheen - .5) * 2.; // dark roots do not glare`)
           .replace('#include <emissivemap_fragment>', `
             if (vLock.y > uVeil) discard;
@@ -80,9 +86,11 @@ function dressUp(root, sway, stride) {
       slack(m, 0.03);
       patch(m, m.name, shader => {
         shader.uniforms.uSheen = sheen;
+        shader.uniforms.uSoak = soak;
         trueColour(shader, 0.35, '1.05, 1., .97');
         // Outdoors her skin stays as fair as it is up close.
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSheen;')
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSheen, uSoak;')
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);')
           .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb * vec3(.94, 1., 1.08), pow(diffuseColor.rgb, vec3(.86, .78, .75)) * vec3(.99, 1., 1.), (1. - uSheen) * 2.);');
         // The inner edge of her lower lip lies in the shade of the upper one, however low the sun.
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
@@ -110,12 +118,13 @@ function dressUp(root, sway, stride) {
       patch(m, m.name, shader => {
         shader.uniforms.uRim = rim;
         shader.uniforms.uSheen = sheen;
+        shader.uniforms.uSoak = soak;
         drape(shader, { ...(tee ? TEE : TIGHTS), stride, sway, sleeves: true, swing: tee ? 0.08 : 0 });
         trueColour(shader, 0.3, '1., 1., .99');
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vEdge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = uv;');
         // Seams, trim and knit are drawn from how far each spot is from an edge, so they stay crisp at any size.
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-            varying vec2 vEdge; uniform vec3 uRim; uniform float uSheen;
+            varying vec2 vEdge; uniform vec3 uRim; uniform float uSheen, uSoak;
             float line(float at, float where, float half_){ float w = fwidth(at) + 1e-6; return clamp((half_ - abs(at - where)) / w + .5, 0., 1.) * min(1., half_ * 2. / w); }`)
           .replace('#include <color_fragment>', tee ? `#include <color_fragment>
             { float round_ = atan(vCut.x, vCut.z), collar = 1. - smoothstep(-fwidth(vEdge.y), fwidth(vEdge.y), vEdge.y - .017);
@@ -125,7 +134,9 @@ function dressUp(root, sway, stride) {
               diffuseColor.rgb *= 1. - .32 * min(stitch, 1.);
               float arm = smoothstep(.17, .19, abs(vCut.x)) * step(1., vCut.y); // a navy band round each sleeve
               diffuseColor.rgb = mix(diffuseColor.rgb, navy, arm * line(vEdge.x, .036, .0035));
-              float knit = sin(vCut.x * 2600.) * sin(vCut.y * 2600.); diffuseColor.rgb *= 1. + .07 * knit * smoothstep(1.6, .5, length(vViewPosition)); }` : `#include <color_fragment>
+              float knit = sin(vCut.x * 2600.) * sin(vCut.y * 2600.); diffuseColor.rgb *= 1. + .07 * knit * smoothstep(1.6, .5, length(vViewPosition));
+              float damp_ = uSoak * clamp((1. - uSheen) * 2., 0., 1.) * smoothstep(.35, .75, smoothstep(1.22, 1.44, vCut.y) * .85 + .18 * sin(vCut.x * 31. + sin(vCut.y * 27.) * 1.4) * sin(vCut.y * 38. + vCut.z * 21.) + .3 * (uSoak - .6)); // rain darkens the shoulders first
+              diffuseColor.rgb *= mix(vec3(1.), vec3(.74, .77, .81), damp_); }` : `#include <color_fragment>
             { float middle = .134 + (vCut.y < .472 ? (.472 - vCut.y) * .067 : (.472 - vCut.y) * .115), outer = step(middle, abs(vCut.x));
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .66, .7), outer * line(vEdge.y, 0., .0042));
               diffuseColor.rgb *= 1. - .4 * (line(vEdge.x, .016, .0007) + outer * line(abs(vEdge.y), .0085, .0006)); }`)

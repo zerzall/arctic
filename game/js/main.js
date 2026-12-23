@@ -36,7 +36,7 @@ import { createLift } from './lift.js';
 import { addBoats } from './boats.js';
 import { addAnimals, loadAnimals } from './animals.js';
 import { addNight } from './wake.js';
-import { createHeroine, paleHair } from './heroine.js';
+import { createHeroine, paleHair, soak } from './heroine.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
 import { createPost } from './post.js';
@@ -608,6 +608,7 @@ async function start() {
     eye.value.set(player.at.x, player.at.z);
     followSun();
     turnMirrors(dt, player.at);
+    soak.value = clamp(soak.value + (weather.value.x > 0.25 && !cover && player.at.y > -1 ? dt / 24 * weather.value.x : -dt / (cover ? 16 : 34)));
     { const m = PATIO, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); scarf.update(dt, player.at.y > m.y - 7 && d < (scarf.worn ? 46 : 42)); }
     boating.update(dt, player);
     animals?.update(dt, player, camera, playing && !closeUp ? { say, call: audio.call } : {});
