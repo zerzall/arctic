@@ -230,6 +230,7 @@ export function leafy(material, key, stiffness, more) {
           float size = length(instanceMatrix[0].xyz), lift = position.y * size;
           vec2 at = instanceMatrix[3].xz, away = at - uFeet.xz;
           vec2 push = sway(at + position.xz, .1 * lift * ${stiffness.toFixed(2)}) + normalize(away + 1e-4) * smoothstep(.9, .2, length(away)) * lift * .45;
+          ${key === 'reeds' ? 'float clear_ = smoothstep(.5, 2.3, distance(cameraPosition.xz, at)); transformed *= mix(.16, 1., clear_); push *= clear_; // tall stems by the lens stay low, never bars across the picture' : ''}
           transformed.xz += (transpose(mat2(instanceMatrix[0].xz, instanceMatrix[2].xz)) * push) / (size * size);
         #endif`);
     // What grows right before the eye would hide her: there it thins out.
