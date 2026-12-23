@@ -66,7 +66,22 @@ function ring(scene, fine) {
   // A gutter that leads a thread of the lake out over the stair.
   const g = FROM + 2.5, G = polar(g, 0.05, TOP + 0.86);
   kit.beam(polar(g, WALL + 0.5, TOP + 0.7), polar(g, 0.12, TOP + 0.6), 0.34, 0.2, SAND); for (const s of [-1, 1]) { const o = vec(-Math.sin(g), 0, Math.cos(g)).multiplyScalar(0.14 * s); kit.beam(polar(g, WALL + 0.5, TOP + 0.84).add(o), polar(g, 0.12, TOP + 0.74).add(o), 0.07, 0.12, SAND); }
-  const stone = moonstone('ruin', { ground: 0.5 }), mesh = new THREE.Mesh(kit.geometry(), stone);
+  // The columns are built of drums, one on another, and fluted; rain has streaked them, and all of it stands a hand deep in green water.
+  const carved = `float thinly = 1.;
+        /** Where a spot lies on the nearest column: the way round it, how high, which one; and whether it is on one at all. */
+        vec4 onColumn(vec3 p){ vec2 c = p.xz - vec2(${f(X)}, ${f(Z)}); float each = 6.283185 / 9., k = floor((atan(c.y, c.x) - ${f(spots[0] - TAU * Math.floor(spots[0] / TAU))}) / each + .5), a = ${f(spots[0] - TAU * Math.floor(spots[0] / TAU))} + k * each; vec2 q = c - ${f(ROW)} * vec2(cos(a), sin(a));
+          k = mod(k + 9., 9.); return vec4(atan(q.y, q.x), p.y - ${f(TOP)}, k, step(length(q), .6) * step(.03, p.y - ${f(TOP)})); }
+        float shaft(vec4 on){ return on.w * smoothstep(.36, .42, on.y) * smoothstep(4.44, 4.38, on.y); }
+        float drums(vec4 on){ float each = .82 + .17 * fract(on.z * .37); return abs(fract((on.y + on.z * .29) / each) - .5) * -each + .5 * each; } // how far to the next joint
+        float carved(vec3 p){ vec4 on = onColumn(p); if (on.w < .5) return 0.; float along = abs(fract(on.x / 6.283185 * 20.) - .5) * 2., worn = smoothstep(.72, .35, solid(p * 1.7 + 4.)), joint = drums(on) - .02 * solid(p * 14.) * solid(p * 3.);
+          return shaft(on) * (-.021 * (1. - along * along) * worn * thinly - .016 * smoothstep(.014, .002, joint)); }`;
+  const weather = `{ vec4 on = onColumn(vStone); float up = on.w * shaft(on), along = abs(fract(on.x / 6.283185 * 20.) - .5) * 2.; { vec3 w = fwidth(vStone); thinly = smoothstep(.075, .025, length(w)); }
+          float streak = solid(vec3(cos(on.x) * 5., vStone.y * .55 + on.z * 5., sin(on.x) * 5.)) * .6 + solid(vec3(cos(on.x) * 13., vStone.y * .9, sin(on.x) * 13. + on.z)) * .4;
+          diffuseColor.rgb *= mix(vec3(.62, .6, .54), vec3(.96, .94, .9), smoothstep(.3, .62, solid(vStone * .8 + 21.) * .5 + solid(vStone * 3.1) * .5)); // old stone, never quite clean
+          diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.42, .44, .36), vec3(1.06, 1.04, 1.), smoothstep(.34, .6, streak)), on.w * .85);
+          diffuseColor.rgb *= 1. - up * (.34 * (1. - along * along) * thinly + .42 * smoothstep(.016, .003, drums(on)) * smoothstep(.25, .6, solid(vStone * 2.3 + 31.)));
+          diffuseColor.rgb *= mix(vec3(.4, .46, .34), vec3(1.), smoothstep(.1, .3, vStone.y + .1 * solid(vStone * 5.))); }`; // the tide mark
+  const stone = moonstone('ruin', { ground: 0.5, carved, weather }), mesh = new THREE.Mesh(kit.geometry(), stone);
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
 

@@ -17,7 +17,7 @@ const put = (on, s, y) => vec(X + dx * on - dz * s, L + y, Z + dz * on + dx * s)
 const awake = { value: 0 }; // how strongly the signs shine
 
 /** The stone of it: dust-grey plains, small pits, moss below, and rows of signs that shine at night. */
-export function moonstone(key, { cut, signs = false, ground = L } = {}) {
+export function moonstone(key, { cut, signs = false, ground = L, carved = '', weather = '' } = {}) {
   return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }), `moon-${key}`, shader => {
     shader.uniforms.uAwake = awake;
     if (cut) Object.assign(shader.uniforms, cut.uniforms);
@@ -32,7 +32,8 @@ export function moonstone(key, { cut, signs = false, ground = L } = {}) {
           for (int k = 0; k < 8; k++) { vec3 c = i + vec3(float(k & 1), float((k >> 1) & 1), float(k >> 2)), h = hash33(c + 3.7); if (h.y < keep) continue; float wide = .07 + .42 * h.x * h.x * h.x, l = length(p - c - .3 - .4 * hash33(c + 19.)) / (wide * (.92 + .16 * solid(p * 4.3)));
             if (l < 1.7) { float worn = .35 + .65 * h.z; got.x += wide * worn * ((l < 1. ? (l * l - 1.) * .62 : 0.) + .13 * exp(-(l - 1.) * (l - 1.) * 14.)); got.y = max(got.y, smoothstep(1., .5, l) * worn); } }
           return got; }
-        float skinOf(vec3 p, float close_){ vec2 a = struck(p * .8, .3), b = struck(p * 2.9 + 7., .52); float h = a.x * 1.25 + b.x * .345 + (solid(p * 2.1) * .5 + solid(p * 5.) * .3 + solid(p * 11.) * .2) * .07;
+        ${carved}
+        float skinOf(vec3 p, float close_){ vec2 a = struck(p * .8, .3), b = struck(p * 2.9 + 7., .52); float h = a.x * 1.25 + b.x * .345 + (solid(p * 2.1) * .5 + solid(p * 5.) * .3 + solid(p * 11.) * .2) * .07${carved ? ' + carved(p)' : ''};
           return close_ > 0. ? h + (solid(p * 31.) * .6 + solid(p * 67.) * .4) * .006 * close_ : h; }
         float stroke(float d){ return smoothstep(.075 + fwidth(d), .045, abs(d)); }
         /** One sign in a cell: rings, a crescent, dots about a middle, or a stem with arms. */
@@ -47,6 +48,7 @@ export function moonstone(key, { cut, signs = false, ground = L } = {}) {
         float low = vStone.y - ${ground.toFixed(2)}, crumbs = (solid(vStone * 7.) * .5 + solid(vStone * 17.) * .33 + solid(vStone * 43.) * .17 - .5) * (.5 + .5 * nearness(40.));
         green = smoothstep(.6, .73, solid(vStone * vec3(.9, .55, .9) + 9.) * .62 + solid(vStone * vec3(2.6, 1.5, 2.6)) * .38 + smoothstep(${key === 'door' ? '-9., -10.' : key === 'ruin' ? '1.2, -.4' : '2.6, -.2'}, low) * ${key === 'ruin' ? '.17' : '.34'} + crumbs * .34 + big.y * .07);
         { float tuft = solid(vStone * 13.) * .6 + solid(vStone * 41.) * .4; vec3 moss = mix(vec3(.045, .075, .02), vec3(.24, .3, .09), smoothstep(.25, .75, tuft)) * mix(.55, 1.1, green) * mix(vec3(1.), vec3(1.25, 1., .75), smoothstep(.5, .7, broad));
+          ${weather}
           diffuseColor.rgb = mix(diffuseColor.rgb, moss, green); }
         ${signs ? `{ vec3 d = vStone - vec3(${X.toFixed(1)}, ${(L + C).toFixed(2)}, ${Z.toFixed(1)}); float round = atan(d.z, d.x), up = atan(d.y, length(d.xz));
           for (int k = 0; k < 2; k++) { // two rows of signs, each between two lines

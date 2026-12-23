@@ -253,7 +253,7 @@ export function addPatio(scene, yard, court, pool, quality) {
 
   // Behind: shelves with jars of spice, pans and strings of garlic and peppers.
   for (const x of [-W, -0.5, 1.02, W]) cedar.beam(vec(x, 0, back + 0.06), vec(x, 2.5, back + 0.06), 0.3, 0.08, WALNUT);
-  for (let k = 0; k < 9; k++) cedar.beam(vec(-W, 0.14 + k * 0.275, back - 0.08), vec(W, 0.14 + k * 0.275, back - 0.08), 0.03, 0.265, shade(REDWOOD, 0.62 + rnd() * 0.2));
+  for (let k = 0; k < 9; k++) cedar.beam(vec(-W, 0.14 + k * 0.275, back - 0.08 - (k % 2) * 0.012), vec(W, 0.14 + k * 0.275, back - 0.08 - (k % 2) * 0.012), 0.03, 0.29, shade(REDWOOD, 0.62 + rnd() * 0.2));
   for (const h of [0.5, 1.02, 1.5, 1.96]) cedar.plank(vec(-W, h, back + 0.22), vec(W, h, back + 0.22), vec(W, h, back - 0.08), vec(-W, h, back - 0.08), 0.035, shade(HONEY, 0.9));
   const spices = [[0.62, 0.24, 0.03], [0.46, 0.06, 0.02], [0.2, 0.09, 0.03], [0.5, 0.42, 0.12], [0.24, 0.26, 0.07], [0.74, 0.46, 0.04]];
   for (const [h, kind] of [[0.5, 'pot'], [1.02, 'jar'], [1.5, 'jar'], [1.96, 'pan']]) for (let x = -W + 0.16; x < W - 0.1; x += kind === 'jar' ? 0.165 : 0.27) {
