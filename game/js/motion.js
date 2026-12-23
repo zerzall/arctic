@@ -89,13 +89,14 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
       thighRest: along(t, Z, new THREE.Quaternion()).invert(), shinRest: along(n, Z, new THREE.Quaternion()).invert(),
       at: new THREE.Vector3(), yaw: 0, slip: new THREE.Vector3(), turn: 0, heel: new THREE.Vector3(), ball: new THREE.Vector3(), wasDown: false,
       spot: new THREE.Vector3(), spotYaw: 0, stepping: -1, from: new THREE.Vector3(), fromYaw: 0,
+      open: s === 'L' ? 0.13 : 0.27, // how far each foot turns out as she stands
       ground: 0, tilt: 0, part: 0, roll: new THREE.Vector3(), y: SOLE, sole: new THREE.Quaternion(), load: 1, forward: 0,
     };
   }
   const state = { phase: 0, pace: 0, going: false, grounded: true, moving: 0, quick: 0, spin: 0, drop: 0, sink: 0, last: new THREE.Vector3(1e6, 0, 0), centre: new Float32Array(NAMES.length) };
   const hips = new THREE.Vector3();
 
-  const ideal = (f, at, yaw, out) => out.set(f.s * stance, 0, f.s * -0.035).applyAxisAngle(Y, yaw).add(at).setY(0);
+  const ideal = (f, at, yaw, out) => out.set(f.s * (f.s > 0 ? stance - 0.008 : stance + 0.006), 0, f.s > 0 ? -0.03 : 0.052).applyAxisAngle(Y, yaw).add(at).setY(0);
   const settle = (f, at, yaw) => { ideal(f, at, yaw, f.spot); f.spotYaw = yaw; f.stepping = -1; f.at.copy(f.spot); f.yaw = yaw; f.slip.set(0, 0, 0); f.turn = 0; f.wasDown = false; };
   const near = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -214,7 +215,7 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
 
       // Height: the lowest part of the sole touches while the foot carries weight, and never sinks in.
       const lift = f.stepping >= 0 ? Math.sin(Math.PI * clamp(f.stepping)) : 0;
-      q2.setFromAxisAngle(Y, f.s * 0.16).multiply(turnBy(lift * 16, 0, 0, q));
+      q2.setFromAxisAngle(Y, f.s * f.open).multiply(turnBy(lift * 16, 0, 0, q));
       f.sole.slerp(q2, 1 - m);
       q.setFromAxisAngle(v.set(1, 0, 0), f.tilt).multiply(f.sole);
       f.sole.setFromAxisAngle(Y, near(f.yaw - yaw)).multiply(q);
@@ -266,7 +267,7 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
       }
       const firm = smooth(0.1, 0.8, mix(f.stepping < 0 ? 1 : 0, f.load, st.moving));
       w.copy(f.thigh.position).applyQuaternion(turn).add(hips);
-      const to = local(f), flat = Math.hypot(to.x - w.x, to.z - w.z), full = size * 0.994;
+      const to = local(f), flat = Math.hypot(to.x - w.x, to.z - w.z), full = size * mix(0.9978, 0.994, st.moving);
       need = Math.max(need, firm * (w.y - to.y - Math.sqrt(Math.max(0.01, full * full - flat * flat))));
     }
     st.drop += (Math.min(need, 0.3) - st.drop) * (1 - Math.exp(-(need > st.drop ? 40 : 9) * dt));
@@ -280,7 +281,7 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
       const far = d.length(), reach = clamp(far, Math.abs(thigh - shin) + 0.05, size * 0.9995);
       d.divideScalar(far);
       const a = (thigh * thigh - shin * shin + reach * reach) / (2 * reach), out = Math.sqrt(Math.max(0, thigh * thigh - a * a));
-      const open = mix(f.s * 0.12, p[IS.knee] * RAD, m) + near(f.yaw - yaw) * 0.5;
+      const open = mix(f.s * f.open * 0.8, p[IS.knee] * RAD, m) + near(f.yaw - yaw) * 0.5;
       front.set(Math.sin(open), 0, Math.cos(open));
       front.addScaledVector(d, -front.dot(d)).normalize();
       knee.copy(d).multiplyScalar(a).addScaledVector(front, out);

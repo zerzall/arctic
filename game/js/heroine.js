@@ -27,7 +27,7 @@ export function paleHair(k) {
 }
 
 // Her running shirt, and how her tights crease at the knee and ankle.
-const TEE = { hip: 0.95, hem: 0.79, waist: 1.0, chest: 1.17, deep: 0.007, calm: 0.7 }, TIGHTS = { hip: 0.92, hem: 0.7, waist: 1.0, chest: 1.1, deep: 0.001, crumple: 0.3 };
+const TEE = { hip: 0.95, hem: 0.79, waist: 1.0, chest: 1.17, deep: 0.007, calm: 0.55, pulled: true }, TIGHTS = { hip: 0.92, hem: 0.7, waist: 1.0, chest: 1.1, deep: 0.001, crumple: 0.3 };
 const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
 
 function dressUp(root, sway, stride) {
@@ -337,12 +337,14 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
 
     const free = (1 - st.air) * (1 - sit), m = legs.state.moving * free, idle = 1 - m - st.air * (1 - m), air = st.air;
     const run = smooth(1.75, 2.6, legs.state.pace) * legs.state.moving, breath = Math.sin(t * 1.55), shift = Math.sin(t * 0.33);
+    // Standing, she rests on one leg, that hip high and the shoulder above it low, and changes over now and then: 1 on the left, -1 on the right.
+    const over = clamp((Math.sin(t * 0.19 + 0.5) + 0.3) * 6, -1, 1), on = over * (1.5 - 0.5 * over * over) * (over < 0 ? 0.72 : 1), poise = hips * free * (1 - 0.55 * portrait) * (act ? 0.5 : 1), lie = on * poise;
 
     // Standing, sitting and jumping: the trunk.
-    spin('hips', -5 * sit + bow * 0.4, 0, shift * 2.2 + 1.4 * free);
-    spin('spine', -6 * air + 7 * sit + bow * 0.3, 0, -shift * 1.6 - 1.2 * free);
-    spin('chest', breath * 0.5 + bow * 0.3, 0, -shift * 0.9);
-    spin('upperChest', -breath * 0.7, 0, 0);
+    spin('hips', -5 * sit + bow * 0.4, 4 * lie, 4 * lie + shift * 0.5);
+    spin('spine', -6 * air + 7 * sit + bow * 0.3, 0, -3.1 * lie - shift * 0.4);
+    spin('chest', breath * 0.5 + bow * 0.3, -2.4 * lie, -2.2 * lie - shift * 0.4);
+    spin('upperChest', -breath * 0.7 - 1.6 * poise, -2.4 * lie, -1.1 * lie);
 
     // Her head stays level and drifts towards whatever has her attention.
     let lookY = Math.sin(t * 0.21) * mix(16, 7, m) * smooth(-0.2, 0.7, Math.sin(t * 0.13 + 1)), lookX = Math.sin(t * 0.17 + 2) * mix(4, 2, m);
@@ -353,16 +355,17 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     } else lookY += clamp(turn * 9, -22, 22) * m; // looks into a turn
     st.look.x += (lookY - st.look.x) * ease(4);
     st.look.y += (lookX - st.look.y) * ease(4);
-    spin('neck', st.look.y * 0.4 - bow * 0.3, st.look.x * 0.4, -2.5 * portrait);
-    spin('head', st.look.y * 0.6 + 1.5 * idle + 3.5 * portrait, st.look.x * 0.6, shift * 1.5 - 6 * portrait);
+    spin('neck', st.look.y * 0.4 - bow * 0.3 + 0.8 * poise, st.look.x * 0.4, 1.1 * lie - 2.5 * portrait);
+    spin('head', st.look.y * 0.6 + 1.5 * idle + 3.5 * portrait, st.look.x * 0.6, 0.7 * lie + shift * 0.7 - 6 * portrait);
     walkingTrunk(m, st.lean, run);
 
     for (const side of 'LR') {
       const s = side === 'L' ? 1 : -1, p = legs.sides[side].pose;
-      const swing = 2 * idle + (side === 'L' ? -18 : 26) * air;
+      const loose = (0.5 - 0.5 * s * on) * poise; // the arm over her resting leg hangs a little forward and bent
+      const swing = (0.5 + 4.5 * loose) * idle + (side === 'L' ? -18 : 26) * air;
       const [forward, out, elbow, held] = act?.[side] || [0, 0, 0, 0];
       spin(`clavicle${side}`, 0, p[IS.shouldery] * 0.6 * m, s * (-7 + breath * 0.5 * idle) + p[IS.shoulderz] * 0.6 * m);
-      arm(side, mix(swing, forward, held), mix(10.5 + 26 * air + breath * 0.4, out, held), mix(14 * idle + 46 * air, elbow, held));
+      arm(side, mix(swing, forward, held), mix(10.5 + 3.2 * s * lie * idle + 26 * air + breath * 0.4, out, held), mix((12 + 11 * loose) * idle + 46 * air, elbow, held));
       if (m > 0) walkingArm(side, m * (1 - held), run, dt);
       const curl = mix(20, 46, run * m) + breath * 1.2;
       for (const { b, f, k, axis, gather } of rest[side].fingers) {
@@ -370,12 +373,12 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
       }
     }
 
-    // Hips and legs. Standing, her weight rests over her right leg and drifts a little.
+    // Hips and legs. Standing, her hips are over the leg that carries her.
     group.rotation.set(0, yaw, 0);
     model.position.set(0, 0, 0);
     legs.sway(place);
     place.x -= Math.sin(st.lean) * place.y * 0.35;
-    v.set(-0.022 + shift * 0.014, legs.stand - 0.003 - Math.abs(shift) * 0.002, 0.004);
+    v.set(0.03 * lie + shift * 0.003, legs.stand + 0.01 * poise - 0.003, 0.012 - 0.018 * lie);
     place.lerpVectors(v, place, legs.state.moving);
     legs.bend(dt, group.position, yaw, place);
     const ride = act?.astride || 0, loose = Math.max(air, sit, ride);
