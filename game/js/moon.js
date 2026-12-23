@@ -28,7 +28,7 @@ export function moonstone(key, { cut, signs = false, ground = L } = {}) {
         float solid(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 o = vec2(0., 1.); // noise all through the stone, so that nothing shows from which side it was painted
           return mix(mix(mix(hash33(i).x, hash33(i + o.yxx).x, f.x), mix(hash33(i + o.xyx).x, hash33(i + o.yyx).x, f.x), f.y), mix(mix(hash33(i + o.xxy).x, hash33(i + o.yxy).x, f.x), mix(hash33(i + o.xyy).x, hash33(i + o.yyy).x, f.x), f.y), f.z); }
         /** Round pits with raised rims: height, and how far inside one lies. */
-        vec2 struck(vec3 p, float keep){ vec3 i = floor(p - .5); vec2 got = vec2(0.);
+        vec2 struck(vec3 p, float keep){ ${key === 'ruin' ? 'return vec2(0.);' : ''} vec3 i = floor(p - .5); vec2 got = vec2(0.);
           for (int k = 0; k < 8; k++) { vec3 c = i + vec3(float(k & 1), float((k >> 1) & 1), float(k >> 2)), h = hash33(c + 3.7); if (h.y < keep) continue; float wide = .07 + .42 * h.x * h.x * h.x, l = length(p - c - .3 - .4 * hash33(c + 19.)) / (wide * (.92 + .16 * solid(p * 4.3)));
             if (l < 1.7) { float worn = .35 + .65 * h.z; got.x += wide * worn * ((l < 1. ? (l * l - 1.) * .62 : 0.) + .13 * exp(-(l - 1.) * (l - 1.) * 14.)); got.y = max(got.y, smoothstep(1., .5, l) * worn); } }
           return got; }
@@ -44,8 +44,8 @@ export function moonstone(key, { cut, signs = false, ground = L } = {}) {
       .replace('#include <map_fragment>', `${cut ? 'if (cutAway(vStone)) discard;' : ''}
         float close_ = nearness(15.), broad = solid(vStone * .42 + 3.) * .6 + solid(vStone * 1.1 + 9.) * .4, grain = solid(vStone * 9.) * .5 + solid(vStone * 27.) * .5; vec2 big = struck(vStone * .8, .3), few = struck(vStone * 2.9 + 7., .52);
         diffuseColor.rgb *= mix(vec3(.66, .7, .77), vec3(1.16, 1.12, 1.04), smoothstep(.32, .62, broad)) * (.78 + .44 * grain) * (1. - .4 * big.y) * (1. - .3 * few.y) * (1. + 1.5 * max(big.x, 0.));
-        float low = vStone.y - ${ground.toFixed(2)}, crumbs = (solid(vStone * 7.) * .45 + solid(vStone * 17.) * .3 + solid(vStone * 43.) * .25 - .5) * (.5 + .5 * nearness(40.));
-        green = smoothstep(.6, .73, solid(vStone * vec3(.9, .55, .9) + 9.) * .62 + solid(vStone * vec3(2.6, 1.5, 2.6)) * .38 + smoothstep(${key === 'door' ? '-9., -10.' : '2.6, -.2'}, low) * .34 + crumbs * .34 + big.y * .07);
+        float low = vStone.y - ${ground.toFixed(2)}, crumbs = (solid(vStone * 7.) * .5 + solid(vStone * 17.) * .33 + solid(vStone * 43.) * .17 - .5) * (.5 + .5 * nearness(40.));
+        green = smoothstep(.6, .73, solid(vStone * vec3(.9, .55, .9) + 9.) * .62 + solid(vStone * vec3(2.6, 1.5, 2.6)) * .38 + smoothstep(${key === 'door' ? '-9., -10.' : key === 'ruin' ? '1.2, -.4' : '2.6, -.2'}, low) * ${key === 'ruin' ? '.17' : '.34'} + crumbs * .34 + big.y * .07);
         { float tuft = solid(vStone * 13.) * .6 + solid(vStone * 41.) * .4; vec3 moss = mix(vec3(.045, .075, .02), vec3(.24, .3, .09), smoothstep(.25, .75, tuft)) * mix(.55, 1.1, green) * mix(vec3(1.), vec3(1.25, 1., .75), smoothstep(.5, .7, broad));
           diffuseColor.rgb = mix(diffuseColor.rgb, moss, green); }
         ${signs ? `{ vec3 d = vStone - vec3(${X.toFixed(1)}, ${(L + C).toFixed(2)}, ${Z.toFixed(1)}); float round = atan(d.z, d.x), up = atan(d.y, length(d.xz));

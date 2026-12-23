@@ -2,7 +2,7 @@
 // ring a stair winds down, below the water, to a round hall whose windows look out into the lake.
 import * as THREE from 'three';
 import { addSolid, clamp, mix, noise, random, smooth } from './world.js';
-import { NOISE_GLSL, byHour, patch, time } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, byHour, patch, time } from './shading.js';
 import { Kit, vec } from './kit.js';
 import { CYAN, GOLD, Nook, nookMaterials, ownMaterial, dreamWater, springWater } from './nook.js';
 import { fishShape } from './lift.js';
@@ -33,20 +33,22 @@ function drownedStone(cut) {
   m.onBeforeCompile = shader => {
     before(shader);
     shader.uniforms.uWakeful = wakeful;
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float uWakeful; float ridge = 0., net_ = 0.; ${NOISE_GLSL} ${PLACE} ${NET}\nvoid main() {`)
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float uWakeful; float ridge = 0., net_ = 0.; ${NOISE_GLSL} ${CLOSE_GLSL} ${PLACE} ${NET}\nvoid main() {`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${cut ? 'if (opened(vSpot)) discard;' : ''}
         { vec3 face = normalize(cross(dFdx(vSpot), dFdy(vSpot))); vec2 s = vSpot.xz - ${at2(RUIN)}, h = vSpot.xz - ${at2(H)}; float up = vSpot.y - ${f(LOW)}, flat_ = abs(face.y), dh = length(h);
           bool hall = dh < ${f(H.r + 0.5)} && up < 8.; vec2 q = flat_ > .75 && (up < 1. || !hall) ? vSpot.xz * 1.1 : abs(dot(face.xz, vec2(${f(Math.sin(WAY))}, ${f(-Math.cos(WAY))}))) > .97 && !hall && length(s) > ${f(WALL + 0.05)} ? vec2(dot(s, vec2(${f(Math.cos(WAY))}, ${f(Math.sin(WAY))})), vSpot.y) : hall ? vec2(atan(h.y, h.x) * 8.4, vSpot.y) : vec2(atan(s.y, s.x) * 3.15, vSpot.y);
-          vec2 fine_ = flat_ > .6 ? vSpot.xz : abs(face.x) > abs(face.z) ? vSpot.zy : vSpot.xy; float grain = vnoise(mat2(.8, .6, -.6, .8) * fine_ * 9.) * .6 + vnoise(mat2(.5, .87, -.87, .5) * fine_ * 21.) * .4, broad = fbm2(q * .7 + 5.);
+          vec2 fine_ = flat_ > .6 ? vSpot.xz : abs(face.x) > abs(face.z) ? vSpot.zy : vSpot.xy; float close_ = nearness(12.), grain = vnoise(mat2(.8, .6, -.6, .8) * fine_ * 9.) * .3 + vnoise(mat2(.5, .87, -.87, .5) * fine_ * 23.) * .3 + mix(.5, vnoise(mat2(.94, .34, -.34, .94) * fine_ * 61.) * .6 + vnoise(fine_ * 140.) * .4, close_) * .4, broad = fbm2(q * .7 + 5.);
+          bool tiled = flat_ > .8 && hall && up < .06; float hole = tiled ? 0. : smoothstep(.72, .92, vnoise(fine_ * vec2(24., 34.) + 5.)) * smoothstep(.46, .66, vnoise(fine_ * 2.3 + 60.)) * .75, strike = vnoise(vec2(dot(fine_, vec2(.7, .7)) * 46., dot(fine_, vec2(-.7, .7)) * 5.)); // worn holes, and the slanting marks of a chisel
           ${cut ? `if (flat_ < .8 || up > 1.) { float row = floor(q.y / .46), lie = q.x / .98 + .5 * mod(row, 2.) + .2 * hash21(vec2(row, 4.)); vec2 c = vec2(fract(lie), fract(q.y / .46)), id = vec2(floor(lie), row); // blocks
-            float edge = min(min(c.x, 1. - c.x) * .98, min(c.y, 1. - c.y) * .46), seam = smoothstep(.022, .006 , edge) * (1. - smoothstep(.02, .06, fwidth(edge))); diffuseColor.rgb *= (.78 + .44 * hash21(id)) * (1. - .7 * seam); ridge = -seam * .8; }` : ''}
+            float edge = min(min(c.x, 1. - c.x) * .98, min(c.y, 1. - c.y) * .46), seam = smoothstep(.022, .006 , edge) * (1. - smoothstep(.02, .06, fwidth(edge))); float worn = smoothstep(.09, .02, edge + (grain - .5) * .05); diffuseColor.rgb *= (.74 + .5 * hash21(id)) * mix(vec3(1.), vec3(1.12, .98, .84), hash21(id + 9.)) * (1. - .75 * seam) * (1. - .22 * worn); ridge = -seam * .8 - worn * .55; }` : ''}
           if (flat_ > .8 && hall && up < .06) { // small tiles in rows of scales, that grow wider from the middle to the wall
             float a = atan(h.y, h.x) / 6.28318 * 36., v = dh / .56, tone = 0., rim = 0.; for (int k = 1; k >= 0; k--) { float row = floor(v) + float(k) - 0., x = fract(a + .5 * mod(row, 2.)) - .5, w = dh * .1745; float d = length(vec2(x * w / max(w * .5, .01), (row - v + 0.) * 1.)); if (d < 1.) { tone = hash21(vec2(floor(a + .5 * mod(row, 2.)), row)) + mod(row, 3.) * 2.; rim = d; } }
             float kind = floor(tone / 2.), shade = .75 + .5 * fract(tone); vec3 tile = kind < .5 ? vec3(.045, .24, .27) : kind < 1.5 ? vec3(.5, .47, .38) : vec3(.05, .13, .29);
             float band = abs(fract(rim * 2.6) - .5); tile = mix(tile, vec3(.62, .4, .13), smoothstep(.93, .97, rim)); diffuseColor.rgb = tile * shade * (.75 + .5 * smoothstep(.05, .2, band)) * 1.35; }
           float weed = smoothstep(.55, .8, broad + smoothstep(1.4, 0., up) * .12 + (flat_ > .8 ? -.12 : 0.) + .1 * vnoise(fine_ * vec2(5., .6)));
-          diffuseColor.rgb = mix(diffuseColor.rgb * (.78 + .4 * grain), vec3(.05, .15, .08) * (.7 + .6 * grain), weed * .75); ridge += grain * .2;
+          weed *= smoothstep(.3, .62, grain + weed * .3);
+          diffuseColor.rgb = mix(diffuseColor.rgb * (tiled ? .74 + .5 * grain : .5 + grain) * (1. - .5 * hole) * (.92 + .16 * strike), vec3(.05, .15, .08) * (.35 + 1.3 * grain), weed * .85); ridge += (grain - .5) * .55 * (.4 + .6 * close_) - hole * .5 + strike * .09 * close_;
           net_ = net(flat_ > .5 ? vSpot.xz : vec2(q.x, q.y * .8 + 3.)) * (hall ? .55 : .3) * (.35 + .65 * smoothstep(9., 0., up)); }`)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse += vec3(.2, .8, .85) * net_ * diffuseColor.rgb * (1.5 + 1.2 * uWakeful);')
       .replace('#include <normal_fragment_maps>', `{ vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1), close_ = 1. - smoothstep(5., 22., length(vViewPosition));
