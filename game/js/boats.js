@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Kit, vec } from './kit.js';
 import { RIVER_LINE, addSolid, clamp, heightAt, mix, random, smooth, solidsNear } from './world.js';
-import { HULL, PIERS, beamAt, boats, fromBoat, inBoat, pierAt } from './moor.js';
+import { HULL, PIERS, stepAt, beamAt, boats, fromBoat, inBoat, pierAt } from './moor.js';
 import { byHour, patch, time } from './shading.js';
 import { barkNear, glowTexture, inBark, lamps } from './forest.js';
 import { addPool } from './light.js';
@@ -87,8 +87,8 @@ function pod(fine) {
     }
   }
   // Over the bow bench a great leaf is stretched on two hoops.
-  for (const z of [0.72, 1.92]) { const b = beamAt(z) + 0.01, y = sheer(z / H); wood.pole(Array.from({ length: 13 }, (_, i) => { const a = Math.PI * i / 12; return vec(Math.cos(a) * b, y + Math.sin(a) ** 0.8 * (z < 1 ? 1.12 : 0.98), z); }), 0.022, 5, PALE); }
-  leaf.sheet((u, v) => { const s = u * 2 - 1, z = mix(0.2, 2.75, v), w = 1.02 * Math.pow(Math.sin(Math.PI * Math.pow(mix(0.1, 0.995, v), 0.8)), 0.6), a = s * 1.32; return vec(Math.sin(a) * w, 0.76 + (0.92 - 0.12 * v) * Math.pow(Math.cos(a * 0.93), 0.7) + 0.05 * Math.sin(v * 12) * s * s - 0.2 * smooth(0.8, 1, v) + 0.06 * smooth(0.15, 0, v), z); }, fine ? 18 : 10, fine ? 22 : 12, LEAF,
+  for (const z of [0.72, 1.92]) { const b = beamAt(z) + 0.01, y = sheer(z / H); wood.pole(Array.from({ length: 13 }, (_, i) => { const a = Math.PI * i / 12; return vec(Math.cos(a) * b, y + Math.sin(a) ** 0.8 * (z < 1 ? 1.36 : 1.2), z); }), 0.022, 5, PALE); }
+  leaf.sheet((u, v) => { const s = u * 2 - 1, z = mix(0.2, 2.75, v), w = 1.02 * Math.pow(Math.sin(Math.PI * Math.pow(mix(0.1, 0.995, v), 0.8)), 0.6), a = s * 1.32; return vec(Math.sin(a) * w, 0.82 + (1.08 - 0.12 * v) * Math.pow(Math.cos(a * 0.93), 0.7) + 0.05 * Math.sin(v * 12) * s * s - 0.2 * smooth(0.8, 1, v) + 0.06 * smooth(0.15, 0, v), z); }, fine ? 18 : 10, fine ? 22 : 12, LEAF,
     { tile: 1, uv: [1, 1] });
   for (const s of [-1, 1]) for (const z of [0.72, 1.92]) glow.add(new THREE.SphereGeometry(0.035, 8, 6), new THREE.Matrix4().makeTranslation(s * (beamAt(z) + 0.02), sheer(z / H) + 0.03, z), WARM);
   return { wood: wood.geometry(), leaf: leaf.geometry(), glow: glow.geometry(), lamp };
@@ -246,7 +246,7 @@ export function addBoats(scene, tex, quality) {
   const near = a => Math.atan2(Math.sin(a), Math.cos(a));
   let mine = null, wait = 0, spent = false, seat = null, land = null, hush = 0, clock = 0;
   const ride = {
-    get on() { return !!mine; }, get boat() { return mine; },
+    get on() { return !!mine; }, get boat() { return mine; }, stride: 0,
     /** True while the boat carries her; walking is left alone then. */
     step(dt, input, player, look, legs, { say, chime, posing }) {
       const P = player.at;
@@ -260,6 +260,7 @@ export function addBoats(scene, tex, quality) {
         say?.(input.touch || matchMedia('(pointer: coarse)').matches ? 'Steer with the stick. Jump near a bank to step ashore.' : 'Steer as you walk. Space near a bank to step ashore.');
       }
       const b = mine;
+      ride.stride = 0;
       player.v.set(0, 0, 0); player.rise = 0;
       if (land) { // a small leap to the bank
         land.k = Math.min(1, land.k + dt / 0.62);
@@ -277,8 +278,18 @@ export function addBoats(scene, tex, quality) {
       hush -= dt;
       if (input.jump) {
         const best = ashore(b, push > 0.05 ? Math.atan2(wx, wz) : null);
+        const fore = best ? null : ashore(b, null, 2.35);
+        if (fore) { b.aisle = fore; player.yaw = b.yaw; return true; }
         if (best) { land = { from: P.clone(), to: best, k: 0, yaw: Math.atan2(best.x - P.x, best.z - P.z) }; player.grounded = false; chime?.(0, -1); return true; }
         if (hush < 0) { hush = 2.5; say?.('Too far from the bank to step off.'); }
+      }
+      if (b.aisle) { // the bank is ahead: up the boat, over the benches, and off at the bow
+        b.want = b.turn = 0; move(b, dt);
+        seat[0] *= Math.exp(-4 * dt); seat[1] = Math.min(2.35, seat[1] + 1.9 * dt); ride.stride = 1.9;
+        const [x, z] = fromBoat(b, seat[0], seat[1]);
+        P.set(x, b.y + stepAt(seat[1]), z); player.grounded = true; player.yaw += near(b.yaw - player.yaw) * (1 - Math.exp(-8 * dt)); player.v.set(Math.sin(b.yaw) * 1.9, 0, Math.cos(b.yaw) * 1.9);
+        if (seat[1] >= 2.35) { const to = ashore(b, null, 2.35) || b.aisle; b.aisle = null; land = { from: P.clone(), to, k: 0, yaw: Math.atan2(to.x - P.x, to.z - P.z) }; player.grounded = false; chime?.(0, -1); }
+        return true;
       }
       // She finds her footing at the stern, and is carried along.
       const k = 1 - Math.exp(-2.2 * dt);
@@ -345,11 +356,11 @@ export function addBoats(scene, tex, quality) {
     if (hit) b.v *= Math.exp(-Math.min(6, hit * 30) * dt);
   }
   /** The nearest spot to step out onto, rather the way she is heading. */
-  function ashore(b, way) {
+  function ashore(b, way, stand = STAND) {
     const barks = barkNear(b.x, b.z, 6);
     let best = null, least = 1e9;
     for (let k = 0; k < 36; k++) for (let r = 1.2; r < 4.6; r += 0.3) {
-      const a = k / 36 * TAU, [cx, cz] = fromBoat(b, 0, STAND), x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r, [o, l] = inBoat(b, x, z);
+      const a = k / 36 * TAU, [cx, cz] = fromBoat(b, 0, stand), x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r, [o, l] = inBoat(b, x, z);
       if (Math.abs(l) < H + 0.3 && Math.abs(o) < beamAt(l) + 0.35) continue;
       const pier = pierAt(x, z, -0.25), land = heightAt(x, z), y = pier ?? land;
       if (pier === null && (land < -0.12 || land > 2 || pierAt(x, z, 0.3) !== null)) continue;

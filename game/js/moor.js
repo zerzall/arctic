@@ -47,6 +47,8 @@ export function pierAt(x, z, wider = 0) {
 export const boats = []; // { x, z, yaw, y, … }: filled by boats.js
 export const inBoat = (b, x, z) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = x - b.x, dz = z - b.z; return [dx * c - dz * s, dx * s + dz * c]; }; // to its left, and ahead
 export const fromBoat = (b, o, l) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw); return [b.x + o * c + l * s, b.z - o * s + l * c]; };
+/** How high she stands at a spot along the boat: on the floor, or stepping over a bench. */
+export const stepAt = l => HULL.floor + 0.28 * Math.max(smooth(0.42, 0.2, Math.abs(l - 0.05)), smooth(0.4, 0.18, Math.abs(l - 1.42)));
 export const beamAt = l => HULL.beam * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(l) / HULL.half), 2.6)), 0.72);
 
 /** The boards or boat's floor here, if they are near this height; else null. */
@@ -57,7 +59,7 @@ export function mooredFooting(x, z, y = 0.5) {
   for (const b of boats) {
     if (Math.abs(b.x - x) > 3.2 || Math.abs(b.z - z) > 3.2) continue;
     const [o, l] = inBoat(b, x, z);
-    if (Math.abs(l) < 2.4 && Math.abs(o) < beamAt(l) - 0.06) return b.y + HULL.floor;
+    if (Math.abs(l) < 2.4 && Math.abs(o) < beamAt(l) - 0.06) return b.y + (b.aisle ? stepAt(l) : HULL.floor);
   }
   return null;
 }

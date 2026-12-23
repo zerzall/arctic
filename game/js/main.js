@@ -288,7 +288,7 @@ async function start() {
   }
   function walk(dt, input) {
     const p = player, forward = look.yaw;
-    if (ride.step(dt, input, audio.lift) || lift.step(dt, input, audio.lift, mood.amount > 0) || boating.step(dt, input, player, look, her.legs, { say: playing ? say : null, chime: audio.lift, posing: mood.amount > 0 })) return 0;
+    if (ride.step(dt, input, audio.lift) || lift.step(dt, input, audio.lift, mood.amount > 0) || boating.step(dt, input, player, look, her.legs, { say: playing ? say : null, chime: audio.lift, posing: mood.amount > 0 })) return boating.stride;
     wish.set(Math.sin(forward) * input.y - Math.cos(forward) * input.x, 0, Math.cos(forward) * input.y + Math.sin(forward) * input.x);
     const push = Math.min(1, wish.length()), depth = Math.max(0, -heightAt(p.at.x, p.at.z)), wade = footing(p.at.x, p.at.z, p.at.y).wood ? 1 : 1 - clamp(depth / 0.9) * 0.6;
     // On a phone the stick goes from a stroll through a jog to a run; keys walk, or run with Shift.
