@@ -382,6 +382,54 @@ export function addPlants(scene, models, quality) {
 
   addGlowcaps(scene, rnd, place, free);
   for (const f of foot) addSolid(...f);
+  dressBanks(scene, frond, ferns, rocks, rockMaterial, quality);
+}
+
+/** Sedge: a tussock whose long blades rise and fall over. */
+function sedge(seed, blades, steps) {
+  const rnd = random(seed), position = [], normal = [], tone = [], index = [];
+  for (let b = 0; b < blades; b++) {
+    const a = rnd() * TAU, long = 0.5 + rnd() * 0.55, first = 0.1 + rnd() * 0.45, last = 1.5 + rnd() * 1.1, w = 0.011 + rnd() * 0.009, cx = Math.cos(a), cz = Math.sin(a), base = position.length / 3, hue = rnd();
+    let out = 0.02 + rnd() * 0.05, up = 0;
+    for (let i = 0; i <= steps; i++) {
+      const k = i / steps, lean = mix(first, last, k ** 1.3), t = 0.28 + 0.82 * k;
+      for (const side of i === steps ? [0] : [-1, 1]) {
+        position.push(cx * out - cz * w * side * (1 - k * 0.7), up, cz * out + cx * w * side * (1 - k * 0.7));
+        normal.push(-cx * Math.cos(lean) * 0.5 - cz * side * 0.25, 0.9, -cz * Math.cos(lean) * 0.5 + cx * side * 0.25);
+        tone.push(mix(0.085, 0.15, hue) * t + 0.05 * k * k, mix(0.17, 0.19, hue) * t, 0.045 * t);
+      }
+      out += Math.sin(lean) * long / steps; up += Math.cos(lean) * long / steps;
+      if (i === steps) index.push(base + i * 2 - 2, base + i * 2 - 1, base + i * 2); else if (i) { const q = base + i * 2; index.push(q - 2, q - 1, q + 1, q - 2, q + 1, q); }
+    }
+  }
+  const g = new THREE.BufferGeometry().setIndex(index);
+  for (const [name, list] of [['position', position], ['normal', normal], ['color', tone]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, 3));
+  return g;
+}
+
+/** What holds the banks together: sedge falling over the edge, ferns leaning out of the slope, stones half in the earth and half in the water. */
+function dressBanks(scene, frond, ferns, rocks, rockMaterial, quality) {
+  const rnd = random(6171), fine = quality.plants >= 1, step = fine ? 1.15 : 1.8, hanging = [[], []], out = ferns.map(() => []), stones = rocks.map(() => []);
+  for (let x0 = -186; x0 < 186; x0 += step) for (let z0 = -137; z0 < 186; z0 += step) {
+    const x = x0 + rnd() * step, z = z0 + rnd() * step, pick = rnd(), size = rnd(), turn = rnd(), hue = rnd(), h = heightAt(x, z);
+    if (h < -0.5 || h > 6 || riverAt(x, z).d > 17) continue;
+    const slope = slopeAt(x, z), wet = h < 0.35;
+    if ((slope < 0.42 && !wet) || slope < 0.2 || slope > 1.5 || pathAt(x, z) < 1.25 || solidsNear(x, z).some(s => Math.hypot(s.x - x, s.z - z) < s.r + 0.15) || barkNear(x, z, 1).some(b => Math.hypot(b.x - x, b.z - z) < b.skin(Math.atan2(z - b.z, x - b.x), h + 0.3) + 0.2)) continue;
+    const dx = heightAt(x - 0.6, z) - heightAt(x + 0.6, z), dz = heightAt(x, z - 0.6) - heightAt(x, z + 0.6), down = Math.atan2(dx, dz), lean = Math.atan(slope), thick = fbm(x * 0.17 + 7, z * 0.17, 2);
+    if (h > -0.05 && pick < (wet ? 0.6 : 0.66) * smooth(0.36, 0.5, thick)) {
+      hanging[size < 0.5 ? 0 : 1].push({ x, y: h - 0.05, z, ry: down + (turn - 0.5) * 1.2, tilt: lean * 0.8, s: 0.8 + size * 0.95, colour: new THREE.Color().setHSL(0.17 + hue * 0.14, 0.42, 0.66 + turn * 0.14) });
+    } else if (h > 0.3 && pick > 0.86 - 0.16 * smooth(0.4, 0.6, fbm(x * 0.13 + 70, z * 0.13, 2))) {
+      out[Math.floor(turn * 3)].push({ x, y: h - 0.04, z, ry: down + (hue - 0.5), tilt: lean * 0.75, s: 0.65 + size * 0.95, colour: new THREE.Color().setHSL(0.25 + hue * 0.11, 0.46, 0.6 + size * 0.14) });
+    } else if (h < 0.5 && pick > 0.82) {
+      const k = Math.floor(turn * rocks.length), s = 0.3 + size ** 3 * 1.5, r = rocks[k], scale = s / r.width;
+      stones[k].push({ x, y: h - r.height * scale * 0.35, z, ry: hue * TAU, s: scale, sy: scale * (0.7 + turn * 0.4), tilt: (size - 0.5) * 0.5, roll: (hue - 0.5) * 0.5 });
+    }
+  }
+  const material = leafy({}, 'reeds', 1.2);
+  material.vertexColors = true;
+  hanging.forEach((list, i) => scatter(scene, sedge(31 + i, fine ? 34 : 18, fine ? 5 : 3), material, list, { far: fine ? 62 : 40 }));
+  out.forEach((list, i) => list.length && scatter(scene, ferns[i], frond, list, { far: fine ? 60 : 40, cast: quality.plantShadows }));
+  stones.forEach((list, i) => list.length && scatter(scene, rocks[i].geometry, rockMaterial, list, { far: fine ? 70 : 45 }));
 }
 
 /** Moss settles on whatever faces the sky; the water's edge is dark and wet. */
@@ -392,15 +440,19 @@ function mossy(material) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vRock = (instanceMatrix * vec4(position, 1.)).xyz; vSky = normalize(mat3(instanceMatrix) * normal).y;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vRock; varying float vSky; float wet = 0.;\n${NOISE_GLSL}\n${CLOSE_GLSL}\nfloat speck(vec3 p){ return (vnoise(p.xy) + vnoise(p.yz + 9.) + vnoise(p.zx + 4.)) / 3.; }`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRock; varying float vSky; float wet = 0., moss = 0., cushions = 0.;\n${NOISE_GLSL}\n${CLOSE_GLSL}\nfloat speck(vec3 p){ return (vnoise(p.xy) + vnoise(p.yz + 9.) + vnoise(p.zx + 4.)) / 3.; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         float closeBy = nearness(9.), grain = dot(diffuseColor.rgb, vec3(.33));
         diffuseColor.rgb = mix(vec3(grain), diffuseColor.rgb, .45) * vec3(1.04, 1.05, 1.) * 1.7; // fine grain in space, not on the skin, where it would tear at the seams
         if (closeBy > 0.) diffuseColor.rgb *= mix(1., clamp(.2 + 1.6 * speck(vRock * 19.) * (.45 + 1.1 * speck(vRock * 61. + 7.)), .3, 1.9), closeBy * .8);
         float lichen = smoothstep(.6, .68, fbm2(vRock.xy * 3.1 + vRock.z * 2.7)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.33, .35, .25) * (.5 + grain * 2.), lichen * .45);
-        float patchy = fbm2(vRock.xz * 1.7 + vRock.y * .8) + (grain - .2) * .5, moss = smoothstep(.62, .95, vSky * .75 + patchy * .75);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .125, .042) * (.6 + patchy * 1.3) * mix(1., .55 + .9 * vnoise(vRock.xz * 46. + vRock.y * 31.), closeBy), moss);
+        float patchy = fbm2(vRock.xz * 1.7 + vRock.y * .8) + (grain - .2) * .5, soft = smoothstep(.06, .015, length(fwidth(vRock))), tuft = soft > 0. ? speck(vRock * 7.) * .5 + speck(vRock * 19. + 3.) * .5 : .5;
+        tuft = mix(.5, smoothstep(.32, .68, tuft), soft); moss = smoothstep(.6, .84, vSky * .75 + patchy * .75 + (tuft - .5) * .22);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.034, .056, .016), mix(vec3(.105, .135, .04), vec3(.07, .115, .045), smoothstep(.4, .6, patchy)), tuft) * (.55 + patchy) * mix(1., .55 + .9 * vnoise(vRock.xz * 46. + vRock.y * 31.), closeBy), moss); cushions = tuft * moss * .6 + moss * .5;
         wet = smoothstep(.34, .02, vRock.y); diffuseColor.rgb *= mix(1., .42, wet);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (moss > 0.) { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1); // it stands in cushions on the stone
+          normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dFdx(cushions) * r1 + dFdy(cushions) * r2) * .06 * nearness(24.)); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(roughness, .97, moss), .3, wet);');
   });
 }

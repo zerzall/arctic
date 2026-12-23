@@ -126,6 +126,22 @@ export function addTerrain(scene, tex) {
         nor = mix(nor, texture2D(n_path, a).xyz, max(wTrail, wShore)) * 2. - 1.;
         if (closeBy > 0.) nor.xy += (mix(texture2D(n_moss, a * 3.7 + .31).xy, texture2D(n_path, a * 3.5 + .31).xy, max(max(wTrail, wShore), wLitter)) * 2. - 1.) * closeBy * .7;
         bump = vec3(nor.x, 0., -nor.y) * .9;
+        // Where the ground is steep, as on the banks, the turf hangs over in tongues; between them lie bare earth, stones and roots.
+        float steep = smoothstep(.085, .19, 1. - up.y + (fine - .5) * .05) * (1. - wCliff) * (1. - wTrail);
+        if (steep > 0.) {
+          vec3 w = pow(abs(up), vec3(2.)); w.y *= .35; w /= w.x + w.y + w.z; vec2 sx = vLand.zy * .33, sz = vLand.xy * .33, face = vec2(vLand.x * .78 - vLand.z * .62, vLand.y);
+          vec3 turf = texture2D(t_moss, sx).rgb * w.x + texture2D(t_moss, a).rgb * w.y + texture2D(t_moss, sz).rgb * w.z, soil = texture2D(t_path, sx * .8).rgb * w.x + texture2D(t_path, a).rgb * w.y + texture2D(t_path, sz * .8).rgb * w.z;
+          float clods = vnoise(face * vec2(2.3, 3.1)) * .6 + vnoise(face * vec2(5.9, 7.3) + 4.) * .4, seam = vnoise(vec2(face.x * .35, face.y * 2.6 + vnoise(face * .7) * 1.4));
+          float hang = vnoise(vec2(face.x * 1.1, face.y * .42 + 3.)) * .6 + vnoise(vec2(face.x * 3.7, face.y * 1.1 + 9.)) * .4 + (clods - .5) * .3;
+          float bare = smoothstep(.47, .56, hang + crumbs * .16) * smoothstep(.12, .24, 1. - up.y), wind_ = vnoise(vec2(face.x * .8, face.y * 1.7)) * 1.3;
+          float r1 = abs(vnoise(vec2(face.x * 1.7 + wind_, face.y * .4 + 21.)) - .5), r2 = abs(vnoise(vec2(face.x * 4.1 - wind_ * 1.7, face.y * .8 + 2.)) - .5), root = max(smoothstep(.035, .012, r1), smoothstep(.03, .008, r2) * .7) * smoothstep(.02, .3, bare);
+          turf *= mix(vec3(.5,.66,.36), vec3(.4,.62,.46), smoothstep(.3,.65,broad)) * mix(.55, 1.25, clods);
+          soil *= vec3(1.02, .84, .66) * mix(.42, 1.2, clods) * mix(.7, 1.2, seam);
+          soil = mix(soil, vec3(.2, .145, .095) * (.6 + clods), root); soil *= mix(.45, 1., smoothstep(.47, .72, hang)); // shade under the overhanging edge
+          col = mix(col, mix(turf, soil, bare), steep);
+          float swell = (clods * .5 + root * .5 - bare * .55) * .5; vec3 px = dFdx(vLand), py = dFdy(vLand), q1 = cross(py, up), q2 = cross(up, px); float det = dot(px, q1);
+          vec3 slope_ = sign(det) * (dFdx(swell) * q1 + dFdy(swell) * q2) / max(abs(det), 1e-5); bump = mix(bump, clamp(-slope_ * .3, -1.2, 1.2), steep * nearness(45.));
+        }
         if (wCliff > 0.) {
           vec3 w = pow(abs(up), vec3(4.)); w /= w.x + w.y + w.z;
           vec2 sx = vLand.zy * .14, sz = vLand.xy * .14, sy = at * .14;
