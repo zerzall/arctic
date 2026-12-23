@@ -99,7 +99,7 @@ GUIDES = np.array([
 # On her left (+x) the front of it is swept back over the temple and lies behind the ear; a little comes forward again below.
 TUCKED = np.array([
     [(.004, 7.67, 1.19), (.31, 7.57, 1.235), (.57, 7.28, 1.09), (.715, 7.05, .77), (.775, 6.985, .38),
-     (.76, 6.56, .10), (.765, 6.04, .13), (.79, 5.68, .32), (.80, 5.35, .58), (.76, 4.99, .84)],
+     (.76, 6.56, .10), (.77, 6.04, .09), (.80, 5.68, .17), (.83, 5.33, .33), (.81, 4.95, .56)],
     [(.002, 7.84, .93), (.31, 7.775, 1.00), (.58, 7.53, .93), (.75, 7.25, .64), (.80, 6.99, .22),
      (.79, 6.48, .02), (.81, 5.98, -.03), (.81, 5.62, -.15), (.785, 5.28, -.40), (.73, 4.93, -.68)],
     [(.0, 7.90, .52), (.37, 7.845, .53), (.65, 7.57, .41), (.785, 7.20, .20), (.82, 6.74, -.01),
@@ -296,8 +296,6 @@ def make_hair(hero):
         for i in range(10):  # brighter pieces that frame the face
             lock(0.64 + 0.01 * i, side, 0.0 + 0.07 * (i * 0.618 % 1), 0.046 + 0.003 * i, RNG.uniform(0.045, 0.07),
                  RNG.integers(0, 6), tone(1.08), RNG.normal(-0.006, 0.012), 0.9)
-        for i in range(1 if side > 0 else 0):  # a hair or two that would not stay behind the ear
-            lock(0.7 + 0.004 * i, side, 0.14 + 0.045 * i, 0.05 + 0.002 * i, RNG.uniform(0.04, 0.07), 7, tone(1.06), -0.12 - 0.05 * i, 0.9, RNG.normal(0, 0.04), 0.2, False)
         for i in range(34):  # thin pieces over the rest
             lock(0.75 + 0.003 * i, side, RNG.uniform(0.07, 1.0), 0.06 + 0.0008 * i, RNG.uniform(0.04, 0.075), RNG.integers(5, 7), tone(1.04),
                  RNG.normal(0.0, 0.016), RNG.uniform(1.0, 1.7), RNG.normal(0, 0.02))
