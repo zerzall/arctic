@@ -230,6 +230,9 @@ export function leafy(material, key, stiffness, more) {
           vec2 push = sway(at + position.xz, .1 * lift * ${stiffness.toFixed(2)}) + normalize(away + 1e-4) * smoothstep(.9, .2, length(away)) * lift * .45;
           transformed.xz += (transpose(mat2(instanceMatrix[0].xz, instanceMatrix[2].xz)) * push) / (size * size);
         #endif`);
+    // What grows right before the eye would hide her: there it thins out.
+    if (stiffness > 0.45) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        { float off = length(vViewPosition); if (off < 2.1 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(.7, 2.1, off) + .02) discard; }`);
     if (cut) shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
         { vec2 texel = vMapUv * vec2(textureSize(map, 0)), ddx = dFdx(texel), ddy = dFdy(texel); diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(ddx, ddx), dot(ddy, ddy)))) * .3; } // far off, leaflets keep their weight
         #include <alphatest_fragment>`);
@@ -423,10 +426,10 @@ export function addPlants(scene, models, quality) {
 }
 
 /** Sedge: a tussock whose long blades rise and fall over. */
-function sedge(seed, blades, steps) {
+function sedge(seed, blades, steps, broad = 1) {
   const rnd = random(seed), position = [], normal = [], tone = [], index = [];
   for (let b = 0; b < blades; b++) {
-    const a = rnd() * TAU, long = 0.5 + rnd() * 0.55, first = 0.1 + rnd() * 0.45, last = 1.5 + rnd() * 1.1, w = 0.011 + rnd() * 0.009, cx = Math.cos(a), cz = Math.sin(a), base = position.length / 3, hue = rnd();
+    const a = rnd() * TAU, long = 0.5 + rnd() * 0.55, first = 0.1 + rnd() * 0.45, last = 1.5 + rnd() * 1.1, w = (0.011 + rnd() * 0.009) * broad, cx = Math.cos(a), cz = Math.sin(a), base = position.length / 3, hue = rnd();
     let out = 0.02 + rnd() * 0.05, up = 0;
     for (let i = 0; i <= steps; i++) {
       const k = i / steps, lean = mix(first, last, k ** 1.3), t = 0.28 + 0.82 * k;
@@ -451,7 +454,7 @@ function dressBanks(scene, frond, ferns, rocks, rockMaterial, quality) {
     const x = x0 + rnd() * step, z = z0 + rnd() * step, pick = rnd(), size = rnd(), turn = rnd(), hue = rnd(), h = heightAt(x, z);
     if (h < -0.5 || h > 6 || riverAt(x, z).d > 17) continue;
     const slope = slopeAt(x, z), wet = h < 0.35;
-    if ((slope < 0.42 && !wet) || slope < 0.2 || slope > 1.5 || pathAt(x, z) < 1.25 || solidsNear(x, z).some(s => Math.hypot(s.x - x, s.z - z) < s.r + 0.15) || barkNear(x, z, 1).some(b => Math.hypot(b.x - x, b.z - z) < b.skin(Math.atan2(z - b.z, x - b.x), h + 0.3) + 0.2)) continue;
+    if ((slope < 0.42 && !wet && (h > 2.6 || slope < 0.24 || turn > 0.5)) || slope < 0.2 || slope > 1.5 || pathAt(x, z) < 1.25 || solidsNear(x, z).some(s => Math.hypot(s.x - x, s.z - z) < s.r + 0.15) || barkNear(x, z, 1).some(b => Math.hypot(b.x - x, b.z - z) < b.skin(Math.atan2(z - b.z, x - b.x), h + 0.3) + 0.2)) continue;
     const dx = heightAt(x - 0.6, z) - heightAt(x + 0.6, z), dz = heightAt(x, z - 0.6) - heightAt(x, z + 0.6), down = Math.atan2(dx, dz), lean = Math.atan(slope), thick = fbm(x * 0.17 + 7, z * 0.17, 2);
     if (h > -0.05 && pick < (wet ? 0.6 : 0.66) * smooth(0.36, 0.5, thick)) {
       hanging[size < 0.5 ? 0 : 1].push({ x, y: h - 0.05, z, ry: down + (turn - 0.5) * 1.2, tilt: lean * 0.8, s: 0.8 + size * 0.95, colour: new THREE.Color().setHSL(0.17 + hue * 0.14, 0.42, 0.66 + turn * 0.14) });
@@ -464,8 +467,9 @@ function dressBanks(scene, frond, ferns, rocks, rockMaterial, quality) {
   }
   const material = leafy({}, 'reeds', 1.2);
   material.vertexColors = true;
-  hanging.forEach((list, i) => scatter(scene, sedge(31 + i, fine ? 34 : 18, fine ? 5 : 3), material, list, { far: fine ? 62 : 40 }));
-  out.forEach((list, i) => list.length && scatter(scene, ferns[i], frond, list, { far: fine ? 60 : 40, cast: quality.plantShadows }));
+  const near = fine ? 62 : 40, far = fine ? 170 : 125; // beyond that, plainer shapes: a bank across the river is green too
+  hanging.forEach((list, i) => { scatter(scene, sedge(31 + i, fine ? 34 : 18, fine ? 5 : 3), material, list, { far: near }); scatter(scene, sedge(41 + i, 9, 2, 3.4), material, list, { past: near, far }); });
+  out.forEach((list, i) => { if (!list.length) return; scatter(scene, ferns[i], frond, list, { far: near, cast: quality.plantShadows }); scatter(scene, fern(11 + i, 7, false), frond, list.map(p => ({ ...p, s: p.s * 1.15 })), { past: near, far }); });
   stones.forEach((list, i) => list.length && scatter(scene, rocks[i].geometry, rockMaterial, list, { far: fine ? 70 : 45 }));
 }
 

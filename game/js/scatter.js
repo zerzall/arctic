@@ -6,9 +6,9 @@ const CELL = 50;
 
 /**
  * Place many copies of a geometry.
- * items: { x, y, z, ry, s, sy?, tilt?, colour? }
+ * items: { x, y, z, ry, s, sy?, tilt?, colour? }; they are seen from `past` to `far` metres away
  */
-export function scatter(scene, geometry, material, items, { far = 1e9, cast = false, receive = true, cell = CELL, big = false, shade } = {}) {
+export function scatter(scene, geometry, material, items, { far = 1e9, past = -1e9, cast = false, receive = true, cell = CELL, big = false, shade } = {}) {
   const cells = new Map();
   for (const item of items) {
     const key = `${Math.floor(item.x / cell)},${Math.floor(item.z / cell)}`;
@@ -35,7 +35,7 @@ export function scatter(scene, geometry, material, items, { far = 1e9, cast = fa
     mesh.receiveShadow = receive;
     mesh.matrixAutoUpdate = false;
     scene.add(mesh);
-    if (far < 1e8) groups.push({ mesh, far, centre: box.getCenter(new THREE.Vector3()), radius: box.getSize(new THREE.Vector3()).length() / 2 });
+    if (far < 1e8) groups.push({ mesh, far, past, centre: box.getCenter(new THREE.Vector3()), radius: box.getSize(new THREE.Vector3()).length() / 2 });
   }
 }
 /** Leave a mesh out of the picture when it is further than `far` metres. */
@@ -133,5 +133,5 @@ export function cullScatter(eye, reach = 1, camera) {
   for (const f of fields) if (camera) f.userData.cull(seen, camera);
   if (camera) { from.value.set(eye.x, eye.z); for (const b of beds) sortBed(b, eye); }
   for (const w of woods) sortWood(w, eye, camera ? seen : null, reach);
-  for (const g of groups) g.mesh.visible = Math.hypot(g.centre.x - eye.x, g.centre.z - eye.z) - g.radius < g.far * reach;
+  for (const g of groups) { const off = Math.hypot(g.centre.x - eye.x, g.centre.z - eye.z) - g.radius; g.mesh.visible = off < g.far * reach && !(off < g.past * reach); }
 }

@@ -9,6 +9,7 @@ import { addSky } from './sky.js';
 import { addForest, barkNear, inBark, lamps } from './forest.js';
 import { addTerrain, paintGround } from './terrain.js';
 import { addFallen, addGrass, addPlants, addSpores, eye, feet } from './plants.js';
+import { addShore } from './shore.js';
 import { cullScatter } from './scatter.js';
 import { addFalling, addMist } from './air.js';
 import { addWeather, bakeRoofs, createWeather, roofOver } from './weather.js';
@@ -138,6 +139,7 @@ async function start() {
   const visit = addPlaces(scene, tex, QUALITY), mysteries = addMysteries(scene, tex, QUALITY);
   const boating = addBoats(scene, tex, QUALITY), gliding = addGliding(scene, QUALITY);
   addPlants(scene, models, QUALITY);
+  addShore(scene, QUALITY);
   addFungi(scene, QUALITY);
   const awake = addNight(scene, QUALITY);
   paintGround((x, z) => {
