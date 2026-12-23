@@ -651,10 +651,14 @@ export function addMountain(scene, tex, forest, quality) {
       lit(shader);
       shader.uniforms.t_cliff = { value: tex.cliff }; shader.uniforms.n_cliff = { value: tex.cliff_n };
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOut = normal;');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOut; uniform sampler2D t_cliff, n_cliff; ${NOISE_GLSL}\nvec3 bump = vec3(0.);${key === 'cave' ? `${SPECK_GLSL} ${SOLID_GLSL} float crack = 0., ember = 0.; vec2 slope = vec2(0.);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOut; uniform sampler2D t_cliff, n_cliff; ${NOISE_GLSL}\nvec3 bump = vec3(0.);${key === 'cave' ? `${SPECK_GLSL} ${SOLID_GLSL} float crack = 0., ember = 0., within = 1.; vec2 slope = vec2(0.);
         /** The cavern's living rock: beds of hard and soft stone, split by joints. How far a spot stands out, in metres. */
-        float bedrock(vec3 p, out float split, out float seam){ float y = p.y * .92 + 2.6 * sandy(p * .1) + .55 * sandy(p * .47 + 3.), k = floor(y), f = y - k, hard = speck(vec2(k, 3.)), n = sandy(p * vec3(.62, .2, .62) + k * 5.7), broken = sandy(p * 1.7 + 11.);
-          float gap = abs(n + .1 * broken - .55); split = 1. - smoothstep(.0, .05, gap); seam = n + .1 * broken - .55; float h = (.08 + .34 * hard) * (1. - pow(abs(f * 2. - 1.), 5.)) - .2 * split + .24 * broken + .1 * abs(sandy(p * 4.3) * 2. - 1.); return h + .035 * sandy(p * 11.); }` : ''}`)
+        float bedrock(vec3 p, out float split, out float seam){
+          float y = p.y * .74 + 2.3 * sandy(p * .1) + .5 * sandy(p * .47 + 3.); y += .4 * sin(y * 2.1); // thick beds and thin ones
+          float k = floor(y), f = y - k, hard = speck(vec2(k, 3.)), above = speck(vec2(k + 1., 3.)), soft = mix(.05, .75, speck(vec2(k, 9.))), n = sandy(p * vec3(.5, .16, .5) + k * 5.7), broken = sandy(p * 1.7 + 11.), open = smoothstep(.45, .8, sandy(p * vec3(.33, .1, .33) + k * 3.1)); // a crack gapes here and closes there
+          within = smoothstep(0., .1, min(f, 1. - f)); seam = n + .07 * broken - .53; float side = smoothstep(-.008, .008, seam) - .5; split = (1. - smoothstep(.0, .003 + .02 * open, abs(seam))) * within * (.2 + .8 * open);
+          float h = .04 + .62 * mix(hard, above, smoothstep(1. - soft, 1., f)) - .15 * open * smoothstep(.015 + .09 * open, .0, f) + (.4 * speck(vec2(k, 17.)) - .1) * side * within - .07 * split; // ledges where a hard bed lies on a soft one, a step at every joint
+          float rough = abs(sandy(p * 2.6 + 5.) * 2. - 1.); return h + .3 * broken + .1 * rough + .07 * abs(sandy(p * 5.9) * 2. - 1.) + .03 * sandy(p * 13.); }` : ''}`)
         .replace('#include <map_fragment>', `
           vec3 w = pow(abs(normalize(vOut)), vec3(4.)); w /= w.x + w.y + w.z;
           vec2 sx = vSpot.zy * .19, sz = vSpot.xy * .19, sy = vSpot.xz * .19;
@@ -665,10 +669,10 @@ export function addMountain(scene, tex, forest, quality) {
           diffuseColor.rgb *= rock;
           vec3 nx = texture2D(n_cliff, sx).xyz * 2. - 1., nz = texture2D(n_cliff, sz).xyz * 2. - 1., ny = texture2D(n_cliff, sy).xyz * 2. - 1.;
           bump = vec3(0., nx.y, nx.x) * w.x + vec3(nz.x, nz.y, 0.) * w.z + vec3(ny.x, 0., ny.y) * w.y;${key === 'cave' ? `
-          if (vSpot.y > ${(F + 0.12).toFixed(2)}) { vec3 px = dFdx(vSpot), py = dFdy(vSpot); float line, h = bedrock(vSpot, crack, line), o, l1, l2; slope = (vec2(bedrock(vSpot + px, o, l1), bedrock(vSpot + py, o, l2)) - h) * (1. - smoothstep(18., 46., length(vViewPosition)));
-            float most = length(px) * 1.3; slope = clamp(slope, -most, most); diffuseColor.rgb *= mix(.62, 1.16, smoothstep(.02, .5, h)) * (1. - .55 * crack);
+          if (vSpot.y > ${(F + 0.12).toFixed(2)}) { vec3 px = dFdx(vSpot), py = dFdy(vSpot); float line, h = bedrock(vSpot, crack, line), inner_ = within, o, l1, l2; slope = (vec2(bedrock(vSpot + px, o, l1), bedrock(vSpot + py, o, l2)) - h) * (1. - smoothstep(18., 46., length(vViewPosition)));
+            float most = length(px) * 1.3; slope = clamp(slope, -most, most); diffuseColor.rgb *= mix(.62, 1.42, smoothstep(.1, .85, h)) * (1. - .45 * crack);
             float off = abs(line) / max(length(vec2(l1 - line, l2 - line)) / max(length(px) + length(py), 1e-5) * 2., .12), fine_ = max(.016, length(px)); // metres from the middle of the joint, so that a vein is thin wherever it runs
-            ember = ((1. - smoothstep(fine_ * .4, fine_ * 1.4, off)) * min(1., .016 / fine_) + .1 * exp(-off * 14.)) * smoothstep(.56, .72, sandy(vSpot * .16 + 20.)) * (.55 + .45 * sin(uTime * .7 + vSpot.y * .9 + 6. * sandy(vSpot * .5))) * (.4 + .9 * sandy(vSpot * 3.1)) * smoothstep(${(POOL.rim + 2).toFixed(1)}, ${(POOL.rim + 3.5).toFixed(1)}, length(vSpot.xz - vec2(${POOL.x.toFixed(2)}, ${POOL.z.toFixed(2)}))); }` : ''}`)
+            ember = inner_ * ((1. - smoothstep(fine_ * .4, fine_ * 1.4, off)) * min(1., .016 / fine_) + .1 * exp(-off * 14.)) * smoothstep(.56, .72, sandy(vSpot * .16 + 20.)) * (.55 + .45 * sin(uTime * .7 + vSpot.y * .9 + 6. * sandy(vSpot * .5))) * (.4 + .9 * sandy(vSpot * 3.1)) * smoothstep(${(POOL.rim + 2).toFixed(1)}, ${(POOL.rim + 3.5).toFixed(1)}, length(vSpot.xz - vec2(${POOL.x.toFixed(2)}, ${POOL.z.toFixed(2)}))); }` : ''}`)
         .replace('#include <normal_fragment_maps>', key === 'cave' ? `vec3 plain = normal; { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (slope.x * r1 + slope.y * r2)); } normal = normalize(normal + mat3(viewMatrix) * bump * .55);` : 'normal = normalize(normal + mat3(viewMatrix) * bump * .8);')
         .replace('#include <aomap_fragment>', key === 'cave' ? `#include <aomap_fragment>
           { vec3 to = normalize((viewMatrix * vec4(${X.toFixed(2)}, ${(F + 4.5).toFixed(2)}, ${Z.toFixed(2)}, 1.)).xyz + vViewPosition), up_ = mat3(viewMatrix) * vec3(0., 1., 0.); vec3 from_ = normalize(to + up_ * .35); // the lamps hang in the middle, over the square
