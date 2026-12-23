@@ -153,15 +153,17 @@ const flagMaterial = () => patch(new THREE.MeshStandardMaterial({ vertexColors: 
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSlab; varying float vRim; vec2 lean = vec2(0.);\n${NOISE_GLSL}\n${CLOSE_GLSL}`)
     .replace('#include <color_pars_fragment>', `#include <color_pars_fragment>
     float slabLayer(vec2 at, float bed){ return vnoise(vec2(bed * 9. + at.x * .6, vColor.g * 70.)); }
+    // Two grains that do not run the same way, and none finer than the eye can hold: otherwise they weave a cloth over the stone.
+    float slabGrit(vec2 p){ float px = length(vec2(length(dFdx(p)), length(dFdy(p)))); return .5 + (vnoise(mat2(.8, .6, -.6, .8) * p * 37.) - .5) * .7 * smoothstep(.02, .006, px) + (vnoise(mat2(.36, .933, -.933, .36) * p * 91.) - .5) * .6 * smoothstep(.008, .002, px); }
     float slabChip(vec2 at){ return smoothstep(.6, .72, vnoise(at * 8.3 + 5.) * .7 + vnoise(at * 21.) * .3); }
-    float slabHeight(vec2 at){ return slabLayer(at, fbm2(at * 1.7 + vColor.r * 40.)) * .6 - slabChip(at) * .5 + vnoise(at * 23.) * .22 + vnoise(at * 5.) * .5; }`)
+    float slabHeight(vec2 at){ return slabLayer(at, fbm2(at * 1.7 + vColor.r * 40.)) * .6 - slabChip(at) * .5 + vnoise(mat2(.66, .751, -.751, .66) * at * 23.) * .22 + vnoise(at * 5.) * .5; }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
-      vec2 at = vSlab.xz; float close = nearness(16.), bed = fbm2(at * 1.7 + vColor.r * 40.), grit = vnoise(at * 37.) * .6 + vnoise(at * 91.) * .4, layer = slabLayer(at, bed), chip = slabChip(at), vein = 1. - smoothstep(0., .045, abs(vnoise(at * 2.6 + 17. + vColor.b * 30.) - .5));
+      vec2 at = vSlab.xz; float close = nearness(16.), bed = fbm2(at * 1.7 + vColor.r * 40.), grit = slabGrit(at), layer = slabLayer(at, bed), chip = slabChip(at), vein = 1. - smoothstep(0., .045, abs(vnoise(at * 2.6 + 17. + vColor.b * 30.) - .5));
       diffuseColor.rgb *= mix(.68, 1.28, layer) * mix(.8, 1.14, bed) * (1. + (grit - .5) * .5 * close) * (1. - .28 * chip) * (1. - .25 * vein * close);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .23, .13), smoothstep(.6, .78, vnoise(at * 3.1 + 41.) * .7 + grit * .3) * .5); // lichen
       float damp = smoothstep(.62, 1., vRim + (vnoise(at * 6.) - .5) * .5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .085, .04), damp * .62);
       if (close > 0. && vRim < .999) { // the relief, felt out at three points
-        float e = max(.008, fwidth(at.x) + fwidth(at.y)); vec2 x = at + vec2(e, 0.), z = at + vec2(0., e);
+        float e = max(.012, length(vViewPosition) * .003); vec2 x = at + vec2(e, 0.), z = at + vec2(0., e);
         float h = slabHeight(at); lean = (vec2(slabHeight(x), slabHeight(z)) - h) / e * .02 * close; }`)
     .replace('#include <normal_fragment_maps>', 'normal = normalize(normal - mat3(viewMatrix) * vec3(lean.x, 0., lean.y));');
 });

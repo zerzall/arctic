@@ -27,11 +27,15 @@ function flower() {
   petals.setAttribute('petal', new THREE.Float32BufferAttribute(petal, 4));
   petals.setIndex(index);
   const plain = (g, kind) => { g.deleteAttribute('uv'); g.setAttribute('petal', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => [0, 0, 0, kind]).flat(), 4)); return g; };
-  const stem = plain(new THREE.CylinderGeometry(0.006, 0.012, 0.5, 5, 3, true).translate(0, 0.25, 0), 2), heart = plain(new THREE.SphereGeometry(0.022, 7, 5).scale(1, 1.5, 1).translate(0, 0.525, 0), 3);
-  const leaf = k => { const g = new THREE.BufferGeometry(), a = k * 2.4, c = Math.cos(a), s = Math.sin(a), at = (r, y, w) => [c * r - s * w, y, s * r + c * w];
-    g.setAttribute('position', new THREE.Float32BufferAttribute([...at(0, 0.02, 0), ...at(0.11, 0.14, -0.03), ...at(0.11, 0.14, 0.03), ...at(0.25, 0.12, 0)], 3)); g.setIndex([0, 1, 2, 1, 3, 2]); g.computeVertexNormals();
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(8).fill(0), 2)); return plain(g, 2); };
-  return mergeGeometries([petals, stem, heart, leaf(0), leaf(1), leaf(2)]);
+  const stem = plain(new THREE.CylinderGeometry(0.006, 0.012, 0.5, 5, 6, true).translate(0, 0.25, 0), 2), heart = plain(new THREE.SphereGeometry(0.022, 7, 5).scale(1, 1.5, 1).translate(0, 0.525, 0), 3);
+  { const p = stem.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + 0.022 * Math.sin(p.getY(i) * TAU)); } // no stem is quite straight
+  // Leaves that rise, arch over and hang, folded along the middle.
+  const leaf = (k, long, up) => { const g = new THREE.BufferGeometry(), a = k * 2.4, c = Math.cos(a), s = Math.sin(a), at = [], own = [], tris = [], M = 6;
+    for (let i = 0; i <= M; i++) { const t = i / M, w = 0.034 * Math.sin(Math.PI * Math.min(1, 0.06 + t * 0.94) ** 0.75), r = long * (t - 0.12 * t * t), y = 0.015 + up * Math.sin(t * 2.3);
+      for (const side of [-1, 0, 1]) { at.push(c * r - s * w * side, y + Math.abs(side) * w * 0.42, s * r + c * w * side); own.push(0, t, side, 2); } }
+    for (let i = 0; i < M; i++) for (const e of [0, 1]) { const o = i * 3 + e; tris.push(o, o + 1, o + 3, o + 1, o + 4, o + 3); }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(tris); g.computeVertexNormals(); g.setAttribute('petal', new THREE.Float32BufferAttribute(own, 4)); return g; };
+  return mergeGeometries([petals, stem, heart, leaf(0, 0.27, 0.13), leaf(1, 0.34, 0.1), leaf(2, 0.22, 0.17), leaf(3.3, 0.3, 0.07)]);
 }
 
 function blooms(scene, quality) {
@@ -65,7 +69,10 @@ function blooms(scene, quality) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uTime, uNight; varying vec4 vPetal; varying vec3 vSeed; varying float vOpen;\n${HUES}`)
       .replace('#include <color_fragment>', `vec3 own = hueOf(vSeed.x); own = mix(own, own.yzx, vSeed.z * .12); bool leafy = vPetal.w > 1.5 && vPetal.w < 2.5;
-        diffuseColor.rgb = leafy ? vec3(.05,.13,.05) : mix(vec3(.13,.19,.09), mix(vec3(.5), own, .55) * .55, mix(.35, 1., vOpen));`)
+        float rib = abs(vPetal.z), streak = .5 + .5 * cos(vPetal.z * 330.);
+        // By day a bud: green scales below, and the colour it will have showing at the tip.
+        vec3 bud = mix(vec3(.11,.2,.055) * (.75 + .4 * streak), mix(vec3(.42), own, .72) * (.42 + .3 * streak), smoothstep(.3, .95, vPetal.y + (streak - .5) * .16)) * mix(.55, 1., smoothstep(0., .35, vPetal.y));
+        diffuseColor.rgb = leafy ? mix(vec3(.05,.12,.035), vec3(.1,.19,.05), vPetal.y) * (.84 + .16 * cos(rib * 30.)) * (1. + .55 * smoothstep(.12, .02, rib) * step(.01, vPetal.y)) : mix(bud, mix(vec3(.5), own, .55) * .55, vOpen);`)
       .replace('#include <emissivemap_fragment>', `
         if (!leafy) { float beat = .82 + .18 * sin(uTime * .9 + vSeed.y * 40.), vein = .75 + .25 * cos(vPetal.z * 260.);
           totalEmissiveRadiance += (vPetal.w > 2.5 ? mix(vec3(1.,.85,.5), own, .3) * 2.6 : own * (mix(1.15, .22, smoothstep(0., .75, vPetal.y)) + smoothstep(.72, 1., vPetal.y) * .5) * vein) * vOpen * beat; }

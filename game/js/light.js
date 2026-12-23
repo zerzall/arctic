@@ -88,6 +88,7 @@ export function installSun(fine) {
   const C = THREE.ShaderChunk, at = C.lights_fragment_begin.indexOf('#if ( NUM_DIR_LIGHTS > 0 )');
   let head = C.lights_fragment_begin.slice(0, at), body = C.lights_fragment_begin.slice(at);
   if (fine) C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace('float getShadow( sampler2DShadow', SOFT.replace(/\n/g, '\n\t\t') + '\n\t\tfloat getShadow( sampler2DShadow');
+  else C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replaceAll('interleavedGradientNoise( gl_FragCoord.xy ) * PI2', '0.6'); // on a small screen the turning taps weave a net over every soft edge of shade
   const call = k => `getShadow( directionalShadowMap[ ${k} ], directionalLightShadows[ ${k} ].shadowMapSize, directionalLightShadows[ ${k} ].shadowIntensity, directionalLightShadows[ ${k} ].shadowBias, directionalLightShadows[ ${k} ].shadowRadius, vDirectionalShadowCoord[ ${k} ] )`;
   body = body.replace('#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )', `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 0
       if ( receiveShadow ) {
