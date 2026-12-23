@@ -63,18 +63,6 @@ class Plant:
         self.add(foot + length * (points[:, :1] * across + points[:, 1:2] * way + points[:, 2:] * face), faces,
                  np.clip(colour * rib * (0.9 + 0.2 * points[:, 1:2]), 0, 1))
 
-    def twig(self, line, thick, colour):
-        sides, points, faces = 5, [], []
-        for i, p in enumerate(line):
-            along = unit(line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)])
-            u = unit(np.cross(along, [0.1, 0.2, 1.0]))
-            w = np.cross(along, u)
-            r = thick * (1 - 0.8 * i / (len(line) - 1))
-            points += [p + r * (math.cos(a) * u + math.sin(a) * w) for a in np.arange(sides) * 2 * math.pi / sides]
-            if i:
-                faces += [((i - 1) * sides + k, (i - 1) * sides + (k + 1) % sides, i * sides + (k + 1) % sides, i * sides + k) for k in range(sides)]
-        self.add(np.array(points), np.array(faces), np.tile(colour, (len(points), 1)))
-
     def object(self):
         mesh = bpy.data.meshes.new("plant")
         points, faces, colours = np.concatenate(self.points), np.concatenate(self.faces), np.concatenate(self.colours)
@@ -88,15 +76,6 @@ class Plant:
         return thing
 
 
-def shoot(foot, way, length, curl, sag, steps):
-    line = [np.array(foot, float)]
-    way = unit(np.array(way, float))
-    for _ in range(steps):
-        way = unit(turn(way, np.array([0, 0, 1.0]), curl / steps) + np.array([0, 0, -sag / steps]) + RNG.normal(0, 0.035, 3))
-        line.append(line[-1] + way * length / steps)
-    return np.array(line)
-
-
 GREENS = np.array([[0.050, 0.105, 0.022], [0.078, 0.145, 0.028], [0.118, 0.178, 0.036], [0.165, 0.200, 0.045]])
 WOOD = np.array([0.060, 0.044, 0.030])
 
@@ -106,49 +85,99 @@ def tone(young):
     return (GREENS[int(k)] * (1 - k % 1) + GREENS[int(k) + 1] * (k % 1)) * RNG.uniform(0.82, 1.18)
 
 
-def dress(plant, shapes, line, length, first=1, whorl=2, young=0.3):
-    """Leaves either side of a twig, reaching outward and up to the light."""
-    for i in range(first, len(line)):
-        along = unit(line[i] - line[i - 1])
-        for k in range(whorl):
-            side = 1 if (i + k) % 2 else -1
-            way = unit(turn(along, np.array([0, 0, 1.0]), side * RNG.uniform(0.5, 1.15)) + np.array([0, 0, RNG.normal(0.05, 0.28)]))
-            face = unit(np.array([0, 0, 1.0]) + RNG.normal(0, 0.42, 3))
-            plant.leaf(shapes[int(RNG.integers(len(shapes)))], line[i] - along * RNG.random() * 0.01, way, face,
-                       length * RNG.uniform(0.7, 1.25), tone(young + 0.5 * i / len(line)))
-    along = unit(line[-1] - line[-2])
-    plant.leaf(shapes[0], line[-1], along, unit(np.array([0, 0, 1.0]) + RNG.normal(0, 0.3, 3)), length, tone(young + 0.6))
-
-
 def shapes(wide):
     return [leaf_shape(wide * RNG.uniform(0.85, 1.15), RNG.uniform(0.1, 0.35), RNG.uniform(0.1, 0.8)) for _ in range(8)]
 
 
+def crown(count):
+    """Where leaves want to be: a ragged fan, open in places, x -0.5..0.5, y 0.1..1, a little thick."""
+    lobes = [(0.0, 0.70, 0.27), (-0.26, 0.60, 0.19), (0.27, 0.57, 0.18), (-0.15, 0.80, 0.16), (0.17, 0.80, 0.15), (-0.32, 0.40, 0.12), (0.31, 0.36, 0.13), (0.02, 0.45, 0.15), (-0.13, 0.33, 0.09), (0.14, 0.27, 0.08)]
+    holes = [(-0.115, 0.52, 0.045), (0.14, 0.62, 0.04), (-0.20, 0.71, 0.03), (0.20, 0.45, 0.04), (0.03, 0.86, 0.03)]
+    out = []
+    while len(out) < count:
+        x, y = RNG.uniform(-0.47, 0.47), RNG.uniform(0.12, 0.965)
+        if any(math.hypot(x - a, y - b) < r for a, b, r in holes):
+            continue
+        if any(math.hypot(x - a, y - b) < r * (1 + 0.16 * math.sin(7 * math.atan2(y - b, x - a) + a * 40)) for a, b, r in lobes):
+            out.append((x, y, RNG.normal(0, 0.045)))
+    return np.array(out)
+
+
 def branch():
-    """A bough's end: layered side shoots with the sky between them. Fills x -0.5..0.5, y 0..1."""
-    plant, kinds = Plant(), shapes(0.3)
-    stem = shoot((0, 0, 0), (0.03, 1, 0.1), 0.84, -0.1, 0.25, 16)
-    plant.twig(stem, 0.0085, WOOD)
-    for i in range(3, 16):
-        for side in (-1, 1):
-            t = i / 16
-            if RNG.random() < 0.1:
-                continue
-            long = 0.6 * (1 - t) ** 0.7 * (0.5 + 1.1 * min(t * 2.6, 1) * 0.5) * RNG.uniform(0.72, 1.15) + 0.06
-            heading = side * (1.18 - 0.55 * t) + RNG.normal(0, 0.09)
-            arm = shoot(stem[i] + [0, RNG.uniform(-0.02, 0.02), 0], (math.sin(heading), math.cos(heading), RNG.normal(0.12, 0.3)), long, side * 0.4, 0.5, 9)
-            plant.twig(arm, 0.0042, WOOD)
-            for j in range(2, 10):
-                for way in (-1, 1):
-                    if RNG.random() < 0.24:
-                        continue
-                    along = unit(arm[j] - arm[j - 1])
-                    out = turn(along, np.array([0, 0, 1.0]), way * RNG.uniform(0.55, 1.0)) + np.array([0, 0, RNG.normal(0, 0.35)])
-                    sprig = shoot(arm[j], out, (0.045 + 0.075 * (1 - j / 10)) * RNG.uniform(0.7, 1.2) * (0.6 + long), -way * 0.4, 0.4, 5)
-                    plant.twig(sprig, 0.0016, WOOD * 1.3)
-                    dress(plant, kinds, sprig, 0.026, whorl=2, young=0.1 + 0.35 * j / 10)
-            dress(plant, kinds, arm, 0.03, first=3, young=0.3)
-    dress(plant, kinds, stem, 0.032, first=9, young=0.5)
+    """A bough's end that has grown towards the light: every twig reaches for the nearest open place, and forks where two pull at it."""
+    plant, kinds, step = Plant(), shapes(0.29), 0.0165
+    want = crown(980)
+    nodes, parent = [np.array([0.0, 0.0, 0.0])], [-1]
+    for k in range(7):  # the bare foot of it, with a slight bend
+        nodes.append(nodes[-1] + step * unit(np.array([0.10 - 0.035 * k, 1.0, 0.02])))
+        parent.append(len(nodes) - 2)
+    for _ in range(140):
+        all_ = np.array(nodes)
+        far = np.linalg.norm(want[:, None] - all_[None], axis=-1)
+        near = far.argmin(axis=1)
+        keep = far[np.arange(len(want)), near] > 0.019
+        pull = {}
+        for w, n, d in zip(want[keep], near[keep], far[np.arange(len(want)), near][keep]):
+            if d < 0.30:
+                pull.setdefault(int(n), []).append(unit(w - all_[n]))
+        want = want[keep]
+        if not pull or not len(want):
+            break
+        for n, ways in pull.items():
+            before = all_[n] - all_[parent[n]] if parent[n] >= 0 else np.array([0, 1.0, 0])
+            way = unit(np.sum(ways, axis=0) / len(ways) + 0.55 * unit(before) + RNG.normal(0, 0.10, 3))
+            foot = all_[n] + way * step
+            if min(np.linalg.norm(foot - np.array(nodes[-60:]), axis=1)) > 0.006:
+                nodes.append(foot)
+                parent.append(n)
+    nodes, children = np.array(nodes), [[] for _ in nodes]
+    for i, p in enumerate(parent):
+        if p >= 0:
+            children[p].append(i)
+    thick = np.zeros(len(nodes))
+    for i in range(len(nodes) - 1, -1, -1):  # a limb is as thick as all it carries
+        thick[i] = 0.0011 if not children[i] else sum(thick[c] ** 2.35 for c in children[i]) ** (1 / 2.35)
+    thick *= 0.0085 / thick[0]
+    thick = np.maximum(thick, 0.0009)
+
+    def follow(start):
+        line, here = [nodes[parent[start]], nodes[start]] if parent[start] >= 0 else [nodes[start]], start
+        radii = [thick[start]] * len(line)
+        while children[here]:
+            ahead = max(children[here], key=lambda c: thick[c])
+            for c in children[here]:
+                if c != ahead:
+                    follow(c)
+            here = ahead
+            line.append(nodes[here])
+            radii.append(thick[here])
+        limb(line, radii)
+
+    def limb(line, radii, sides=6):
+        points, faces = [], []
+        for i, p in enumerate(line):
+            along = unit(line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)])
+            u = unit(np.cross(along, [0.1, 0.2, 1.0]))
+            w = np.cross(along, u)
+            points += [p + radii[i] * (math.cos(a) * u + math.sin(a) * w) for a in np.arange(sides) * 2 * math.pi / sides]
+            if i:
+                faces += [((i - 1) * sides + k, (i - 1) * sides + (k + 1) % sides, i * sides + (k + 1) % sides, i * sides + k) for k in range(sides)]
+        plant.add(np.array(points), np.array(faces), np.tile(WOOD * RNG.uniform(0.85, 1.3), (len(points), 1)))
+
+    sys.setrecursionlimit(5000)
+    follow(0)
+    reach = np.linalg.norm(nodes[:, :2] - [0, 0.3], axis=1)
+    for i in range(8, len(nodes)):
+        if thick[i] > 0.0034:
+            continue
+        along = unit(nodes[i] - nodes[parent[i]])
+        for k in range(3 if children[i] else 7):
+            side = 1 if k % 2 else -1
+            way = unit(turn(along, np.array([0, 0, 1.0]), side * RNG.uniform(0.25, 1.35)) + np.array([0, 0, RNG.normal(0.05, 0.32)]))
+            foot = nodes[i] - along * RNG.random() * step + np.array([*RNG.normal(0, 0.006, 2), RNG.normal(0, 0.012)])
+            plant.leaf(kinds[int(RNG.integers(len(kinds)))], foot, way, unit(np.array([0, 0, 1.0]) + RNG.normal(0, 0.42, 3)),
+                       0.0285 * RNG.uniform(0.6, 1.3), tone(0.05 + 0.8 * reach[i] + (0.15 if not children[i] else 0)))
+    print(len(nodes), "twig joints")
     return plant
 
 

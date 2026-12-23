@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { addSolid, clamp, mix, noise, random, smooth } from './world.js';
 import { HAZE_GLSL, NOISE_GLSL, SUN, cloudFire, cloudLight, cloudShade, dusk, hour, patch, time } from './shading.js';
 import { RISE } from './old.js';
+import { LIFT, TREES, mastRadius } from './decks.js';
 import { cutsOf, foliage, glowTexture } from './forest.js';
 import { roomLamps } from './rooms.js';
 import { addPool } from './light.js';
@@ -440,11 +441,31 @@ function cloudSea(scene, quality) {
       fragmentShader: `uniform float uTime, uHigh, uLayer; uniform vec3 uLight, uShade; varying vec3 vAt;\n${NOISE_GLSL}\n${HAZE_GLSL}
         void main(){ vec3 way = vAt - cameraPosition; float dist = length(way); vec2 p = vAt.xz * .014 + vec2(uTime * .008, uTime * .005) + uLayer * 5.; float puff = fbm2(p + .5 * vnoise(p * 1.7));
           vec3 col = mix(uShade, uLight, .6);
-          gl_FragColor = vec4(col, smoothstep(.38, .75, puff) * uHigh * mix(.6, .4, uLayer) * smoothstep(1., 26., dist) * smoothstep(400., 200., distance(vAt.xz, vec2(${f(X)}, ${f(Z)})))); }`,
+          gl_FragColor = vec4(col, smoothstep(.38, .75, puff) * uHigh * mix(.6, .4, uLayer) * smoothstep(1., 26., dist) * smoothstep(400., 200., distance(vAt.xz, vec2(${f(X)}, ${f(Z)}))) * smoothstep(26., 80., min(distance(vAt.xz, vec2(${f(TREES.mosque.x)}, ${f(TREES.mosque.z)})), min(distance(vAt.xz, vec2(${f(LIFT.x)}, ${f(LIFT.z)})), distance(vAt.xz, vec2(${f(X)}, ${f(Z)})))))); }`, // never across the trunks and the lift, which would show where it cuts them
     }));
     mesh.position.set(X, 362 + k * 9, Z);
     mesh.renderOrder = 2.1 + k * 0.1;
     layers.push(mesh);
+  }
+  { // Heads of cloud banked up round everything that rises out of the sea, so that nothing stands in it with a hard line.
+    const rnd = random(616), at = [], corner = [], index = [];
+    for (const [x, z, r, n, big] of [[TREES.mosque.x, TREES.mosque.z, mastRadius(345), 16, 7.4], [LIFT.x, LIFT.z, 2.6, 8, 4.2], [X, Z, 6, 12, 8]]) for (let k = 0; k < n; k++) {
+      const a = (k + rnd() * 0.6) / n * TAU, out = r + big * (0.1 + rnd() * 0.3), size = big * (0.75 + rnd() * 0.5), i = at.length / 4, seed = rnd() * 50;
+      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { at.push(x + Math.cos(a) * out, ((k % 3) * 0.16 - 0.1) * size, z + Math.sin(a) * out, size); corner.push(u, v, seed); }
+      index.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(corner, 3)); g.setAttribute('at', new THREE.Float32BufferAttribute(at, 4)); g.setIndex(index);
+    const puffs = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, fog: false, toneMapped: false,
+      vertexShader: `uniform float uTime; uniform sampler2D uPuffs; attribute vec4 at; varying vec3 vPuff; varying vec4 vAt;\n${NOISE_GLSL}\n${SWELL}
+        void main(){ vec3 c = vec3(at.x, swell(at.xz) + ${f(TALL)} * textureLod(uPuffs, onPuff(at.xz), 3.).r + at.y + at.w * .12, at.z), to = cameraPosition - c; float far = length(to), turn = position.z + uTime * .01; c += to / far * min(at.w * .55, far * .5);
+          vec3 side = normalize(vec3(to.z, 0., -to.x)), up = normalize(cross(to, side)); if (up.y < 0.) up = -up; vPuff = vec3(position.xy, position.z); vAt = vec4(c + (side * position.x * 1.45 + up * position.y * .8) * at.w, far); gl_Position = projectionMatrix * viewMatrix * vec4(vAt.xyz, 1.); }`,
+      fragmentShader: `uniform float uTime, uHigh; uniform sampler2D uPuffs; uniform vec3 uHour, uLight, uShade, uFire; varying vec3 vPuff; varying vec4 vAt;\n${NOISE_GLSL}\n${HAZE_GLSL}
+        void main(){ vec2 p = vPuff.xy * vec2(1.45, .8) * .115 + vPuff.z * 1.7 + vec2(uTime * .0022, 0.); vec4 b = texture2D(uPuffs, p), s = texture2D(uPuffs, p * 2.7 + .3); float r = length(vPuff.xy), body = b.r * .7 + s.r * .3;
+          float a = smoothstep(.12, .62, (1. - r) * 1.15 + (body - .42) * .9) * smoothstep(1., .8, r); if (a < .004) discard;
+          vec3 dir = normalize(vAt.xyz - cameraPosition), sun = normalize(vec3(${SUN.toArray().map(f).join(',')})); vec2 lean = (b.gb - .5) * 3.5 + (s.gb - .5) * 2.; float lit = clamp(.34 + .3 * vPuff.y - dot(lean, sun.xz) * .62 + (body - .42) * 1.5, 0., 1.) * mix(1., b.a, .45), toSun = max(dot(normalize(dir.xz), normalize(sun.xz)), 0.);
+          vec3 col = mix(uShade * mix(.72, 1., uHour.x), uLight * mix(.86, 1.04, uHour.x), lit) + uFire * pow(toSun, 5.5) * .3; vec3 far_ = hazeColour(vec3(dir.x, min(dir.y, 0.), dir.z), uHour) * 1.02;
+          gl_FragColor = vec4(mix(col, far_, smoothstep(80., 520., vAt.w)), a * uHigh * smoothstep(3., 16., vAt.w)); }` }));
+    puffs.renderOrder = 2.05; puffs.frustumCulled = false; layers.push(puffs);
   }
   for (const m of layers) { m.updateMatrixWorld(); m.matrixAutoUpdate = false; scene.add(m); }
   return { show(k, eye) { high.value = k; sea.material.depthWrite = k > 0.98; for (const m of layers) m.visible = k > 0.01 && Math.hypot(eye.x - X, eye.z - Z) < 400; } };
