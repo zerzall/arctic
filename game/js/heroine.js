@@ -57,7 +57,8 @@ function dressUp(root, sway, stride) {
             { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(1.22)) * mix(vec3(.7, .675, .63), vec3(.53, .545, .555), near_);
               diffuseColor.rgb *= mix(vec3(.46, .42, .39), vec3(1.), smoothstep(-.35, .1, dot(normalize(vNormal), normalize(vViewPosition)))); }`) // the inside of it, behind her neck, lies in the dark
           .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-            reflectedLight.directSpecular *= (.15 + .85 * smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33)))) * (1.5 - uSheen);
+            float pale_ = .15 + .85 * smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33)));
+            reflectedLight.directSpecular *= pale_ * (1.5 - uSheen); reflectedLight.indirectSpecular *= mix(1., pale_, .7);
               reflectedLight.directDiffuse *= 1. - .45 * (uSheen - .5) * 2.; // dark roots do not glare`)
           .replace('#include <emissivemap_fragment>', `
             if (vLock.y > uVeil) discard;

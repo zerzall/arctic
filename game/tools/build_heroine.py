@@ -313,7 +313,7 @@ def grey_blue_eyes(image):
     rgb = data[..., :3]
     grey = (rgb * np.array([0.3, 0.59, 0.11])).sum(axis=-1, keepdims=True)
     iris = np.clip((rgb.max(axis=-1) - rgb.min(axis=-1) - 25) / 45, 0, 1)[..., None]
-    softer = (rgb * 0.02 + grey * 0.98) * np.array([1.12, 1.13, 1.08])
+    softer = (rgb * 0.02 + grey * 0.98) * np.array([1.26, 1.32, 1.34])
     white = rgb * np.array([0.88, 0.86, 0.85])
     data[..., :3] = softer * iris + white * (1 - iris)
     return Image.fromarray(np.clip(data, 0, 255).astype("u1"), "RGBA")
@@ -377,6 +377,13 @@ def face_skin(hero):
     brow = (near * smooth(1 - grey / around, 0.05, 0.3))[..., None]
     ash = grey[..., None] * np.array([1.16, 0.95, 0.83], dtype=np.float32)
     skin = skin + ((ash * 0.72 + skin * 0.28) * 1.1 - skin) * brow
+    # Her lips are a muted rose.
+    near = paint_mask(b, np.clip(b.lips * 1.3, 0, 1), skin.shape[0], FACE_UV)
+    red = (skin[..., 0] / np.maximum(skin[..., 1], 1))
+    usual = np.median(red[near[..., 0] < 0.01])
+    mouth = near * smooth(red / usual, 1.08, 1.3)[..., None]
+    print(f"lips: {usual:.2f} beside, {np.median(red[mouth[..., 0] > 0.5]):.2f} on them, {100 * (mouth > 0.5).mean():.2f}% of the picture")
+    skin = skin * (1 + mouth * np.array([-0.05, 0.09, 0.09], dtype=np.float32))
     # The rims of the lips, where they meet, are out of sight of any picture.
     rim = paint_mask(b, np.clip(b.lips * smooth(np.abs(b.normals[:, 1]), 0.45, 0.8) * 1.6, 0, 1) * inner_lips(b), skin.shape[0], FACE_UV) * 0.85
     skin = skin * (1 - rim) + np.array([132, 62, 56], dtype=np.float32) * rim
@@ -948,7 +955,7 @@ def make_hair(hero):
         away = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
         reach = 0.66 - 0.08 * smooth(f, 0.0, 0.12) + 0.12 * smooth(f, 0.2, 0.5)
         k = 1 - smooth(away, 0.03, reach)
-        return 1 - k[:, None] * np.array([0.76, 0.785, 0.8])
+        return 1 - k[:, None] * np.array([0.8, 0.825, 0.84])
 
     # -- the shell: one sheet a side, so nothing shows through between the locks
     pos, nrm, uvs, tris, tint = [], [], [], [], []
@@ -988,7 +995,7 @@ def make_hair(hero):
         out = outward(path)
         across = np.cross(np.gradient(path, axis=0), out)
         across /= np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-9)
-        phase = 9 * f + 1.3 * side + RNG.normal(0, 0.18)  # neighbours wave together
+        phase = 9 * f + 1.3 * side + RNG.normal(0, 0.07)  # neighbours wave together
         loose = smooth(s, 0.3, 0.9)
         body = 0.006 + lift * smooth(s, 0, 0.18) + 0.058 * wave * loose * np.sin(s * 6.5 + phase) + 0.035 * loose - 0.09 * smooth(s, 0.84, 1.0)
         path = path + out * body[:, None] + across * ((0.095 * np.sin(s * 6 + phase * 1.7) + turn) * wave * loose)[:, None]
@@ -1015,7 +1022,7 @@ def make_hair(hero):
             for i in range(count):
                 f = 0.012 + (i + RNG.uniform(0, 1)) / count * 1.03
                 lock(side, f, lift + 0.013 * (i * 0.382 % 1), wide * RNG.uniform(0.8, 1.25), RNG.integers(0, 6),
-                     tone(level), RNG.normal(-0.004, 0.02), RNG.uniform(0.5, 1.2))
+                     tone(level), RNG.normal(-0.004, 0.02), RNG.uniform(0.85, 1.1))
     # Brighter pieces that frame the face, and a few stray hairs.
     for side in (-1, 1):
         for i in range(9):
