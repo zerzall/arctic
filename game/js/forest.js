@@ -8,6 +8,7 @@ import { LEDGE, ROCK } from './deep.js';
 import { HOUSES, LIFT, MAST, TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
 import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, byHour, patch, time } from './shading.js';
 import { barkShade, leafShade } from './light.js';
+import { addIvy } from './ivy.js';
 import { from, scatter, scatterNear, scatterTrees, watch } from './scatter.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 
@@ -236,11 +237,11 @@ function crownOf(tree, cards, seed, { ivy = true, kind = 2, deep = 1, lite = fal
     }
   }
   if (ivy && !lite) for (const { a, y, wide, tall } of tree.climbers) {
-    const base = out.count, across = 6, high = 8, ragged = [0, 1].map(() => Array.from({ length: across + 1 }, () => rnd())), bow = rnd() * TAU; // no two strands start or end together
+    const base = out.count, across = 8, high = 12, fold = v => { const f = v % 2; return f > 1 ? 2 - f : f; }, ragged = [0, 1].map(() => Array.from({ length: across + 1 }, () => rnd())), bow = rnd() * TAU; // no two strands start or end together
     for (let j = 0; j <= high; j++) for (let i = 0; i <= across; i++) {
       const s = i / across, f = j / high, b = a + (s - 0.5) * wide * 2 * (1.1 - 0.45 * f) + Math.sin(bow + f * 3.4) * wide * 0.4 * f, q = tree.on(b, y + (y > 0 ? (1 - f) * (ragged[0][i] - 0.5) * tall * 0.7 : 0) + tall * f * (0.62 + 0.62 * ragged[1][i]), 0.1 + 0.05 * (i % 2));
       n.set(Math.cos(b), 0.35, Math.sin(b)).normalize();
-      out.point(q, n, 3, s, j / high, 0.02, 0.85);
+      out.point(q, n, 3, fold(s * 2), fold(f * 3), 0.02, 0.62 + 0.3 * f); // the picture turns over at its edges, so its leaves stay the size of leaves
     }
     for (let j = 0; j < high; j++) for (let i = 0; i < across; i++) { const k = base + j * (across + 1) + i, m = k + across + 1; out.index.push(k, k + 1, m, k + 1, m + 1, m); }
   }
@@ -606,7 +607,9 @@ export function addForest(scene, tex, quality) {
     addSolid(t.x, t.z, t.r * 1.25, -Infinity, -50); // nothing grows in it; walking about inside is in hollows.js
   }
   addSolid(ROCK.x, ROCK.z, ROCK.foot + 1, -Infinity, -50); // nor in the mountain
-  addShelves(scene, rnd, [...grown.flat().filter(t => pathWas(t.x, t.z) < 26).map(t => [giants[t.kind], t]), [elder, elderAt], [homes[0], riser], ...town.flatMap((l, i) => l.map(t => [homes[i], t]))], sides > 40);
+  const greats = [...grown.flat().map(t => [giants[t.kind], t]), [elder, elderAt], [homes[0], riser], ...town.flatMap((l, i) => l.map(t => [homes[i], t]))];
+  addShelves(scene, rnd, greats.filter(([, t]) => !t.kind && t.kind !== 0 || pathWas(t.x, t.z) < 26), sides > 40);
+  addIvy(scene, [...greats, ...stumps.map(t => [t.kind, t])], sides > 40);
 
   // Undergrowth: leafy mounds that fill the ground between the trunks, some in autumn and plum colours.
   const heaps = [3, 8, 15, 27].map((seed, k) => {

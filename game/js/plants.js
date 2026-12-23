@@ -464,10 +464,32 @@ function flowerClump(seed, colour, kind, fine) {
   const shade = (c, k) => c.map(v => v * k), mixed = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), up = [0, 1, 0];
   for (let f = 0; f < 6; f++) {
     const a = rnd() * TAU, d = 0.05 + rnd() * 0.2, x = Math.cos(a) * d, z = Math.sin(a) * d, tall = 0.34 + rnd() * 0.26, lx = Math.cos(a) * 0.09, lz = Math.sin(a) * 0.09, w = 0.006, green = [0.07, 0.13, 0.03];
-    const s = point(x - lz / 0.09 * w, 0, z + lx / 0.09 * w, up, shade(green, 0.5)), e = point(x + lz / 0.09 * w, 0, z - lx / 0.09 * w, up, shade(green, 0.5)), t = point(x + lx, tall, z + lz, up, green);
-    index.push(s, e, t);
-    const tx = x + lx * 0.6, tz = z + lz * 0.6, b = rnd() * TAU, l1 = point(tx, tall * 0.45, tz, up, shade(green, 0.8)), l2 = point(tx + Math.cos(b) * 0.07 - Math.sin(b) * 0.014, tall * 0.62, tz + Math.sin(b) * 0.07 + Math.cos(b) * 0.014, up, green), l3 = point(tx + Math.cos(b) * 0.13, tall * 0.6, tz + Math.sin(b) * 0.13, up, shade(green, 1.4));
-    index.push(l1, l2, l3);
+    const b = rnd() * TAU, bent = t => [x + lx * t * t, tall * t, z + lz * t * t];
+    if (fine) { // a stem that bends under its flower, and leaves folded along their middle that arch away from it
+      const rows = 4;
+      let last = null;
+      for (let i = 0; i <= rows; i++) {
+        const [cx, cy, cz] = bent(i / rows), thick = 0.0072 - 0.0028 * i / rows, c = shade(green, 0.5 + 0.6 * i / rows);
+        const row = [0, 1, 2].map(k => { const g = a + k / 3 * TAU; return point(cx + Math.cos(g) * thick, cy, cz + Math.sin(g) * thick, [Math.cos(g) * 0.8, 0.6, Math.sin(g) * 0.8], c); });
+        if (last) for (let k = 0; k < 3; k++) { const q = (k + 1) % 3; index.push(last[k], row[k], last[q], last[q], row[k], row[q]); }
+        last = row;
+      }
+      for (const [t, len, turn] of [[0.03, 0.2, b + 2.2], [0.05, 0.17, b + 4.3], [0.36, 0.14, b], [0.58, 0.09, b + 2.7]]) {
+        const [cx, cy, cz] = bent(t), dx = Math.cos(turn), dz = Math.sin(turn), wide = len * 0.13, tint = 0.75 + (Math.sin(turn * 7) * 0.5 + 0.5) * 0.5;
+        let before = null;
+        for (const [r, w_, rise] of [[0, 0.25, 0], [0.3, 0.9, 0.42], [0.65, 0.85, 0.62], [1, 0.05, 0.5]]) {
+          const o = r * len, h = cy + rise * len * (t < 0.1 ? 0.8 : 1), hw = wide * w_, m = [-dx * 0.35, 0.95, -dz * 0.35], c = shade(green, tint * (0.6 + 0.65 * r));
+          const row = [point(cx + dx * o - dz * hw, h + hw * 0.45, cz + dz * o + dx * hw, [m[0] + dz * 0.4, m[1], m[2] - dx * 0.4], c), point(cx + dx * o, h, cz + dz * o, m, shade(c, 1.25)), point(cx + dx * o + dz * hw, h + hw * 0.45, cz + dz * o - dx * hw, [m[0] - dz * 0.4, m[1], m[2] + dx * 0.4], c)];
+          if (before) for (const q of [0, 1]) index.push(before[q], row[q], before[q + 1], before[q + 1], row[q], row[q + 1]);
+          before = row;
+        }
+      }
+    } else {
+      const s = point(x - lz / 0.09 * w, 0, z + lx / 0.09 * w, up, shade(green, 0.5)), e = point(x + lz / 0.09 * w, 0, z - lx / 0.09 * w, up, shade(green, 0.5)), t = point(x + lx, tall, z + lz, up, green);
+      index.push(s, e, t);
+      const tx = x + lx * 0.6, tz = z + lz * 0.6, l1 = point(tx, tall * 0.45, tz, up, shade(green, 0.8)), l2 = point(tx + Math.cos(b) * 0.07 - Math.sin(b) * 0.014, tall * 0.62, tz + Math.sin(b) * 0.07 + Math.cos(b) * 0.014, up, green), l3 = point(tx + Math.cos(b) * 0.13, tall * 0.6, tz + Math.sin(b) * 0.13, up, shade(green, 1.4));
+      index.push(l1, l2, l3);
+    }
     // The head looks up and a little outward.
     const n = new THREE.Vector3(lx * 5, 1, lz * 5).normalize(), side = new THREE.Vector3(1, 0, 0).cross(n).normalize(), over = new THREE.Vector3().crossVectors(n, side), size = (0.034 + rnd() * 0.016) * kind.size, turn = rnd() * TAU, lit = 0.85 + rnd() * 0.3;
     const put = (g, r, lift, c, lean = 0) => { const cx = Math.cos(g), cy = Math.sin(g), p = new THREE.Vector3(x + lx, tall, z + lz).addScaledVector(side, cx * r).addScaledVector(over, cy * r).addScaledVector(n, lift), m = n.clone().addScaledVector(side, -cx * lean).addScaledVector(over, -cy * lean).normalize(); return point(p.x, p.y, p.z, [m.x, m.y, m.z], c); };
