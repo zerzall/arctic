@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { addSolid, clamp, mix, noise, random, smooth } from './world.js';
 import { NOISE_GLSL, byHour, patch, time } from './shading.js';
 import { Kit, vec } from './kit.js';
-import { CYAN, GOLD, Nook, nookMaterials, ownMaterial, springWater } from './nook.js';
+import { CYAN, GOLD, Nook, nookMaterials, ownMaterial, dreamWater, springWater } from './nook.js';
 import { fishShape } from './lift.js';
 import { addPool } from './light.js';
 import { moonstone } from './moon.js';
@@ -262,7 +262,7 @@ export function addRuin(scene, tex, quality) {
   const pond = springWater(H.basin - 0.3, [0.8, 1, 1]), bottom = springWater(0.74, [0.8, 1, 1]);
   pond.position.set(H.x, LOW + 0.46, H.z); bottom.position.set(X, LOW + 0.22, Z);
   // The skylight, and light that comes down from it.
-  const sky = springWater(rim, [1.5, 1.35, 1.2]); sky.rotation.x = Math.PI; sky.position.set(H.x, LOW + below.top + 0.05, H.z);
+  const sky = dreamWater(rim, [1.5, 1.35, 1.2]); sky.rotation.x = Math.PI; sky.position.set(H.x, LOW + below.top + 0.05, H.z);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(rim * 0.95, 4.4, below.top, 40, 1, true).translate(H.x, LOW + below.top / 2, H.z), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, uniforms: { uTime: time }, vertexShader: 'varying vec3 vN, vAt; varying vec2 vU; void main(){ vN = normal; vAt = position; vU = uv; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
     fragmentShader: `varying vec3 vN, vAt; varying vec2 vU; uniform float uTime; ${NOISE_GLSL} void main(){ float e = pow(abs(dot(normalize(vN.xz), normalize((vAt - cameraPosition).xz))), 1.5), s = pow(vnoise(vec2(vU.x * 34., uTime * .16)), 2.) + .5 * pow(vnoise(vec2(vU.x * 71. + 5., uTime * .21)), 2.); gl_FragColor = vec4(vec3(.2, .62, .6) * e * s * vU.y * vU.y * .42, 1.); }` }));
   beam.renderOrder = 4;

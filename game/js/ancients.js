@@ -8,7 +8,7 @@ import { allBarks, cutsOf, glowTexture, lamps } from './forest.js';
 import { addPool } from './light.js';
 import { Kit, vec } from './kit.js';
 import { scatter } from './scatter.js';
-import { CYAN, GOLD, Nook, VIOLET, hollow, nookMaterials, passage, springWater } from './nook.js';
+import { CYAN, GOLD, Nook, VIOLET, hollow, nookMaterials, passage, dreamWater, springWater } from './nook.js';
 
 const TAU = Math.PI * 2;
 const WOOD = [1.2, 0.95, 0.7], DARK = [0.62, 0.48, 0.36], PALE = [1.6, 1.3, 0.96], ROPE = [1.6, 1.34, 0.95];
@@ -121,7 +121,7 @@ export function addAncients(scene, tex, forest, quality) {
       // Three ribbons for every traveller who has come by, tied to the root.
       for (let k = 0; k < 34; k++) { const a = nook.rnd() * TAU, h = 2.9 + nook.rnd() * 2.2, c = [[0.62, 0.2, 0.09], [0.09, 0.3, 0.32], [0.86, 0.5, 0.14], [0.95, 0.86, 0.68]][k % 4], long = 0.5 + nook.rnd() * 0.7, r = 0.42; nook.cloth.sheet((u, v) => polar(t, a + (u - 0.5) * 0.12, r + 0.05 * Math.sin(v * 5 + k), foot + h - v * long), 1, 5, c); }
     }
-    if (key === 'well') { winding(nook, t, bark, runs[2], lampAt); const still = springWater(1.47, [5.5, 0.4, 1.8]); still.position.set(t.x, foot + 0.2, t.z); scene.add(still); }
+    if (key === 'well') { winding(nook, t, bark, runs[2], lampAt); const still = dreamWater(1.47, [5.5, 0.4, 1.8]); still.position.set(t.x, foot + 0.2, t.z); scene.add(still); }
     if (key === 'library') { // under the library: a pool that shines, with roots coming down to drink
       const c = vec(t.x, foot, t.z), R = 2.5;
       nook.glow.at.makeTranslation(c.x, 0, c.z); nook.stone.at.makeTranslation(c.x, 0, c.z);
@@ -367,7 +367,7 @@ function wishField(scene, quality) {
   bowl.lathe([[1.62, -0.3], [1.58, 0.36], [1.35, 0.38], [1.3, 0.1]], 28, stone);
   const basin = new THREE.Mesh(bowl.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }));
   basin.castShadow = basin.receiveShadow = true;
-  const sky = springWater(1.36, [1.5, 0.85, 1.15]); sky.position.set(place.x, y + 0.35, place.z);
+  const sky = springWater(1.36, [1.15, 1.1, 1.25]); sky.position.set(place.x, y + 0.35, place.z);
   scene.add(basin, sky);
   addSolid(place.x, place.z, 1.95, -Infinity, y + 0.9);
   return (dt, at) => { near.value += ((Math.hypot(at.x - place.x, at.z - place.z) < place.r + 2 ? 1 : 0) - near.value) * (1 - Math.exp(-1.1 * dt)); };

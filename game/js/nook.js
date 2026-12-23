@@ -112,12 +112,33 @@ const gemstone = () => crystalline ||= (() => {
 })();
 
 /** Still water with light in it: nets of brightness that wander over a dark deep. */
-export const springWater = (r, hue = [1, 1, 1]) => new THREE.Mesh(new THREE.CircleGeometry(r, 48).rotateX(-TAU / 4), new THREE.ShaderMaterial({ uniforms: { uTime: time, uDusk: dusk, uHue: { value: new THREE.Vector3(...hue) } }, vertexShader: 'varying vec3 vAt; void main(){ vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+export const dreamWater = (r, hue = [1, 1, 1]) => new THREE.Mesh(new THREE.CircleGeometry(r, 48).rotateX(-TAU / 4), new THREE.ShaderMaterial({ uniforms: { uTime: time, uDusk: dusk, uHue: { value: new THREE.Vector3(...hue) } }, vertexShader: 'varying vec3 vAt; void main(){ vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `varying vec3 vAt; uniform float uTime, uDusk; uniform vec3 uHue; ${NOISE_GLSL}
         void main(){ vec2 p = vAt.xz * ${(4.1 / r).toFixed(3)}; float r = length(p); vec2 q = p * 1.5 + vec2(vnoise(p * 1.3 + uTime * .22), vnoise(p * 1.3 - uTime * .19 + 7.)) * 1.4;
-          float net = pow(1. - abs(vnoise(q + uTime * .1) - .5) * 2., 7.) + .6 * pow(1. - abs(vnoise(q * 2.1 - uTime * .13) - .5) * 2., 9.), ring = .5 + .5 * sin(r * 9. - uTime * 1.6);
+          float net = pow(1. - abs(vnoise(q + uTime * .1) - .5) * 2., 3.) * .5 + .3 * pow(1. - abs(vnoise(q * 2.1 - uTime * .13) - .5) * 2., 5.), ring = .5 + .5 * sin(r * 9. - uTime * 1.6);
           vec3 c = mix(vec3(.03, .42, .46), vec3(.004, .06, .1), smoothstep(.4, 4., r)); c += vec3(.35, 1., .95) * net * (.1 + .5 * smoothstep(4., .6, r)) + vec3(.5, .9, 1.) * ring * .05 * smoothstep(3., .5, r); c *= uHue;
           c = mix(c, vec3(1., .78, .5), .16 * smoothstep(.55, .8, vnoise(p * vec2(3., 1.1) + uTime * .3))); gl_FragColor = vec4(c, 1.); }` }));
+
+/** A clear spring: pebbles on its bed, nets of light that wander over them, and what it mirrors. */
+export const springWater = (r, hue = [1, 1, 1]) => new THREE.Mesh(new THREE.CircleGeometry(r, 48).rotateX(-TAU / 4), new THREE.ShaderMaterial({
+  uniforms: { uTime: time, uDusk: dusk, uHue: { value: new THREE.Vector3(...hue) } },
+  vertexShader: 'varying vec3 vAt, vTo; void main(){ vAt = position; vec4 w = modelMatrix * vec4(position, 1.); vTo = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+  fragmentShader: `varying vec3 vAt, vTo; uniform float uTime, uDusk; uniform vec3 uHue; ${NOISE_GLSL}
+    /** Pebbles on the bed: how round, which one, how far from its middle. */
+    vec3 pebbles(vec2 p){ vec2 c = floor(p), f = p - c, id = c; float a = 9., b = 9.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), k = c + g, o = g + .15 + .7 * vec2(hash21(k), hash21(k + 7.3)) - f; float d = length(o); if (d < a) { b = a; a = d; id = k; } else b = min(b, d); } return vec3(smoothstep(.02, .5, b - a) * (1.15 - .75 * a), hash21(id + 3.1), a); }
+    float swell(vec2 p){ return vnoise(p * 1.7 + uTime * vec2(.21, .13)) * .6 + vnoise(p * 4.1 - uTime * vec2(.17, .29)) * .28 + vnoise(p * 9.3 + uTime * vec2(.4, -.3)) * .12; }
+    void main(){ vec2 p = vAt.xz; float out_ = length(p) / ${r.toFixed(2)}, e = .05, h = swell(p), rings = .012 * sin(out_ * ${(r * 7).toFixed(1)} - uTime * 1.7) * smoothstep(1., .2, out_);
+      vec3 n = normalize(vec3((h - swell(p + vec2(e, 0.))) * 1.5, 1., (h - swell(p + vec2(0., e))) * 1.5) + vec3(p.x, 0., p.y) * rings), v = normalize(vec3(vTo.x, abs(vTo.y), vTo.z));
+      float deep = smoothstep(1.02, .25, out_); vec2 down = p - v.xz / max(v.y, .3) * deep * .55 + n.xz * (.12 + .5 * deep); // light bends on its way to the bed
+      vec3 big = pebbles(down * 3.1), small = pebbles(down * 8.3 + 5.); float grit = vnoise(down * 37.), pick = step(.45, big.y);
+      vec3 bed = mix(mix(vec3(.075, .085, .07), vec3(.21, .19, .145), small.y) * (.1 + .9 * small.x), mix(vec3(.11, .12, .11), vec3(.27, .25, .2), fract(big.y * 7.)) * (.08 + .92 * big.x), pick * step(.12, big.x)) * (.72 + .56 * grit);
+      vec2 q = down * 1.9 + vec2(vnoise(down * 1.6 + uTime * .24), vnoise(down * 1.6 - uTime * .2 + 7.)) * 1.3;
+      float net = pow(1. - abs(vnoise(q + uTime * .1) - .5) * 2., 9.) * .7 + pow(1. - abs(vnoise(q * 1.9 - uTime * .13) - .5) * 2., 11.) * .5;
+      vec3 dims = exp(-deep * vec3(3.1, .85, .8)), c = bed * dims * (1. + 1.7 * net) * .62 + vec3(.003, .026, .027) * (1. - dims.r) + vec3(.003, .055, .058) * pow(deep, 2.5) * (.6 + .4 * h);
+      float f = .02 + .98 * pow(1. - max(dot(n, v), 0.), 5.); vec3 back = reflect(-v, n); back.y = abs(back.y);
+      c = mix(c, mix(vec3(.1, .09, .065), vec3(.05, .075, .075), back.y) * (.6 + .8 * vnoise(back.xz * 3. + p)), f);
+      c += vec3(1., .74, .42) * (pow(max(dot(back, normalize(vec3(.5, .8, .3))), 0.), 1500.) + pow(max(dot(back, normalize(vec3(-.6, .7, -.4))), 0.), 1900.) + .35 * pow(max(dot(back, normalize(vec3(-.1, .5, .85))), 0.), 900.)) * .8;
+      gl_FragColor = vec4(c * uHue, 1.); }` }));
 
 const halos = [];
 /** Soft light round every lamp of these places, all in one draw. */
