@@ -111,7 +111,7 @@ async function start() {
   installHaze();
   installSun();
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xffffff, 1, 100); // switches on the shared haze
+  scene.fog = new THREE.Fog(0xffffff, 0, 0); // switches on the shared haze; its two numbers carry mist and rain
   await stage('Raising the valley', 88);
   buildLand();
   layDeck();

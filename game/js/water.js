@@ -114,7 +114,7 @@ export function addWater(scene, steps = 26) {
         float near = smoothstep(26., 3., away);
         if (near > 0.) s.xy += mix(slope(vAt * 4.3 - drift * (p0 - .5) * 5.5 + vec2(uTime * .12, 0.)).xy, slope(vAt * 3.4 - drift * (p1 - .5) * 4.4 - vec2(0., uTime * .14) + 11.).xy, w) * .55 * near;
         float struck = uWeather.x > 0. ? uWeather.x * smoothstep(34., 12., away) * step(roofAt(vAt), 3.) : 0.; // raindrops
-        if (struck > 0.) s.xy += dropRings(vAt, struck * .95, uTime) * .5;
+        if (struck > 0.) s.xy += dropRings(vAt, struck * .95, uTime);
         s.xy += (vec2(vnoise(vAt * 7. + uTime * 3.), vnoise(vAt * 7. - uTime * 2.7 + 9.)) - .5) * uWeather.x * .14;
         float wash = 0., stir = 0.;
         for (int k = 0; k < ${BOATS}; k++) { // soft rings round a boat, and two long folds that spread behind it

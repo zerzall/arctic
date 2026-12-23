@@ -168,7 +168,7 @@ export function addTerrain(scene, tex) {
           float trod = away < 16. ? trodden(vLand) : 0.;
           alight += mix(vec3(.05,1.,.72), vec3(.35,.8,1.), smoothstep(.0, 1., trod)) * trod * (.08 + 2.6 * pow(max(dot(col, vec3(.4,.5,.3)) * 2.2, fine * .45), 1.4)) * (1. - wCliff) * .75;
           alight *= uNight; }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.93, mix(.5, .9, smoothstep(6., 40., length(vViewPosition))), damp); roughnessFactor = mix(roughnessFactor, .07, smoothstep(.25, .75, pool));')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.93, mix(.5, .9, smoothstep(6., 40., length(vViewPosition))), damp); roughnessFactor = mix(roughnessFactor, .13, smoothstep(.2, .8, pool));')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * bump);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += alight;');
   });

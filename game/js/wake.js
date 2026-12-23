@@ -61,7 +61,7 @@ function blooms(scene, quality) {
           vec2 go = vec2(cos(rise), sin(rise)) * t * len; float r = .012 + go.x; vec3 outward = vec3(cos(a), 0., sin(a)), sideways = vec3(-sin(a), 0., cos(a));
           bent = vec3(0., .5, 0.) + outward * r + vec3(0., go.y, 0.) + sideways * petal.z * mix(.45, 1., open);
           objectNormal = normalize(vec3(0., cos(rise), 0.) - outward * sin(rise) + sideways * petal.z * 4.); }`)
-      .replace('#include <begin_vertex>', 'vec3 transformed = bent; transformed.xz += sway(stands.xz, .09 * bent.y * bent.y * 2.);');
+      .replace('#include <begin_vertex>', 'vec3 transformed = bent; transformed.xz += sway(stands.xz, .09 * bent.y * bent.y * 2.); transformed *= smoothstep(.45, 1., distance(stands.xz, cameraPosition.xz)); // never right before the lens');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uTime, uNight; varying vec4 vPetal; varying vec3 vSeed; varying float vOpen;\n${HUES}`)
       .replace('#include <color_fragment>', `vec3 own = hueOf(vSeed.x); own = mix(own, own.yzx, vSeed.z * .12); bool leafy = vPetal.w > 1.5 && vPetal.w < 2.5;

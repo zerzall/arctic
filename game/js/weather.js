@@ -110,12 +110,12 @@ function drops(scene, count) {
         vec3 box = vec3(24., 15., 24.); float quick = drip > .5 ? 7. + seed.x * 2. : 12. + seed.w * 5.;
         vec3 p = seed.xyz * box; p.y -= uTime * quick; p.xz += vec2(.07, .04) * (p.y - floor(p.y / box.y) * box.y);
         p = mod(p - uAt, box) - box * vec3(.5, .22, .5) + uAt;
-        float off = distance(p, cameraPosition), k = step(fract(seed.w * 37.), much) * smoothstep(12., 8., length(p.xz - uAt.xz)) * smoothstep(.5, 1.6, off);
+        float off = distance(p, cameraPosition), k = step(fract(seed.w * 37.), much) * smoothstep(12., 8., length(p.xz - uAt.xz)) * smoothstep(1.1, 2.8, off);
         if (p.y < roofAt(p.xz) || k <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
         vec3 fall = normalize(vec3(-.07, -1., -.04)), look = normalize(cameraPosition - p), side = normalize(cross(fall, look));
-        float wide = (drip > .5 ? .0075 : .0042) + off * .0007, long = drip > .5 ? .1 : .34 + seed.x * .22;
+        float wide = (drip > .5 ? .0075 : .0042) + off * .0007, tall = drip > .5 ? .1 : .34 + seed.x * .22;
         vQ = vec2(position.x, position.y); vA = k * (drip > .5 ? .62 : .3);
-        gl_Position = projectionMatrix * viewMatrix * vec4(p + side * position.x * wide - fall * position.y * long, 1.); }`,
+        gl_Position = projectionMatrix * viewMatrix * vec4(p + side * position.x * wide - fall * position.y * tall, 1.); }`,
     fragmentShader: `varying vec2 vQ; varying float vA; uniform vec3 uHue, uLight;
       void main(){ float a = (1. - vQ.x * vQ.x) * smoothstep(0., .12, vQ.y) * smoothstep(1., .3, vQ.y); gl_FragColor = vec4(uHue * .8 + uLight * .5 + .06, a * vA); }` }));
   mesh.renderOrder = 4.6;
@@ -129,19 +129,19 @@ function splashes(scene, count) {
   g.setAttribute('up', new THREE.Float32BufferAttribute([0, 0, 0, 0, 1, 1, 1, 1], 1));
   g.setIndex([0, 2, 1, 1, 2, 3, 4, 5, 6, 6, 5, 7]);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: uniforms(),
-    vertexShader: `${HEAD} attribute float up; varying vec3 vQ; varying float vLife, vA; float h(float n){ return fract(sin(n * 91.7) * 4375.5); }
+    vertexShader: `${HEAD} attribute float up; varying vec3 vQ; varying float vLife, vA, vWet; float h(float n){ return fract(sin(n * 91.7) * 4375.5); }
       void main(){ float t = uTime * (2.1 + seed.w) + seed.x * 30., n = floor(t); vLife = t - n; vec2 box = vec2(18.);
         vec2 at = vec2(h(n + seed.x * 71.), h(n * 1.7 + seed.y * 53.)) * box; at = mod(at - uAt.xz, box) - box * .5 + uAt.xz; float y = roofAt(at);
-        float k = step(fract(seed.z * 13.), uWeather.x) * smoothstep(9., 5., length(at - uAt.xz)) * step(.03, y) * step(abs(y - uAt.y), 7.);
+        float k = step(fract(seed.z * 13.), uWeather.x) * smoothstep(9., 5., length(at - uAt.xz)) * step(abs(y - uAt.y), 7.); bool river = y < .03;
         if (k <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
-        vec3 p = vec3(at.x, y + .012, at.y); float size = .035 + .06 * vLife + .02 * seed.w; vQ = vec3(position.x, up > .5 ? position.y : position.z, up); vA = k;
+        vec3 p = vec3(at.x, y + .012, at.y); float size = river ? .05 + .2 * vLife : .035 + .06 * vLife + .02 * seed.w; vWet = river ? 1. : 0.; vQ = vec3(position.x, up > .5 ? position.y : position.z, up); vA = k;
         if (up > .5) { vec3 look = normalize(cameraPosition - p), side = normalize(cross(vec3(0., 1., 0.), look)); p += side * position.x * .055 + vec3(0., position.y * .045, 0.); }
         else p += position * size;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-    fragmentShader: `varying vec3 vQ; varying float vLife, vA; uniform vec3 uHue, uLight;
+    fragmentShader: `varying vec3 vQ; varying float vLife, vA, vWet; uniform vec3 uHue, uLight;
       void main(){ float a;
-        if (vQ.z > .5) { a = 0.; for (int i = 0; i < 4; i++) { float k = float(i) - 1.5; vec2 c = vec2(k * .42 * (.4 + vLife), (1. - abs(k) * .25) * 5.2 * vLife * (1. - vLife)); a += smoothstep(.2, .08, length(vQ.xy - c)); } a *= smoothstep(1., .7, vLife) * .7; }
-        else { float d = length(vQ.xy); a = smoothstep(.6, .82, d) * smoothstep(1., .86, d) * (1. - vLife) * .55; }
+        if (vQ.z > .5) { a = 0.; for (int i = 0; i < 4; i++) { float k = float(i) - 1.5; vec2 c = vec2(k * .42 * (.4 + vLife), (1. - abs(k) * .25) * 5.2 * vLife * (1. - vLife)); a += smoothstep(.2, .08, length(vQ.xy - c)); } a *= smoothstep(1., .7, vLife) * mix(.42, .22, vWet); }
+        else { float d = length(vQ.xy); a = smoothstep(mix(.6, .78, vWet), mix(.82, .9, vWet), d) * smoothstep(1., .9, d) * (1. - vLife) * mix(.45, .2, vWet); }
         if (a <= .01) discard; gl_FragColor = vec4(uHue * .8 + uLight * .5 + .06, min(a, 1.) * vA); }` }));
   mesh.renderOrder = 4.5;
   return mesh;
@@ -153,10 +153,10 @@ function seedfall(scene, count) {
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3));
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: uniforms(),
     vertexShader: `${HEAD} varying vec2 vQ; varying float vA, vSeed, vNear;
-      void main(){ float t = uTime * .5 + seed.w * 60.; vec3 box = vec3(46., 20., 46.), p = seed.xyz * box;
+      void main(){ float t = uTime * .5 + seed.w * 60.; vec3 box = vec3(36., 14., 36.), p = seed.xyz * box;
         p += vec3(uTime * .28 + sin(t * .7) * 1.1 + sin(t * 1.9) * .25, -uTime * (.34 + seed.w * .3) + sin(t * 1.3) * .18, uTime * .16 + cos(t * .6) * 1.1);
         p = mod(p - uAt, box) - box * vec3(.5, .2, .5) + uAt;
-        float over = p.y - roofAt(p.xz), off = distance(p, cameraPosition), k = smoothstep(fract(seed.w * 29.), fract(seed.w * 29.) + .15, uWeather.w * 1.15) * smoothstep(23., 17., length(p.xz - uAt.xz)) * smoothstep(0., .25, over) * smoothstep(.7, 2.2, off);
+        float over = p.y - roofAt(p.xz), off = distance(p, cameraPosition), k = smoothstep(fract(seed.w * 29.), fract(seed.w * 29.) + .15, uWeather.w * 1.15) * smoothstep(18., 14., length(p.xz - uAt.xz)) * smoothstep(0., .25, over) * smoothstep(.7, 2.2, off);
         if (k <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
         float lean = sin(t * 1.4) * .45, size = .085 + seed.x * .05 + off * .0016; vec2 q = mat2(cos(lean), sin(lean), -sin(lean), cos(lean)) * position.xy * size;
         vec4 mv = viewMatrix * vec4(p, 1.); mv.xy += q; vQ = position.xy; vSeed = seed.w; vA = k * exp(-off * .02); vNear = smoothstep(9., 3., off);
@@ -184,12 +184,12 @@ function rainbow(scene) {
   mesh.renderOrder = 4.4;
   mesh.updateMatrixWorld();
   mesh.matrixAutoUpdate = false;
-  return { mesh, show(after) { const h = hour.value, day = 1 - h.x * (1 - Math.abs(h.z)); much.value = day * mix(0.05, 0.3, after); mesh.visible = much.value > 0.004; } };
+  return { mesh, show(after) { const h = hour.value, day = 1 - h.x * (1 - Math.abs(h.z)); much.value = day * mix(0.05, 0.3, after) * (1 - 0.8 * weather.value.x); mesh.visible = much.value > 0.004; } };
 }
 
 /** Everything that falls. Returns what keeps it going. */
 export function addWeather(scene, quality) {
-  const fine = quality.town === 1, rain = drops(scene, fine ? 2600 : 1100), splash = splashes(scene, fine ? 420 : 170), seeds = seedfall(scene, fine ? 420 : 200), bow = rainbow(scene);
+  const fine = quality.town === 1, rain = drops(scene, fine ? 2600 : 1100), splash = splashes(scene, fine ? 560 : 220), seeds = seedfall(scene, fine ? 900 : 380), bow = rainbow(scene);
   for (const m of [rain, splash, seeds]) { m.frustumCulled = m.matrixAutoUpdate = false; }
   for (const m of [rain, splash, seeds, bow.mesh]) { m.userData.unmirrored = true; m.userData.weather = true; scene.add(m); }
   /** `under`: inside the mountain or a hollow, where no weather reaches. */
