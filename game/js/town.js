@@ -22,6 +22,7 @@ import { addWashing } from './wudu.js';
 import { feet, isFlower, leafy, pieces } from './plants.js';
 import { dressLedges } from './mountain.js';
 import { mapBoard, shopSign, signpost } from './signs.js';
+import { addLanding } from './landing.js';
 import { paper, staves } from './nook.js';
 
 const TAU = Math.PI * 2;
@@ -807,6 +808,7 @@ export function addTown(scene, tex, models, forest, quality) {
     stack(y, t, 1.2, 8.7, [['wooden_crate_02', 0, 0, 1.2], ['wicker_basket_01', 0.11, 0.1, 1.3]]);
     planter(y, t, 1.6, 9.2);
     coffee(y, polar(t, 0.52, 13.2, t.y), 0.52, { name: 'The Landing Cup', stripe: RUST, menu: ['Black root', 'Pilot’s double', 'Honey & cream', 'Ember spice'] });
+    addLanding(y, t, onDeck, fine);
     for (const [a, r, seats, shade] of [[0.2, 12.6, [0.4, 2.9], OCHRE], [0.9, 12.6, [1.4, 3.6, 5.4], TEAL]]) y.seats.push(...cafeTable(y, polar(t, a, r, t.y), seats, { shade }));
   }
   // -- where the ramp comes up
