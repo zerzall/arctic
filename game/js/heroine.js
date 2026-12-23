@@ -380,7 +380,7 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
   const lids = [];
   model.traverse(o => {
     if (o.isBone) bone[o.name] = o;
-    if (o.morphTargetInfluences) lids.push(o);
+    if (o.morphTargetInfluences) lids.push([o, ['blink', 'open', 'smile', 'round', 'brows'].map(n => o.morphTargetDictionary[n] ?? -1)]); // by name: teeth and tongue have fewer shapes than the face
   });
   let nextBlink = 1.5 + seed % 3, blinking = 0;
   dress(model, sway, stride_);
@@ -597,9 +597,9 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     }
     blinking = Math.max(0, blinking - dt);
     const shut = Math.sin(Math.min(1, blinking / 0.2) * Math.PI);
-    for (const o of lids) {
-      o.morphTargetInfluences[0] = shut;
-      if (look) for (let n = 0; n < 4; n++) o.morphTargetInfluences[n + 1] = look[n];
+    for (const [o, at] of lids) {
+      if (at[0] >= 0) o.morphTargetInfluences[at[0]] = shut * (o.material.name === 'lashes' ? 1.04 : 1.17); // the lid goes on until it meets the other; its lashes lie along that edge
+      if (look) for (let n = 0; n < 4; n++) if (at[n + 1] >= 0) o.morphTargetInfluences[at[n + 1]] = look[n];
     }
 
     // Hair trails behind changes in speed, like a soft spring.
