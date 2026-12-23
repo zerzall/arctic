@@ -8,6 +8,7 @@ import { allBarks, cutsOf, glowTexture, lamps } from './forest.js';
 import { addPool } from './light.js';
 import { Kit, vec } from './kit.js';
 import { scatter } from './scatter.js';
+import { gloamcaps } from './gloam.js';
 import { CYAN, GOLD, Nook, VIOLET, hollow, nookMaterials, passage, dreamWater, springWater } from './nook.js';
 
 const TAU = Math.PI * 2;
@@ -246,45 +247,6 @@ function fallen(scene, tex, forest, finish, lampAt) {
   finish(nook, t, nookMaterials(tex), (x, y, z) => { const on = Math.abs((x - t.x) * c + (z - t.z) * s), near = Math.min(...holes.map(([o]) => Math.abs((x - t.x) * c + (z - t.z) * s - o))); return 0.2 + 0.7 * smooth(t.half - 5, t.half, on) + 0.45 * smooth(3, 0.5, near); }, 60);
 }
 
-/** Mushrooms taller than a house, that light up as one walks among them. */
-function gloamcaps(scene, quality) {
-  const place = PLACES.gloam, rnd = random(404), near = { value: 0 }, kinds = [[1, 0.5, 0.2], [0.62, 1, 0], [0.8, 0.32, 0.45]].map(([wide, tall, droop]) => {
-    const kit = new Kit(3), W = 0.62 * wide;
-    kit.lathe([[0.17, -0.05], [0.12, 0.12], [0.085, 0.45], [0.09, 0.78], [0.12, 0.86]], 14, [0, 1, 0.55], { shade: h => 0.45 + h * 0.6 });
-    kit.lathe([[0.12, 0.86], [W * 0.5, 0.86 - droop * 0.05], [W * 0.86, 0.8 - droop * 0.14], [W, 0.74 - droop * 0.2]], 40, [0, 1, 1], { inside: true, shade: (h, a) => 0.75 + 0.25 * Math.sign(Math.sin(a * 40)) });
-    kit.lathe([[W, 0.74 - droop * 0.2], [W * 1.02, 0.78 - droop * 0.17], [W * 0.92, 0.88 - droop * 0.08], [W * 0.62, 0.98 + tall * 0.05], [W * 0.3, 1.05 + tall * 0.14], [0.005, 1.07 + tall * 0.2]], 30, [1, 0, 0]);
-    return kit.geometry();
-  });
-  const m = patch(new THREE.MeshStandardMaterial({ roughness: 0.55, side: THREE.DoubleSide }), 'gloamcap', shader => {
-    shader.uniforms.uNear = near;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 color; varying vec3 vPart; varying vec3 vLocal; varying float vSeed;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = color; vLocal = position; vSeed = fract(instanceMatrix[3].x * .37 + instanceMatrix[3].z * .71);');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPart; varying vec3 vLocal; varying float vSeed; uniform float uTime, uDusk, uNear;\n${NOISE_GLSL}`)
-      .replace('#include <color_fragment>', `
-        vec3 hue = vSeed < .34 ? vec3(.2, .95, .85) : vSeed < .67 ? vec3(.68, .38, 1.) : vec3(1., .56, .2);
-        float a = atan(vLocal.x, vLocal.z), r = length(vLocal.xz), spot = smoothstep(.62, .7, vnoise(vec2(a * 2.4 + vSeed * 40., r * 13.)));
-        vec3 top = mix(hue * vec3(.34, .2, .3) + .03, hue * .2 + vec3(.5, .46, .4), spot) * (.6 + .6 * vnoise(vec2(a * 9., r * 5.)));
-        diffuseColor.rgb = mix(vec3(.42, .37, .34) * (.6 + .5 * vnoise(vec2(a * 14., vLocal.y * 5.))), top, vPart.r);`)
-      .replace('#include <emissivemap_fragment>', `
-        float breath = .75 + .25 * sin(uTime * .8 + vSeed * 40.), rim = pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.5);
-        totalEmissiveRadiance += hue * (vPart.g * vPart.b * vPart.b * 1.25 + vPart.r * (spot * .35 + rim * .3)) * breath * mix(.5, 1., uDusk) * (.65 + .6 * uNear);`);
-  });
-  const sets = kinds.map(() => []), glows = [], put = (x, z, s, lean) => {
-    const y = heightAt(x, z) - 0.05 * s, k = Math.floor(rnd() * 3);
-    sets[k].push({ x, y, z, ry: rnd() * TAU, s, tilt: lean });
-    if (s > 1) { addSolid(x, z, s * 0.14, -Infinity, y + s); glows.push([x, y + s * 0.72, z, s]); addPool(vec(x, y + s * 0.72, z), Math.min(1.2, s * 0.22)); }
-  };
-  for (let tries = 0, n = 0; tries < 900 && n < 30; tries++) { // the great ones first
-    const a = rnd() * TAU, d = Math.sqrt(rnd()) * (place.r + 3), x = place.x + Math.cos(a) * d, z = place.z + Math.sin(a) * d, s = n < 9 ? 4.2 + rnd() * 3.4 : 1.4 + rnd() * 2.2;
-    if (pathAt(x, z) < 0.9 + s * 0.16 || glows.some(g => Math.hypot(g[0] - x, g[2] - z) < (g[3] + s) * 0.3)) continue;
-    put(x, z, s, (rnd() - 0.5) * 0.2);
-    n++;
-  }
-  for (let k = 0; k < 150 * quality.plants + 60; k++) { const a = rnd() * TAU, d = Math.sqrt(rnd()) * (place.r + 6), x = place.x + Math.cos(a) * d, z = place.z + Math.sin(a) * d; if (pathAt(x, z) > 0.8) put(x, z, 0.2 + rnd() * 0.6, (rnd() - 0.5) * 0.5); }
-  kinds.forEach((g, i) => scatter(scene, g, m, sets[i], { far: 130, cast: quality.plantShadows, cell: 60 }));
-  return (dt, at) => { near.value += ((Math.hypot(at.x - place.x, at.z - place.z) < place.r + 3 ? 1 : 0) - near.value) * (1 - Math.exp(-1.1 * dt)); };
-}
-
 /** Shelves of fungus on the great trunks, wherever a way passes near: by night they show where to walk. */
 function emberShelves(scene, quality) {
   const rnd = random(616), few = quality.plants < 1, kinds = [0, 1].map(k => { // half a plate, thick at the bark, with a glowing underside
@@ -338,16 +300,29 @@ function wishField(scene, quality) {
   }
   const drift = `{ float seed = instanceMatrix[3].x * 1.7 + instanceMatrix[3].z * 2.3; vec2 way = sway(instanceMatrix[3].xz, .3); LIFT }`;
   const kit = new Kit(4);
-  kit.lathe([[0.55, -1.15], [0.95, -0.55], [1.05, 0.15], [0.8, 0.85], [0.35, 1.2]], 14, [1, 0.8, 0.56], { shade: h => 1.1 - 0.35 * (h + 0.4) ** 2 });
-  kit.lathe([[0.5, -1.2], [0.6, -1.12], [0.55, -1.04]], 12, [0.2, 0.12, 0.08]);
+  const few = quality.plants < 1, rows = few ? 9 : 14, sides = few ? 20 : 32; // paper over hoops of split cane, a wooden ring below and a small one above
+  kit.lathe(Array.from({ length: rows + 1 }, (_, i) => { const h = -1.15 + 2.35 * i / rows, q = (h - 0.05) / 1.32; return [1.05 * Math.sqrt(Math.max(0.05, 1 - Math.abs(q) ** 2.3)) * (1 - 0.06 * (h - 0.05)), h]; }), sides, [1, 0.8, 0.56], { shade: h => 1.1 - 0.35 * (h + 0.4) ** 2 });
+  for (const [y, w] of [[-1.2, 0.5], [1.2, 0.36]]) kit.lathe([[w, y - 0.05], [w + 0.11, y - 0.045], [w + 0.12, y + 0.045], [w, y + 0.05], [w - 0.02, y]], sides, [0.2, 0.12, 0.08]);
   const paper = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), 'wish', shader => {
     shader.uniforms.uNear = near;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${SWAY_GLSL}\nvarying float vSeed; varying float vUpon;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${drift.replace('LIFT', 'vSeed = fract(seed * .13); vUpon = position.y; float size = length(instanceMatrix[0].xyz); transformed.xz += way / size; transformed.y += sin(uTime * .5 + seed) * .12 / size;')}`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSeed; varying float vUpon; uniform float uTime, uDusk, uNear;')
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${SWAY_GLSL}\nvarying float vSeed; varying float vUpon; varying vec3 vRound;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${drift.replace('LIFT', 'vSeed = fract(seed * .13); vUpon = position.y; vRound = position; float size = length(instanceMatrix[0].xyz); transformed.xz += way / size; transformed.y += sin(uTime * .5 + seed) * .12 / size;')}`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vSeed; varying float vUpon; varying vec3 vRound; uniform float uTime, uDusk, uNear;\n${NOISE_GLSL}
+      float brushed(vec2 q, float which){ // what somebody wished for, in a few strokes of a brush
+        q += .05 * (vec2(vnoise(q * 5. + vSeed * 50.), vnoise(q * 5. + 9.)) - .5); float d = 9.;
+        if (which < 1.) d = min(abs(length(q) - .44) - .055 - .03 * sin(atan(q.y, q.x) * .5 + 1.), length(q) - .1); // the moon
+        else if (which < 2.) { vec2 a = abs(q); d = min(max(abs(length(vec2(a.x + .38, q.y)) - .68) - .035, -1.), max(a.x - .022, abs(q.y + .1) - .62)); for (int k = 0; k < 3; k++) { float y = q.y + .28 - float(k) * .24; d = min(d, max(abs(y - a.x * .8) - .02, a.x - .24 + .05 * float(k))); } } // a leaf
+        else if (which < 3.) for (int k = 0; k < 3; k++) d = min(d, max(abs(q.y - .27 + .27 * float(k) - .075 * sin(q.x * 8. + float(k))) - .04 * (1.2 - abs(q.x)), abs(q.x) - .56)); // the river
+        else { float a = atan(q.y, q.x), n = 6.28319 / 7.; a = mod(a, n) - n * .5; vec2 p = length(q) * vec2(cos(a), sin(a)); d = max(abs(p.y) - .05 * (1.25 - p.x * 1.6), max(p.x - .6, .13 - p.x)); } // a star
+        float w = fwidth(d); return (1. - smoothstep(-w, w + .012, d)) * (.72 + .28 * vnoise(q * vec2(4., 30.))) * (1. - smoothstep(.1, .3, w)); }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        float hoop = 0., ink = 0., skin_ = step(abs(vUpon), 1.149);
+        if (skin_ > .5) { float a = atan(vRound.x, vRound.z), y = vUpon * 4.6, w = fwidth(y); hoop = (1. - smoothstep(.06, .06 + w * 1.5 + .05, abs(fract(y) - .5))) * (1. - smoothstep(.35, .9, w)) + .35 * smoothstep(.35, .9, w) * .3;
+          float side_ = a > 0. ? a - 1.5708 : a + 1.5708; ink = brushed(vec2(side_ * sign(a) * length(vRound.xz), vUpon + .02), floor(fract(vSeed * 37.7) * 4.));
+          diffuseColor.rgb *= (.86 + .2 * vnoise(vec2(a * 5., vUpon * 21.))) * (1. - .3 * hoop) * mix(vec3(1.), vec3(.12, .06, .05), ink); }`)
       .replace('#include <emissivemap_fragment>', `
         vec3 hue = vSeed < .55 ? vec3(1., .5, .16) : vSeed < .72 ? vec3(1., .32, .24) : vSeed < .88 ? vec3(1., .76, .38) : vec3(.36, .72, 1.);
-        totalEmissiveRadiance += hue * hue * vColor.rgb * (.4 + .45 * smoothstep(1.2, -.9, vUpon)) * (.9 + .1 * sin(uTime * 3. + vSeed * 90.)) * mix(.45, .95, uDusk) * (.75 + .45 * uNear);`);
+        totalEmissiveRadiance += hue * hue * vColor.rgb * mix(1., (.4 + .75 * exp(-(vUpon + .45) * (vUpon + .45) * 1.5)) * (.55 + .5 * abs(dot(normalize(vNormal), normalize(vViewPosition)))) * (1. - .42 * hoop) * (1. - .86 * ink) * (.88 + .24 * vnoise(vRound.xy * vec2(5., 9.) + vRound.z * 3.)), skin_) * (.9 + .1 * sin(uTime * 3. + vSeed * 90.)) * mix(.45, .95, uDusk) * (.75 + .45 * uNear);`);
   });
   scatter(scene, kit.geometry(), paper, items, { far: 170, cell: 60, receive: false });
   const thread = patch(new THREE.MeshStandardMaterial({ color: 0x6a5a44, roughness: 1 }), 'wish-thread', shader => {
