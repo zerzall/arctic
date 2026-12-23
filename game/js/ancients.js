@@ -34,7 +34,7 @@ export function crystals(nook, at, up, size, colour, n = 7) {
 export function mushroom(nook, at, size, colour, lean = 0) {
   const m = new THREE.Matrix4().makeRotationZ(lean).setPosition(at), was = nook.glow.at.clone();
   for (const k of ['glow', 'stone']) nook[k].at.multiply(m);
-  nook.glow.lathe([[0.1, 0], [0.065, 0.4], [0.075, 0.92]].map(([r, h]) => [r * size, h * size]), 7, colour.map(c => c * 0.3), { shade: h => 0.4 + h / size });
+  nook.glow.lathe([[0.13, -0.03], [0.1, 0.06], [0.074, 0.2], [0.062, 0.45], [0.064, 0.7], [0.082, 0.92]].map(([r, h]) => [r * size, h * size]), size > 0.6 ? 14 : 9, colour.map(c => c * 0.3), { shade: h => 0.4 + h / size });
   nook.glow.lathe([[0.075, 0.92], [0.3, 0.86], [0.48, 0.8]].map(([r, h]) => [r * size, h * size]), 14, colour.map(c => c * 0.75), { inside: true });
   const hat = [[0.48, 0.8], [0.495, 0.835], [0.47, 0.9], [0.41, 0.985], [0.32, 1.055], [0.2, 1.11], [0.09, 1.135], [0.005, 1.14]], skin = [0.32 + colour[0] * 0.2, 0.2 + colour[1] * 0.12, 0.16 + colour[2] * 0.16];
   nook.stone.lathe(hat.map(([r, h]) => [r * size, h * size]), 16, skin, { shade: h => 1.15 - 0.85 * Math.max(0, (h / size - 0.8) / 0.34) ** 1.5 }); // darker to the crown

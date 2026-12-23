@@ -91,7 +91,23 @@ export function nookMaterials(tex, cuts, core) {
   };
 }
 let lamplike;
-const glowing = () => lamplike ||= (() => { const m = new THREE.MeshBasicMaterial({ vertexColors: true }); m.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = max(diffuseColor.rgb, vec3(0.));'); }; byHour(k => m.color.setScalar(1.5 + 0.6 * k)); return m; })();
+const glowing = () => lamplike ||= (() => {
+  const m = inwardLight(new THREE.MeshBasicMaterial({ vertexColors: true }), 'glow');
+  byHour(k => m.color.setScalar(1.5 + 0.6 * k)); return m; })();
+/** Things that shine from within: fullest where one looks straight in, deeper in colour at the rim, with fibres and clouds inside; under a mushroom's cap the light comes out between its gills. */
+export const inwardLight = (material, key, extra = '') => patch(material, `inward-${key}`, shader => {
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vIn, vOf; varying vec2 vAlong;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvIn = (modelMatrix * vec4(position, 1.)).xyz; vOf = mat3(modelMatrix) * normal; vAlong = uv;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vIn, vOf; varying vec2 vAlong; uniform float uTime;\n${NOISE_GLSL}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 out_ = normalize(vOf), eye = cameraPosition - vIn; float far = length(eye), full = abs(dot(out_, eye / far)), close = smoothstep(26., 5., far), side = vIn.x * .8 + vIn.z * .6;
+        float fibre = vnoise(vec2(side * 31., vIn.y * 3.1)) * .6 + vnoise(vec2(side * 73., vIn.y * 9.)) * .4, cloud = vnoise(vec2(side * 6.3 + 3., vIn.y * 2.2 - uTime * .12));
+        vec3 tone = max(diffuseColor.rgb, vec3(0.)); float peak = max(tone.r, max(tone.g, tone.b)) + 1e-4;
+        tone = mix(tone, peak * pow(tone / peak, vec3(1.55)), (1. - full) * .8); // the rim is seen through more of it
+        tone *= mix(1., (.62 + .62 * fibre) * (.72 + .56 * cloud), close) * mix(.46, 1.16, pow(full, .8));
+        if (out_.y < -.5) tone *= mix(1., .38 + .95 * pow(abs(sin(vAlong.x * 75.)), 1.6), close);
+        ${extra}
+        diffuseColor.rgb = tone; }`);
+});
 
 /** Crystal: every face shows a different depth, with cloudy veins inside that slide as one walks past, bright edges, and a light that slowly breathes. */
 let crystalline;

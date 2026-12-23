@@ -3,12 +3,12 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addSolid, heightAt, mix, noise, random, smooth } from './world.js';
-import { byHour, patch, time } from './shading.js';
+import { byHour, time } from './shading.js';
 import { MOTHER } from './hollows.js';
 import { crownOf, cutsOf, glowTexture, lamps, limb } from './forest.js';
 import { addPool } from './light.js';
 import { Kit, vec } from './kit.js';
-import { CYAN, GOLD, Nook, VIOLET, hollow, nookMaterials, passage, springWater, wallOf } from './nook.js';
+import { CYAN, GOLD, Nook, VIOLET, hollow, inwardLight, nookMaterials, passage, springWater, wallOf } from './nook.js';
 import { crystals, fringe, mushroom, shelf } from './ancients.js';
 import { signpost } from './signs.js';
 
@@ -124,7 +124,11 @@ export function addMother(scene, tex, forest, quality) {
     const of = k % 7, from = 0.02 + (k * 5 % 9) * 0.05, to = Math.min(0.97, from + 0.4 + (k % 4) * 0.12), n = full ? 44 : 22, stout = h => (0.2 + 0.09 * (of * 5 % 4)) * (1 + 0.9 * Math.abs(2 * h - 1) ** 3), w0 = k * 1.9;
     nook.rind.pole(Array.from({ length: n + 1 }, (_, i) => { const h = mix(from, to, i / n), w = w0 + h * (k % 2 ? 26 : -19), g = stout(h) + 0.05; return twist(of, h).add(vec(Math.cos(w) * g, 0, Math.sin(w) * g)); }), Array.from({ length: n + 1 }, (_, i) => (0.055 + (k % 3) * 0.022) * Math.sin(Math.PI * Math.min(1, 0.06 + i / n * 0.96)) ** 0.4), full ? 8 : 5, [0.72, 0.53, 0.37], { grain: 0.32 });
   }
-  veins.pole(Array.from({ length: steps + 1 }, (_, i) => { const h = i / steps; return polar(h * 21, 0.16, foot + 0.2 + h * (t.dome - 3)); }), Array.from({ length: steps + 1 }, (_, i) => (0.2 + 0.09 * Math.sin(i * 1.1) + 0.05 * Math.sin(i * 2.7)) * Math.min(1, (steps - i) / 8 + 0.1)), full ? 12 : 7, [0.9, 0.5, 0.17]); // and her sap goes up through the middle
+  for (let k = 0; k < 5; k++) { // and her sap goes up through the middle, in strands that wind about each other
+    const n = steps * 2, wide = k ? 0.17 + 0.04 * (k % 2) : 0.02, girth = [0.13, 0.085, 0.06, 0.075, 0.05][k];
+    veins.pole(Array.from({ length: n + 1 }, (_, i) => { const h = i / n, w = h * (31 + k * 3.7) + k * 1.61; return polar(h * 21, 0.13, foot + 0.12 + h * (t.dome - 3)).add(vec(Math.cos(w) * wide * (0.75 + 0.45 * Math.sin(h * 23 + k)), 0, Math.sin(w) * wide * (0.75 + 0.45 * Math.sin(h * 19 + k * 2)))); }),
+      Array.from({ length: n + 1 }, (_, i) => girth * (1 + 0.28 * Math.sin(i * 0.8 + k) + 0.16 * Math.sin(i * 1.9 + k * 3)) * Math.min(1, (n - i) / 14 + 0.1) * (1 + 0.9 * Math.max(0, 1 - i / 5))), full ? 9 : 5, k % 3 === 2 ? [0.95, 0.66, 0.3] : [0.9, 0.46, 0.13]);
+  }
   { // It climbs in the wall as well, in veins that part and wander.
     const own = random(613), wall = wallOf(t, t.room, foot - 0.5, foot + t.dome, 0.05, 0.8), run = (a, y, top, thick, hue, deep) => {
       const points = [], radii = []; let lean = (own() - 0.5) * 0.5;
@@ -197,13 +201,9 @@ export function addMother(scene, tex, forest, quality) {
   const greens = new THREE.Group();
   for (const g of glade) { const m = new THREE.Mesh(g, forest.leaves); m.receiveShadow = m.castShadow = true; greens.add(m); }
   // Her sap: it climbs in slow pulses.
-  const sap = new THREE.Mesh(veins.geometry(), patch(new THREE.MeshBasicMaterial({ vertexColors: true }), 'sap', shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSap;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSap = position;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSap; uniform float uTime;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        { float turn = atan(vSap.z - ${t.z.toFixed(1)}, vSap.x - ${t.x.toFixed(1)}), climb = pow(.5 + .5 * sin(vSap.y * .62 - uTime * 1.15 + turn * 1.0), 5.), quick = pow(.5 + .5 * sin(vSap.y * 2.3 - uTime * 3.1 + turn * 3.), 9.);
-          diffuseColor.rgb *= .32 + 1.9 * climb + .7 * quick * climb; diffuseColor.rgb += vec3(.5, .4, .25) * climb * climb * .6; }`);
-  }));
+  const sap = new THREE.Mesh(veins.geometry(), inwardLight(new THREE.MeshBasicMaterial({ vertexColors: true }), 'sap', `
+        float turn = atan(vIn.z - ${t.z.toFixed(1)}, vIn.x - ${t.x.toFixed(1)}), climb = pow(.5 + .5 * sin(vIn.y * .62 - uTime * 1.15 + turn), 5.), quick = pow(.5 + .5 * sin(vIn.y * 2.3 - uTime * 3.1 + turn * 3.), 9.);
+        tone *= .32 + 1.9 * climb + .7 * quick * climb; tone += vec3(.5, .4, .25) * climb * climb * .6 * full;`));
   byHour(k => sap.material.color.setScalar(1.1 + 0.6 * k));
   const dust = motes(full ? 520 : 220), all = new THREE.Group();
   all.add(skin, greens, shell, yard);
