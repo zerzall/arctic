@@ -60,7 +60,7 @@ function label() {
   return sewn;
 }
 
-/** Whose skin, hair and eyes are being drawn. `eye`: how far from the middle her eyes are; `lips`: how much higher her mouth lies than Tamsin's; `bones`: how much narrower and lower her collarbones. */
+/** Whose skin, hair and eyes are being drawn. `tucked`: the hair on her left lies behind her ear, so that cheek is open to the light. `eye`: how far from the middle her eyes are; `lips`: how much higher her mouth lies than Tamsin's; `bones`: how much narrower and lower her collarbones. */
 /** Where the hair begins on her brow, from the parting outwards: way round and height as seen from the middle of her head (tools/hair.py), her right side and her left; `ends`: how far along it is seen (metres). */
 const EDGE = { right: [[0, .521], [.19, .442], [.31, .331], [.37, .25], [.425, .12], [.47, -.04]], left: [[0, .521], [.196, .441], [.329, .362], [.515, .216], [.78, .063], [1.03, .036]], ends: [.062, .14], tint: 'vec3(.021, .018, .018)' };
 /** The short hairs of her brow, each drawn by itself: from the shade under her locks they run out onto the skin, one farther than the next. */
@@ -82,7 +82,7 @@ const browHairs = edge => {
     }
   }`;
 };
-const TAMSIN = { tag: '', edge: EDGE, hair: BLACK, eye: 0.0305, iris: 'vec3(.93, 1.02, 1.1), .62', lips: 0, bones: [1, 0], rim, sheen, veil, soak, strands };
+const TAMSIN = { tag: '', edge: EDGE, tucked: true, hair: BLACK, eye: 0.0305, iris: 'vec3(.93, 1.02, 1.1), .62', lips: 0, bones: [1, 0], rim, sheen, veil, soak, strands };
 
 export function dressUp(root, sway, stride, who = TAMSIN) {
   const { hair: HAIR, strands, rim, sheen, veil, soak } = who, high = y => (y + who.lips).toFixed(4);
@@ -202,7 +202,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             float rim = pow(1. - max(dot(normalize(vNormal), toEye), 0.), 2.);
             totalEmissiveRadiance += diffuseColor.rgb * (vec3(.15, .11, .092) + mix(vec3(.2, .085, .05), vec3(.15, .085, .062), clamp(uSheen * 2. - 1., 0., 1.)) * rim);`)
           // In a portrait the lamp behind her must not get through between her hair and her ear.
-          .replace('#include <aomap_fragment>', `{ float shut_ = max(vHid, smoothstep(1.572, 1.58, vRest.y) * .97) * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directDiffuse *= 1. - .8 * shut_; reflectedLight.directSpecular *= 1. - .95 * shut_; reflectedLight.indirectSpecular *= 1. - .6 * shut_; }\n#include <aomap_fragment>`)
+          .replace('#include <aomap_fragment>', `{ float shut_ = max(vHid, smoothstep(1.572, 1.58, vRest.y) * .97) * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directDiffuse *= 1. - .8 * shut_; reflectedLight.directSpecular *= 1. - .95 * shut_; reflectedLight.indirectSpecular *= 1. - .6 * shut_;${who.tucked ? ' float strip_ = smoothstep(.112, .085, vRest.z) * smoothstep(.042, .062, vRest.z) * smoothstep(.03, .05, vRest.x) * smoothstep(1.4, 1.44, vRest.y) * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directSpecular *= 1. - .92 * strip_; reflectedLight.indirectSpecular *= 1. - .6 * strip_; reflectedLight.directDiffuse *= 1. - .3 * strip_;' : ''} }\n#include <aomap_fragment>`)
           .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${m.name === 'arm' ? 'roughnessFactor = mix(roughnessFactor, .2, clamp(vNail, 0., 1.)); // her nails shine' : ''}`)
           // Pores, seen only from close by.
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -230,7 +230,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               float a = grain_(i), b = grain_(i + vec3(1, 0, 0)), c = grain_(i + vec3(0, 1, 0)), d = grain_(i + vec3(1, 1, 0)), e = grain_(i + vec3(0, 0, 1)), g = grain_(i + vec3(1, 0, 1)), h = grain_(i + vec3(0, 1, 1)), k = grain_(i + vec3(1, 1, 1));
               float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d, k5 = a - c - e + h, k6 = a - b - e + g, k7 = -a + b + c - d + e - g - h + k;
               return du * vec3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y); }`);
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying float vHid, vNail;' + (m.name === 'arm' ? ' attribute vec3 _along;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvNail = ' + (m.name === 'arm' ? '_along.z' : '0.') + ';\nvHid = smoothstep(.13, .07, position.z) * smoothstep(.04, .055, abs(position.x)) * smoothstep(1.4, 1.44, position.y);\nvRest = position;');
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying float vHid, vNail;' + (m.name === 'arm' ? ' attribute vec3 _along;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvNail = ' + (m.name === 'arm' ? '_along.z' : '0.') + ';\nvHid = ' + (who.tucked ? '(position.x > 0. ? smoothstep(.045, -.005, position.z) : smoothstep(.13, .07, position.z))' : 'smoothstep(.13, .07, position.z)') + ' * smoothstep(.04, .055, abs(position.x)) * smoothstep(1.4, 1.44, position.y);\nvRest = position;');
       });
     } else if (m.name === 'tee' || m.name === 'sweats') {
       const tee = m.name === 'tee';
@@ -346,7 +346,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               vec2 pane = abs(mat2(.98, .17, -.17, .98) * (at - vec2(-.0016, .002))) - vec2(.00036, .00052); float spot = smoothstep(.00042 + e, .00042 - e, length(max(pane, 0.)) + min(max(pane.x, pane.y), 0.)) * smoothstep(.0009, .0024, at.y), low = smoothstep(.0011, .0002, length((at - vec2(.0021, -.0021)) * vec2(.8, 1.)));
               float r_ = length(at), in_ = smoothstep(.0062, .0052, r_); /* light that came in from above lies in the bowl of the iris below; a paler ring stands round the pupil */
               outgoingLight *= 1. + in_ * (.75 * smoothstep(.0012, -.0046, at.y + at.x * sign(vBall.x) * .25) + .3 * smoothstep(.0034, .0021, r_)); outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.12, .97, .93) + vec3(.012, .004, .003), (1. - in_) * smoothstep(.0085, .0125, abs(at.x)));
-              float lum_ = dot(outgoingLight, vec3(.3, .55, .15)); outgoingLight = mix(mix(outgoingLight, lum_ * vec3(1.1, 1.05, 1.02), .6), mix(outgoingLight, lum_ * ${who.iris}), in_);
+              float lum_ = dot(outgoingLight, vec3(.3, .55, .15)); outgoingLight = mix(mix(outgoingLight, lum_ * vec3(1.3, 1.2, 1.14), .7), mix(outgoingLight, lum_ * ${who.iris}), in_);
               outgoingLight += vec3(.95, .97, 1.) * spot * .85 + vec3(.5, .5, .48) * low * .22; }
             #include <opaque_fragment>`);
         // Warm light must not turn her blue-grey eyes olive: what falls on them is half white.

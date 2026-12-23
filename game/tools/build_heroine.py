@@ -81,7 +81,7 @@ FACE_UV = (0.636, 0.999, 0.144, 0.823)  # where the head sits in the body's text
 SKIN_TONE = (211, 167, 149)
 # What is painted on her face: the colour of her skin next to that of the picture, her brows (their hairs and how strong they are),
 # the line along her upper lashes and the shade above it, her lips, and how much red lies on her cheekbones.
-MAKEUP = {"tone": (1, 1, 1), "brows": (62, 47, 41), "ink": (60, 165), "line": 0.8, "shade": 0.42, "lips": (-0.05, 0.09, 0.09), "blush": 0.0}
+MAKEUP = {"tone": (1, 1, 1), "brows": (40, 31, 29), "ink": (70, 180), "line": 0.8, "shade": 0.42, "lips": (-0.05, 0.09, 0.09), "blush": 0.0}
 
 
 def skeleton_spec():
@@ -131,6 +131,14 @@ def both_sides(name):
 def smooth(a, lo, hi):
     t = np.clip((a - lo) / (hi - lo), 0, 1)
     return t * t * (3 - 2 * t)
+
+
+def fill_cheeks(points):
+    """Between cheekbone and ear lies a shallow dent, whose edge stood out like a ridge from in front: it is filled by a millimetre and a half."""
+    x, y, z = np.abs(points[:, 0]), points[:, 1], points[:, 2]
+    out = points.copy()
+    out[:, 0] += np.sign(points[:, 0]) * 0.0016 * smooth(x, 0.045, 0.056) * np.exp(-(((z - 0.08) / 0.0125) ** 2)) * np.exp(-(((y - 1.492) / 0.032) ** 2))
+    return out
 
 
 class Body:
@@ -194,6 +202,8 @@ class Body:
         self.pos = points
         self.original_count = len(metres)
         tris = np.concatenate([self.faces[:, [0, 1, 2]], self.faces[:, [0, 2, 3]]])
+        if fine and low_brow:
+            self.pos = fill_cheeks(self.pos)
         self.normals = vertex_normals(self.pos, tris)
         self.used = np.zeros(len(points), dtype=bool)
         self.used[self.faces] = True
