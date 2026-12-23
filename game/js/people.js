@@ -143,23 +143,25 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
       for (let d = -3; d <= 3; d++) { const i = Math.floor(f) + d, t = f - Math.floor(f), g = n => mix(reach[k][(n + ways) % ways], reach[k + 1][(n + ways) % ways], j - k); const r = mix(g(i), g(i + 1), t); sum += r; most = Math.max(most, r); }
       return ease ? mix(sum / 7, most, 0.6) + ease : sum / 7;
     };
+    /** A square folded corner to corner: behind, its point hangs down between the shoulder blades, a little to one side, with slanting edges. */
+    const point = a => { const d = Math.abs(a - Math.PI - 0.1), t = Math.max(0, 1 - d / 1.5); return 0.215 * (Math.sqrt(t * t + 0.0025) - 0.05) * smooth(0, 0.25, t); };
     if (band) kit.sheet((u, v) => { // the close cap under it, which keeps every hair in
       const a = (u - 0.5) * 3.7, h = mix(-0.012, -0.063, v), k = mix(0.9, 1.045, smooth(0, 0.6, v));
       return new THREE.Vector3(cx + Math.sin(a) * rx * k, top + h - 0.012 * v * Math.abs(Math.sin(a)) ** 2, cz - 0.002 + Math.cos(a) * rz * k);
     }, 40, 8, band);
     kit.sheet((u, v) => {
-      const [h_, wide, deep, given] = row(v), ang = u * turn, h = h_ - (cut && !ease ? smooth(-0.3, -0.42, h_) * (0.055 * Math.max(0, -Math.cos(ang)) ** 1.5 + 0.03 * Math.max(0, Math.cos(ang)) ** 3 - 0.012 * Math.sin(ang) ** 2) : cut ? -0.085 * Math.sin(ang) ** 4 * smooth(-0.262, -0.42, h_) : 0), open = cut ? 0.66 * clamp(1 - Math.abs((h + 0.126) / 0.083) ** 2.4) ** 0.5 : given, o = Math.max(open, 0), half_ = Math.min(u, 1 - u) * turn, drawn = half_ + o * (1 - half_ / (turn / 2)) * (cut ? Math.exp(-half_ / (o + 0.55)) : 1), a = u < 0.5 ? drawn : turn - drawn, low = ease ? smooth(-0.212, -0.236, h) : smooth(-0.236, -0.27, h), side = Math.min(u, 1 - u) * 2;
+      const [h_, wide, deep, given] = row(v), ang = u * turn, h = h_ - (cut && !ease ? smooth(-0.285, -0.42, h_) * (point(ang) + 0.03 * Math.max(0, Math.cos(ang)) ** 3 - 0.012 * Math.sin(ang) ** 2) : cut ? -0.085 * Math.sin(ang) ** 4 * smooth(-0.262, -0.42, h_) : 0), open = cut ? 0.66 * clamp(1 - Math.abs((h + 0.126) / 0.083) ** 2.4) ** 0.5 : given, o = Math.max(open, 0), half_ = Math.min(u, 1 - u) * turn, drawn = half_ + o * (1 - half_ / (turn / 2)) * (cut ? Math.exp(-half_ / (o + 0.55)) : 1), a = u < 0.5 ? drawn : turn - drawn, low = ease ? smooth(-0.212, -0.236, h) : smooth(-0.236, -0.27, h), side = Math.min(u, 1 - u) * 2;
       // Folds: fine ones that run from the chin up behind the ear, broad ones where it lies over the shoulders.
       const up = h * 34 + side * 9, tuck = Math.sin(up) * 0.5 + Math.sin(up * 1.9 + 2) * 0.3 + noise(side * 7, h * 40 + 3) - 0.5;
       const fold = 1 + tuck * 0.05 * smooth(0.0, -0.08, h) * smooth(0, 0.1, side) * (1 - low) + low * (0.055 * Math.sin(a * 6 + h * 26 + 1) + 0.03 * Math.sin(a * 13 - h * 40));
-      const hem = side < 0.03 && open > 0.1 ? 1.03 : 1; // the edge round the face is folded over
+      const hem = cut && !ease ? 1 - 0.03 * smooth(0.12, 0.02, side) * smooth(0.02, 0.2, open) + (side < 0.012 && open > 0.1 ? 0.012 : 0) : side < 0.03 && open > 0.1 ? 1.03 : 1; // the edge round the face is folded over, and lies close to the cheek
       if (cut && low > 0) {
-        const r = Math.max(Math.hypot(Math.sin(a) * rx * wide, Math.cos(a) * rz * deep), lies(a, h) + 0.009 + ease * 1.6 * Math.exp(-(((h + 0.25) / 0.03) ** 2))) * (1 + 0.4 * Math.max(0, fold - 1)) + 0.012 * smooth(-0.22, -0.3, h) * Math.cos(Math.atan2(Math.sin(a), Math.cos(a)) * 0.5) ** 6 * Math.abs(Math.sin((h * 30 + Math.sin(a) * 1.9) * 1.6)) + (ease ? 0.003 * low * (1 + Math.sin(a * 9 + h * 60)) : low * (smooth(-0.25, -0.34, h) * mix(1, 0.15, smooth(0, 0.7, Math.cos(a))) * (0.0075 * (1 + Math.sin(a * 6 + 1.3 * Math.sin(a * 2 + 1) + h * 11)) + 0.0045 * (1 + Math.sin(a * 11 + 1.7 * Math.sin(a * 3) - h * 8))) + swag(a, h)));
+        const r = Math.max(Math.hypot(Math.sin(a) * rx * wide, Math.cos(a) * rz * deep), lies(a, h) + 0.009 + ease * 1.6 * Math.exp(-(((h + 0.25) / 0.03) ** 2))) * (1 + 0.4 * Math.max(0, fold - 1)) + 0.012 * smooth(-0.22, -0.3, h) * Math.cos(Math.atan2(Math.sin(a), Math.cos(a)) * 0.5) ** 6 * Math.abs(Math.sin((h * 30 + Math.sin(a) * 1.9) * 1.6)) + (ease ? 0.003 * low * (1 + Math.sin(a * 9 + h * 60)) : low * (smooth(-0.25, -0.34, h) * mix(1, 0.15, smooth(0, 0.7, Math.cos(a))) * (0.0075 * (1 + Math.sin(a * 6 + 1.3 * Math.sin(a * 2 + 1) + h * 11)) + 0.0045 * (1 + Math.sin(a * 11 + 1.7 * Math.sin(a * 3) - h * 8))) + swag(a, h) + smooth(-0.36, -0.6, h) * 0.011 * (1 + Math.sin(a * 8.5 + 1.2 * Math.sin(a * 3 + 2) + h * 5))));
         const x = Math.sin(a) * rx * wide * fold, z = Math.cos(a) * rz * deep * fold;
         return new THREE.Vector3(cx + mix(x, Math.sin(a) * r, low), top + h - low * 0.05 * Math.max(Math.cos(a), 0) ** 2, cz - 0.004 + mix(z, Math.cos(a) * r, low));
       }
       const x = Math.sin(a) * rx * wide * fold * hem, z = Math.cos(a) * rz * deep * fold * hem - low * 0.012;
-      return new THREE.Vector3(cx + x, top + h - low * 0.04 * Math.max(Math.cos(a), 0) ** 2, cz - 0.004 + z);
+      return new THREE.Vector3(cx + x, top + h - low * 0.04 * Math.max(Math.cos(a), 0) ** 2, cz - 0.004 + z - (cut && !ease ? 0.015 * Math.max(0, -Math.cos(a)) ** 2 * Math.exp(-(((h + 0.115) / 0.055) ** 2)) : 0)); // room for the hair gathered behind
     }, across, down, colour);
   }
   const g = kit.geometry();
@@ -217,11 +219,12 @@ function scarf(group, colour, band, veil_, { across = 128, each = 7, ease = 0 } 
       [-0.228, 1.0, 1.0, 0], [-0.245, 1.35, 1.12, 0], [-0.27, 1.7, 1.25, 0], [-0.31, 2.0, 1.35, 0], [-0.36, 2.15, 1.42, 0], [-0.42, 2.2, 1.46, 0]], edit: shader => {
     shader.uniforms.uVeil = veil_; shader.uniforms.uTop = { value: top }; shader.uniforms.uDeep = { value: ease ? 0.7 : 1 };
     trueColour(shader, 0.4, '1., 1., .99');
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; uniform float uVeil, uTime;')
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; uniform float uVeil, uTime, uTop;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vCut = position;
         transformed += normalize(position - vec3(0., position.y - .02, .03)) * .02 * exp(-max(position.y - uVeil, 0.) / .035); // its edge stands off while it settles
-        transformed += normal * sin(uTime * 1.6 + position.x * 19. + position.y * 23.) * .0016 * smoothstep(1.36, 1.24, position.y);`);
+        transformed += normal * sin(uTime * 1.6 + position.x * 19. + position.y * 23.) * .0016 * smoothstep(1.36, 1.24, position.y);
+        { float hangs = smoothstep(uTop - .4, uTop - .66, position.y); transformed += vec3(.008 * sin(uTime * 1.3 + position.y * 9.), 0., -.007 - .007 * sin(uTime * 1.9 + position.x * 11.)) * hangs; }`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vCut; uniform float uVeil, uTop, uDeep; ${NOISE_GLSL}
         float crease(float at, float sharp){ float w = .5 + .5 * cos(at * 6.28318); return 1. - pow(w, sharp * 1.5); }
@@ -267,7 +270,7 @@ export function addScarf(her) {
     get worn() { return worn; },
     update(dt, wear) {
       worn = clamp(worn + (wear ? dt : -dt) / 1.3);
-      veil.value = worn ? mix(top + 0.045, top - 0.56, smooth(0, 1, worn)) : 9;
+      veil.value = worn ? mix(top + 0.045, top - 0.82, smooth(0, 1, worn)) : 9;
       mesh.visible = worn > 0;
       for (const h of hair) h.visible = worn < 1;
     },
