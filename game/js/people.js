@@ -683,7 +683,7 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
         shader.uniforms.uRoots = roots; shader.uniforms.uCrown = crown;
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float rooted; varying float vRooted; varying vec3 vHead;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRooted = rooted; vHead = position;');
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRoots; uniform float uCrown; varying float vRooted; varying vec3 vHead;')
-          .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float graze = 1. - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.); reflectedLight.indirectSpecular *= (1. - .9 * vRooted) * mix(1., .35, smoothstep(.45, .9, graze)); reflectedLight.indirectDiffuse *= 1. - .3 * vRooted; } // no sky shines on it beside and under the hair')
+          .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float graze = 1. - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.); reflectedLight.indirectSpecular *= (1. - .9 * vRooted) * mix(1., .35, smoothstep(.45, .9, graze)); reflectedLight.indirectDiffuse *= 1. - .3 * vRooted; reflectedLight.directSpecular *= 1. - .9 * vRooted; } // no sky shines on it beside and under the hair')
           .replace('#include <opaque_fragment>', `{ // fair skin keeps its colour in full sun
               float bright = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
               if (bright > .3) outgoingLight *= (.3 + (bright - .3) / (1. + (bright - .3) * 2.6 * (1. - uDusk))) / bright; }
