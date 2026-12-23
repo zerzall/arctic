@@ -185,13 +185,28 @@ export function mosqueMaterials() {
   const mats = {
     stone: patch(standard({ roughness: 0.82 }), 'plaster', shader => {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt; uniform float uDusk;\n${NOISE_GLSL}`)
+      // Lime laid on by hand: sweeps of the trowel, a grain of sand, a hair crack here and there, and years of weather.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt; uniform float uDusk;\n${NOISE_GLSL}
+          float sweeps(vec2 p){ vec2 q = p + (vec2(vnoise(p * .7 + 3.), vnoise(p * .7 + 17.)) - .5) * 2.4; q = mat2(.8, .6, -.6, .8) * q; return vnoise(vec2(q.x * 1.3, q.y * 6.5)) * .7 + vnoise(vec2(q.x * 3.7 + 5., q.y * 15.)) * .3; }
+          float lime(vec2 p, float sand){ return sweeps(p) * .0055 + (sand > 0. ? (vnoise(mat2(.8, .6, -.6, .8) * p * 71.) * .0011 + vnoise(p.yx * 163.) * .0005) * sand : 0.); }
+          vec2 onWall = vec2(0.); float sandy = 0., nearBy = 0.;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-          diffuseColor.rgb *= mix(vec3(1.31, 1.05, 1.07), vec3(1.), uDusk); // the light under the leaves is green: lime wash stays white in it
+          diffuseColor.rgb *= mix(vec3(1.35, 1.07, 1.), vec3(1.), uDusk); // the light under the leaves is green: lime wash stays white in it
           vec3 facing = abs(cross(dFdx(vAt), dFdy(vAt)));
-          vec2 flat_ = facing.y > max(facing.x, facing.z) ? vAt.xz : facing.x > facing.z ? vAt.zy : vAt.xy; // laid flat on each wall, so it never draws out into stripes
-          float worn = fbm2(flat_ * 1.3), grain = vnoise(flat_ * 23.);
-          diffuseColor.rgb *= .78 + .34 * worn + .07 * grain;`);
+          onWall = facing.y > max(facing.x, facing.z) ? vAt.xz : facing.x > facing.z ? vAt.zy : vAt.xy; // laid flat on each wall, so it never draws out into stripes
+          float pixel = length(fwidth(vAt)), upright = step(facing.y, max(facing.x, facing.z)); sandy = 1. - smoothstep(.002, .008, pixel); nearBy = 1. - smoothstep(9., 22., length(vViewPosition));
+          vec2 lean = mat2(.8, .6, -.6, .8) * onWall; float worn = fbm2(lean * .7 + vec2(vnoise(lean * 1.9), vnoise(lean * 1.9 + 9.)) * .7), sweep = sweeps(onWall);
+          float runs = smoothstep(.5, .95, vnoise(vec2(onWall.x * 4.3 + 7., onWall.y * .4)) * .7 + vnoise(vec2(onWall.x * 13., onWall.y * .9 + 3.)) * .3) * upright; // where rain runs down
+          diffuseColor.rgb *= (.8 + .3 * worn + .07 * (sweep - .5)) * (1. - .16 * runs) * mix(vec3(1.), vec3(1.035, .995, .93), smoothstep(.35, .7, vnoise(lean * .45 + 21.)));
+          float ridge = vnoise(lean * .9 + vec2(vnoise(lean * 5.), vnoise(lean * 5. + 40.)) * .5) - .5, vein = abs(ridge) / max(length(vec2(dFdx(ridge), dFdy(ridge))) / max(pixel, 1e-5), .35); // metres from a hair crack
+          if (sandy > 0.) {
+            diffuseColor.rgb *= 1. + (vnoise(lean * 71.) * .6 + vnoise(onWall * 151.) * .4 - .5) * .16 * sandy;
+            diffuseColor.rgb *= 1. - .42 * sandy * (1. - smoothstep(.0005, .0016 + pixel * .6, vein)) * smoothstep(.56, .68, vnoise(lean * .55 + 5.));
+          }`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          { vec2 wx = dFdx(onWall), wy = dFdy(onWall); vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
+            if (nearBy > 0.) { float h = lime(onWall, sandy); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
+              vec3 slope = sign(det) * ((lime(onWall + wx, sandy) - h) * r1 + (lime(onWall + wy, sandy) - h) * r2); normal = normalize(abs(det) * normal - slope * nearBy * faceDirection); } }`);
     }),
     tile: patch(standard({ map: stars_, bumpMap: starsHigh, bumpScale: 2.4, roughness: 0.55, color: new THREE.Color(1.75, 1.95, 2.05) }), 'tile', warm), // stars of joined wood
     carved: patch(standard({ map: vine, bumpMap: vineHigh, bumpScale: 2.6, roughness: 0.6, color: new THREE.Color(1.7, 1.9, 2.0) }), 'carved', warm),
