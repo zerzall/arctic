@@ -50,6 +50,8 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `mother.js`: the Skymother: her hall, the way up, the window, the bough with its nest, and who is found there. `ivy.js`: ivy on the great trunks. `rugs.js`: how the rugs are woven.
 - `people.js`: the townspeople, their clothes, routes, poses and lines. `birds.js`: the flocks.
 - `heroine.js`: her body, arms, jump, idle, blink and hair, worked out from how she moves. The townspeople move by the same code.
+- `shelly.js`: Shelly, who strolls round the ship on the landing deck: how she walks, stops, turns and looks at you. `gown.js`: her chiffon gown, cloth that
+  hangs from her hips, is pushed by her legs and trails behind her.
 - `hours.js`: the clock, where the sun, the ringed giant and the stars stand, and the light of each hour. `wake.js`: what comes out only at night.
 - `motion.js`: the legs: real recorded strides, blended by speed, with each foot planted on the ground until it lifts.
   `gait.js` holds the strides (made by `tools/build_gait.py`).
@@ -70,12 +72,15 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `cloth.js`: folds for Tamsin's running clothes and the townspeople's clothes.
 - `shading.js`: the shared sunlight and haze. `post.js`: contact shadows, bloom, sun shafts, colour, portrait lens.
 - `controls.js`: input. `audio.js`: sound made entirely in code; every place has its own chords and its own small noises.
+- `unpack.js`: unpacks the character models (see `tools/pack.mjs`).
 - `main.js`: loading, movement, camera and the frame loop. The valley opens first; the neighbours are fetched meanwhile and join as they arrive.
 
 These tools rebuild the files in `assets/`, and `js/gait.js`:
 
     python3 tools/build_heroine.py          # needs numpy and Pillow
     python3 tools/shrink_heroine.py         # once, right after it: a smaller file with the same look
+    python3 tools/build_shelly.py           # Shelly: her face, figure and hair; gown.py cuts her gown; shrink her in the same way
+    node tools/pack.mjs in.glb out.glb      # last of all, for heroine, shelly and the people: half the size, nothing lost
     python3 tools/build_people.py           # also needs scipy and bpy, Blender as a Python module, which drapes the clothes; locks.py grows the hair
     python3 tools/build_leaves.py           # also needs scipy
     cd tools && python3 build_falls.py      # falling water, spray and foam; needs scipy
@@ -88,11 +93,12 @@ These tools rebuild the files in `assets/`, and `js/gait.js`:
 - Tamsin's base body, eyes, lashes and shoes: [MakeHuman](http://www.makehumancommunity.org/) data, CC0, read from the
   npm package `ara3d-data`. Her hair, T-shirt, sweatpants (`tools/sweats.py`) and socks are made here; her
   trainers are that data's running shoe, repainted. `build_heroine.py --outfit dress` brings back the white dress.
+- Shelly's body, eyes and lashes: the same data, CC0. Her face, waves and gown are made here from the owner's written description.
 - The walks and runs: averaged from recordings in the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/),
   created with funding from NSF EIA-0196217 and free to use, in the form fitted by Google DeepMind for `dm_control`.
 - Her face: `tools/face/shape.json` (proportions) and `tools/face/skin.webp` (painted skin) were measured and
   painted from the owner's AI-made reference pictures. The pictures themselves are not in this repository.
 - The townspeople's bodies, faces, hair and eyes: the same MakeHuman data, CC0. Their clothes are made here.
 - Ground, bark, wood, woven and rock textures, leaves, plants, rocks, logs, crates, baskets, jars, stools, furniture and household things: [Poly Haven](https://polyhaven.com/), CC0.
-- [three.js](https://threejs.org/), MIT.
+- [three.js](https://threejs.org/), MIT. `js/unpack.js` is the reference decoder of [meshoptimizer](https://github.com/zeux/meshoptimizer), MIT.
 - Forum and Alegreya Sans, SIL Open Font License, from Google Fonts.

@@ -12,6 +12,7 @@ const sun = `vec3(${SUN.toArray().map(v => v.toFixed(4)).join(',')})`;
 const HANG = /* glsl */`
   uniform vec4 uRing[${RINGS + 1}]; uniform vec3 uLeg[8]; uniform vec2 uRope[${ROPE}]; uniform float uTime, uFlare, uFloor; uniform vec3 uBreeze;
   vec2 turned(vec2 p, float a){ float c = cos(a), s = sin(a); return vec2(c * p.x + s * p.y, c * p.y - s * p.x); }
+  float past(float x, float soft){ return .5 * (x + sqrt(x * x + soft)); } // max(x, 0.) without a corner
   float far_(vec2 c, vec2 way, float r, float best){ float d = dot(c, way) + r, h = clamp(.5 + .5 * (d - best) / .07, 0., 1.); return mix(best, d, h) + .07 * h * (1. - h); }
   vec3 hang(vec3 p, mat4 hips){
     float down = clamp((${WAIST} - p.y) / ${WAIST}, 0., 1.);
@@ -29,12 +30,12 @@ const HANG = /* glsl */`
       vec3 hip = uLeg[s * 4], knee = uLeg[s * 4 + 1], ankle = uLeg[s * 4 + 2], toe = uLeg[s * 4 + 3];
       // Thigh and shin run into each other in a bow, for cloth makes no corner at a knee; and below it, it falls on from there.
       float a = min((hip.y - y) / max(hip.y - knee.y, .05), 1.4), b = max((knee.y - y) / max(knee.y - ankle.y, .05), -.4), k = smoothstep(-.13, .13, y - knee.y), off = y - knee.y;
-      vec2 leg = mix(mix(knee.xz, ankle.xz, min(b, 1.)), mix(hip.xz, knee.xz, max(a, 0.)), k);
+      vec2 leg = mix(mix(knee.xz, ankle.xz, 1. - past(1. - b, .03)), mix(hip.xz, knee.xz, max(a, 0.)), k);
       need = far_(leg - middle, way, mix(mix(.05, .04, clamp(b, 0., 1.)), mix(.088, .055, clamp(a, 0., 1.)), k), need);
       need = far_(knee.xz - middle, way, .066 - .24 * sqrt(off * off + .006), need);
-      need = far_(toe.xz - middle, way, .034 - .3 * max(y - toe.y - .03, 0.), need);
+      need = far_(toe.xz - middle, way, .034 - .3 * past(y - toe.y - .03, .0012), need);
     }
-    float push = need + .012 - wide, given = .5 * (push + sqrt(push * push + .0004));
+    float push = need + APART - wide, given = .5 * (push + sqrt(push * push + .0004));
     wide += given * smoothstep(.07, .42, down);
     vec3 q = vec3(middle + way * wide, p.y + (belt.y - ${WAIST}) * (1. - down)).xzy;
     q.xz += uBreeze.xy * soft * (.7 + .3 * sin(uTime * 1.3 + p.x * 3.));
@@ -53,15 +54,24 @@ const HANG = /* glsl */`
     return q;
   }`;
 
+/** Sheer cloth is seen through itself, so the furthest of it is drawn first: the train, then her back, then her front. */
+function fromBehind(geometry) {
+  const { position } = geometry.attributes, index = geometry.index.array, many = index.length / 3, depth = new Float32Array(many), order = new Uint32Array(many), sorted = new index.constructor(index.length);
+  for (let i = 0; i < many; i++) { depth[i] = position.getZ(index[i * 3]) + position.getZ(index[i * 3 + 1]) + position.getZ(index[i * 3 + 2]); order[i] = i; }
+  order.sort((a, b) => depth[a] - depth[b]);
+  order.forEach((from, to) => { for (let k = 0; k < 3; k++) sorted[to * 3 + k] = index[from * 3 + k]; });
+  geometry.setIndex(new THREE.BufferAttribute(sorted, 1));
+}
+
 /** What the gown is made of, and `update`, which moves it. `who.sheen`: as for her hair (heroine.js). */
 export function createGown(root) {
   const uniforms = {
     uRing: { value: Array.from({ length: RINGS + 1 }, () => new THREE.Vector4()) }, uLeg: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 0.5, 0)) },
     uRope: { value: Array.from({ length: ROPE }, (_, i) => new THREE.Vector2(0, -BACK - i * LINK)) }, uFlare: { value: 0 }, uFloor: { value: 0 }, uBreeze: { value: new THREE.Vector3() },
   };
-  const hangs = (shader, normals) => {
+  const hangs = (shader, normals, apart = 0.012) => { // the sheer layer keeps a finger's breadth outside the lining
     Object.assign(shader.uniforms, uniforms, { uTime: time });
-    shader.vertexShader = shader.vertexShader.replace('uniform float uTime;', '').replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${HANG}`)
+    shader.vertexShader = shader.vertexShader.replace('uniform float uTime;', '').replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n#define APART ${apart}\n${HANG}`)
       .replace('#include <skinning_vertex>', normals ? 'transformed = here_;' : 'transformed = hang(position, getBoneMatrix(skinIndex.x));');
     if (normals) shader.vertexShader = shader.vertexShader.replace('#include <skinnormal_vertex>', `
       mat4 hips_ = getBoneMatrix(skinIndex.x); vec3 here_ = hang(position, hips_);
@@ -76,7 +86,7 @@ export function createGown(root) {
     if (kind === 'stud') { m.envMapIntensity = 1.6; return; }
     const loose = kind === 'skirt' || kind === 'veil', sheer = kind === 'veil';
     m.envMapIntensity = 1.1;
-    if (sheer) { Object.assign(m, { transparent: true, depthWrite: false }); o.castShadow = false; }
+    if (sheer) { Object.assign(m, { transparent: true, depthWrite: false }); o.castShadow = false; fromBehind(o.geometry); }
     if (kind === 'skirt') { // its edge fades out over a hand's breadth
       m.transparent = true;
       o.renderOrder = -1;
@@ -85,7 +95,7 @@ export function createGown(root) {
       o.customDepthMaterial.customProgramCacheKey = () => 'skirt-shade';
     }
     patch(m, `chiffon-${kind}`, shader => {
-      if (loose) hangs(shader, true);
+      if (loose) hangs(shader, true, sheer ? 0.024 : 0.012);
       trueColour(shader, 0.3, '1.02, 1., .965', '1.15');
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vCloth; varying vec3 vWorn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = uv; vWorn = position;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vCloth; varying vec3 vWorn; ${NOISE_GLSL}
@@ -97,10 +107,12 @@ export function createGown(root) {
           ${sheer ? `diffuseColor.a = vColor.a * mix(1., .82, smoothstep(.1, 0., vWorn.y)); { float facing_ = max(abs(dot(normalize(vNormal), normalize(vViewPosition))), .16); diffuseColor.a = 1. - pow(1. - diffuseColor.a, 1. / facing_); }
           diffuseColor.a *= (1. - smoothstep(${(WAIST - 0.2).toFixed(3)}, ${WAIST}, vWorn.y));` : ''}
           ${kind === 'skirt' ? 'diffuseColor.a = smoothstep(.05, .17, vWorn.y + .02 * vnoise(vec2(vCloth.x * 40., 1.))); if (diffuseColor.a < .02) discard;' : ''}`)
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+          ${loose ? '{ vec3 out_ = normalize(vNormal), eye_ = normalize(vViewPosition); float d_ = dot(out_, eye_); normal = d_ >= 0. ? out_ : normalize(mix(out_ - 2. * d_ * eye_, -out_, smoothstep(.1, .7, -d_))); nonPerturbedNormal = normal; }' : ''} // both its sides are seen: light falls on the one turned to the eye, and there is no jump where it is seen edge on`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           { // chiffon is never quite smooth: fine crimps run along it
-            vec2 px = dFdx(vCloth), py = dFdy(vCloth); if (abs(px.x) + abs(py.x) < .1) { float seen_ = smoothstep(.012, .002, max(abs(px.x), abs(py.x))); if (seen_ > 0.) {
-              float h = crimp(vCloth), hx = crimp(vCloth + px) - h, hy = crimp(vCloth + py) - h; vec3 ax = dFdx(-vViewPosition), ay = dFdy(-vViewPosition), r1 = cross(ay, normal), r2 = cross(normal, ax); float det = dot(ax, r1) * faceDirection;
+            vec2 px = dFdx(vCloth), py = dFdy(vCloth); if (abs(px.x) + abs(py.x) < .1) { float seen_ = smoothstep(.012, .002, max(abs(px.x), abs(py.x))) * smoothstep(.03, .008, max(abs(px.y), abs(py.y))) * smoothstep(.12, .45, abs(dot(normal, normalize(vViewPosition)))); if (seen_ > 0.) {
+              float h = crimp(vCloth), hx = crimp(vCloth + px) - h, hy = crimp(vCloth + py) - h; vec3 ax = dFdx(-vViewPosition), ay = dFdy(-vViewPosition), r1 = cross(ay, normal), r2 = cross(normal, ax); float det = dot(ax, r1)${loose ? '' : ' * faceDirection'};
               normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * ${loose ? '.001' : '.0006'} * seen_ * (hx * r1 + hy * r2)); } } }`)
         .replace('#include <aomap_fragment>', `
           { float turn_ = 1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), open_ = smoothstep(.66, 1., deep_);
