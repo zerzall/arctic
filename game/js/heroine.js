@@ -355,14 +355,9 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * .1;');
       });
     } else if (m.name === 'teeth' || m.name === 'tongue' || m.name === 'mouth') {
-      // Behind her lips it is dim, most of all towards the corners.
       m.envMapIntensity = 0.12;
       m.roughness = 0.75;
-      patch(m, `${m.name}-dim`, shader => {
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSide;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSide = abs(position.x);');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSide;')
-          .replace('#include <opaque_fragment>', 'outgoingLight *= mix(vec3(.5, .4, .36), vec3(.16, .075, .06), smoothstep(.006, .017, vSide));\n outgoingLight = mix(outgoingLight, vec3(.2, .095, .075), smoothstep(.0195, .0225, vSide)); // where the lips meet it is only a soft shade\n#include <opaque_fragment>');
-      });
+      insideMouth(o, 'mix(vec3(.5, .4, .36), vec3(.16, .075, .06), smoothstep(.006, .017, vSide))', 'outgoingLight = mix(outgoingLight, vec3(.2, .095, .075), smoothstep(.0195, .0225, vSide));'); // where the lips meet it is only a soft shade
     } else if (m.name === 'lashes' || m.name === 'brows') {
       o.castShadow = false;
       m.depthWrite = false;
@@ -373,6 +368,33 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
 /** How Tamsin stands: arms loose, and now and then a hand on her waist. */
 export const TAMSIN_STANDS = { hang: [9, 17], waist: [0.186, 0.99, -0.05] };
 
+/** Behind the lips it is dim: towards the corners, and more and more the farther back. Teeth, tongue and the hollow itself share this. */
+export function insideMouth(mesh, sides = 'vec3(1.)', last = '') {
+  const g = mesh.geometry, m = mesh.material;
+  if (!g.boundingBox) g.computeBoundingBox();
+  const front = { value: g.boundingBox.max.z + (m.name === 'tongue' ? 0.009 : 0) };
+  patch(m, `${m.name}-dim${sides.length}`, shader => {
+    shader.uniforms.uFront = front;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSide, vDeep; uniform float uFront;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSide = abs(position.x); vDeep = uFront - position.z;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSide, vDeep;')
+      .replace('#include <opaque_fragment>', `outgoingLight *= ${sides} * ${m.name === 'teeth' ? 'mix(vec3(1.), vec3(.2, .13, .11), smoothstep(.008, .034, vDeep))' : m.name === 'mouth' ? 'mix(vec3(.62, .55, .52), vec3(.07, .035, .03), smoothstep(.003, .024, vDeep))' : 'mix(vec3(.85), vec3(.1, .05, .045), smoothstep(.008, .034, vDeep))'};\n${last}\n#include <opaque_fragment>`);
+  });
+}
+
+/** The tongue lies in the lower jaw and goes down with it: its own shape for an open mouth hardly moves, so it takes over the way of the lower teeth. */
+function jaw(model) {
+  let teeth, tongue;
+  model.traverse(o => { if (o.isMesh && o.material.name === 'teeth') teeth = o; if (o.isMesh && o.material.name === 'tongue') tongue = o; });
+  const move = teeth?.geometry.morphAttributes.position?.[teeth.morphTargetDictionary?.open], own = tongue?.geometry.morphAttributes.position?.[tongue.morphTargetDictionary?.open];
+  if (!move || !own || tongue.geometry.userData.jaw) return;
+  let far = 0;
+  for (let i = 1; i < move.count; i++) if (move.getY(i) < move.getY(far)) far = i;
+  const at = tongue.geometry.attributes.position, dy = move.getY(far), dz = move.getZ(far), front = teeth.geometry.attributes.position.getZ(far), out = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) { const k = clamp(1 - (front - at.getZ(i)) / 0.115); out[i * 3 + 1] = dy * k - 0.007 * k; out[i * 3 + 2] = dz * k * 0.8; }
+  tongue.geometry.morphAttributes.position[tongue.morphTargetDictionary.open] = new THREE.BufferAttribute(out, 3);
+  tongue.geometry.userData.jaw = true;
+}
+
 /** `dress` sets up the materials; `style`: how wide and long the steps are, how much the hips and arms move, how far out and how bent the arms hang, and where (if anywhere) a hand may rest on her waist. */
 export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = {}) {
   const group = new THREE.Group(), model = gltf.scene, bone = {}, sway = { value: new THREE.Vector3() }, stride_ = { value: 0 };
@@ -382,6 +404,7 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     if (o.isBone) bone[o.name] = o;
     if (o.morphTargetInfluences) lids.push([o, ['blink', 'open', 'smile', 'round', 'brows'].map(n => o.morphTargetDictionary[n] ?? -1)]); // by name: teeth and tongue have fewer shapes than the face
   });
+  jaw(model);
   let nextBlink = 1.5 + seed % 3, blinking = 0;
   dress(model, sway, stride_);
   model.traverse(o => { if (o.isMesh) o.material.defines = { ...o.material.defines, OWN_LIGHT: '' }; });

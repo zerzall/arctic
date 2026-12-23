@@ -1,7 +1,7 @@
 // The people of Highbough: who they are, where they spend their days, and what they say.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { createHeroine, veil } from './heroine.js';
+import { createHeroine, insideMouth, veil } from './heroine.js';
 import { BRIDGES, HOUSES, HOUSE, READERS, SHOES, STEP, TERRACE, TREES, WIDER, deckAt, inHall } from './decks.js';
 import { Kit } from './kit.js';
 import { drape, trueColour } from './cloth.js';
@@ -708,6 +708,7 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
       byHour(k => { m.emissiveIntensity = 0.05 + 0.1 * k; });
       mesh.receiveShadow = false;
     }
+    if (/^(teeth|tongue|mouth)$/.test(kind)) insideMouth(mesh);
     if (kind === 'teeth') { m.envMapIntensity = 0.25; m.roughness = 0.8; m.color.multiply(new THREE.Color(0.78, 0.69, 0.6)); m.emissive.set(0xffe6d0); m.emissiveMap = m.map; byHour(k => { m.emissiveIntensity = 0.1 + 0.16 * k; }); } // in the shade of the lips, not bright with sky
     if (kind === 'lashes' || kind === 'brows') { m.depthWrite = false; mesh.receiveShadow = false; }
   }
