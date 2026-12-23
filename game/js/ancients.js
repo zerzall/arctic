@@ -158,6 +158,16 @@ export function addAncients(scene, tex, forest, quality) {
   };
 }
 
+/** A drop of cut glass on a thread, a small round one above it and one below. */
+function bead(nook, at, size, colour, turn) {
+  const n = nook.fine < 1 ? 6 : 8, cut = [[0.135, 0.014], [0.085, 0.05], [0.02, 0.076], [-0.05, 0.062], [-0.17, 0.004]].map(([h, r], j) => Array.from({ length: n }, (_, i) => { const a = (i + (j % 2) * 0.5) / n * TAU + turn; return at.clone().add(vec(Math.cos(a) * r * size, h * size, -Math.sin(a) * r * size)); }));
+  for (let j = 0; j < cut.length - 1; j++) for (let i = 0; i < n; i++) {
+    const up = cut[j], low = cut[j + 1], e = (i + 1) % n, f = [0.34, 0.2, 0.46, 0.26][(i * 3 + j) % 4], c = colour.map(v => v * f), lit = 0.5 + 0.35 * j; // every facet catches another light
+    if (j % 2) { nook.gem.quad(low[i], low[e], up[e], up[e], [0, 0, 1, 1], c, [lit, lit, 1, 1]); nook.gem.quad(low[i], up[e], up[i], up[i], [0, 0, 1, 1], c, [lit, 1, 1, 1]); } else { nook.gem.quad(low[i], low[e], up[e], up[i], [0, 0, 1, 1], c, [lit, lit, 1, 1]); }
+  }
+  for (const h of [0.165, -0.2]) { nook.glow.at.makeTranslation(at.x, at.y + h * size, at.z); nook.glow.lathe([[0.004, -0.022], [0.018, -0.013], [0.022, 0], [0.018, 0.013], [0.004, 0.022]], 7, colour.map(v => v * 0.45)); nook.glow.at.identity(); }
+}
+
 /** Steps that wind up the inside of a tree, and the balcony they lead to. */
 function winding(nook, t, bark, exit, lampAt) {
   const { timber, rnd } = nook, W = WIND, end = W.up / W.turn * TAU, foot = t.level, rise = q => foot - 0.1 + (W.up + 0.1) * Math.min(1, Math.max(0, q / end));
@@ -182,7 +192,7 @@ function winding(nook, t, bark, exit, lampAt) {
   for (let k = 0; k < 13; k++) {
     const a = k * 2.4, r = 0.3 + 0.62 * Math.sqrt(k) * 0.75, top = foot + t.dome - 1.2, low = foot + 1.6 + (k * 5 % 7) * 0.8;
     timber.pole([polar(t, a, r, top), polar(t, a, r, low)], 0.008, 4, ROPE);
-    for (let h = low; h < top - 1; h += 1.15 + (k % 3) * 0.3) { const p = polar(t, a, r, h), c = [CYAN, VIOLET, GOLD][(k + Math.round(h)) % 3]; nook.glow.at.makeTranslation(p.x, p.y, p.z); nook.glow.lathe([[0.01, -0.12], [0.075, 0], [0.01, 0.12]], 6, c.map(v => v * 0.75)); nook.glow.at.identity(); }
+    for (let h = low; h < top - 1; h += 1.15 + (k % 3) * 0.3) { const p = polar(t, a, r, h), c = [CYAN, VIOLET, GOLD][(k + Math.round(h)) % 3]; bead(nook, p, 0.8 + 0.45 * ((k * 3 + Math.round(h * 2)) % 4) / 3, c, k + h); }
     if (k % 3 === 0) for (const h of [3, 8, 13, 17]) nook.shine(polar(t, a, r, foot + h), 0.8, k % 2 ? VIOLET : CYAN, false);
   }
   nook.stone.at.makeTranslation(t.x, 0, t.z); nook.glow.at.makeTranslation(t.x, 0, t.z);
