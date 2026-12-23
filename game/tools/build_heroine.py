@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from glbwrite import Glb
+from hair import make_hair
 from meshops import catmull_clark, hull, icosphere, nearest, ray_to_hull, ribbon, split_by_uv, tube, vertex_normals
 from mhdata import Targets, fetch, load_pack
 
@@ -37,7 +38,7 @@ SHAPE = {
     "torso/torso-muscle-dorsi-decr": 0.2,
     "stomach/stomach-tone-incr": 0.8,
     "stomach/stomach-pregnant-decr": 0.8,
-    "neck/neck-scale-horiz-decr": 0.3,
+    "neck/neck-scale-horiz-decr": 0.55,
     "neck/neck-scale-vert-incr": 0.2,
     "armslegs/%-upperarm-shoulder-muscle-decr": 1.0,
     "armslegs/%-upperarm-muscle-decr": 0.2,
@@ -220,7 +221,7 @@ class Heroine:
         b = self.body
         self.joint = {n: b.joints[i] for i, n in enumerate(b.names)}
 
-    def add(self, name, positions, normals, uvs, weights, tris, material, colours=None, moves=None):
+    def add(self, name, positions, normals, uvs, weights, tris, material, colours=None, moves=None, along=None):
         """Attach one mesh; keep the four strongest joints per vertex."""
         order = np.argsort(weights, axis=1)[:, ::-1][:, :4]
         top = np.take_along_axis(weights, order, axis=1)
@@ -228,7 +229,7 @@ class Heroine:
             top = np.maximum(top - np.sort(weights, axis=1)[:, -5, None], 0)
         top = top / top.sum(axis=1, keepdims=True)
         order[top == 0] = 0
-        self.glb.skinned_mesh(name, positions, normals, uvs, tris, order, top, material, colours, moves)
+        self.glb.skinned_mesh(name, positions, normals, uvs, tris, order, top, material, colours, moves, along)
 
     def texture(self, image, fmt="JPEG", name="t"):
         out = io.BytesIO()
@@ -388,7 +389,7 @@ def grey_blue_eyes(image):
     rgb = data[..., :3]
     grey = (rgb * np.array([0.3, 0.59, 0.11])).sum(axis=-1, keepdims=True)
     iris = np.clip((rgb.max(axis=-1) - rgb.min(axis=-1) - 25) / 45, 0, 1)[..., None]
-    softer = (rgb * 0.02 + grey * 0.98) * np.array([1.26, 1.32, 1.34])
+    softer = (rgb * 0.02 + grey * 0.98) * np.array([1.24, 1.17, 1.24])
     white = rgb * np.array([0.88, 0.86, 0.85])
     data[..., :3] = softer * iris + white * (1 - iris)
     return Image.fromarray(np.clip(data, 0, 255).astype("u1"), "RGBA")
@@ -440,9 +441,10 @@ def face_skin(hero):
     b = hero.body
     skin = np.asarray(Image.open(FACE / "skin.webp").convert("RGB"), dtype=np.float32)
     p = b.pos - skull(hero)
-    scalp = smooth(p[:, 1] - hairline(np.arctan2(p[:, 0], p[:, 2])), -0.002, 0.003) * (b.share("head") > 0.5) * b.used
+    scalp = smooth(p[:, 1] - hairline(np.arctan2(p[:, 0], p[:, 2])), -0.002, 0.007) * (b.share("head") > 0.5) * b.used
     scalp = paint_mask(b, scalp * (np.abs(p[:, 0]) < 0.075), skin.shape[0], FACE_UV) * 0.9
-    skin = skin * (1 - scalp) + np.array([92, 72, 54], dtype=np.float32) * scalp
+    part = paint_mask(b, smooth(-np.abs(p[:, 0]), -0.006, -0.001) * smooth(p[:, 1], 0.04, 0.08), skin.shape[0], FACE_UV)
+    skin = skin * (1 - scalp) + (np.array([92, 72, 54], dtype=np.float32) * (1 - part) + np.array([176, 140, 120], dtype=np.float32) * part) * scalp
     # Her brows: ash brown and soft, not red.
     size = skin.shape[0]
     v, u = np.arange(size)[:, None] / size, np.arange(size)[None] / size
@@ -450,12 +452,28 @@ def face_skin(hero):
     grey = skin.mean(axis=-1)
     around = np.asarray(Image.fromarray(np.clip(grey, 0, 255).astype("u1")).filter(ImageFilter.GaussianBlur(size / 24)), dtype=np.float32)
     brow = (near * smooth(1 - grey / around, 0.05, 0.3))[..., None]
-    ash = grey[..., None] * np.array([1.16, 0.95, 0.83], dtype=np.float32)
+    ash = grey[..., None] * np.array([1.12, 0.96, 0.86], dtype=np.float32)
     skin = skin + ((ash * 0.72 + skin * 0.28) * 1.1 - skin) * brow
     # Their inner ends begin thin.
     bare = Image.fromarray(np.clip(skin, 0, 255).astype("u1")).filter(ImageFilter.MaxFilter(23)).filter(ImageFilter.GaussianBlur(size / 60))
     thin = near * (1 - smooth(np.abs(v - 0.5), 0.016, 0.036)) * smooth(np.abs(v - 0.5), 0.004, 0.012) * 0.55
     skin = skin * (1 - thin[..., None]) + np.asarray(bare, dtype=np.float32) * 0.97 * thin[..., None]
+    # A fine dark line where her upper lashes grow, and a soft shade in the outer half of the lid.
+    fitted = hero.proxy("proxies/eyelashes_eyelashes01.pack")["pos"]
+    lid = fitted[LID_FRONT]
+    fine = np.stack([np.interp(np.linspace(0, 1, 60), np.linspace(0, 1, len(lid)), c) for c in lid.T], axis=1)
+    ahead = np.flatnonzero(b.used & (b.share("head") > 0.9) & (np.abs(b.pos[:, 1] - lid[:, 1].mean()) < 0.03) & (b.pos[:, 2] > 0.06))
+    fine = fine * [np.sign(fine[:, 0].mean()), 1, 1]
+    spot = b.pos[ahead].copy()
+    spot[:, 0] = np.abs(spot[:, 0])
+    far = np.sqrt(((spot[:, None] - fine[None]) ** 2).sum(-1))
+    line, shade = np.zeros(len(b.pos)), np.zeros(len(b.pos))
+    outer = smooth(spot[:, 0], fine[:, 0].min() + 0.006, fine[:, 0].max())
+    line[ahead] = 1 - smooth(far.min(axis=1), 0.0006, 0.0021)
+    shade[ahead] = (1 - smooth(far.min(axis=1), 0.001, 0.0075)) * (0.25 + 0.75 * outer)
+    for strength, colour, much in ((shade, (132, 88, 74), 0.42), (line, (58, 38, 32), 0.8)):
+        k = paint_mask(b, strength, size, FACE_UV) * much
+        skin = skin * (1 - k) + np.array(colour, dtype=np.float32) * k
     # Her lips are a muted rose.
     near = paint_mask(b, np.clip(b.lips * 1.3, 0, 1), skin.shape[0], FACE_UV)
     red = (skin[..., 0] / np.maximum(skin[..., 1], 1))
@@ -1012,200 +1030,10 @@ def make_trainers(hero, shoes, texture):
 
 # -- assembly ----------------------------------------------------------------------
 
-def strand_texture(width=1024, height=1024, strips=8, sheet=False):
-    """Locks side by side, smooth and solid with soft edges and cut ends; or one wide sheet."""
-    v = np.linspace(0, 1, height)[:, None]
-    lane = width // strips
-    light = np.zeros((height, width), dtype=np.float32)
-    alpha = np.zeros((height, width), dtype=np.float32)
-    for strip in range(strips):
-        u = np.linspace(-1, 1, lane)[None, :]
-        wisp = strip >= 6
-        # Fine streaks that run the length of the lock and wander a little.
-        streaks = np.zeros((height, lane))
-        for grain, amount in ((2, 0.2), (7, 0.34), (22, 0.46)):
-            knots = RNG.random((5, lane // grain + 4))
-            row = np.linspace(0, 3.999, height)
-            i, f = row.astype(int), (row % 1)[:, None]
-            f = f * f * (3 - 2 * f)
-            line = knots[i] * (1 - f) + knots[i + 1] * f
-            x = np.linspace(0, knots.shape[1] - 1.001, lane)
-            j, g = x.astype(int), x % 1
-            streaks += (line[:, j] * (1 - g) + line[:, j + 1] * g) * amount
-        light[:, strip * lane:(strip + 1) * lane] = streaks
-        # The ends gather into points: a few broad ones, each split into finer ones.
-        count = 3 if not sheet else 40
-        x = np.linspace(0, count - 1e-6, lane)
-        tip = np.abs(x % 1 - 0.5) * 2
-        fine = np.abs(x * 3.3 % 1 - 0.5) * 2
-        hairs = np.repeat(RNG.random(lane // 2 + 1), 2)[:lane]
-        ends = (np.interp(x, np.arange(count + 1), RNG.uniform(0.945 if sheet else 0.92, 1.0, 41 if sheet else 6)[:count + 1]) - (0.04 if sheet else 0.07) * tip ** 1.8
-                - (0.014 if sheet else 0.012) * fine - 0.022 * hairs ** 3 - (0.2 * RNG.random() if wisp else 0))[None, :]
-        solid = 0.94 if not wisp else 0.3
-        gaps = np.repeat(RNG.random(lane // 3 + 1), 3)[None, :lane]
-        reach = solid * (1 + (smooth(gaps, 0.4, 0.6) - 0.5) * 0.5 * wisp)
-        narrow = 1 - (0.42 if not wisp else 0.5) * smooth(v, 0.68, 1.0) ** 1.4
-        across = 1 if sheet else np.clip((reach * narrow - np.abs(u)) * 12 + 0.2, 0, 1)
-        alpha[:, strip * lane:(strip + 1) * lane] = across * np.clip((ends - v) / (0.02 if sheet else 0.034), 0, 1)
-    ramp = np.array([[190, 163, 143], [213, 188, 167], [229, 206, 186], [240, 221, 204]], dtype=np.float32)
-    rgb = np.stack([np.interp(light, [0.2, 0.42, 0.6, 0.85], ramp[:, i]) for i in range(3)], axis=-1)
-    if not sheet:
-        alpha[:, ::lane] = 0
-        alpha[:, lane - 1::lane] = 0
-    out = np.dstack([np.clip(rgb, 0, 255), alpha * 255]).astype("u1")
-    return Image.fromarray(out, "RGBA")
-
-
 def hairline(az):
     """Height of the hairline above the skull centre, by angle from straight ahead."""
     return np.interp(np.abs(az), [0.0, 0.25, 0.446, 0.6, 0.85, 1.12, 1.4, 1.9, np.pi],
-                     [0.0135, 0.009, -0.0095, -0.038, -0.042, -0.045, -0.048, -0.085, -0.1])
-
-
-# The cut, as five guide strands on one side of the parting: along the face, over
-# the temple, over the ear, behind it, and down the back. Root to tip, in the
-# source units (decimetres), measured from the reference pictures.
-GUIDES = np.array([
-    [(.012, 7.62, 1.275), (.19, 7.575, 1.29), (.36, 7.39, 1.30), (.51, 7.08, 1.29), (.585, 6.72, 1.215),
-     (.635, 6.32, 1.09), (.585, 5.92, .98), (.485, 5.52, .90)],
-    [(.012, 7.93, .93), (.32, 7.88, .98), (.63, 7.60, .96), (.80, 7.18, .91), (.885, 6.72, .84),
-     (.93, 6.24, .77), (.89, 5.85, .71), (.80, 5.50, .64)],
-    [(.012, 8.06, .52), (.41, 7.97, .50), (.765, 7.68, .42), (.92, 7.16, .33), (.975, 6.63, .27),
-     (1.0, 6.13, .22), (.955, 5.79, .17), (.87, 5.47, .12)],
-    [(.012, 8.04, .16), (.34, 7.90, .02), (.63, 7.60, -.20), (.77, 7.11, -.36), (.825, 6.61, -.40),
-     (.84, 6.12, -.38), (.80, 5.78, -.35), (.72, 5.44, -.32)],
-    [(.012, 7.93, -.08), (.10, 7.77, -.31), (.12, 7.46, -.53), (.10, 7.06, -.62), (.08, 6.60, -.64),
-     (.06, 6.10, -.59), (.045, 5.78, -.55), (.035, 5.44, -.51)],
-])
-
-
-def bend(knots, t):
-    """A smooth curve through `knots` (along axis 0) at `t` in 0..1; carries on straight past the ends."""
-    n = len(knots) - 1
-    padded = np.concatenate([[2 * knots[0] - knots[1]], knots, [2 * knots[-1] - knots[-2]]])
-    x = np.asarray(t, dtype=float) * n
-    i = np.clip(np.floor(x).astype(int), 0, n - 1)
-    f = (x - i).reshape(-1, *[1] * (knots.ndim - 1))
-    held = np.clip(f, 0, 1)
-    a, b, c, d = (padded[i + k] for k in range(4))
-    curve = 0.5 * (2 * b + (c - a) * held + (2 * a - 5 * b + 4 * c - d) * held ** 2 + (3 * b - a - 3 * c + d) * held ** 3)
-    return curve + (f - held) * (c - b)
-
-
-def make_hair(hero):
-    """A centre-parted bob, just clear of the shoulders: a solid shell with loose locks over it."""
-    names = hero.body.names
-    weights = np.zeros(len(names))
-    weights[names.index("head")] = 1
-    steps = 26
-    s = np.linspace(0, 1, steps + 1)
-    axis = np.array([0.0, 0.0, 0.25])
-
-    def strand(f, t):
-        """Points of the strand `f` of the way from the face to the back."""
-        guide = bend(GUIDES, np.array([f]))[0]
-        return bend(guide, t)
-
-    def outward(path):
-        out = (path - axis) * [1, 0, 1]
-        out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
-        crown = smooth(path[:, 1], 7.2, 7.95)[:, None]
-        out = out * (1 - crown) + np.array([0, 1, 0]) * crown
-        return out / np.linalg.norm(out, axis=1, keepdims=True)
-
-    def metres(points):
-        return hero.body.to_metres(points)
-
-    def roots(path, f):
-        """Dark at the parting, blonde a few centimetres away; darkest at the front."""
-        away = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
-        reach = 0.66 - 0.08 * smooth(f, 0.0, 0.12) + 0.12 * smooth(f, 0.2, 0.5)
-        k = 1 - smooth(away, 0.03, reach)
-        return 1 - k[:, None] * np.array([0.8, 0.825, 0.84])
-
-    # -- the shell: one sheet a side, so nothing shows through between the locks
-    pos, nrm, uvs, tris, tint = [], [], [], [], []
-    columns, row = 44, steps + 1
-    for side in (-1, 1):
-        base = len(pos)
-        for c, f in enumerate(np.linspace(0.02, 1.06, columns)):
-            path = strand(f, s * 0.915)
-            out = outward(path)
-            path = path - out * (0.006 + 0.024 * smooth(s, 0, 0.12) + 0.02 * smooth(s, 0.3, 0.8))[:, None]
-            path[:, 0] -= 0.035 * (1 - smooth(s, 0.0, 0.07))  # the two sheets cross under the parting
-            shade = roots(path, f) * (1.0 - 0.38 * smooth(s, 0.12, 0.35) - 0.12 * smooth(s, 0.5, 1.0))[:, None]
-            for k in range(row):
-                pos.append(path[k] * [side, 1, 1])
-                nrm.append(out[k] * [side, 1, 1])
-                uvs.append((c / (columns - 1), s[k]))
-                tint.append(np.append(shade[k], 1))
-        for c in range(columns - 1):
-            for k in range(steps):
-                a, d = base + c * row + k, base + (c + 1) * row + k
-                tris += [(a, a + 1, d), (d, a + 1, d + 1)] if side > 0 else [(a, d, a + 1), (d, d + 1, a + 1)]
-    pos, tris = metres(np.array(pos)), np.array(tris)
-    under = hero.glb.material("hair-under", hero.texture(strand_texture(1024, 512, strips=1, sheet=True), "PNG", "hairU"),
-                              alpha="MASK", cutoff=0.4, roughness=0.75, double=True)
-    hero.add("hair-under", pos, np.array(nrm), np.array(uvs), np.tile(weights, (len(pos), 1)), tris, under,
-             np.array(tint))
-
-    # -- the locks
-    pos, nrm, uvs, tris, tint = [], [], [], [], []
-
-    def lock(side, f, lift, width, lane, level, longer=0.0, wave=1.0, turn=0.0, gather=1.0):
-        # Layered: the pieces beside her face are the shortest, and towards the tips the locks gather in twos and threes.
-        longer = longer * 1.7 + 0.018 - 0.04 * (1 - smooth(f, 0.02, 0.16))
-        path = strand(f, s * (1 + longer))
-        centre = (np.floor(np.clip(f, 0, 1) * 17 + 0.3 * side) + 0.5 - 0.3 * side) / 17
-        path = path + (strand(centre, s * (1 + longer)) - path) * (0.26 * gather * smooth(s, 0.42, 1.0))[:, None]
-        out = outward(path)
-        across = np.cross(np.gradient(path, axis=0), out)
-        across /= np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-9)
-        phase = 9 * f + 1.3 * side + RNG.normal(0, 0.07)  # neighbours wave together
-        loose = smooth(s, 0.3, 0.9)
-        body = 0.006 + lift * (0.5 + 0.5 * smooth(s, 0, 0.18)) + 0.058 * wave * loose * np.sin(s * 6.5 + phase) + 0.035 * loose - 0.09 * smooth(s, 0.84, 1.0)
-        path = path + out * body[:, None] + across * ((0.095 * np.sin(s * 6 + phase * 1.7) + turn) * wave * loose)[:, None]
-        path[:, 0] -= 0.026 * (1 - smooth(s, 0.0, 0.05))  # the two sides meet over the parting
-        half = width * (1.15 - 0.15 * smooth(s, 0, 0.3)) * (1 - 0.62 * smooth(s, 0.76, 1.02) ** 1.2)
-        shade = roots(path, f) * level * (1 + 0.09 * np.sin(f * 31 + side) * np.sin(f * 13 + 2 * side)) * (1 - 0.1 * smooth(s, 0.3, 0.75))[:, None]  # broad, soft sections
-        start = len(pos)
-        mirror = np.array([side, 1, 1])
-        for k in range(steps + 1):
-            for edge in (-1, 0, 1):
-                pos.append((path[k] + across[k] * half[k] * edge + out[k] * (1 - abs(edge)) * half[k] * 0.16) * mirror)
-                nrm.append((out[k] + across[k] * edge * 0.2) * mirror)
-                uvs.append(((lane + 0.5 + 0.48 * edge) / 8, s[k]))
-                tint.append(np.append(shade[k], 1))
-        for k in range(steps):
-            for a in (start + k * 3, start + k * 3 + 1):
-                quad = [(a, a + 3, a + 1), (a + 1, a + 3, a + 4)]
-                tris.extend(quad if side > 0 else [(x, z, y) for x, y, z in quad])
-
-    def tone(level):
-        return level * (1 + RNG.normal(0, 0.028)) * (1 + np.array([0.008, 0, -0.016]) * RNG.normal(0, 1))
-
-    for count, lift, level, wide in ((40, 0.004, 0.72, 0.085), (44, 0.018, 0.86, 0.075), (40, 0.032, 0.97, 0.062)):
-        for side in (-1, 1):
-            for i in range(count):
-                f = 0.012 + (i + RNG.uniform(0, 1)) / count * 1.03
-                lock(side, f, lift + 0.013 * (i * 0.382 % 1), wide * RNG.uniform(0.8, 1.25), RNG.integers(0, 6),
-                     tone(level), RNG.normal(-0.004, 0.02), RNG.uniform(0.85, 1.1))
-    # Brighter pieces that frame the face, and a few stray hairs.
-    for side in (-1, 1):
-        for i in range(9):
-            lock(side, -0.012 + 0.062 * (i * 0.618 % 1), 0.05 + 0.003 * i, RNG.uniform(0.034, 0.055),
-                 RNG.integers(0, 6), tone(1.1), RNG.normal(-0.01, 0.015), 0.9)
-        for i in range(26):
-            f = RNG.uniform(-0.02, 1.0)
-            lock(side, f, 0.052 + 0.001 * i, RNG.uniform(0.02, 0.045), RNG.integers(6, 8), tone(1.05),
-                 RNG.normal(0.0, 0.02), RNG.uniform(1.2, 2.2), RNG.normal(0, 0.02))
-
-    nrm = np.array(nrm)
-    nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
-    material = hero.glb.material("hair", hero.texture(strand_texture(), "PNG", "hair"),
-                                 alpha="MASK", cutoff=0.4, roughness=0.6, double=True)
-    hero.add("hair", metres(np.array(pos)), nrm, np.array(uvs), np.tile(weights, (len(pos), 1)), np.array(tris), material,
-             np.clip(np.array(tint), 0, 1.3))
+                     [0.021, 0.018, 0.007, -0.022, -0.04, -0.045, -0.048, -0.085, -0.1])
 
 
 def skull(hero):
@@ -1275,7 +1103,6 @@ def build(assets, out, outfit="sport"):
         make_leggings(hero, glb.material("leggings", color=(0.03, 0.04, 0.062, 1), roughness=0.62, double=True))
         shoe = glb.material("shoe", hero.texture(running_shoe(hero.source("outfit_shoes06.jpg")), name="shoe"), roughness=0.62, double=True)
         make_trainers(hero, shoes, shoe)
-        fabric((0, 0, 0)), leather((0, 0, 0))  # draw as many random numbers as the dress does, so her hair falls the same
     else:
         # White strappy dress and pearls.
         white = glb.material("dress", hero.texture(fabric((238, 229, 212)), name="dress"), roughness=0.66, double=True)

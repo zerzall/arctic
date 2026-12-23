@@ -50,7 +50,7 @@ for i, a in enumerate(doc['accessors']):
     a.pop('byteOffset', None)
     if kind == 'index' and v.max() < 65535:
         v, a['componentType'] = v.astype(np.uint16), 5123
-    elif kind == 'NORMAL' and v.dtype == np.float32:
+    elif kind in ('NORMAL', '_ALONG') and v.dtype == np.float32:
         q = np.zeros((len(v), 4), np.int16)
         q[:, :3] = np.round(np.clip(v, -1, 1) * 32767)
         v, more, quantized = q, {'byteStride': 8}, True
@@ -61,7 +61,7 @@ for i, a in enumerate(doc['accessors']):
             q[np.arange(len(q)), q.argmax(1)] += 65535 - q.sum(1)
         v = q.astype(np.uint16)
         a.update(componentType=5123, normalized=True)
-    if kind in ('TEXCOORD_0', 'WEIGHTS_0', 'COLOR_0', 'NORMAL', 'index'):
+    if kind in ('TEXCOORD_0', 'WEIGHTS_0', 'COLOR_0', 'NORMAL', '_ALONG', 'index'):
         for k in ('min', 'max'):
             a.pop(k, None)
     a['bufferView'] = view(v.tobytes(), **more)

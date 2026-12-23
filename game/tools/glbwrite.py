@@ -106,7 +106,7 @@ class Glb:
             "inverseBindMatrices": self.accessor(inverse.reshape(len(names), 16)),
         })
 
-    def skinned_mesh(self, name, positions, normals, uvs, indices, joints, weights, material, colours=None, morphs=None):
+    def skinned_mesh(self, name, positions, normals, uvs, indices, joints, weights, material, colours=None, morphs=None, along=None):
         """`morphs` maps a name to how far each point moves when that shape is fully on."""
         attributes = {
             "POSITION": self.accessor(positions.astype("<f4"), 34962, bounds=True),
@@ -117,6 +117,8 @@ class Glb:
         }
         if colours is not None:
             attributes["COLOR_0"] = self.accessor(colours.astype("<f4"), 34962)
+        if along is not None:  # which way each hair runs
+            attributes["_ALONG"] = self.accessor(along.astype("<f4"), 34962)
         primitive = {
             "attributes": attributes,
             "indices": self.accessor(indices.astype("<u4").ravel(), 34963),

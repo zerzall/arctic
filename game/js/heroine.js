@@ -19,9 +19,11 @@ const rim = { value: GOLD.clone() }, sheen = { value: 0.5 };
 export const veil = { value: 9 };
 /** How wet the rain has made her, 0 to 1. */
 export const soak = { value: 0 };
+const strands = [];
 export function paleHair(k) {
   rim.value.lerpVectors(GOLD, PALE, k);
   sheen.value = 0.5 + 0.5 * k;
+  for (const o of strands) o.receiveShadow = k < 0.5; // one lock's shade on the next is too coarse to be looked at closely
 }
 
 // Her running shirt, and how her tights crease at the knee and ankle.
@@ -29,6 +31,18 @@ const TEE = { hip: 0.95, hem: 0.79, waist: 1.0, chest: 1.17, deep: 0.007, calm: 
 const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
 
 function dressUp(root, sway, stride) {
+  // The finest ends and edges of her hair are drawn a second time, softly, over what lies behind them.
+  const locks = [];
+  root.traverse(o => { if (o.isMesh && o.material.name === 'hair') locks.push(o); });
+  strands.length = 0;
+  root.traverse(o => { if (o.isMesh && o.material.name.startsWith('hair')) strands.push(o); });
+  for (const o of locks) {
+    const soft = o.clone(), m = soft.material = o.material.clone();
+    Object.assign(m, { transparent: true, depthWrite: false, alphaTest: 0.02, forceSinglePass: true });
+    m.userData.soft = true;
+    o.parent.add(soft);
+    strands.push(soft);
+  }
   root.traverse(o => {
     if (!o.isMesh) return;
     o.frustumCulled = false;
@@ -36,36 +50,41 @@ function dressUp(root, sway, stride) {
     const m = o.material;
     if (m.map) m.map.anisotropy = 8;
     if (m.name === 'hair' || m.name === 'hair-under') {
+      m.map.wrapT = THREE.ClampToEdgeWrapping;
       m.envMapIntensity = 0.65;
       slack(m, 0.09);
-      m.alphaToCoverage = true;
-      patch(m, m.name, shader => {
+      m.alphaToCoverage = !m.userData.soft;
+      if (m.userData.soft) o.castShadow = false;
+      patch(m, m.name + (m.userData.soft ? '-soft' : ''), shader => {
         shader.uniforms.uSway = sway;
         shader.uniforms.uVeil = veil;
         shader.uniforms.uSoak = soak;
         shader.uniforms.uRim = rim;
         shader.uniforms.uSheen = sheen;
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vLock; uniform vec3 uSway; uniform float uTime; uniform vec2 uWind;')
+          .replace('#include <common>', '#include <common>\nvarying vec3 vLock, vAlong; attribute vec3 _along; uniform vec3 uSway; uniform float uTime; uniform vec2 uWind;')
+          .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvAlong = normalMatrix * (skinMatrix * vec4(_along, 0.)).xyz;')
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             float loose = smoothstep(1.53, 1.34, position.y); loose *= loose;
             float flutter = sin(uTime * 2.3 + position.x * 14. + position.y * 9.) * .5 + sin(uTime * 4.1 + position.z * 21.) * .25;
             transformed += loose * (uSway + vec3(.006, .002, .006) * flutter);
             vLock = position;`);
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock; uniform vec3 uRim; uniform float uSheen, uVeil, uSoak; ${NOISE_GLSL}`)
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock, vAlong; uniform vec3 uRim; uniform float uSheen, uVeil, uSoak; ${NOISE_GLSL}`)
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);')
           // Which side of a lock one sees says nothing about where it lies: every strand is lit as the outside of her head.
           .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;')
           // Honey over darker roots: the pale thread it is woven from takes the colour of her own hair here.
           .replace('#include <color_fragment>', `#include <color_fragment>
-            { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(1.22)) * mix(vec3(.7, .675, .63), vec3(.53, .545, .555), near_);
+            ${m.userData.soft ? 'diffuseColor.a = min(1., diffuseColor.a * 2.);' : ''}
+            { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(1.22)) * mix(vec3(.685, .67, .645), vec3(.6, .612, .69), near_);
               diffuseColor.rgb *= mix(vec3(.46, .42, .39), vec3(1.), smoothstep(-.35, .1, dot(normalize(vNormal), normalize(vViewPosition))));
               if (uSoak > 0.) { float turn_ = atan(vLock.x, -vLock.z - .02), clump = vnoise(vec2(turn_ * 14., vLock.y * 5.)) * .6 + vnoise(vec2(turn_ * 41., vLock.y * 9.)) * .4; // rain draws it together into darker strands
                 diffuseColor.rgb *= mix(vec3(1.), vec3(.8, .77, .73) * (.72 + .56 * clump), uSoak * (1. - near_)); } }`) // in a portrait she has dried it // the inside of it, behind her neck, lies in the dark
           .replace('#include <aomap_fragment>', `#include <aomap_fragment>
             float pale_ = .15 + .85 * smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33)));
-            reflectedLight.directSpecular *= pale_ * (1.5 - uSheen) * (1. + .5 * uSoak * clamp((1. - uSheen) * 2., 0., 1.)); reflectedLight.indirectSpecular *= mix(1., pale_, .7);
-              reflectedLight.directDiffuse *= 1. - .45 * (uSheen - .5) * 2.; // dark roots do not glare`)
+            reflectedLight.directSpecular *= pale_ * (1.5 - uSheen) * (1.7 - 1.4 * uSheen) * (1. + .5 * uSoak * clamp((1. - uSheen) * 2., 0., 1.)); reflectedLight.indirectSpecular *= mix(1., pale_, .7);
+              { float high = dot(normalize(vNormal), normalize((viewMatrix * vec4(${sun}, 0.)).xyz)); // in a portrait the lamp behind her only rims the crown
+                reflectedLight.directDiffuse *= 1. - (uSheen - .5) * 2. * mix(.45, .95, smoothstep(-.1, .4, high)); } // dark roots do not glare`)
           .replace('#include <emissivemap_fragment>', `
             if (vLock.y > uVeil) discard;
             vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sun}, 0.)).xyz);
@@ -75,11 +94,11 @@ function dressUp(root, sway, stride) {
             float round_ = atan(vLock.x, -vLock.z - .02), lock = vnoise(vec2(round_ * 9. + vLock.y * 3., vLock.y * 2.)) * .6 + vnoise(vec2(round_ * 23., vLock.y * 5.)) * .4;
             float parted = (1. - uSheen) * 2.;
             diffuseColor.rgb *= mix(1., (.62 + .62 * lock) * mix(.8, 1.04, smoothstep(1.37, 1.5, vLock.y)), parted * .8);
-            // Sleek hair shines in a band across the strands, which hang almost straight down.
-            vec3 n = normalize(vNormal), down = normalize((viewMatrix * vec4(0., -1., 0., 0.)).xyz);
-            vec3 strand = normalize(down - n * dot(down, n) + vec3(1e-4)), half_ = normalize(toEye + normalize(vec3(-.25, .75, .6))) + n * (lock - .5) * .35 * parted;
-            float along = dot(strand, half_), shine = pow(max(1. - along * along, 0.), 26.), lum = dot(diffuseColor.rgb, vec3(.33));
-            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, .95, .84) * shine * (.12 + 1.5 * lum * lum) * uSheen;`);
+            // Each hair is a thin round thread: a pale glint where it lies across the light, and a wider warm one nearer the root.
+            vec3 n = normalize(vNormal), thread = normalize(vAlong + vec3(0., -1e-4, 0.)), from = normalize(vec3(-.25, .75, .6)), half_ = normalize(toEye + from);
+            float own = (sampledDiffuseColor.g - .7) * clamp(.0011 / max(fwidth(vMapUv.x), 1e-6), 0., 1.) + (lock - .5) * .3 * parted, a1 = dot(normalize(thread + n * (own * .34 - .1)), half_), a2 = dot(normalize(thread + n * (own * .5 + .16)), half_), lum = dot(diffuseColor.rgb, vec3(.33));
+            float lit = smoothstep(-.25, .55, dot(n, from)), glint = pow(max(1. - a1 * a1, 0.), 42.), warm = pow(max(1. - a2 * a2, 0.), 14.);
+            totalEmissiveRadiance += (vec3(1., .96, .9) * glint * lum * .4 + diffuseColor.rgb * vec3(1.08, .95, .8) * warm * (.1 + .5 * lum)) * lit * uSheen;`);
       });
     } else if (m.name === 'skin' || m.name === 'face') {
       m.envMapIntensity = 1.7;
@@ -330,7 +349,7 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     st.look.x += (lookY - st.look.x) * ease(4);
     st.look.y += (lookX - st.look.y) * ease(4);
     spin('neck', st.look.y * 0.4 - bow * 0.3, st.look.x * 0.4, -2.5 * portrait);
-    spin('head', st.look.y * 0.6 + 1.5 * idle - 3 * portrait, st.look.x * 0.6, shift * 1.5 - 6 * portrait);
+    spin('head', st.look.y * 0.6 + 1.5 * idle + 3.5 * portrait, st.look.x * 0.6, shift * 1.5 - 6 * portrait);
     walkingTrunk(m, st.lean, run);
 
     for (const side of 'LR') {
