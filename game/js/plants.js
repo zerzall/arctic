@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALLS, HALF, PLACES, SIZE, addSolid, fbm, heightAt, mix, noise, pathAt, random, riverAt, slopeAt, smooth, solidsNear } from './world.js';
+import { ROCK, WAYS, along, rockAt } from './deep.js';
 import { MOTHER, OLD } from './old.js';
 import { CLOSE_GLSL, HER_GLSL, NOISE_GLSL, STEPS_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
@@ -426,6 +427,7 @@ export function addPlants(scene, models, quality) {
   addGlowcaps(scene, rnd, place, free);
   for (const f of foot) addSolid(...f);
   dressBanks(scene, frond, ferns, rocks, rockMaterial, quality);
+  dressCliff(scene, frond, ferns, rocks, rockMaterial, quality);
 }
 
 /** Sedge: a tussock whose long blades rise and fall over. */
@@ -474,6 +476,24 @@ function dressBanks(scene, frond, ferns, rocks, rockMaterial, quality) {
   hanging.forEach((list, i) => { scatter(scene, sedge(31 + i, fine ? 34 : 18, fine ? 5 : 3), material, list, { far: near }); scatter(scene, sedge(41 + i, 9, 2, 3.4), material, list, { past: near, far }); });
   out.forEach((list, i) => { if (!list.length) return; scatter(scene, ferns[i], frond, list, { far: near, cast: quality.plantShadows }); scatter(scene, fern(11 + i, 7, false), frond, list.map(p => ({ ...p, s: p.s * 1.15 })), { past: near, far }); });
   stones.forEach((list, i) => list.length && scatter(scene, rocks[i].geometry, rockMaterial, list, { far: fine ? 70 : 45 }));
+}
+
+/** Along the foot of the mountain: blocks that came down from it, half sunk in the ground, with ferns between them. */
+function dressCliff(scene, frond, ferns, rocks, rockMaterial, quality) {
+  const rnd = random(8123), fine = quality.plants >= 1, stones = rocks.map(() => []), out = ferns.map(() => []);
+  for (let a = 0; a < TAU; a += (fine ? 0.5 : 0.75) / ROCK.foot) {
+    const size = rnd(), turn = rnd(), hue = rnd(), pick = rnd(), off = rnd(), c = Math.cos(a), s = Math.sin(a);
+    let r = ROCK.foot; for (let i = 0; i < 6; i++) r = rockAt(a, heightAt(ROCK.x + c * r, ROCK.z + s * r) + 0.1);
+    const stone = pick < 0.3 + 0.35 * smooth(0.4, 0.65, noise(c * 9, s * 9)), big = stone ? 0.35 + size ** 3 * 1.5 : 0.7 + size * 0.8, d = r + (stone ? big * 0.12 + off * off * 1.1 : 0.15 + off * 0.9), x = ROCK.x + c * d, z = ROCK.z + s * d;
+    if (Math.max(Math.abs(x), Math.abs(z)) > 194) continue;
+    const h = heightAt(x, z);
+    if (h < -0.2 || h > 20 || pathAt(x, z) < 1.2 + big * 0.5 || Object.values(WAYS).some(w => along(w, x, z)[0] < w.half + 1.2 + big * 0.5) || solidsNear(x, z).some(o => Math.hypot(o.x - x, o.z - z) < o.r + big * 0.5 && o.r < 20)) continue;
+    if (stone) { const k = Math.floor(turn * rocks.length), q = rocks[k], scale = big / q.width; stones[k].push({ x, y: h - q.height * scale * (0.18 + hue * 0.2), z, ry: size * TAU * 3, s: scale, sy: scale * (0.8 + turn * 0.5), tilt: (size - 0.5) * 0.7, roll: (hue - 0.5) * 0.6 }); }
+    else if (pick > 0.52 && h > 0.2) out[Math.floor(turn * 3)].push({ x, y: h - 0.05, z, ry: Math.atan2(c, s) + (hue - 0.5) * 1.4, tilt: 0.25 + off * 0.2, s: big, colour: new THREE.Color().setHSL(0.24 + hue * 0.1, 0.44, 0.58 + size * 0.14) });
+  }
+  const near = fine ? 62 : 40;
+  stones.forEach((list, i) => list.length && scatter(scene, rocks[i].geometry, rockMaterial, list, { far: fine ? 120 : 75, cast: quality.plantShadows }));
+  out.forEach((list, i) => { if (!list.length) return; scatter(scene, ferns[i], frond, list, { far: near, cast: quality.plantShadows }); scatter(scene, fern(11 + i, 7, false), frond, list.map(p => ({ ...p, s: p.s * 1.15 })), { past: near, far: fine ? 150 : 100 }); });
 }
 
 /** Moss settles on whatever faces the sky; the water's edge is dark and wet. */
