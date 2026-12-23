@@ -24,18 +24,18 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
     const face = rnd() * TAU, wide = (0.011 + rnd() * 0.008) * broad, tall = 0.26 + rnd() * 0.32, lean = 0.1 + rnd() * 0.2;
     const sx = Math.cos(face) * wide, sz = Math.sin(face) * wide, lx = Math.cos(a) * lean, lz = Math.sin(a) * lean;
     const base = position.length / 3;
-    for (const [s, w] of plain ? [[0, 1], [1, 0]] : [[0, 1], [0.5, 0.8], [1, 0]]) {
+    for (const [s, w] of plain ? [[0, 1], [1, 0]] : [[0, 0.85], [0.36, 1], [0.7, 0.68], [1, 0]]) {
       const ox = x + lx * s * s, oz = z + lz * s * s, y = tall * s * (1 - 0.12 * s);
       for (const side of w ? [-1, 1] : [0]) {
         position.push(ox + sx * w * side, y, oz + sz * w * side);
         normal.push(lx * 0.8 + sx / wide * side * 0.55, 1, lz * 0.8 + sz / wide * side * 0.55); // each blade a little hollow, so its two halves catch the light differently
         tip.push(s);
         ear.push(0);
-        edge.push(0);
+        edge.push(side);
       }
     }
     if (plain) index.push(base, base + 1, base + 2);
-    else { index.push(base, base + 1, base + 3, base, base + 3, base + 2, base + 2, base + 3, base + 4); lite.push(base, base + 1, base + 4); }
+    else { index.push(base, base + 1, base + 3, base, base + 3, base + 2, base + 2, base + 3, base + 5, base + 2, base + 5, base + 4, base + 4, base + 5, base + 6); lite.push(base, base + 1, base + 6); }
   }
   // One stalk in seed, which only some tufts bring up.
   if (!plain) for (const turn of [0, 1.57]) {
@@ -70,6 +70,7 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
         // Lush in one place, cropped in the next; some of it dry, some in seed.
         float lush = drift2(at), dry = drift2(at.yx * 1.7 + 40.), odd = fract(spot.z * 37.7 + spot.w * 11.3);
         grow *= mix(.62, 1.3, smoothstep(.2, .85, lush)) * (.8 + .4 * odd);
+        grow *= mix(1., min(1., max(cameraPosition.y - .3 - landHeight(at), .06) / (grow * .7 + .01)), smoothstep(2.7, 1.5, distance(cameraPosition.xz, at))); // short in front of the lens, never across it
         float seeded = step(.5, ear) * step(odd, .1 + .34 * smoothstep(.5, .8, dry));
         transformed *= ear > .5 ? seeded * 1.15 : 1.;
         transformed.xz = r * transformed.xz; transformed *= grow;
@@ -78,7 +79,6 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
         transformed.xz += normalize(away + 1e-4) * close * .28; transformed.y *= 1. - close * .55;
         transformed += vec3(at.x, landHeight(at) - .02, at.y);
         if (grow < .03) transformed = vec3(0., -1e4, 0.);
-        transformed.y = mix(transformed.y, min(transformed.y, cameraPosition.y - .34), smoothstep(2.4, 1.4, distance(cameraPosition.xz, transformed.xz))); // it bows below the lens, never across it
         vTip = tip; vEar = vec2(edge, ear > .5 ? position.y : 0.);
         vTone = mix(vec3(.105,.18,.04), vec3(.085,.18,.085), spot.w) * (.6 + .4 * g.b);
         vTone = mix(vTone, vec3(.2, .185, .06), smoothstep(.45, .95, dry) * (.25 + .5 * odd) * (.35 + .65 * tip));
@@ -95,6 +95,8 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
           float up = (vEar.y - .6) / .28, out_ = abs(vEar.x), f = fract(vEar.y * 58. + step(0., vEar.x) * .5 - out_ * 1.15), fat = smoothstep(0., .22, f) * sqrt(max(1. - f, 0.));
           if (out_ > (.13 + .87 * fat) * smoothstep(0., .1, up) * (1. - .72 * up * up) + .1 * step(up, .12)) discard;
           husk = mix(1., .5 + .75 * smoothstep(.02, .3, f) * (1. - .35 * f), 1. - smoothstep(.15, .5, fwidth(vEar.y * 58.))) * (1. - .3 * smoothstep(.25, .0, out_)); }
+        else { float across = abs(vEar.x), fine_ = fwidth(vEar.x); // seen close, a blade has a pale rib and fine veins
+          husk = 1. + (.3 * smoothstep(.16, .03, across) - .1 * (.5 + .5 * cos(across * 25.)) * step(.16, across)) * smoothstep(.22, .06, fine_) * smoothstep(1., .5, vTip); }
         diffuseColor.rgb = (vTone * mix(.35, 1.45, vTip) + vec3(.05,.045,.0) * vTip * vTip) * husk;`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <emissivemap_fragment>', `
