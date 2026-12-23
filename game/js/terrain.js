@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CELLS, HALF, SIZE, clamp, fbm, flowGrid, heightAt, heights, noise, pathAt, smooth, solids } from './world.js';
 import { RUIN } from './secrets.js';
+import { ROCK, rockDepth } from './deep.js';
 import { CLOSE_GLSL, NOISE_GLSL, RINGS_GLSL, ROOF, patch, STEPS_GLSL, PEBBLES_GLSL } from './shading.js';
 
 const N = CELLS + 1;
@@ -32,6 +33,7 @@ export function paintGround(keepClear) {
       const patchy = smooth(0.3, 0.58, fbm(x * 0.05 + 11, z * 0.05, 3));
       const grass = (0.25 + 0.75 * patchy) * (1 - smooth(0.25, 0.75, trail)) * smooth(0.12, 0.5, h)
         * (1 - smooth(0.6, 0.95, slope)) * smooth(0.45, 0.8, shade[j * size + i]) * keepClear(x, z);
+      if (Math.hypot(x - ROCK.x, z - ROCK.z) < ROCK.far) shade[j * size + i] *= 0.28 + 0.72 * smooth(0.2, 3.4 + wobble * 2.4, -rockDepth(x, h, z)); // old leaves and shade gather along the foot of the mountain
       data[k] = trail * 255;
       data[k + 1] = clamp(shore) * 255;
       data[k + 2] = shade[j * size + i] * 255;

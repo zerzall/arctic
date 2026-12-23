@@ -58,7 +58,7 @@ function crag(tex, cut) {
       .replace('#include <map_fragment>', `
         ${cut ? 'if (cutAway(vLand)) discard;' : ''}
         vec3 px = dFdx(vLand), py = dFdy(vLand), up = normalize(vUpward), flat_ = cross(px, py); flat_ = dot(flat_, flat_) > 0. ? normalize(flat_) : up; flat_ *= sign(dot(flat_, up));
-        vec3 w = pow(abs(normalize(up + flat_)), vec3(5.)); w /= w.x + w.y + w.z; // laid on by the way the stone really faces, or it is drawn out long
+        vec3 w = pow(abs(normalize(up + flat_ * 1.4)), vec3(5.)) * smoothstep(vec3(.12), vec3(.5), abs(flat_)) + 1e-4 * step(.5, abs(flat_)); w /= w.x + w.y + w.z; // laid on by the way the stone really faces, or it is drawn out long
         vec2 sx = vLand.zy * .15, sz = vLand.xy * .15, sy = vLand.xz * .15;
         vec3 rock = texture2D(t_cliff, sx).rgb * w.x + texture2D(t_cliff, sy).rgb * w.y + texture2D(t_cliff, sz).rgb * w.z;
         vec3 far_ = texture2D(t_cliff, sx * .23 + .4).rgb * w.x + texture2D(t_cliff, sz * .23 + .4).rgb * w.z + rock * w.y;
@@ -74,7 +74,7 @@ function crag(tex, cut) {
         float crumbs = nearness(34.) * (solid(vLand * 9.) - .5);
         float tongue = solid(vLand * vec3(1.1, .3, 1.1)) * .6 + solid(vLand * vec3(3.7, .8, 3.7) + 9.) * .4;
         float settled = lies + (tongue - .5) * .42 * (1. - smoothstep(.7, .95, up.y)) + crumbs * .26;
-        float grown = max(smoothstep(.43, .54, settled) * (1. - high_), max(smoothstep(.6, .72, vnoise(face * .16 + 20.) + crumbs * .16) * .7 * smoothstep(60., 12., vLand.y), wet * .3 * (1. - high_)));
+        float grown = max(smoothstep(.43, .54, settled) * (1. - high_), max(smoothstep(.6, .72, solid(vLand * .16 + 20.) + crumbs * .16) * .7 * smoothstep(60., 12., vLand.y), wet * .3 * (1. - high_)));
         rock *= mix(1., .58, smoothstep(.27, .45, settled) * (1. - smoothstep(.43, .54, settled)) * (1. - high_)); // it shades the stone under its edge
         // Down at the foot the valley climbs onto it: old leaves and earth lie against the stone, moss runs up out of the ground.
         float stands = vLand.y < 30. ? vLand.y - landHeight(vLand.xz) : 99., ragged = solid(vLand * vec3(1.3, .5, 1.3) + 3.) * 1.1 + solid(vLand * 5.1) * .35 + crumbs * .5;
@@ -84,9 +84,9 @@ function crag(tex, cut) {
         if (grown > 0.) {
           vec3 moss = texture2D(t_moss, sx * 2.2).rgb * w.x + texture2D(t_moss, sy * 2.1).rgb * w.y + texture2D(t_moss, sz * 2.2).rgb * w.z;
           moss *= closeUp(t_moss, most_ * 8. + .31, closeBy * .8);
-          float tuft = solid(vLand * 2.3) * .55 + solid(vLand * 5.7 + 4.) * .45, broad = vnoise(vLand.xz * .11 + 3.) * .65 + vnoise(face * .37 + 6.) * .35;
+          float tuft = solid(vLand * 2.3) * .55 + solid(vLand * 5.7 + 4.) * .45, broad = vnoise(vLand.xz * .11 + 3.) * .65 + solid(vLand * .37 + 6.) * .35;
           moss *= mix(vec3(.4, .62, .4), vec3(.6, .72, .43), smoothstep(.4, .72, broad)) * mix(.45, 1.22, smoothstep(.2, .78, tuft));
-          moss = mix(moss, moss * vec3(1.22, 1.02, .72), smoothstep(.62, .8, vnoise(face * .9 + 40.)) * .5); // here and there it has dried
+          moss = mix(moss, moss * vec3(1.22, 1.02, .72), smoothstep(.62, .8, solid(vLand * .9 + 40.)) * .5); // here and there it has dried
           if (heaped > 0.) moss = mix(moss, (texture2D(t_litter, sx * 2.4).rgb * w.x + texture2D(t_litter, sy * 2.4).rgb * w.y + texture2D(t_litter, sz * 2.4).rgb * w.z) * vec3(.92, .88, .7), heaped * smoothstep(.42, .56, solid(vLand * vec3(.7, 1.6, .7) + 21.) + crumbs * .4));
           rock = mix(rock, moss, clamp(grown, 0., 1.));
           swell = (tuft * .11 + moss.g * .1 * closeBy + smoothstep(.4, .56, settled) * .09) * nearness(48.);
