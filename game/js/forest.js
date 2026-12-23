@@ -383,6 +383,12 @@ float ridges(vec2 p){
   float x = p.x * 1.75 + sway + rag * .16, i = floor(x), a = abs(x - i - .5) * 2.; i = floor(x + .5); float d = smoothstep(.12, .6, vnoise(vec2(i * 3.7, p.y * .31 + i)));
   float z = p.x * 5.1 + sway * 1.7 + vnoise(vec2(p.x * 3., p.y * .9)) * 1.1 + rag * .3, k = floor(z + .5), b = abs(z - floor(z) - .5) * 2., e = smoothstep(.3, .7, vnoise(vec2(k * 5.3, p.y * .55 + k)));
   return clamp(1. - .85 * d * a * a * a * a - .5 * e * b * b * b + .3 * (rag - .5) + .16 * (vnoise(p * vec2(17., 5.)) - .5), 0., 1.2); }
+/** The furrows one sees from far off: buttresses two metres wide that wander up the trunk, split and die out, and the plates between them. */
+float flutes(vec2 p){
+  float sway = vnoise(vec2(p.x * .13, p.y * .045) + 3.) * 2.6 + vnoise(vec2(p.x * .5, p.y * .17) + 21.) * .7;
+  float x = p.x * .47 + sway, i = floor(x), a = abs(x - i - .5) * 2.; i = floor(x + .5); float d = smoothstep(.2, .62, vnoise(vec2(i * 3.7, p.y * .075 + i)));
+  float z = p.x * 1.31 + sway * 1.9, k = floor(z + .5), b = abs(z - floor(z) - .5) * 2., e = smoothstep(.35, .7, vnoise(vec2(k * 5.3, p.y * .16 + k)));
+  return 1. - .72 * d * a * a * a - .46 * e * b * b * b * b; }
 /** Moss grown in pads: round heads with creases between them, large ones and small. */
 float pads(vec2 p){ return sqrt(abs(2. * vnoise(p * vec2(3.3, 2.7) + 11.) - 1.)) * .62 + sqrt(abs(2. * vnoise(p * vec2(8.7, 7.3) + 5.) - 1.)) * .38; }
 float cushion(vec3 p){ float i = floor(p.y), f = p.y - i; return mix(vnoise(p.xz + i * vec2(17.3, 9.1)), vnoise(p.xz + (i + 1.) * vec2(17.3, 9.1)), f * f * (3. - 2. * f)); }\n${cut ? cut.glsl : ''}`)
@@ -415,6 +421,8 @@ float cushion(vec3 p){ float i = floor(p.y), f = p.y - i; return mix(vnoise(p.xz
           diffuseColor.rgb *= .42 + broad * 1.5;
           float fold = .8, folded = nearness(70.) * smoothstep(.09, .02, length(fwidth(vAt)));
           if (folded > 0.) { vec2 q = vMapUv * ${BARK.toFixed(1)}; fold = ridges(q); folds = (vec2(ridges(q + roundBy), ridges(q + upBy)) - fold) * .1 * folded; fold = mix(.8, clamp(fold + (dot(diffuseColor.rgb, vec3(.6, 1.1, .4)) - .22) * .7, 0., 1.2), folded); diffuseColor.rgb *= mix(.36, 1.16, smoothstep(.1, .95, fold)); }
+          float flute = 1., broadly = smoothstep(.5, .12, length(fwidth(vAt))); // these are there however far away it stands
+          if (broadly > 0.) { vec2 q = vMapUv * ${BARK.toFixed(1)}; flute = flutes(q); folds += (vec2(flutes(q + roundBy), flutes(q + upBy)) - flute) * .3 * broadly; flute = mix(.85, flute, broadly); diffuseColor.rgb *= mix(.34, 1.14, smoothstep(.12, .95, flute)); }
           float lum = dot(diffuseColor.rgb, vec3(.3,.59,.11));
           float deep = smoothstep(.62, .3, relief);
           diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, .7) * mix(vec3(1.32,1.16,.98), vec3(.62,.54,.47), deep);
