@@ -1,63 +1,16 @@
-"""Cuts the mosque's inscriptions: shapes each text as a scribe's typeface joins it and writes its outlines to js/letters.js.
-
-Every text from the Quran is taken by chapter, verse and words from one published copy, and its letters are compared with two others;
-nothing is written if they differ, or if the typeface lacks a single sign. Pause marks are left out, as is usual on walls.
+"""Cuts the mosque's inscription, "In the name of God, the Most Gracious, the Most Merciful": takes the whole phrase as a scribe drew it
+for the typeface Scheherazade New (one sign, U+FDFD) and writes its outlines to js/letters.js.
 
   uv run --with uharfbuzz --with skia-pathops python tools/letters.py WORK js/letters.js
-WORK holds the unpacked npm packages quran-json, @ghoran/text, quran-validator (the texts) and @expo-google-fonts/aref-ruqaa and
-/scheherazade-new (the typefaces, both under the SIL Open Font License).
+WORK holds the unpacked npm package @expo-google-fonts/scheherazade-new (SIL Open Font License).
 """
-import glob, json, re, sys
+import glob, sys
 import pathops
 import uharfbuzz as hb
 
 WORK, OUT = sys.argv[1:3]
 find = lambda p: glob.glob(f"{WORK}/{p}")[0]
-first = json.load(open(find("quran-json*/package/dist/quran.json")))
-second = json.load(open(find("ghoran-text*/package/json/quran-text-hafs.json")))
-third = {(v["surah"], v["ayah"]): v["text"] for v in json.load(open(find("quran-validator*/package/data/quran-verses.min.json")))}
-start = [0]
-for chapter in first:
-    start.append(start[-1] + len(chapter["verses"]))
-
-# How the same sound is written differently in the three copies; what is left are the letters alone.
-def bare(t):
-    t = t.replace("\u0671", "\u0627").replace("\u0670", "").replace("\u06cc", "\u064a").replace("\u0649", "\u064a")
-    return re.sub("[^\u0621-\u063a\u0641-\u064a ]", "", t).strip()
-def clean(t):
-    t = re.sub("[\u06e5\u06e6]\u0653?|[\u06d6-\u06db\u06de\u06e9\u200f]", "", t)  # pauses, ornaments, and the small letters that only mark a long vowel
-    for a, b in {"\u064e\u06e2": "\u064b", "\u064f\u06e2": "\u064c", "\u0650\u06e2": "\u064d", "\u0640\u0654": "\u0626", "\u064a\u0653": "\u064a"}.items():
-        t = t.replace(a, b)  # signs for reciting aloud, and a hamza on its own, as they are written elsewhere
-    for a, b in {"\u06e1": "\u0652", "\u08f0": "\u064b", "\u08f1": "\u064c", "\u08f2": "\u064d", "\u0657": "\u064b", "\u065e": "\u064c", "\u0656": "\u064d"}.items():
-        t = t.replace(a, b)
-    return re.sub(" +", " ", t).strip()
-def verse(s, a, words=None):
-    one, two, three = first[s - 1]["verses"][a - 1]["text"], second[start[s - 1] + a - 1], third[s, a]
-    if bare(one).split() != bare(two).split() or re.sub(" ", "", bare(one)) != re.sub(" ", "", bare(three)):
-        sys.exit(f"the copies differ at {s}:{a}\n{bare(one)}\n{bare(two)}\n{bare(three)}")
-    w = clean(one).split(" ")
-    return " ".join(w[slice(*words)] if words else w)
-
-TEXTS = {
-    "throne": verse(2, 255),
-    "light": verse(24, 35, (0, 9)),
-    "facing": verse(2, 144, (0, 14)),
-    "one": " ".join(verse(112, a) for a in (1, 2, 3, 4)),
-    "gate": verse(15, 46),
-    "hearts": verse(13, 28, (-5, None)),
-    "remember": verse(2, 152, (0, 2)),
-    "ease": verse(94, 6),
-    "knowledge": verse(20, 114, (-4, None)),
-    "good": verse(55, 60),
-    "thanks": verse(14, 7, (3, 6)),
-    "withyou": verse(57, 4, (-9, -4)),
-    # Names, and the four short praises everyone knows.
-    "god": "\u0671\u0644\u0644\u0651\u064e\u0647", "prophet": "\u0645\u064f\u062d\u064e\u0645\u0651\u064e\u062f",
-    "merciful": "\u0671\u0644\u0631\u0651\u064e\u062d\u0652\u0645\u064e\u0670\u0646", "kind": "\u0671\u0644\u0631\u0651\u064e\u062d\u0650\u064a\u0645", "peace": "\u0671\u0644\u0633\u0651\u064e\u0644\u064e\u0627\u0645", "lamp": "\u0671\u0644\u0646\u0651\u064f\u0648\u0631",
-    "loving": "\u0671\u0644\u0652\u0648\u064e\u062f\u064f\u0648\u062f", "wise": "\u0671\u0644\u0652\u062d\u064e\u0643\u0650\u064a\u0645", "gentle": "\u0671\u0644\u0644\u0651\u064e\u0637\u0650\u064a\u0641", "generous": "\u0671\u0644\u0652\u0643\u064e\u0631\u0650\u064a\u0645",
-    "glory": "\u0633\u064f\u0628\u0652\u062d\u064e\u0627\u0646\u064e \u0671\u0644\u0644\u0651\u064e\u0647\u0650", "praise": "\u0671\u0644\u0652\u062d\u064e\u0645\u0652\u062f\u064f \u0644\u0650\u0644\u0651\u064e\u0647\u0650", "none": "\u0644\u064e\u0627 \u0625\u0650\u0644\u064e\u0670\u0647\u064e \u0625\u0650\u0644\u0651\u064e\u0627 \u0671\u0644\u0644\u0651\u064e\u0647\u064f", "great": "\u0671\u0644\u0644\u0651\u064e\u0647\u064f \u0623\u064e\u0643\u0652\u0628\u064e\u0631\u064f",
-}
-FONT = {"aref": find("*aref-ruqaa*/package/700Bold/ArefRuqaa_700Bold.ttf"), "name": find("*scheherazade-new*/package/700Bold/ScheherazadeNew_700Bold.ttf")}
+FONT = {"name": find("*scheherazade-new*/package/700Bold/ScheherazadeNew_700Bold.ttf")}
 
 def cut(text, font):
     """[(first letter's x, last x, contours)] for every word, right to left as they are read; a thousand units to the em."""
@@ -137,14 +90,14 @@ def pack(shapes):
     return ";".join(",".join(map(line, s)) for s in shapes)
 
 rows, points = [], 0
-for key, text in [("name", "\ufdfd"), *TEXTS.items()]:
+for key, text in [("name", "\ufdfd")]:
     words = []
-    for path in cut(text, "name" if key == "name" else "aref"):
+    for path in cut(text, "name"):
         shapes = lines(path)
         points += sum(len(q) for s in shapes for q in s)
         words.append(pack(shapes))
-    rows.append(f"  {key}: {json.dumps(words)},".replace('"', "'"))
+    rows.append(f"  {key}: {words},")
     print(f"{key:10} {len(words):3} words  {text}")
-open(OUT, "w").write("// Made by tools/letters.py: the outlines of the mosque's inscriptions, word by word in the order they are read, a thousand units to the em.\n"
+open(OUT, "w").write("// Made by tools/letters.py: the outlines of the mosque's inscription, word by word in the order they are read, a thousand units to the em.\n"
                      "// Do not edit by hand. How they are set and cut in relief is in calligraphy.js.\nexport const LETTERS = {\n" + "\n".join(rows) + "\n};\n")
 print(points, "points")

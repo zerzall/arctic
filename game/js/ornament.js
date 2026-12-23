@@ -192,7 +192,7 @@ export function ornaments() {
             diffuseColor.rgb *= mix(vec3(1.03, 1.02, 1.), vec3(.86, .84, .82), smoothstep(.3, .75, cloud) * .5) * mix(vec3(1.), vec3(.62, .57, .53), vein); }`);
     }),
     inlay: patch(standard({ map: inlay(), roughness: 0.24, envMapIntensity: 0.8 }), 'inlay', () => {}),
-    lapis: patch(standard({ map: lapis(), roughness: 0.34, envMapIntensity: 0.7, color: new THREE.Color(1.25, 1.25, 1.25) }), 'lapis', () => {}),
+    lapis: patch(standard({ map: lapis(), roughness: 0.62, envMapIntensity: 0.7, color: new THREE.Color(1.25, 1.25, 1.25) }), 'lapis', () => {}),
     vault: patch(standard({ map: vault(), color: new THREE.Color(1.3, 1.3, 1.3), roughness: 0.5, envMapIntensity: 0.6 }), 'vault', () => {}),
     carpet: patch(standard({ map: carpet(), roughness: 1 }), 'carpet', () => {}),
     screen: (map => new THREE.MeshStandardMaterial({ color: 0x0a0604, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 1.2, roughness: 0.4, side: THREE.DoubleSide }))(glass()),

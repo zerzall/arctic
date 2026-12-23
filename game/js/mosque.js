@@ -519,8 +519,9 @@ export function addMosque(yard, t, pool) {
     panel(carved, [...arch(GA + 0.75, 2.75, GS, 12), [GW / 2 - 1.05, 2.75], [GW / 2 - 1.05, GH - 1.05], [-GW / 2 + 1.05, GH - 1.05], [-GW / 2 + 1.05, 2.75]], [], 0.03, WHITE, 0.8);
     voussoirs(cedar, 0, GA, GS, 0.72, [HONEY, WALNUT], 0.035, 13);
     panel(lapis, box(-2.3, 6.5, 2.3, 7.36), [], 0.07, WHITE, [1.72, 0.86]);
-    trim(box(-2.3, 6.5, 2.3, 7.36), 0.04, 0.07, gold, GOLD, true); trim(box(-2.21, 6.59, 2.21, 7.27), 0.011, 0.075, gold, GOLD, true);
-    words_('gate', 0, 6.93, 0.072, 4.0, 0.66);
+    trim(box(-2.3, 6.5, 2.3, 7.36), 0.04, 0.07, gold, GOLD, true);
+    for (const v of [-1, 1]) gold.pole(Array.from({ length: 57 }, (_, i) => vec(-2.24 + i * 0.08, 6.93 + v * Math.sin(i / 7 * Math.PI) * 0.29, 0.092 + v * 0.012 * Math.cos(i / 7 * Math.PI))), 0.024, 6, GOLD); // two bands that cross
+    for (let i = 0; i < 8; i++) panel(gold, Array.from({ length: 16 }, (_, q) => { const a = q / 16 * TAU, r = q % 2 ? 0.1 : 0.15; return [-1.96 + i * 0.56 + Math.cos(a) * r, 6.93 + Math.sin(a) * r]; }), [], 0.02, GOLD, 1, [0, 0, 0.07]);
     trim(arch(GA + 0.02, 0.05, GS, 12), 0.06, 0.04);
     trim(arch(GA + 0.75, GS, GS, 12).slice(1, -1), 0.045, 0.05);
     trim(hoop(GW / 2 - 1, GH - 1), 0.035, 0.06);

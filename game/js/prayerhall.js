@@ -1,21 +1,19 @@
-// Inside the mosque: a ring of eight marble pillars inlaid with flowers carries the dome, a walk goes round behind them, and gold
-// letters run along the walls. What is written, and where: the Verse of the Throne (2:255) round the ring above the arches, first line
-// over the niche; "We see the turning of your face to the sky ..." (2:144), the verse that gave the direction of prayer, round the niche
-// itself; the Verse of Light (24:35) in the crown of the dome; chapter 112 over the door; a short verse on each side wall; a name of
-// God above every pillar and the four praises round its shaft. All of it is well above the floor and reads from the right.
+// Inside the mosque: a ring of eight marble pillars inlaid with flowers carries the dome. Over their arches runs an open gallery of
+// small arches, a walk with a painted cup in the ceiling of every bay goes round behind them, rows of little niches line the walls,
+// and a balcony of carved cedar hangs above the door. There is one inscription, "In the name of God", over the niche; the user asked
+// for no more than one or two in the whole building, and none that runs up or down.
 import * as THREE from 'three';
 import { LOW, PRAYER, TALL } from './prayer.js';
 import { READERS, SHOES } from './decks.js';
-import { inscribe, room, share } from './calligraphy.js';
+import { inscribe, room } from './calligraphy.js';
 import { apex, arch, dome, muqarnas, turned, voussoirs, within, words } from './mosque.js';
 import { mix, smooth } from './world.js';
 import { vec } from './kit.js';
 
 const TAU = Math.PI * 2, C8 = Math.cos(Math.PI / 8), T8 = Math.tan(Math.PI / 8), none = new THREE.Matrix4();
-const WHITE = [1, 1, 1], GOLD = [1, 0.72, 0.3], LEAF = [1.2, 0.94, 0.5], HONEY = [1.3, 1.15, 0.95], WALNUT = [0.42, 0.33, 0.29], ROSE = [0.62, 0.3, 0.22], PLASTER = [0.94, 0.88, 0.78], WOOD = [1.7, 1.2, 0.8], TURQUOISE = [0.07, 0.72, 0.7];
+const WHITE = [1, 1, 1], GOLD = [1, 0.72, 0.3], LEAF = [1.2, 0.94, 0.5], HONEY = [1.3, 1.15, 0.95], WALNUT = [0.42, 0.33, 0.29], ROSE = [0.62, 0.3, 0.22], PLASTER = [0.94, 0.88, 0.78], WOOD = [1.7, 1.2, 0.8], TURQUOISE = [0.07, 0.72, 0.7], AZURE = [0.1, 0.42, 0.62];
 const box = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 const shift = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z), turn = a => new THREE.Matrix4().makeRotationY(a);
-const VERSES = { 1: 'knowledge', 2: 'thanks', 3: 'hearts', 5: 'remember', 6: 'ease', 7: 'good' }, NAMES = ['peace', 'lamp', 'gentle', 'merciful', 'kind', 'loving', 'wise', 'generous'], PRAISES = ['glory', 'praise', 'none', 'great'];
 
 /** `tools` are the mosque's own: they place, cut and light things from the middle of the hall's floor, z towards the door. */
 export function addPrayerHall(yard, tools) {
@@ -25,6 +23,44 @@ export function addPrayerHall(yard, tools) {
   const ring = (r, y, n) => Array.from({ length: n }, (_, k) => vec(Math.sin(k / n * TAU) * r, y, Math.cos(k / n * TAU) * r));
   const bead = (c, y, r, t = 0.022, colour = GOLD) => turned(gold, vec(c.x, y, c.z), [[r - 0.004, -t], [r + t * 0.8, -t * 0.55], [r + t * 1.15, 0], [r + t * 0.8, t * 0.55], [r - 0.004, t]], fine > 0.8 ? 28 : 18, colour);
   const frame = (x0, y0, x1, y1, z, r = 0.03) => trim(box(x0, y0, x1, y1), r, z, gold, GOLD, true);
+
+  /** A star cut in facets: `n` points, raised by `high` in the middle. `to(x, y, z)` gives the place of a point, z out of the wall. */
+  const boss = (kit, to, r, n, notch, high, colour, from = 0) => {
+    const c = to(0, 0, high), out = to(0, 0, 1).sub(to(0, 0, 0)), on = i => { const a = from + i / n * Math.PI, q = i % 2 ? r * notch : r; return to(Math.cos(a) * q, Math.sin(a) * q, 0); };
+    for (let i = 0; i < 2 * n; i++) {
+      let p = on(i), q = on(i + 1); const up = p.clone().sub(c).cross(q.clone().sub(c)).normalize();
+      if (up.dot(out) < 0) { [p, q] = [q, p]; up.negate(); }
+      const at = kit.count, tone = i % 2 ? colour : colour.map(v => v * 0.72);
+      for (const v of [c, p, q]) kit.vertex(v, up, 0.5, 0.5, tone);
+      kit.index.push(at, at + 1, at + 2);
+    }
+  };
+  /** Two gold bands that cross and part again along a line, with a small star in every eye. `to(u, v, z)`: u along the line, v across. */
+  const braid = (long, wide, to) => {
+    const n = Math.max(2, Math.round(long / (wide * 1.12))), each = long / n, turns = n * 10;
+    for (const s of [-1, 1]) gold.pole(Array.from({ length: turns + 1 }, (_, i) => { const t = i / 10; return to(t * each, s * Math.sin(t * Math.PI) * wide * 0.4, 0.02 + 0.014 * s * Math.cos(t * Math.PI)); }), wide * 0.036, 6, GOLD);
+    for (let i = 0; i < n; i++) { const o = (x, y, z) => to((i + 0.5) * each + x, y, 0.004 + z); boss(marble, o, wide * 0.25, 8, 0.62, 0.035, WHITE); boss(i % 2 ? marble : gold, (x, y, z) => o(x, y, z + 0.02), wide * 0.13, 8, 0.62, 0.03, i % 2 ? AZURE : GOLD, Math.PI / 8); }
+  };
+  /** A round shield with a star in it. */
+  const shield = (x, y, z, r) => {
+    const rim = q => Array.from({ length: 40 }, (_, i) => vec(x + Math.cos(i / 40 * TAU) * q, y + Math.sin(i / 40 * TAU) * q, z)), to = (a, b, c) => vec(x + a, y + b, z + 0.002 + c);
+    panel(lapis, Array.from({ length: 40 }, (_, i) => [x + Math.cos(i / 40 * TAU) * r, y + Math.sin(i / 40 * TAU) * r]), [], z, WHITE, [1.6, 0.8]);
+    gold.pole(rim(r), 0.05, 8, GOLD, { closed: true }); gold.pole(rim(r * 0.85), 0.012, 5, GOLD, { closed: true });
+    boss(gold, to, r * 0.8, 16, 0.7, 0.03, GOLD); boss(marble, (a, b, c) => to(a, b, c + 0.012), r * 0.62, 8, 0.72, 0.05, WHITE, Math.PI / 8);
+    boss(marble, (a, b, c) => to(a, b, c + 0.045), r * 0.38, 8, 0.72, 0.04, AZURE); boss(gold, (a, b, c) => to(a, b, c + 0.075), r * 0.2, 8, 0.66, 0.05, GOLD, Math.PI / 8);
+  };
+  /** A cup lined with a net of lozenges that grow smaller towards its crown; `n` of them round, up to `end` of a quarter turn. */
+  const net = (x, z, R, y0, TOP, n, rows, round_, end) => {
+    const on = e => [Math.cos(e) * R, y0 + Math.sin(e) * TOP], base = vault.count;
+    let v = 0;
+    for (let j = 0; j <= rows; j++) {
+      const e = j / rows * end, [r, y] = on(e), [r0, y1] = on(Math.max(0, e - end / rows));
+      if (j) v += Math.hypot(r - r0, y - y1) / Math.max(0.02, (r + r0) / 2 * TAU / n);
+      for (let i = 0; i <= round_; i++) { const q = -i / round_ * TAU, k = mix(1, 0.8, e / end); vault.vertex(vec(x + Math.sin(q) * r, y, z + Math.cos(q) * r), vec(-Math.sin(q) * Math.cos(e) * TOP, -Math.sin(e) * R, -Math.cos(q) * Math.cos(e) * TOP).normalize(), i / round_ * n, v, [k, k, k]); }
+    }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < round_; i++) { const a = base + j * (round_ + 1) + i, b = a + round_ + 1; vault.index.push(a, a + 1, b, a + 1, b + 1, b); }
+    return on(end);
+  };
 
   place();
   floor(rug, I / C8, 0, 0.03, WHITE, [1.02, 2.0]);
@@ -53,22 +89,36 @@ export function addPrayerHall(yard, tools) {
       trim(arch(1.14, 1.3, 2.85), 0.028, 0.09); frame(-0.84, 1.24, 0.84, 4.07, 0.07);
       for (const s of [-1, 1]) turned(marble, vec(s * 0.69, 1.16, 0.12), [[0.1, 0], [0.1, 0.07], [0.062, 0.12], [0.056, 1.5], [0.1, 1.64], [0.11, 1.7]], 12, WHITE);
     }
-    // the verse, on lapis in a frame of gold
-    if (!niche) {
-      const key = door ? 'one' : VERSES[k], long = door ? half - 0.05 : 2.55, y = door ? 5.42 : 5.3, [wide, low, top] = room(key), em = Math.min((long * 2 - 0.7) / wide, 0.78 / (top - low));
-      panel(lapis, box(-long, y - 0.5, long, y + 0.5), [], 0.03, WHITE, [2.0, 1.0]);
-      frame(-long, y - 0.5, long, y + 0.5, 0.035, 0.034); frame(-long + 0.09, y - 0.41, long - 0.09, y + 0.41, 0.032, 0.012);
-      inscribe(gold, key, { em, at: (x, v, z) => vec(x, y + v, z + 0.032), deep: 0.03, colour: LEAF, rough: small });
-      if (!door) for (const s of [-1, 1]) { panel(tile, box(s < 0 ? -half : long + 0.06, y - 0.5, s < 0 ? -long - 0.06 : half, y + 0.5), [], 0.03, WHITE, 0.5); frame(s < 0 ? -half : long + 0.06, y - 0.5, s < 0 ? -long - 0.06 : half, y + 0.5, 0.03, 0.02); }
+    if (!door && !niche) { // a row of small niches between slim columns
+      const n = 11, each = 0.68, foot = 4.98, up = 5.42, w = 0.5, x = i => (i - (n - 1) / 2) * each, L = n * each / 2, holes = Array.from({ length: n }, (_, i) => arch(w, foot, up, 5).map(([a, b]) => [a + x(i), b]));
+      for (let i = 0; i < n; i++) panel(i % 2 ? inlay : lapis, box(x(i) - w / 2 - 0.02, foot - 0.02, x(i) + w / 2 + 0.02, up + 0.42), [], 0.012, WHITE, i % 2 ? 0.72 : [1.1, 0.55]);
+      panel(marble, box(-L, foot - 0.12, L, up + 0.5), holes, 0.1, WHITE);
+      for (let i = 0; i < n; i++) { trim(arch(w + 0.03, foot, up, 5).map(([a, b]) => [a + x(i), b]), 0.016, 0.1); boss(gold, (a, b, c) => vec(x(i) + a, foot + 0.34 + b, 0.013 + c), 0.13, 8, 0.6, 0.04, GOLD, i % 2 * Math.PI / 8); }
+      for (let i = 0; i <= n; i++) turned(marble, vec(x(i) - each / 2, foot - 0.02, 0.13), [[0.05, 0], [0.05, 0.04], [0.03, 0.07], [0.027, 0.36], [0.056, 0.43], [0.06, 0.46]], 8, WHITE);
+      for (const y of [foot - 0.12, up + 0.52]) { marble.beam(vec(-L, y, 0.07), vec(L, y, 0.07), 0.16, 0.07, WHITE); gold.beam(vec(-L, y + 0.045, 0.07), vec(L, y + 0.045, 0.07), 0.15, 0.018, GOLD); }
     }
     for (const x of door || niche ? [-2.95, 2.95] : TALL.at) { trim(arch(TALL.w + 0.14, TALL.foot, TALL.spring).map(([a, b]) => [a + x, b]), 0.05, 0.03, cedar, HONEY); trim(arch(TALL.w + 0.3, TALL.foot, TALL.spring).map(([a, b]) => [a + x, b]), 0.02, 0.02); }
-    if (door) { // round the door a frame of marble and two tall fields of flowers, and above it what one reads on leaving (57:4)
+    if (door) { // round the door a frame of marble and two tall fields of flowers; above it a balcony of carved cedar on curved brackets
       trim(arch(2.78, 0.05, 2.6), 0.09, 0.02, marble, WHITE); trim(arch(2.98, 0.05, 2.6), 0.026, 0.03);
-      for (const s of [-1, 1]) { const x0 = s < 0 ? -3.0 : 1.72, x1 = s < 0 ? -1.72 : 3.0; panel(inlay, box(x0, 1.24, x1, 4.62), [], 0.03, WHITE, 1.28); frame(x0, 1.24, x1, 4.62, 0.03, 0.026); }
-      const [wide, low, top] = room('withyou'), y = 7.02;
-      panel(lapis, box(-2.1, y - 0.66, 2.1, y + 0.66), [], 0.05, WHITE, [2.64, 1.32]); frame(-2.1, y - 0.66, 2.1, y + 0.66, 0.05, 0.04); frame(-2.0, y - 0.56, 2.0, y + 0.56, 0.052, 0.012);
-      inscribe(gold, 'withyou', { em: Math.min(3.7 / wide, 0.98 / (top - low)), at: (x, v, z) => vec(x, y + v, z + 0.052), deep: 0.04, colour: LEAF, rough: small });
-    } else if (!niche) for (const x of [-3.42, -1.175, 1.175, 3.42]) { const w = Math.abs(x) > 2 ? 0.3 : 0.4; panel(inlay, box(x - w, 6.12, x + w, 8.28), [], 0.02, WHITE, 1.1); frame(x - w, 6.12, x + w, 8.28, 0.02, 0.02); }
+      for (const s of [-1, 1]) { const x0 = s < 0 ? -3.0 : 1.72, x1 = s < 0 ? -1.72 : 3.0; panel(inlay, box(x0, 1.24, x1, 4.1), [], 0.03, WHITE, 1.28); frame(x0, 1.24, x1, 4.1, 0.03, 0.026); }
+      const L = 2.94, Z = 1.24, y = 5.08, top = 7.62;
+      cedar.beam(vec(-L - 0.08, y, Z / 2 + 0.02), vec(L + 0.08, y, Z / 2 + 0.02), Z + 0.1, 0.16, HONEY);
+      gold.beam(vec(-L - 0.09, y, Z / 2 + 0.03), vec(L + 0.09, y, Z / 2 + 0.03), Z + 0.12, 0.03, GOLD);
+      tile.quad(vec(-L, y - 0.085, 0), vec(L, y - 0.085, 0), vec(L, y - 0.085, Z), vec(-L, y - 0.085, Z), [0, 0, 2 * L, Z], WHITE);
+      for (const x of [-2.9, -2.32, -1.74, 1.74, 2.32, 2.9]) { cedar.pole([[4.22, 0.05], [4.36, 0.14], [4.55, 0.42], [4.8, 0.86], [4.98, 1.16]].map(([b, c]) => vec(x, b, c)), [0.06, 0.075, 0.07, 0.062, 0.06], 8, WALNUT); gold.pole([[4.3, 0.17], [4.5, 0.44], [4.74, 0.86], [4.92, 1.16]].map(([b, c]) => vec(x, b, c)), 0.012, 5, GOLD); turned(gold, vec(x, 4.12, 0.06), [[0.005, -0.07], [0.05, 0], [0.06, 0.06], [0.03, 0.1]], 8, GOLD); }
+      const posts = [-L, -L * 0.6, -L * 0.2, L * 0.2, L * 0.6, L], span = L * 0.4;
+      panel(carved, box(-L, y + 0.1, L, y + 0.92), [], 0.05, WHITE, 0.6, [0, 0, Z - 0.03]);
+      for (const s of [-1, 1]) { place(wall.clone().multiply(shift(s * L, 0, Z / 2)).multiply(turn(s * Math.PI / 2))); panel(carved, box(-Z / 2, y + 0.1, Z / 2, y + 0.92), [], 0.05, WHITE, 0.6, [0, 0, -0.03]); cedar.beam(vec(-Z / 2, y + 0.96, 0), vec(Z / 2, y + 0.96, 0), 0.12, 0.08, HONEY); cedar.beam(vec(-Z / 2, top + 0.06, 0), vec(Z / 2, top + 0.06, 0), 0.16, 0.12, HONEY); }
+      place(wall);
+      cedar.beam(vec(-L - 0.05, y + 0.96, Z), vec(L + 0.05, y + 0.96, Z), 0.14, 0.08, HONEY); gold.beam(vec(-L - 0.05, y + 1.005, Z), vec(L + 0.05, y + 1.005, Z), 0.06, 0.016, GOLD);
+      for (const [i, x] of posts.entries()) {
+        turned(cedar, vec(x, y + 0.08, Z), [[0.075, 0], [0.075, 0.84], [0.085, 0.9], [0.05, 0.98], [0.042, 1.1], [0.04, 1.86], [0.07, 1.98], [0.075, 2.04]], 12, HONEY);
+        for (const h of [1.02, 1.84]) bead(vec(x, 0, Z), y + 0.08 + h, 0.045, 0.014);
+        if (i < 5) { const m = x + span / 2, w = span - 0.16; panel(carved, [[-span / 2, 6.95], ...arch(w, 6.95, 6.95, 6).slice(1, -1), [span / 2, 6.95], [span / 2, top], [-span / 2, top]].map(([a, b]) => [a + m, b]), [], 0.06, WHITE, 0.5, [0, 0, Z - 0.03]); trim(arch(w, 6.95, 6.95, 6).slice(1, -1).map(([a, b]) => [a + m, b]), 0.016, Z + 0.035); boss(gold, (a, b, c) => vec(m + a, y + 0.51 + b, Z + 0.022 + c), 0.24, 8, 0.7, 0.03, GOLD); boss(marble, (a, b, c) => vec(m + a, y + 0.51 + b, Z + 0.045 + c), 0.15, 8, 0.7, 0.03, AZURE, Math.PI / 8); }
+      }
+      cedar.beam(vec(-L - 0.1, top + 0.06, Z), vec(L + 0.1, top + 0.06, Z), 0.18, 0.12, HONEY); gold.beam(vec(-L - 0.1, top + 0.06, Z + 0.09), vec(L + 0.1, top + 0.06, Z + 0.09), 0.012, 0.03, GOLD);
+      for (let i = 0; i < 15; i++) panel(cedar, arch(0.32, 0, 0.13, 3), [], 0.06, HONEY, 1, [(i - 7) * 0.405, top + 0.12, Z - 0.03]);
+    } else if (!niche) for (const x of [-3.42, -1.175, 1.175, 3.42]) { const w = Math.abs(x) > 2 ? 0.3 : 0.4; panel(inlay, box(x - w, 6.2, x + w, 8.28), [], 0.02, WHITE, 1.1); frame(x - w, 6.2, x + w, 8.28, 0.02, 0.02); }
     panel(tile, box(-half, T - 0.52, half, T - 0.06), [], 0.04, WHITE, 0.46);
     for (const y of [T - 0.56, T - 0.05]) gold.beam(vec(-half, y, 0.04), vec(half, y, 0.04), 0.06, 0.04, GOLD);
     // in every corner half a pillar, and a rib across the walk to the ring
@@ -86,10 +136,17 @@ export function addPrayerHall(yard, tools) {
       for (const [z, back] of [[0.345, false], [-0.005, true]]) { place(back ? rib.clone().multiply(shift(0, 0, 0)).multiply(turn(Math.PI)) : rib); voussoirs(marble, 0, w + 0.04, spring, 0.42, [WHITE, ROSE], back ? 0.005 : z); trim(arch(w + 0.02, spring, spring).slice(1, -1), 0.02, back ? 0.01 : z + 0.005); }
     }
   }
-  // the ceiling of the walk: stars of joined wood between gilded beams
-  place();
-  tile.lathe([[Q / C8 - 0.3, T], [I / C8 + 0.05, T - 0.02]], 8, WHITE, { inside: true, from: Math.PI / 8, tile: 1.05 });
-  for (let k = 0; k < 16; k++) { place(turn(k / 16 * TAU)); const c = k % 2 ? 1 / C8 : 1; cedar.beam(vec(0, T - 0.07, (Q + 0.2) * c), vec(0, T - 0.08, I * c), 0.2, 0.16, HONEY); gold.beam(vec(0, T - 0.155, (Q + 0.2) * c), vec(0, T - 0.165, I * c), 0.07, 0.02, GOLD); }
+  // the ceiling of the walk: stars of joined wood between gilded beams, and in the middle of every bay a painted cup
+  for (let k = 0; k < 8; k++) {
+    place(turn(k / 8 * TAU));
+    const z = (Q + I) / 2 + 0.12, r = 0.94, a0 = Q - 0.1, a1 = I + 0.05, s = new THREE.Shape([[-a0 * T8, a0], [a0 * T8, a0], [a1 * T8, a1], [-a1 * T8, a1]].map(p => new THREE.Vector2(...p)));
+    s.holes.push(new THREE.Path(Array.from({ length: 28 }, (_, i) => new THREE.Vector2(Math.sin(i / 28 * TAU) * r, z + Math.cos(i / 28 * TAU) * r))));
+    tile.add(new THREE.ShapeGeometry(s), new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, T, 0), WHITE, 1.05);
+    const [e, top] = net(0, z, r, T - 0.01, 0.66, 12, 9, 28, 1.42);
+    for (const [q, y, t] of [[r + 0.02, T - 0.02, 0.05], [r + 0.13, T - 0.01, 0.018], [e, top, 0.02]]) gold.pole(Array.from({ length: 28 }, (_, i) => vec(Math.sin(i / 28 * TAU) * q, y, z + Math.cos(i / 28 * TAU) * q)), t, 6, GOLD, { closed: true });
+    boss(gold, (x, y, h) => vec(x, top - h, z + y), e, 8, 0.6, 0.05, GOLD);
+    for (const x of [-1.42, 1.42]) { cedar.beam(vec(x, T - 0.07, Q + 0.2), vec(x, T - 0.08, I), 0.18, 0.15, HONEY); gold.beam(vec(x, T - 0.15, Q + 0.2), vec(x, T - 0.16, I), 0.06, 0.02, GOLD); }
+  }
 
   // -- the great pillars
   const LEAN = 0.33, SPRING = 4.3;
@@ -110,7 +167,8 @@ export function addPrayerHall(yard, tools) {
     wave(1.1, 1.86, r + 0.012, r + 0.004, 16, 0.75, 0.075, 7);
     bead(c, 1.88, r, 0.026);
     turned(lapis, c, [[r + 0.012, 1.9], [r + 0.012, 2.4]], 32, WHITE, { tile: 1.0 });
-    [0, 1, 2].forEach(i => { const key = PRAISES[(k + i) % 4], R = r + 0.0125, [wide, low, top] = room(key), em = Math.min(R * TAU / 3 * 0.88 / wide, 0.38 / (top - low)), mid = a + Math.PI + i / 3 * TAU; inscribe(gold, key, { em, deep: 0.006, rough: fine > 0.8 ? 0.012 : 0.02, colour: LEAF, at: (x, y, z) => { const q = mid + x / R; return vec(c.x + Math.sin(q) * (R + z), 2.15 + y, c.z + Math.cos(q) * (R + z)); } }); });
+    for (const s of [-1, 1]) for (let i = 0; i < 9; i++) gold.pole(Array.from({ length: 7 }, (_, j) => { const q = a + (i + s * j / 6) / 9 * TAU, R = r + 0.017 + 0.003 * s; return vec(c.x + Math.sin(q) * R, 1.9 + j / 12, c.z + Math.cos(q) * R); }), 0.0085, 4, GOLD); // strapwork
+    for (let i = 0; i < 9; i++) { const q = a + (i + 0.5) / 9 * TAU, d = vec(Math.sin(q), 0, Math.cos(q)), e = vec(d.z, 0, -d.x); boss(i % 3 ? gold : marble, (x, y, z) => c.clone().addScaledVector(d, r + 0.014 + z).addScaledVector(e, x).setY(2.15 + y), 0.066, 8, 0.6, 0.02, i % 3 ? GOLD : WHITE); }
     bead(c, 2.42, r, 0.026);
     turned(inlay, c, [[r, 2.44], [r - 0.012, 3.16]], 32, WHITE, { tile: 1.04 });
     bead(c, 3.18, r - 0.012, 0.024);
@@ -124,64 +182,48 @@ export function addPrayerHall(yard, tools) {
     solid(c.x, c.z, 0.56, 4);
   }
 
-  // -- the arches between them, and the Verse of the Throne
+  // -- the arches between them, and over them a gallery of small open arches
   const thick = 0.5, near = Q - thick / 2, inner = 2 * near * T8, w = ringSide - 1.44, line = arch(w, SPRING, SPRING, 12), crown = apex(w, SPRING), BAND = [crown + 0.2, T - 0.14];
-  const { cuts, em } = share('throne', Array(8).fill(inner - 0.62)), size = Math.min(em, (BAND[1] - BAND[0] - 0.12) / (room('throne')[2] - room('throne')[1]));
+  const each = 0.74, open = w_ => Array.from({ length: 7 }, (_, i) => arch(w_, BAND[0] + 0.1, BAND[0] + 0.5, 5).map(([a, b]) => [a + (i - 3) * each, b]));
   for (let k = 0; k < 8; k++) {
     const m = turn(k / 8 * TAU), inward = m.clone().multiply(shift(0, 0, near)).multiply(turn(Math.PI));
     place(m.clone().multiply(shift(0, 0, near)));
-    panel(marble, [[-ringSide / 2, SPRING], ...line.slice(1, -1), [ringSide / 2, SPRING], [ringSide / 2, T], [-ringSide / 2, T]], [], thick, WHITE);
+    panel(marble, [[-ringSide / 2, SPRING], ...line.slice(1, -1), [ringSide / 2, SPRING], [ringSide / 2, T], [-ringSide / 2, T]], open(0.5), thick, WHITE);
     for (const back of [false, true]) {
       const side = back ? ringSide * (Q + thick / 2) / Q : inner;
       place(back ? m.clone().multiply(shift(0, 0, Q + thick / 2)) : inward);
       panel(inlay, [[-side / 2 + 0.1, SPRING + 0.08], ...arch(w + 0.76, SPRING + 0.08, SPRING, 12).slice(1, -1).filter(([, y]) => y > SPRING + 0.08), [side / 2 - 0.1, SPRING + 0.08], [side / 2 - 0.1, BAND[0] - 0.1], [-side / 2 + 0.1, BAND[0] - 0.1]], [], 0.02, WHITE, 1.15);
       voussoirs(marble, 0, w, SPRING, 0.66, [WHITE, ROSE], 0.024, 12);
       trim(line.slice(1, -1), 0.03, 0.02); trim(arch(w + 0.68, SPRING, SPRING, 12).slice(1, -1), 0.026, 0.024);
-      panel(back ? tile : lapis, box(-side / 2 + 0.02, BAND[0], side / 2 - 0.02, BAND[1]), [], 0.03, WHITE, back ? 0.6 : [1.96, 0.98]);
-      for (const y of BAND) { gold.beam(vec(-side / 2, y, 0.035), vec(side / 2, y, 0.035), 0.07, 0.05, GOLD); if (!back) gold.beam(vec(-side / 2, y + (y === BAND[0] ? 0.075 : -0.075), 0.03), vec(side / 2, y + (y === BAND[0] ? 0.075 : -0.075), 0.03), 0.02, 0.014, GOLD); }
+      panel(back ? tile : lapis, box(-side / 2 + 0.02, BAND[0], side / 2 - 0.02, BAND[1]), open(0.56), 0.03, WHITE, back ? 0.6 : [1.96, 0.98]);
+      for (const line_ of open(0.54)) trim(line_, 0.02, 0.03);
+      for (const y of BAND) { marble.beam(vec(-side / 2, y, 0.05), vec(side / 2, y, 0.05), 0.14, 0.08, WHITE); gold.beam(vec(-side / 2, y + 0.05, 0.05), vec(side / 2, y + 0.05, 0.05), 0.13, 0.02, GOLD); }
+      if (!back) for (let i = 0; i <= 7; i++) { // pairs of slim columns between them
+        const x = (i - 3.5) * each; for (const d of i % 7 ? [-0.05, 0.05] : [i ? -0.05 : 0.05]) turned(marble, vec(x + d, BAND[0] + 0.04, 0.08), [[0.045, 0], [0.045, 0.05], [0.027, 0.08], [0.024, 0.4], [0.044, 0.46], [0.05, 0.5]], 8, WHITE);
+        if (i % 7) boss(gold, (a, b, c) => vec(x + a, BAND[0] + 0.76 + b, 0.03 + c), 0.1, 8, 0.6, 0.03, GOLD);
+      }
     }
-    place(inward);
-    const l = (k + 4) % 8; // the first line stands over the niche, and they follow one another to the left
-    inscribe(gold, 'throne', { part: [cuts[l], cuts[l + 1]], em: size, wide: inner - 0.5, at: (x, y, z) => vec(x, (BAND[0] + BAND[1]) / 2 + y, z + 0.032), deep: 0.034, colour: LEAF, rough: small });
-    // in the corner, above the pillar, a name of God on a round board
-    const a = (k + 0.5) / 8 * TAU, r = 0.56, y = 6.32, board = turn(a).multiply(shift(0, 0, near / C8 - 0.27)).multiply(turn(Math.PI)), rim = q => Array.from({ length: 40 }, (_, i) => vec(Math.cos(i / 40 * TAU) * q, y + Math.sin(i / 40 * TAU) * q, 0.03));
-    place(board);
-    panel(lapis, Array.from({ length: 40 }, (_, i) => [Math.cos(i / 40 * TAU) * r, y + Math.sin(i / 40 * TAU) * r]), [], 0.03, WHITE, [1.6, 0.8]);
-    gold.pole(rim(r), 0.05, 8, GOLD, { closed: true }); gold.pole(rim(r - 0.085), 0.011, 5, GOLD, { closed: true });
-    for (let i = 0; i < 24; i++) { const q = i / 24 * TAU; turned(gold, vec(Math.cos(q) * (r - 0.045), y + Math.sin(q) * (r - 0.045), 0.03), [[0.012, -0.01], [0.012, 0.012], [0.001, 0.02]], 5, LEAF); }
-    const [wide, low, top] = room(NAMES[k]), e = Math.min(0.84 / Math.hypot(wide, (top - low) * 0.9), 0.62 / (top - low));
-    inscribe(gold, NAMES[k], { em: e, at: (x, v, z) => vec(x, y + v, z + 0.032), deep: 0.03, colour: LEAF, rough: 0.002 });
+    place(turn((k + 0.5) / 8 * TAU).multiply(shift(0, 0, near / C8 - 0.27)).multiply(turn(Math.PI))); // in the corner, above the pillar, a shield
+    shield(0, 6.32, 0.03, 0.56);
   }
 
   // -- from eight sides to a circle, the drum with its windows, and the dome
   place();
   const eight = q => near / Math.cos(((q % (TAU / 8)) + TAU / 8 + Math.PI / 8) % (TAU / 8) - Math.PI / 8);
   vault.sheet((u, v) => { const q = -u * TAU, R = mix(D + 0.02, eight(-q), v ** 1.4); return vec(Math.sin(q) * R, mix(H + 0.12, T, v), Math.cos(q) * R); }, 96, 4, WHITE, { uv: [40 / 0.6 * 0.6, 0.6] });
-  muqarnas(yard, vec(0, H - 0.02, 0), h => D + 0.34 - 0.62 * h, 0.62, 2, fine > 0.8 ? 48 : 36);
+  muqarnas(yard, vec(0, H - 0.02, 0), h => D + 0.34 - 0.62 * h, 0.62, 2, fine > 0.8 ? 48 : 36, 0, TAU, [[marble, [0.98, 0.86, 0.66]], [marble, WHITE]]);
   marble.lathe([[D, H], [D, H + UP]], round, WHITE, { inside: true });
   tile.lathe([[D - 0.03, H + 0.62], [D - 0.03, H + 1.02]], round, WHITE, { tile: 0.42, inside: true });
   for (const y of [0.6, 1.04, UP - 0.32, UP]) gold.pole(ring(D - 0.03, H + y, 56), y === UP ? 0.06 : 0.03, 6, GOLD, { closed: true });
   lapis.lathe([[D - 0.02, H + UP - 0.3], [D - 0.02, H + UP - 0.03]], round, WHITE, { tile: 0.6, inside: true });
   // The net of lozenges: as many round the crown as round the foot, so each is smaller than the one below it.
-  const TOP = 5.5, on = e => [Math.cos(e) * (D - 0.02), H + UP + Math.sin(e) * TOP], rows = fine > 0.8 ? 30 : 22, end = 1.22, n = 28, base = vault.count;
-  {
-    let v = 0;
-    for (let j = 0; j <= rows; j++) {
-      const e = j / rows * end, [r, y] = on(e), [r0, y0] = on(Math.max(0, e - end / rows));
-      if (j) v += Math.hypot(r - r0, y - y0) / ((r + r0) / 2 * TAU / n);
-      for (let i = 0; i <= round; i++) { const q = -i / round * TAU, k = mix(1, 0.8, e / end); vault.vertex(vec(Math.sin(q) * r, y, Math.cos(q) * r), vec(-Math.sin(q) * Math.cos(e) * TOP, -Math.sin(e) * D, -Math.cos(q) * Math.cos(e) * TOP).normalize(), i / round * n, v, [k, k, k]); }
-    }
-    for (let j = 0; j < rows; j++) for (let i = 0; i < round; i++) { const a = base + j * (round + 1) + i, b = a + round + 1; vault.index.push(a, a + 1, b, a + 1, b + 1, b); }
-  }
-  { // the crown: the Verse of Light round a sun with sixteen rays
-    const [R, y] = on(end), flat = (r, h, kit, colour, tile_) => kit.lathe([[r, h], [0.005, h + 0.001]], 48, colour, { inside: true, tile: tile_ });
-    gold.pole(ring(R, y, 56), 0.07, 8, GOLD, { closed: true });
-    lapis.lathe([[R, y + 0.01], [0.9, y + 0.3], [0.01, y + 0.32]], 48, WHITE, { inside: true, tile: 1.4 });
-    const slope = 0.3 / (R - 0.9), mid = (R + 1.02) / 2, [wide, low, top] = room('light'), em = Math.min(TAU * mid * 0.93 / wide, (R - 1.02 - 0.16) / (top - low) * 1.08);
-    inscribe(gold, 'light', { em, wide: TAU * mid * 0.95, deep: 0.025, colour: [1.5, 1.17, 0.62], rough: 0.003, at: (x, v, z) => { const q = Math.PI - x / mid, r = mid - v; return vec(Math.sin(q) * r, y + (R - r) * slope - z - 0.004, Math.cos(q) * r); } });
-    gold.pole(ring(0.98, y + 0.27, 40), 0.03, 6, GOLD, { closed: true });
-    for (let k = 0; k < 16; k++) { const q = k / 16 * TAU, at = (r, s) => vec(Math.sin(q + s) * r, y + 0.27, Math.cos(q + s) * r), tip = k % 2 ? 0.66 : 0.9, m = vec(0, y + 0.2, 0); for (const s of [-1, 1]) { const A_ = at(0.2, 0).setY(y + 0.18), B_ = at(0.36, s * TAU / 32 * 1.0), C_ = at(tip, 0); gold.quad(...(s > 0 ? [m, A_, C_, B_] : [m, B_, C_, A_]), [0, 0, 1, 1], s > 0 ? LEAF : GOLD); } }
-    flat(0.2, y + 0.16, gold, GOLD, 1);
+  const TOP = 5.5, end = 1.22, [R, crownY] = net(0, 0, D - 0.02, H + UP, TOP, 28, fine > 0.8 ? 30 : 22, round, end);
+  { // the crown: a great star of marble and gold on lapis, with leaves of glass between its points
+    const y = crownY, down = (r0, h) => (a, b, c) => vec(a, y + h - c, b), rim = q => ring(q, y, 56);
+    gold.pole(rim(R), 0.07, 8, GOLD, { closed: true });
+    lapis.lathe([[R, y + 0.01], [0.9, y + 0.16], [0.01, y + 0.17]], 48, WHITE, { inside: true, tile: 1.4 });
+    boss(gold, down(0, 0.09), R * 0.97, 16, 0.74, 0.1, GOLD); boss(marble, down(0, 0.03), R * 0.8, 16, 0.7, 0.12, WHITE, Math.PI / 16);
+    boss(marble, down(0, -0.05), R * 0.58, 16, 0.7, 0.12, AZURE); boss(gold, down(0, -0.13), R * 0.4, 8, 0.6, 0.12, GOLD, Math.PI / 8); boss(marble, down(0, -0.21), R * 0.22, 8, 0.62, 0.1, WHITE);
   }
 
   // -- the great ring of lamps
@@ -191,13 +233,14 @@ export function addPrayerHall(yard, tools) {
     ring(r + 0.02, y - 0.02, many).forEach(p => lamp(p, 0.115));
     for (const p of ring(r, y, 6)) { gold.pole([p, vec(p.x * 0.42, y + 1.05, p.z * 0.42), vec(0, 8.4, 0)], 0.009, 4, GOLD); }
   }
-  gold.pole([vec(0, 8.4, 0), vec(0, H + UP + TOP * Math.sin(end) + 0.2, 0)], 0.018, 5, GOLD);
+  gold.pole([vec(0, 8.4, 0), vec(0, crownY - 0.2, 0)], 0.018, 5, GOLD);
   turned(gold, vec(0, 8.4, 0), [[0.01, -0.2], [0.09, -0.1], [0.12, 0], [0.09, 0.1], [0.02, 0.2]], 14, GOLD);
   for (const p of ring(2.9, 3.0, 6)) shine(p.x, p.y, p.z, 0.85);
+  for (const p of ring(4.9, 2.4, 8)) shine(p.x, p.y, p.z, 0.5);
   for (const p of ring(4.4, H + 1.7, 5)) shine(p.x, p.y, p.z, 0.9);
   for (let k = 0; k < 8; k++) if (k !== 4) { // a lamp of glass hangs in every bay of the walk
     place(turn(k / 8 * TAU));
-    const z = (Q + I) / 2 + 0.12;
+    const z = k ? (Q + I) / 2 + 0.12 : Q + 0.68; // before the balcony, not through it
     lamp(vec(0, 3.7, z), 0.2);
     for (let i = 0; i < 3; i++) { const q = i / 3 * TAU; gold.pole([vec(Math.sin(q) * 0.12, 3.9, z + Math.cos(q) * 0.12), vec(0, 4.5, z)], 0.007, 4, GOLD); }
     gold.pole([vec(0, 4.5, z), vec(0, T - 0.1, z)], 0.008, 4, GOLD);
@@ -212,17 +255,18 @@ export function addPrayerHall(yard, tools) {
     panel(inlay, [[-X, 0.05], ...arch(W, 0.05, sp), [X, 0.05], [X, top], [-X, top]], [], 0.12, WHITE, 1.15);
     voussoirs(marble, 0, W + 0.02, sp, 0.5, [WHITE, ROSE], 0.126, 10);
     trim(arch(W, 0.05, sp), 0.045, 0.13); trim(arch(W + 0.52, sp, sp, 10).slice(1, -1), 0.022, 0.128);
-    // the writing goes up on the right, across, and down on the left
+    // a broad border of crossing bands goes round it
     const out = X + 0.06 + band, high = top + 0.06 + band;
     panel(lapis, [[-out, 0.95], [-X - 0.06, 0.95], [-X - 0.06, top + 0.06], [X + 0.06, top + 0.06], [X + 0.06, 0.95], [out, 0.95], [out, high], [-out, high]], [], 0.14, WHITE, [1.4, 0.7]);
     for (const [q, h] of [[X + 0.03, top + 0.03], [out + 0.02, high + 0.02]]) trim([[-q, 0.95], [-q, h], [q, h], [q, 0.95]], 0.034, 0.14);
     trim([[-out + 0.07, 1.02], [-out + 0.07, high - 0.07], [out - 0.07, high - 0.07], [out - 0.07, 1.02], [X + 0.13, 1.02], [X + 0.13, top + 0.13], [-X - 0.13, top + 0.13], [-X - 0.13, 1.02]], 0.01, 0.142, gold, GOLD, true);
     for (const s of [-1, 1]) { panel(marble, box(s < 0 ? -out : X + 0.06, 0.05, s < 0 ? -X - 0.06 : out, 0.93), [], 0.16, WHITE); frame(s < 0 ? -out + 0.08 : X + 0.14, 0.16, s < 0 ? -X - 0.14 : out - 0.08, 0.82, 0.16, 0.016); }
-    const rise = [1.05, high - band], mid = (rise[0] + rise[1]) / 2, long = rise[1] - rise[0], { cuts: c, em: e } = share('facing', [long - 0.1, 2 * out - 0.2, long - 0.1]), [, low, tall] = room('facing'), em_ = Math.min(e, (band - 0.16) / (tall - low)), q = X + 0.06 + band / 2, z0 = 0.142;
-    const D_ = { em: em_, deep: 0.02, colour: LEAF, rough: small };
-    inscribe(gold, 'facing', { ...D_, part: [c[0], c[1]], wide: long - 0.12, at: (x, y, z) => vec(q + y, mid - x, z0 + z) });
-    inscribe(gold, 'facing', { ...D_, part: [c[1], c[2]], wide: 2 * out - 0.25, at: (x, y, z) => vec(x, high - band / 2 + y, z0 + z) });
-    inscribe(gold, 'facing', { ...D_, part: [c[2], c[3]], wide: long - 0.12, at: (x, y, z) => vec(-q - y, mid + x, z0 + z) });
+    const q = X + 0.06 + band / 2, z0 = 0.142, foot = 1.1, long = high - band - foot;
+    for (const s of [-1, 1]) {
+      braid(long, band - 0.24, (u, v, z) => vec(s * q + v, foot + u, z0 + z));
+      boss(gold, (a, b, c) => vec(s * q + a, high - band / 2 + b, z0 + c), band * 0.4, 8, 0.77, 0.04, GOLD); boss(marble, (a, b, c) => vec(s * q + a, high - band / 2 + b, z0 + 0.02 + c), band * 0.29, 8, 0.77, 0.05, WHITE, Math.PI / 8); boss(marble, (a, b, c) => vec(s * q + a, high - band / 2 + b, z0 + 0.055 + c), band * 0.15, 8, 0.7, 0.04, AZURE);
+    }
+    braid(2 * X + 0.1, band - 0.24, (u, v, z) => vec(u - X - 0.05, high - band / 2 + v, z0 + z));
     // the hollow: a floor of carpet, inlaid marble, and a honeycomb that closes above it
     rug.lathe([[1.12, 0.04], [0.01, 0.041]], 20, [0.6, 0.55, 0.55], { from: Math.PI / 2, sweep: Math.PI });
     lapis.lathe([[1.115, 0], [1.115, 1.0]], 20, WHITE, { inside: true, from: Math.PI / 2, sweep: Math.PI, tile: 0.7 });
@@ -234,18 +278,15 @@ export function addPrayerHall(yard, tools) {
     lamp(vec(0, 2.62, -0.35), 0.17); for (let i = 0; i < 3; i++) { const b = i / 3 * TAU; gold.pole([vec(Math.sin(b) * 0.1, 2.78, -0.35 + Math.cos(b) * 0.1), vec(0, 3.7, -0.35)], 0.006, 4, GOLD); }
     yard.haloAt(vec(0, 2.62, -0.3));
     shine(0, 2.4, 1.5, 1.5, inward);
-    // "In the name of God" above it, and a name on either side
+    // "In the name of God" above it, and a blind arch of flowers on either side
     const y = (high + T - 0.56) / 2, [wide, lo, hi] = room('name'), en = 1.02 / (hi - lo), L = 2.15;
     panel(lapis, box(-L, y - 0.68, L, y + 0.68), [], 0.05, WHITE, [2.72, 1.36]);
     frame(-L, y - 0.68, L, y + 0.68, 0.05, 0.045); frame(-L + 0.1, y - 0.58, L - 0.1, y + 0.58, 0.052, 0.013);
     inscribe(gold, 'name', { em: en, at: (x, v, z) => vec(x, y + v, z + 0.052), deep: 0.045, colour: LEAF });
     void wide;
-    for (const [key, x] of [['god', 3.24], ['prophet', -3.24]]) { // read from the right
-      const r = 0.54, y1 = 4.35, [w1, l1, h1] = room(key), e1 = Math.min(0.8 / Math.hypot(w1, h1 - l1), 0.62 / (h1 - l1)), rim = q1 => Array.from({ length: 44 }, (_, i) => vec(x + Math.cos(i / 44 * TAU) * q1, y1 + Math.sin(i / 44 * TAU) * q1, 0.05));
-      panel(lapis, Array.from({ length: 44 }, (_, i) => [x + Math.cos(i / 44 * TAU) * r, y1 + Math.sin(i / 44 * TAU) * r]), [], 0.05, WHITE, [1.7, 0.85]);
-      gold.pole(rim(r), 0.05, 8, GOLD, { closed: true }); gold.pole(rim(r - 0.09), 0.012, 5, GOLD, { closed: true });
-      inscribe(gold, key, { em: e1, at: (u, v, z) => vec(x + u, y1 + v, z + 0.052), deep: 0.032, colour: LEAF });
-      panel(inlay, box(x - 0.48, 1.3, x + 0.48, 3.45), [], 0.03, WHITE, 1.12); frame(x - 0.5, 1.28, x + 0.5, 3.47, 0.03, 0.026);
+    for (const x of [-3.24, 3.24]) {
+      const line_ = w => arch(w, 1.3, 4.1, 7).map(([a, b]) => [a + x, b]);
+      panel(inlay, line_(0.92), [], 0.03, WHITE, 1.12); trim(line_(0.96), 0.045, 0.03, marble, WHITE); trim(line_(1.08), 0.022, 0.03); shield(x, 5.42, 0.03, 0.3);
     }
   }
   { // the pulpit, right of the niche: steps between sides of star-carved wood, a gate in front and a little dome over the top
@@ -270,7 +311,7 @@ export function addPrayerHall(yard, tools) {
     place(shift(x, 0, z0 + 0.05 - 0.06)); // the gate
     panel(carved, [[-h - 0.1, 2.16], ...arch(wide - 0.08, 2.1, 1.62).filter(([, y]) => y > 2.0).map(([a, b]) => [a, Math.max(b, 2.16)]).slice(0, 0), [h + 0.1, 2.16], [h + 0.1, 2.72], [-h - 0.1, 2.72]], [], 0.12, WHITE, 0.6);
     panel(lapis, box(-h + 0.03, 2.27, h - 0.03, 2.61), [], 0.02, WHITE, [0.7, 0.35], [0, 0, 0.12]); trim(box(-h + 0.03, 2.27, h - 0.03, 2.61), 0.014, 0.14, gold, GOLD, true);
-    { const [w1, l1, h1] = room('great'); inscribe(gold, 'great', { em: Math.min(0.8 / w1, 0.27 / (h1 - l1)), at: (a, v, z) => vec(a, 2.44 + v, z + 0.141), deep: 0.01, colour: LEAF, rough: 0.004 }); }
+    for (const x_ of [-0.3, 0, 0.3]) boss(x_ ? gold : marble, (a, b, c) => vec(x_ + a, 2.44 + b, 0.141 + c), 0.12, 8, 0.65, 0.03, x_ ? GOLD : WHITE);
     cedar.beam(vec(-h - 0.16, 2.76, 0.06), vec(h + 0.16, 2.76, 0.06), 0.26, 0.08, HONEY);
     for (let i = 0; i < 5; i++) panel(cedar, arch(0.2, 0, 0.1, 3), [], 0.05, HONEY, 1, [(i - 2) * 0.22, 2.8, 0.035]);
     place(shift(x, 0, 0));

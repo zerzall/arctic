@@ -1,5 +1,5 @@
-// Sets the inscriptions of letters.js in relief: every word is a thin plate of gold with sloping sides, so that light runs along
-// its edges, and its face is shaded as if it swelled a little. They can lie on a wall, round a pillar or inside a dome.
+// Sets the mosque's inscription, from letters.js, in relief: a thin plate of gold with sloping sides, so that light runs along its
+// edges, and a face shaded as if it swelled a little.
 import * as THREE from 'three';
 import { LETTERS } from './letters.js';
 import { vec } from './kit.js';
@@ -31,19 +31,6 @@ function plain(line, far) {
   part(0, half); part(half, line.length);
   const out = line.filter((_, i) => keep[i]);
   return out.length > 2 ? out : line;
-}
-
-/** How the words of an inscription are best shared out over lines of the given widths: the index each line starts at, and one past the last. */
-export function share(key, widths) {
-  const { words } = read(key), n = words.length, m = widths.length, best = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(Infinity)), from = best.map(r => r.slice().fill(0));
-  best[0][0] = 0;
-  for (let l = 1; l <= m; l++) for (let j = l; j <= n; j++) for (let i = l - 1; i < j; i++) {
-    const [a, b] = span(words, i, j), full = (b - a) / widths[l - 1], cost = Math.max(best[l - 1][i], full);
-    if (cost < best[l][j]) { best[l][j] = cost; from[l][j] = i; }
-  }
-  const cuts = [n];
-  for (let l = m; l > 0; l--) cuts.unshift(from[l][cuts[0]]);
-  return { cuts, em: 1 / best[m][n] }; // em: the letters' size at which the fullest line just fits
 }
 
 /** Room an inscription takes at an em of 1: [wide, lowest, highest]. */
