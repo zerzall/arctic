@@ -298,6 +298,7 @@ export function addPatio(scene, yard, court, pool, quality) {
     place(m);
     const p = (s, h, o = 0) => vec(s, h, -h * 0.16 + o), up = vec(0, 1, -0.16).normalize();
     timber.quad(p(-0.36, 0.12), p(0.36, 0.12), p(0.36, 1.28), p(-0.36, 1.28), [0, 0, 0.5, 0.9], [0.1, 0.1, 0.105]);
+    { const back = (s, h) => p(s, h, -0.018); timber.quad(back(0.36, 0.12), back(-0.36, 0.12), back(-0.36, 1.28), back(0.36, 1.28), [0, 0, 0.5, 0.9], [0.62, 0.42, 0.28]); for (const h of [0.42, 0.98]) cedar.beam(p(-0.35, h, -0.03), p(0.35, h, -0.03), 0.03, 0.055, WALNUT); }
     for (const s of [-1, 1]) { cedar.beam(p(s * 0.38, 0), p(s * 0.38, 1.33), 0.05, 0.05, HONEY); cedar.beam(vec(s * 0.36, 0, -0.62), p(s * 0.36, 1.28), 0.035, 0.035, WALNUT); }
     for (const h of [0.1, 1.31]) cedar.beam(p(-0.38, h), p(0.38, h), 0.05, 0.06, HONEY);
     write('Fresh today', p(0, 1.18, 0.012), vec(1, 0, 0), 0.115, { up, fancy: true, within: timber });

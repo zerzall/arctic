@@ -42,10 +42,20 @@ function hedge(yard, a, b, y, size, rnd, gap = 0.24) {
 /** A clipped cypress, slim and dark. */
 function cypress(yard, x, y, z, high, rnd) {
   const wide = t => 0.4 * Math.sin(Math.PI * Math.min(1, 0.2 + t * 0.86)) ** 0.8;
-  turned(yard.cloth, vec(x, y, z), [0, 0.12, 0.3, 0.55, 0.8, 0.97].map(t => [Math.max(0.01, wide(t) * 0.78), high * t]).map(([r, h]) => [r, h + 0.12]), 10, DEEP);
+  turned(yard.cloth, vec(x, y, z), [0, 0.12, 0.3, 0.55, 0.8, 0.97].map(t => [Math.max(0.01, wide(t) * 0.78), high * t]).map(([r, h]) => [r, h + 0.12]), 10, shade(DEEP, 0.55));
   yard.timber.pole([vec(x, y - 0.05, z), vec(x, y + 0.3, z)], 0.07, 6, BARK);
-  const rows = Math.round(high / 0.2);
-  for (let k = 0; k < rows; k++) { const t = (k + 0.5) / rows, r = wide(t) * 0.86, turn = rnd() * TAU; for (let q = 0; q < (t > 0.86 ? 2 : 4); q++) yard.bush(vec(x + Math.cos(turn + q / 4 * TAU) * r, y + 0.2 + high * t, z + Math.sin(turn + q / 4 * TAU) * r), 0.12 + wide(t) * 0.4, 5, 0); }
+  // Scale-like sprays close over each other like flames, all the way up; the young tips are the lightest.
+  for (let k = Math.round(high / 0.2); k > 0; k--) rnd();
+  const kit = yard.cloth, own = random(Math.round(x * 71 + z * 193 + high * 1000) >>> 0), n = Math.round(high * (yard.fine < 1 ? 95 : 190));
+  for (let k = 0; k < n; k++) {
+    const t = ((k + own()) / n) ** 0.93, a = k * 2.39996 + own() * 0.7, r = wide(t) * (0.76 + own() * 0.2), c = Math.cos(a), q = Math.sin(a), size = (0.6 + 0.4 * wide(t) / 0.4) * (0.8 + own() * 0.5) * (yard.fine < 1 ? 1.35 : 1);
+    const lean = (own() - 0.5) * 0.07, half = 0.046 * size, long = 0.21 * size, y0 = y + 0.12 + high * t * 0.97, tone = 0.75 + own() * 0.9, green = [0.05 + own() * 0.03, 0.105, 0.036];
+    const at = (o, s_, up) => vec(x + c * (r + o) - q * (s_ + lean * up / 0.2), y0 + up, z + q * (r + o) + c * (s_ + lean * up / 0.2)), out = (s_, up) => vec(c - q * s_, up, q + c * s_).normalize();
+    const i = kit.vertex(at(0.005, 0, -0.02), out(0, -0.3), 0, 0, green, tone * 0.42);
+    kit.vertex(at(0.02, -half, long * 0.36), out(-0.75, 0.2), 0, 0.1, green, tone * 0.8); kit.vertex(at(0.055 * size, 0, long * 0.4), out(0, 0.25), 0.04, 0.1, green, tone);
+    kit.vertex(at(0.02, half, long * 0.36), out(0.75, 0.2), 0.08, 0.1, green, tone * 0.8); kit.vertex(at(0.03 * size, 0, long), out(0, 0.6), 0.04, 0.2, green, tone * 1.7);
+    kit.index.push(i, i + 2, i + 1, i, i + 3, i + 2, i + 1, i + 2, i + 4, i + 2, i + 3, i + 4);
+  }
 }
 /** A small tree grown to a ball on one stem: roses, or oranges. */
 function standard(yard, x, y, z, high, size, colour, rnd, fruit = false) {
