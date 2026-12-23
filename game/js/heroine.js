@@ -140,10 +140,13 @@ function dressUp(root, sway, stride) {
             { float middle = .134 + (vCut.y < .472 ? (.472 - vCut.y) * .067 : (.472 - vCut.y) * .115), outer = step(middle, abs(vCut.x));
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .66, .7), outer * line(vEdge.y, 0., .0042));
               diffuseColor.rgb *= 1. - .4 * (line(vEdge.x, .016, .0007) + outer * line(abs(vEdge.y), .0085, .0006)); }`)
+          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+            { float seen_ = smoothstep(.02, .3, abs(dot(normalize(vNormal), normalize(vViewPosition)))); // the last thread of the outline must not sparkle
+              reflectedLight.directDiffuse *= mix(.3, 1., seen_); reflectedLight.directSpecular *= seen_; }`)
           .replace('#include <emissivemap_fragment>', `
             { // Out of doors the low light catches her outline.
               vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sun}, 0.)).xyz); float turned = 1. - max(dot(normalize(vNormal) * faceDirection, toEye), 0.);
-              totalEmissiveRadiance += (diffuseColor.rgb * .8 + .03) * uRim * pow(turned, 2.6) * (.25 + .75 * max(dot(-toEye, sunDir), 0.)) * smoothstep(-.35, .35, dot(normalize(vNormal) * faceDirection, sunDir)) * clamp((1. - uSheen) * 2., 0., 1.) * 1.5; }` + (tee ? '' : `
+              totalEmissiveRadiance += (diffuseColor.rgb * .8 + .03) * uRim * pow(turned, 2.6) * smoothstep(1., .86, turned) * (.25 + .75 * max(dot(-toEye, sunDir), 0.)) * smoothstep(-.35, .35, dot(normalize(vNormal) * faceDirection, sunDir)) * clamp((1. - uSheen) * 2., 0., 1.) * 1.5; }` + (tee ? '' : `
             { float edge = 1. - max(dot(normalize(vNormal) * faceDirection, normalize(vViewPosition)), 0.); // the soft shine of stretched knit
               totalEmissiveRadiance += vec3(.016, .02, .028) * edge * edge * 1.6; }`));
       });
