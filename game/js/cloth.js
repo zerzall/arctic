@@ -7,7 +7,7 @@ import { NOISE_GLSL } from './shading.js';
  * `crumple`: how much the legs crease.
  * `deep`: how deep the hanging folds are, in metres. `stride` holds how far apart her thighs are, `sway` how the cloth trails.
  */
-export function drape(shader, { hip, hem, waist, chest, deep, stride, sway, sleeves = false, swing = 0.22, crumple = 1 }) {
+export function drape(shader, { hip, hem, waist, chest, deep, stride, sway, sleeves = false, swing = 0.22, crumple = 1, calm = 0 }) {
   Object.assign(shader.uniforms, { uStride: stride, uTrail: sway });
   const f = v => v.toFixed(4);
   const folds = /* glsl */`
@@ -36,6 +36,7 @@ export function drape(shader, { hip, hem, waist, chest, deep, stride, sway, slee
         float gather = exp(-pow((p.y - ${f(waist)}) / .085, 2.)), slant = p.y * 21. + abs(side) * 2.2 + vnoise(d * 2.2) * 4.;
         h += (1. - abs(vnoise(vec2(slant, d.x * 1.7 + 4.)) * 2. - 1.)) * gather * .0032;
         h += (1. - abs(vnoise(vec2(slant * .55 + 9., d.y * 2.3)) * 2. - 1.)) * exp(-pow((p.y - ${f((waist + chest) / 2)}) / .11, 2.)) * .0022;
+        h *= 1. - ${f(calm)} * smoothstep(-.1, .75, d.y); // flat over the stomach
         // Pulled tight from hip to hip as the legs part.
         float pull = exp(-pow((p.y - ${f(hip)}) / .1, 2.));
         h += (1. - abs(vnoise(vec2(p.y * 24. + side * sign(uStride) * 3.4, d.x * .8 + 2.)) * 2. - 1.)) * pull * min(abs(uStride) * .0075, .005);

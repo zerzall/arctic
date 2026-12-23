@@ -35,6 +35,8 @@ SHAPE = {
     "torso/torso-scale-horiz-decr": 0.12,
     "torso/torso-vshape-incr": 0.3,
     "torso/torso-muscle-dorsi-decr": 0.2,
+    "stomach/stomach-tone-incr": 0.8,
+    "stomach/stomach-pregnant-decr": 0.8,
     "neck/neck-scale-horiz-decr": 0.3,
     "neck/neck-scale-vert-incr": 0.2,
     "armslegs/%-upperarm-shoulder-muscle-decr": 1.0,
@@ -727,11 +729,11 @@ def make_tee(hero, material):
         taut = np.array([max(line[i], max(((line[p] * (q - i) + line[q] * (i - p)) / (q - p))
                          for p in range(0, i, 3) for q in range(i + 1, len(line), 3))) if 0 < i < len(line) - 1 else line[i]
                          for i in range(len(line))])
-        reach[:, c] = line + (taut - line) * 0.5
-    for _ in range(14):
+        reach[:, c] = line + (taut - line) * (0.2 + 0.15 * smooth(-np.cos(theta[c]), 0.2, 1))  # close over a flat stomach, looser down the back
+    for _ in range(6):
         reach = reach * 0.5 + (np.roll(reach, 1, axis=1) + np.roll(reach, -1, axis=1)) * 0.25
         reach[1:-1] = reach[1:-1] * 0.5 + (reach[:-2] + reach[2:]) * 0.25
-    reach += (0.009 + 0.004 * smooth(1.12 - heights, 0, 0.3))[:, None]
+    reach += (0.006 + 0.004 * smooth(1.0 - heights, 0, 0.2))[:, None]
     row = np.clip((y - heights[0]) / 0.01, 0, len(heights) - 1.001)
     i, f = row.astype(int), row % 1
     mid = middle[i] * (1 - f) + middle[i + 1] * f

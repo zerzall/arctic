@@ -23,7 +23,7 @@ export function paleHair(k) {
 }
 
 // Her running shirt, and how her tights crease at the knee and ankle.
-const TEE = { hip: 0.99, hem: 0.79, waist: 1.0, chest: 1.17, deep: 0.009 }, TIGHTS = { hip: 0.92, hem: 0.7, waist: 1.0, chest: 1.1, deep: 0.001, crumple: 0.3 };
+const TEE = { hip: 0.95, hem: 0.79, waist: 1.0, chest: 1.17, deep: 0.007, calm: 0.7 }, TIGHTS = { hip: 0.92, hem: 0.7, waist: 1.0, chest: 1.1, deep: 0.001, crumple: 0.3 };
 const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
 
 function dressUp(root, sway, stride) {
