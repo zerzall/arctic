@@ -87,7 +87,7 @@ export function addTerrain(scene, tex) {
         ${NOISE_GLSL}
         ${PEBBLES_GLSL}
         ${CLOSE_GLSL}
-        ${STEPS_GLSL} ${ROOF.glsl} ${RINGS_GLSL} uniform vec4 uWeather; float pool = 0., soaked = 0.;
+        ${STEPS_GLSL} ${ROOF.glsl} ${RINGS_GLSL} uniform vec4 uWeather; float pool = 0., soaked = 0.; vec3 still = vec3(0.);
         vec3 bump = vec3(0.), alight = vec3(0.); float damp = 0.;`)
       .replace('#include <map_fragment>', `
         vec2 at = vLand.xz;
@@ -198,9 +198,11 @@ export function addTerrain(scene, tex) {
         col *= .48 + .52 * g.b;
         if (uWeather.z > 0.) { // rain soaks in, and stands in the hollows of the trails for a while
           soaked = uWeather.z * smoothstep(-.9, -.2, vLand.y - roofAt(at)); float away = length(vViewPosition);
-          pool = smoothstep(.56, .7, vnoise(at * .5 + 13.) * .62 + vnoise(at * 1.35 + 3.) * .38 + wTrail * .08 - (1. - uWeather.z) * .25) * smoothstep(.93, .99, up.y) * (1. - wCliff) * mix(.35, 1., wTrail) * soaked;
-          col *= 1. - .34 * soaked; col = mix(col, col * vec3(.42, .46, .46), pool);
+          float low_ = vnoise(at * .5 + 13.) * .62 + vnoise(at * 1.35 + 3.) * .34 + vnoise(at * 5.1) * .04 + wTrail * .08 - (1. - uWeather.z) * .25, mud = smoothstep(.42, .6, low_) * soaked * wTrail;
+          pool = smoothstep(.57, .72, low_) * smoothstep(.93, .99, up.y) * (1. - wCliff) * mix(.35, 1., wTrail) * soaked;
+          col *= 1. - .34 * soaked; col *= 1. - .42 * mud * (1. - pool); damp = max(damp, mud); col = mix(col, col * vec3(.36, .4, .38), pool);
           bump *= 1. - .9 * smoothstep(.3, .8, pool); if (uWeather.x > 0. && away < 16. && pool > .1) { vec2 r = dropRings(at * 1.6, uWeather.x * .8, uTime) * pool * smoothstep(16., 8., away); bump += vec3(r.x, 0., r.y) * .35; }
+          still = bump;
           damp = max(damp, soaked * .55); }
         diffuseColor.rgb = col;
         if (uNight > 0. && vLand.y > -.4) { // by night the moss holds a light of its own, in threads and pools, and flares up under her feet
@@ -212,7 +214,11 @@ export function addTerrain(scene, tex) {
           float trod = away < 16. ? trodden(vLand) : 0.;
           alight += mix(vec3(.05,1.,.72), vec3(.35,.8,1.), smoothstep(.0, 1., trod)) * trod * (.08 + 2.6 * pow(max(dot(col, vec3(.4,.5,.3)) * 2.2, fine * .45), 1.4)) * (1. - wCliff) * .75;
           alight *= uNight; }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.93, mix(.5, .9, smoothstep(6., 40., length(vViewPosition))), damp); roughnessFactor = mix(roughnessFactor, .13, smoothstep(.2, .8, pool));')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.93, mix(.5, .9, smoothstep(6., 40., length(vViewPosition))), damp); roughnessFactor = mix(roughnessFactor, .1, smoothstep(.05, .7, pool));')
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        if (pool > .02) { // what stands round a puddle is seen in it: trunks near the sky's edge, leaves above
+          vec3 back = reflect(normalize(vLand - cameraPosition), normalize(vec3(0., 1., 0.) + still * .5)); float way = atan(back.z, back.x), wood = smoothstep(.42, .56, vnoise(vec2(way * 7., 2.)) * .7 + vnoise(vec2(way * 23., 5. + back.y * 2.)) * .3), leaves = smoothstep(.35, .7, vnoise(back.xz * 5. / max(back.y, .15)) * .6 + vnoise(back.xz * 13. / max(back.y, .15)) * .4);
+          reflectedLight.indirectSpecular *= mix(vec3(1.), mix(vec3(1.02, 1.04, 1.06), vec3(.2, .23, .2), max(wood * smoothstep(.75, .3, back.y), leaves * smoothstep(.25, .6, back.y))), pool); }`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * bump);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += alight;');
   });
