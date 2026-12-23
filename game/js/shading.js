@@ -50,7 +50,7 @@ export const NOISE_GLSL = /* glsl */`
 float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(hash21(i), hash21(i+vec2(1,0)), f.x), mix(hash21(i+vec2(0,1)), hash21(i+vec2(1,1)), f.x), f.y); }
-float fbm2(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a*vnoise(p); p = p*2.03+17.1; a *= .5; } return s; }
+float fbm2(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a*vnoise(p); p = mat2(1.624, 1.218, -1.218, 1.624) * p + 17.1; a *= .5; } return s; } // each finer layer lies turned, so that no grid shows
 `;
 
 /** GLSL: a second, finer look at the same picture, for when the eye is close. Averages one, so nothing changes from afar. */

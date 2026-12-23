@@ -151,7 +151,8 @@ export function addTerrain(scene, tex) {
           rock = mix(rock, vec3(.09,.15,.06) * (.6 + rock.g * 3.), smoothstep(.45, .7, fbm2(vec2(vLand.x + vLand.z, vLand.y * .35) * .35)) * .6);
           // Ledges, clefts and dark seams give a wall its build; water has run down it in streaks.
           vec2 face = vec2(vLand.x * .8 + vLand.z * .7, vLand.y);
-          float ledge = vnoise(vec2(face.x * .09, face.y * .34 + vnoise(face * .11) * 2.2)), cleft = abs(vnoise(face * vec2(.23, .05) + 4.) - .5) * 2., wet = smoothstep(.56, .75, vnoise(vec2(face.x * .42, face.y * .025 + 8.)));
+          vec2 drift = vec2(fbm2(face * .043), fbm2(face.yx * .05 + 31.)) - .47, bed = mat2(.965, .262, -.262, .965) * (face + drift * vec2(16., 13.)), split = mat2(.98, -.19, .19, .98) * (face + drift.yx * vec2(13., 24.)); // the beds dip and wander
+          float ledge = vnoise(vec2(bed.x * .06, bed.y * .29)) * .62 + vnoise(vec2(bed.x * .17 + 5., bed.y * .78)) * .38, cleft = abs(vnoise(split * vec2(.2, .043) + 4.) - .5) * 2., wet = smoothstep(.56, .75, vnoise(vec2(face.x * .42, face.y * .025 + 8.)));
           rock *= mix(.5, 1.42, smoothstep(.25, .75, ledge)) * mix(.32, 1., smoothstep(0., .22, cleft)) * mix(1., .55, wet);
           vec3 nx = texture2D(n_cliff, sx).xyz * 2. - 1., nz = texture2D(n_cliff, sz).xyz * 2. - 1.;
           col = mix(col, rock * vec3(.82,.92,.88), wCliff);

@@ -144,7 +144,16 @@ function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: 
   if (detail > 1 && cut === 1) for (let k = 0; k < 3; k++) {
     const y = height * ((straight ? 0.155 : 0.12) + k * (straight ? 0.022 : 0.05) + rnd() * 0.022) /* clear of the town's decks */, a = rnd() * TAU, foot = on(a, y, -0.4), long = r * (0.8 + rnd() * 1.3) * (straight ? 0.45 : 0.8), g = girth(y / height) * 0.17;
     const tip = foot.clone().add(vec(Math.cos(a) * long, long * (0.1 + rnd() * 0.35), Math.sin(a) * long));
-    parts.push(limb([foot, foot.clone().lerp(tip, 0.55).setY(foot.y + long * 0.05), tip], [g * 1.5, g, g * 0.55], 7));
+    { // it broke off long ago: a knuckled stump that ends in splinters
+      const own = random(seed * 31 + k), bend = foot.clone().lerp(tip, 0.55).setY(foot.y + long * 0.05), way = tip.clone().sub(bend).normalize(), curve = new THREE.QuadraticBezierCurve3(foot, bend, tip), n = 9, side = vec(-way.z, 0, way.x).normalize(), over = side.clone().cross(way);
+      const points = curve.getPoints(n), radii = points.map((_, i) => { const s = i / n; return g * (1.5 - 1.25 * s + 0.55 * s * s) * (1 + 0.13 * Math.sin(s * 17 + k * 2) + 0.16 * Math.exp(-((s - 0.62) ** 2) / 0.006)); });
+      points.push(tip.clone().addScaledVector(way, g * 0.2), tip.clone().addScaledVector(way, g * 0.42)); radii.push(g * 0.5, g * 0.1);
+      parts.push(limb(points, radii, 11));
+      for (let i = 0; i < 10; i++) {
+        const q = i / 10 * TAU + own() * 0.6, d = g * (0.2 + own() * 0.36), off = side.clone().multiplyScalar(Math.cos(q) * d).addScaledVector(over, Math.sin(q) * d), far_ = g * (0.25 + own() ** 2.2 * 1.7), from = tip.clone().addScaledVector(way, -g * 0.5).add(off);
+        parts.push(limb([from, from.clone().addScaledVector(way, far_ * 0.6).addScaledVector(off, 0.12), from.clone().addScaledVector(way, far_ + g * 0.5).addScaledVector(off, 0.05)], [g * 0.17, g * 0.1, 0.01], 4));
+      }
+    }
     if (rnd() < 0.8) drapes.push({ at: tip.clone().lerp(foot, 0.25), long: r * (1.2 + rnd() * 1.6), wide: r * 0.7 });
   }
 
