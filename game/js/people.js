@@ -99,7 +99,7 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
   model.traverse(o => {
     if (o.isBone && o.name === 'head') head = o;
     if (o.isBone && o.name === 'upperChest') shoulders = o;
-    if (cut && o.isSkinnedMesh && ['tee', 'skin'].includes(o.material.name)) { const at = o.geometry.attributes.position; for (let i = 0; i < at.count; i++) if (Math.abs(at.getX(i)) < 0.205 && at.getY(i) > 1.1) body.push(p.fromBufferAttribute(at, i).clone()); }
+    if (cut && o.isSkinnedMesh && ['tee', 'skin'].includes(o.material.name)) { const at = o.geometry.attributes.position; for (let i = 0; i < at.count; i++) if (Math.abs(at.getX(i)) < 0.192 && at.getY(i) > 1.1) body.push(p.fromBufferAttribute(at, i).clone()); }
     if (!o.isSkinnedMesh || !['hair', 'face', 'skin'].includes(o.material.name)) return;
     if (o.material.name === 'hair') { hair = o; if (kind === 'scarf') return; } // it goes under the scarf
     const at = o.geometry.attributes.position;
@@ -144,7 +144,7 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
       const fold = 1 + tuck * 0.05 * smooth(0.0, -0.08, h) * smooth(0, 0.1, side) * (1 - low) + low * (0.055 * Math.sin(a * 6 + h * 26 + 1) + 0.03 * Math.sin(a * 13 - h * 40));
       const hem = side < 0.03 && open > 0.1 ? 1.03 : 1; // the edge round the face is folded over
       if (cut && low > 0) {
-        const r = Math.max(Math.hypot(Math.sin(a) * rx * wide, Math.cos(a) * rz * deep), lies(a, h) + 0.013) * (1 + 0.75 * Math.max(0, fold - 1)) + 0.02 * smooth(-0.22, -0.3, h) * Math.cos(Math.atan2(Math.sin(a), Math.cos(a)) * 0.5) ** 6 * Math.abs(Math.sin((h * 30 + Math.sin(a) * 1.9) * 1.6)) + 0.006 * low * (1 + Math.sin(a * 9 + h * 60));
+        const r = Math.max(Math.hypot(Math.sin(a) * rx * wide, Math.cos(a) * rz * deep), lies(a, h) + 0.009) * (1 + 0.4 * Math.max(0, fold - 1)) + 0.012 * smooth(-0.22, -0.3, h) * Math.cos(Math.atan2(Math.sin(a), Math.cos(a)) * 0.5) ** 6 * Math.abs(Math.sin((h * 30 + Math.sin(a) * 1.9) * 1.6)) + 0.003 * low * (1 + Math.sin(a * 9 + h * 60));
         const x = Math.sin(a) * rx * wide * fold, z = Math.cos(a) * rz * deep * fold;
         return new THREE.Vector3(cx + mix(x, Math.sin(a) * r, low), top + h - low * 0.05 * Math.max(Math.cos(a), 0) ** 2, cz - 0.004 + mix(z, Math.cos(a) * r, low));
       }
@@ -186,7 +186,7 @@ export function addScarf(her) {
 
   const { mesh, top } = cover(her.group, 'scarf', [0.5, 0.235, 0.25], { across: 128, each: 7, key: 'hijab', band: [0.36, 0.16, 0.18],
     cut: [[0.03, 0.001, 0.001, 0], [0.025, 0.4, 0.4, 0], [0.011, 0.72, 0.72, 0], [-0.013, 0.97, 0.97, 0], [-0.05, 1.115, 1.1, 0], [-0.092, 1.17, 1.13, 0], [-0.135, 1.14, 1.11, 0], [-0.175, 1.06, 1.06, 0], [-0.2, 0.98, 1.05, 0], [-0.215, 0.95, 1.03, 0],
-      [-0.228, 1.0, 1.0, 0], [-0.245, 1.35, 1.12, 0], [-0.27, 1.7, 1.25, 0], [-0.31, 2.1, 1.4, 0], [-0.36, 2.35, 1.5, 0], [-0.43, 2.5, 1.6, 0]], edit: shader => {
+      [-0.228, 1.0, 1.0, 0], [-0.245, 1.35, 1.12, 0], [-0.27, 1.7, 1.25, 0], [-0.31, 2.0, 1.35, 0], [-0.36, 2.15, 1.42, 0], [-0.42, 2.2, 1.46, 0]], edit: shader => {
     shader.uniforms.uVeil = veil;
     trueColour(shader, 0.4, '1., 1., .99');
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; uniform float uVeil, uTime;')
@@ -204,7 +204,7 @@ export function addScarf(her) {
           float gather = smoothstep(.35, .95, round_) * smoothstep(-.02, -.1, y) * (1. - .72 * behind);
           float head = (crease(sweep, 1.7) * .6 + crease(sweep * 1.9 + bend * 2., 1.5) * .25) * mix(.16, 1., gather);
           float neck = smoothstep(-.17, -.215, y) * (crease(y * 62. + cos(side) * 1.1 + bend, 1.6) * .75);
-          float hang = crease(side * 2.5465 + y * 5. * (other * 2. - 1.) + bend * 1.3, 1.8) * .8 + crease(side * 6.0479 - y * 6. + bend * 2., 1.5) * .3;
+          float hang = crease(side * 2.5465 + y * 9. * (other * 2. - 1.) + bend * 1.3, 2.4) * .5 + crease(side * 4.456 - y * 14. * (other * 2. - 1.) + bend * 2., 2.2) * .28;
           return mix(max(head, neck), hang, low);
         }`.replace('TOP', top.toFixed(4)))
       .replace('#include <color_fragment>', `#include <color_fragment>
