@@ -86,7 +86,7 @@ These tools rebuild the files in `assets/`, and `js/gait.js`:
 ## Credits
 
 - Tamsin's base body, eyes, lashes and shoes: [MakeHuman](http://www.makehumancommunity.org/) data, CC0, read from the
-  npm package `ara3d-data`. Her hair, T-shirt, leggings and socks are made here; her
+  npm package `ara3d-data`. Her hair, T-shirt, sweatpants (`tools/sweats.py`) and socks are made here; her
   trainers are that data's running shoe, repainted. `build_heroine.py --outfit dress` brings back the white dress.
 - The walks and runs: averaged from recordings in the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/),
   created with funding from NSF EIA-0196217 and free to use, in the form fitted by Google DeepMind for `dm_control`.

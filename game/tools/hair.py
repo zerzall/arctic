@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image
 
 RNG = np.random.default_rng(11)
-STEPS = 40
+STEPS = 46
 LANES = 8  # strips in the picture: five full locks, two thin ones, and one of single hairs
 
 
@@ -29,7 +29,7 @@ def strand_picture(width=2048, height=2048):
     light, alpha = np.full((height, width), 0.5, np.float32), np.zeros((height, width), np.float32)
     v, x = np.linspace(0, 1, height)[:, None], np.arange(lane) + 0.5
     for strip in range(LANES):
-        count, spread = (270, 0.98) if strip < 5 else (60, 0.95) if strip < 7 else (14, 0.8)
+        count, spread = (270, 0.98) if strip < 5 else (60, 0.95) if strip < 7 else (9, 0.8)
         # Close in the middle, thinner and finer towards the edges, so that a lock ends in single hairs and not in a line.
         at = np.sort(np.concatenate([RNG.uniform(-0.7, 0.7, count - count // 3), RNG.uniform(-1, 1, count // 3)])) * spread if strip < 5 else np.sort(RNG.uniform(-1, 1, count)) * spread
         order = RNG.permutation(count)
@@ -39,13 +39,13 @@ def strand_picture(width=2048, height=2048):
         group = np.floor((at + 1) * bands).astype(int)
         tone = 0.5 + RNG.normal(0, 0.1, count) + RNG.normal(0, 0.075, group.max() + 1)[group]
         # Cut soft: fewer and fewer hairs reach the end, so that a lock thins out and never stops in a row of points.
-        end = 0.99 - np.abs(RNG.normal(0, 0.034, count)) - RNG.uniform(0, 0.016, group.max() + 1)[group] - 0.025 * far ** 2 * (strip < 5)
+        end = 0.99 - np.abs(RNG.normal(0, 0.05, count)) - RNG.uniform(0, 0.016, group.max() + 1)[group] - 0.025 * far ** 2 * (strip < 5)
         end -= (RNG.random(count) < 0.16) * RNG.uniform(0, 0.1, count) + (strip >= 5) * RNG.uniform(0, 0.16, count)
         thick = RNG.uniform(1.2, 2.5, count) if strip < 7 else RNG.uniform(1.0, 1.6, count)
         thick *= 1 - 0.45 * smooth(far, 0.6, 0.95) * (strip < 5)
-        drift = np.cumsum(wander(height, count, 7, 0.0016), axis=0) / 24 * (1 + 2.5 * smooth(far, 0.6, 0.95)) + wander(height, 1, 4, 0.012) * (strip >= 5)
+        drift = np.cumsum(wander(height, count, 7, 0.0016 if strip < 5 else 0.006), axis=0) / 24 * (1 + 2.5 * smooth(far, 0.6, 0.95)) + wander(height, 1, 4, 0.012) * (strip >= 5)
         pull = (group + 0.5) / bands - 1  # towards the end each group draws together
-        path = at + drift + (pull - at) * (0.2 if strip < 5 else 0.34) * smooth(v, 0.55, 1.0)
+        path = at + drift + (pull - at) * (0.13 if strip < 5 else 0.2) * smooth(v, 0.55, 1.0)
         middle = (path * 0.5 + 0.5) * lane
         c, a = np.full((height, lane), 0.36, np.float32), np.zeros((height, lane), np.float32)
         for h in order:
@@ -100,10 +100,10 @@ GUIDES = np.array([
 ])
 # On her left (+x) the front of it is swept back over the temple and lies behind the ear; a little comes forward again below.
 TUCKED = np.array([
-    [(.004, 7.67, 1.19), (.31, 7.57, 1.235), (.57, 7.28, 1.09), (.715, 7.05, .77), (.775, 6.985, .38),
-     (.76, 6.56, .10), (.77, 6.04, .09), (.80, 5.68, .17), (.83, 5.33, .33), (.81, 4.95, .56), (.77, 4.58, .76)],
-    [(.002, 7.84, .93), (.31, 7.775, 1.00), (.58, 7.53, .93), (.75, 7.25, .64), (.80, 6.99, .22),
-     (.79, 6.48, .02), (.81, 5.98, -.03), (.81, 5.62, -.15), (.785, 5.28, -.40), (.73, 4.93, -.68), (.67, 4.57, -.80)],
+    [(.004, 7.67, 1.19), (.31, 7.575, 1.235), (.575, 7.31, 1.08), (.72, 7.15, .76), (.785, 7.15, .39),
+     (.775, 6.83, .09), (.765, 6.27, .04), (.79, 5.78, .12), (.83, 5.36, .32), (.81, 4.95, .56), (.77, 4.58, .76)],
+    [(.002, 7.84, .93), (.31, 7.78, 1.00), (.58, 7.56, .93), (.75, 7.35, .65), (.805, 7.13, .24),
+     (.79, 6.62, .00), (.80, 6.07, -.05), (.81, 5.66, -.15), (.785, 5.28, -.40), (.73, 4.93, -.68), (.67, 4.57, -.80)],
     [(.0, 7.90, .52), (.37, 7.845, .53), (.65, 7.57, .41), (.785, 7.20, .20), (.82, 6.74, -.01),
      (.815, 6.24, -.10), (.815, 5.86, -.18), (.79, 5.50, -.36), (.745, 5.16, -.58), (.69, 4.80, -.74), (.63, 4.44, -.82)],
     GUIDES[3], GUIDES[4],
@@ -130,7 +130,10 @@ def strand(f, t, side=-1):
     guides, (at, gap) = TUCKED if side > 0 else GUIDES, PART[side]
     low = at + (1 if f > at else -1) * max(abs(f - at), gap)
     k = smooth(np.asarray(t), 0.52, 0.72)[:, None]
-    return bend(bend(guides, np.array([f]))[0], t) * (1 - k) + bend(bend(guides, np.array([low]))[0], t) * k
+    path = bend(bend(guides, np.array([f]))[0], t) * (1 - k) + bend(bend(guides, np.array([low]))[0], t) * k
+    if f < at:  # what falls in front draws together, and ends in a soft point
+        path = path + (bend(bend(guides, np.array([at * 0.42 - gap * 0.5]))[0], t) - path) * (0.6 * smooth(np.asarray(t), 0.62, 1.05))[:, None]
+    return path
 
 
 AXIS = np.array([0.0, 0.0, 0.25])
@@ -148,13 +151,14 @@ class Strips:
     """Collects strips of hair into one mesh."""
 
     def __init__(self):
-        self.pos, self.nrm, self.uv, self.tint, self.along, self.tris = [], [], [], [], [], []
+        self.pos, self.nrm, self.uv, self.tint, self.along, self.fall, self.tris = [], [], [], [], [], [], []
         self.over = []  # how far a strip counts as nearer to the eye, so that two that touch never swap places along their way: 1 not at all, 0.5 the most
         self.count = 0
 
-    def add(self, pos, nrm, uv, tint, along, tris, over=0.0):
+    def add(self, pos, nrm, uv, tint, along, tris, over=0.0, fall=0.0):
         for into, what in zip((self.pos, self.nrm, self.uv, self.tint, self.along), (pos, nrm, uv, tint, along)):
             into.append(np.asarray(what, dtype=float))
+        self.fall.append(np.broadcast_to(np.clip(fall, 0, 1), len(pos)))  # from her face (0) round to the middle of her back (1)
         self.tris.append(np.asarray(tris) + self.count)
         self.count += len(pos)
         self.over.append(np.full(len(pos), 1 - 0.5 * min(max(over, 0), 1)))
@@ -166,14 +170,16 @@ class Strips:
         rests = 0.85 * smooth(-pos[:, 1], -5.8, -4.95)[:, None]
         hero.add(name, hero.body.to_metres(pos), unit(np.concatenate(self.nrm)), np.concatenate(self.uv),
                  weights[0] * (1 - rests) + weights[1] * rests, np.concatenate(self.tris), material,
-                 tint, along=unit(np.concatenate(self.along)) * np.concatenate(self.over)[:, None])
+                 tint, along=np.column_stack([unit(np.concatenate(self.along)) * np.concatenate(self.over)[:, None], np.concatenate(self.fall)]))
 
 
 def make_hair(hero):
     names, body = hero.body.names, hero.body
     weights = np.zeros((2, len(names)))
     weights[0, names.index("head")] = weights[1, names.index("upperChest")] = 1
-    s = np.linspace(0, 1, STEPS + 1) ** 1.25  # closer together over the crown, where they bend most
+    fine = np.linspace(0, 1, 2001)  # closer together over the crown and past the ear, where they bend most
+    dense = np.cumsum(1 + 2.6 * np.exp(-(fine / 0.09) ** 2) + 1.7 * np.exp(-((fine - 0.27) / 0.1) ** 2) + 0.5 * np.exp(-((fine - 0.6) / 0.12) ** 2))
+    s = np.interp(np.linspace(0, 1, STEPS + 1), (dense - dense[0]) / (dense[-1] - dense[0]), fine)
     mine = body.used & (body.share("head") > 0.9)
     skin, skin_n = (body.pos[mine] - body.to_metres(np.zeros((1, 3)))) * 10, body.normals[mine]
     away = np.abs(skin[:, 0]) < 0.72  # without the ears
@@ -194,6 +200,10 @@ def make_hair(hero):
                 push[1:-1] = (push[:-2] + 2 * push[1:-1] + push[2:]) / 4
                 push[-1] = (push[-1] + push[-2]) / 2
             path = path + push
+        for _ in range(3):  # where it meets the shoulder it lies over it in a bow
+            even = path.copy()
+            even[1:-1] = (path[:-2] + 2 * path[1:-1] + path[2:]) / 4
+            path = path + (even - path) * smooth(r, 0.45, 0.6)[:, None]
         return path
 
     def settle(path, lift):
@@ -215,7 +225,7 @@ def make_hair(hero):
         far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
         reach = 0.68 - 0.16 * (1 - smooth(f, 0.0, 0.1))
         k = (1 - smooth(far, 0.0, reach)) * (0.86 + 0.14 * smooth(f, 0, 0.12))
-        return 1 - k[:, None] * np.array([0.8, 0.8, 0.785])
+        return 1 - k[:, None] * np.array([0.42, 0.42, 0.41])
 
     def broad(f, side):
         """Wide sections, a little lighter and darker, that run through all the layers."""
@@ -227,7 +237,7 @@ def make_hair(hero):
         mirror, pos, nrm, uv, tint, along, tris = np.array([side, 1, 1]), [], [], [], [], [], []
         for c, f in enumerate(np.linspace(-0.035, 1.06, columns)):
             edge = 1 - smooth(f, 0.0, 0.09)  # beside her face it lies close under the locks, so that no skin shows between them
-            path = clear(settle(strand(f, s * 0.905, side), -0.045 + 0.07 * edge), 0.13)
+            path = clear(settle(strand(f, s * (0.905 - 0.1 * (f < PART[side][0])), side), -0.045 + 0.07 * edge), 0.13)
             out = outward(path)
             path[0, 0] = 0.0  # the two sides meet; what shows of her scalp there is drawn on it (heroine.js)
             path = path - out * ((1 - edge) * 0.05 * smooth(r, 0.1, 0.4) * (1 - smooth(r, 0.7, 0.9)))[:, None]
@@ -241,7 +251,7 @@ def make_hair(hero):
                     continue  # it comes apart over the shoulder
                 a, d = c * row + k, (c + 1) * row + k
                 tris += [(a, d, a + 1), (d, d + 1, a + 1)] if side < 0 else [(a, a + 1, d), (d, a + 1, d + 1)]
-        sheet.add(*(np.concatenate(v) for v in (pos, nrm, uv, tint, along)), tris)
+        sheet.add(*(np.concatenate(v) for v in (pos, nrm, uv, tint, along)), tris, 0.0, np.repeat(spread, row))
     sheet.onto(hero, "hair-under", weights, hero.glb.material("hair-under", hero.texture(sheet_picture(), "PNG", "hairU"),
                                                              alpha="MASK", cutoff=0.4, roughness=0.75, double=True))
 
@@ -284,7 +294,7 @@ def make_hair(hero):
         # Thin pieces are drawn only softly (heroine.js), and come in once they are clear of the parting.
         full = np.full(STEPS + 1, 1.0) if lane < 5 else 0.49 * smooth(r, 0.12, 0.34)
         colour = np.repeat(np.column_stack([np.clip(shade, 0, 1.3), full]), 3, axis=0)
-        locks.add(flat(pos) * mirror, flat(nrm) * mirror, uv, colour, flat(np.gradient(path, axis=0)[:, None]) * mirror, tris, over)
+        locks.add(flat(pos) * mirror, flat(nrm) * mirror, uv, colour, flat(np.gradient(path, axis=0)[:, None]) * mirror, tris, over, f)
 
     def tone(level):
         return level * (1 + RNG.normal(0, 0.03)) * (1 + np.array([0.01, 0, -0.022]) * RNG.normal(0, 1))
@@ -303,10 +313,10 @@ def make_hair(hero):
             lock(0.64 + 0.01 * i, side, 0.0 + 0.07 * (i * 0.618 % 1), 0.046 + 0.003 * i, RNG.uniform(0.045, 0.07),
                  RNG.integers(0, 6), tone(1.08), RNG.normal(-0.006, 0.012), 0.9)
         for i in range(34):  # thin pieces over the rest
-            lock(0.75 + 0.003 * i, side, RNG.uniform(0.07, 1.0), 0.06 + 0.0008 * i, RNG.uniform(0.04, 0.075), RNG.integers(5, 7), tone(1.04),
+            lock(0.75 + 0.003 * i, side, RNG.uniform(0.07 if side < 0 else 0.2, 1.0), 0.06 + 0.0008 * i, RNG.uniform(0.04, 0.075), RNG.integers(5, 7), tone(1.04),
                  RNG.normal(0.0, 0.016), RNG.uniform(1.0, 1.7), RNG.normal(0, 0.02))
         for i in range(22):  # and single hairs that stand off
-            lock(0.87 + 0.005 * i, side, RNG.uniform(0.1, 1.0), 0.068 + 0.0022 * i, RNG.uniform(0.05, 0.1), 7, tone(1.08),
+            lock(0.87 + 0.005 * i, side, RNG.uniform(0.2 if side < 0 else 0.24, 1.0), 0.068 + 0.0022 * i, RNG.uniform(0.05, 0.1), 7, tone(1.08),
                  RNG.normal(0.004, 0.03), RNG.uniform(0.8, 1.5), RNG.normal(0, 0.07), 0.3)
     # -- the hairline: short fine hairs that come out of her brow and temples and lie back over the rest, so that it does not begin in an edge
     def at(path, t):
@@ -317,12 +327,12 @@ def make_hair(hero):
     for side in (-1, 1):
         mirror, brow = np.array([side, 1, 1]), settle(strand(-0.03, s, side), 0.0)
         insides = [(p, roots(p, f)) for f, p in ((f, settle(strand(f, s, side), 0.05)) for f in (0.03, 0.055, 0.08))]
-        for i in range(110):
-            start, (inside, dark) = 0.004 + 0.36 * ((i + fine.uniform(0, 1)) / 110), insides[i % 3]
+        for i in range(170):
+            start, (inside, dark) = 0.004 + 0.36 * ((i + fine.uniform(0, 1)) / 170), insides[i % 3]
             root, ahead = at(brow, [start])[0], at(brow, [start + 0.02])[0]
             back = at(inside, [start])[0] - root
             back, down = back / np.linalg.norm(back), (ahead - root) / np.linalg.norm(ahead - root)
-            here = root - back * (0.08 * fine.uniform(0, 1) ** 1.5 - 0.012)
+            here = root - back * (0.1 * fine.uniform(0, 1) ** 1.8 - 0.012)
             free = here + np.outer(u, back * 0.24 + down * fine.uniform(0.12, 0.34))
             joined = at(inside, start + 0.012 + u * fine.uniform(0.1, 0.17))
             path = free + (joined - free) * smooth(u, 0.1, 0.9)[:, None]
@@ -335,7 +345,7 @@ def make_hair(hero):
             out, run = outward(path), np.gradient(path, axis=0)
             across = np.cross(run, out)
             across /= np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-9)
-            half, lane, edge = fine.uniform(0.03, 0.055) * (0.9 + 0.4 * u), (i % 5, 7, 5, 7, 6)[i % 5], np.array([-1.0, 0.0, 1.0])[None, :, None]
+            half, lane, edge = fine.uniform(0.026, 0.048) * (0.9 + 0.4 * u), (i % 5, 7, 5, 7, 6)[i % 5], np.array([-1.0, 0.0, 1.0])[None, :, None]
             pos = path[:, None] + across[:, None] * edge * half[:, None, None]
             flat = lambda a: np.broadcast_to(a, (many, 3, 3)).reshape(-1, 3)
             uv = np.stack([np.broadcast_to((lane + 0.5 + 0.49 * edge[..., 0]) / LANES, (many, 3)), np.broadcast_to((0.08 + 0.4 * u)[:, None], (many, 3))], axis=-1).reshape(-1, 2)
@@ -343,6 +353,6 @@ def make_hair(hero):
             tris = tris if side > 0 else [(x, z, y) for x, y, z in tris]
             shade = at(dark, start + 0.15 * u) * (0.3 + 0.35 * u)[:, None]
             colour = np.repeat(np.column_stack([shade, (0.3 if i % 5 == 0 else 0.49) * fine.uniform(0.7, 1) * smooth(u, -0.02, 0.45) * (1 - smooth(u, 0.6, 1.0))]), 3, axis=0)
-            locks.add(flat(pos) * mirror, flat(out[:, None]) * mirror, uv, colour, flat(run[:, None]) * mirror, tris, 0.99)
+            locks.add(flat(pos) * mirror, flat(out[:, None]) * mirror, uv, colour, flat(run[:, None]) * mirror, tris, 0.99, 0.02)
     locks.onto(hero, "hair", weights, hero.glb.material("hair", hero.texture(strand_picture(), "PNG", "hair"),
                                                         alpha="MASK", cutoff=0.5, roughness=0.6, double=True))

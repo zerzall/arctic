@@ -52,7 +52,7 @@ for i, a in enumerate(doc['accessors']):
         v, a['componentType'] = v.astype(np.uint16), 5123
     elif kind in ('NORMAL', '_ALONG') and v.dtype == np.float32:
         q = np.zeros((len(v), 4), np.int16)
-        q[:, :3] = np.round(np.clip(v, -1, 1) * 32767)
+        q[:, :v.shape[1]] = np.round(np.clip(v, -1, 1) * 32767)
         v, more, quantized = q, {'byteStride': 8}, True
         a.update(componentType=5122, normalized=True)
     elif kind in ('TEXCOORD_0', 'WEIGHTS_0', 'COLOR_0') and v.dtype == np.float32 and v.min() >= 0 and v.max() <= 1:

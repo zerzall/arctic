@@ -117,7 +117,7 @@ class Trainers:
 
         def ring(h, wide, shrink=1.0):
             flat = middle + direction * ((reach + (above + 0.0006 - reach) * smooth(h, 0.012, 0.0275)) * shrink + wide)[:, None]
-            heel, spring = 0.4 * smooth(-ahead, 0.0, 0.9), 0.0075 * smooth(ahead, 0.68, 1.0) * (1 if h < 0.01 else 0.45)
+            heel, spring = 0.4 * smooth(-ahead, 0.0, 0.9), 0.0075 * smooth(ahead, 0.68, 1.0) * (1 - 0.55 * smooth(h, 0.004, 0.022))
             return np.stack([flat[:, 0], h * (1 + heel) + spring, flat[:, 1]], axis=1)
 
         def skin(rings, coords):
@@ -134,9 +134,9 @@ class Trainers:
             return points, normals, coords, tris
 
         profile = ((0.0032, 0.0), (0.0058, 0.0016), (0.0095, 0.003), (0.0135, 0.0034), (0.0165, 0.0022), (0.0185, 0.0026), (0.022, 0.0036),
-                   (0.0255, 0.0026), (0.0278, 0.0006), (0.0284, -0.006))
+                   (0.0255, 0.0026), (0.0278, 0.0006), (0.0284, -0.006), (0.0281, -0.013), (0.0268, -0.022))  # the last ones close it under the toe cap
         rings = [ring(h, w) for h, w in profile]
-        tall = np.linspace(1, 0, len(rings)) * (EDGE[1] - EDGE[0]) + EDGE[0]
+        tall = np.append(np.linspace(1, 0, len(rings) - 2), [0, 0]) * (EDGE[1] - EDGE[0]) + EDGE[0]
         wall = skin(rings, np.concatenate([np.stack([0.01 + 0.98 * way / way[-1], np.full(columns + 1, v)], axis=1) for v in tall]))
         flat = [ring(0.0, 0, s) for s in (0.02, 0.5, 0.9)] + [ring(0.0, -0.0012), ring(0.0035, 0.0006)]
         points = np.concatenate(flat)

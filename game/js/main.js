@@ -46,8 +46,8 @@ import { createPost } from './post.js';
 const $ = id => document.getElementById(id);
 const phone = matchMedia('(pointer: coarse)').matches;
 const QUALITY = phone
-  ? { mounds: 800, town: 0.7, people: 14, deep: 10, crowd: 46, cards: 5, sides: 28, giants: 125, shade: 2048, steps: 16, slim: 105, grass: 30000, grassReach: 17, meadow: 14000, meadowReach: 52, plants: 0.5, plantShadows: false, shadow: 1024, spread: 30, samples: 2, ratio: 1.5, lights: 2, spores: 220 }
-  : { mounds: 2500, town: 1, people: 20, deep: 14, crowd: 85, cards: 8, sides: 56, giants: 165, shade: 4096, steps: 28, slim: 190, grass: 84000, grassReach: 27, meadow: 60000, meadowReach: 85, plants: 1, plantShadows: true, shadow: 2048, spread: 36, samples: 4, ratio: 1.75, lights: 4, spores: 500 };
+  ? { mounds: 800, town: 0.7, people: 14, deep: 10, crowd: 46, cards: 5, sides: 28, giants: 125, shade: 2048, steps: 16, slim: 105, grass: 30000, grassReach: 17, meadow: 14000, meadowReach: 52, plants: 0.5, plantShadows: false, shadow: 1024, spread: 30, samples: 2, ratio: 1.5, top: 2, lights: 2, spores: 220 }
+  : { mounds: 2500, town: 1, people: 20, deep: 14, crowd: 85, cards: 8, sides: 56, giants: 165, shade: 4096, steps: 28, slim: 190, grass: 84000, grassReach: 27, meadow: 60000, meadowReach: 85, plants: 1, plantShadows: true, shadow: 2048, spread: 36, samples: 4, ratio: 1.75, top: 2, lights: 4, spores: 500 };
 const TEXTURES = ['bark', 'moss', 'litter', 'path', 'cliff', 'timber', 'weave', 'cloth'];
 const MODELS = ['calathea_orbifolia_01', 'anthurium_botany_01', 'shrub_sorrel_01', 'weed_plant_02', 'shrub_04', 'rock_moss_set_01', 'dead_tree_trunk',
   'wicker_basket_01', 'wooden_crate_02', 'wooden_bucket_02', 'ceramic_vase_01', 'wooden_stool_01', 'round_wooden_table_01'];
@@ -260,14 +260,16 @@ async function start() {
   const awayFromSun = Math.atan2(-SUN.x, -SUN.z);
   const player = { at: new THREE.Vector3(TREES.pad.x - 4.6, TREES.pad.y, TREES.pad.z - 6), v: new THREE.Vector3(), yaw: awayFromSun, spin: 0, turn: 0, rise: 0, grounded: true, coyote: 0 };
   const look = { yaw: awayFromSun + Math.PI + 0.2, pitch: 0.1, far: 3.1, reach: 3.1 };
-  let playing = false, closeUp = false, aside = 0.12, blend = 0, orbit = 0, scale = 1, fine = !phone;
+  let playing = false, closeUp = false, aside = 0.12, blend = 0, orbit = 0, fine = !phone;
   post.nooks(fine);
 
   const ride = createRide(player, look), lift = createLift(player, look);
 
-  // -- the picture's size, lowered by itself on slower machines
+  // -- the picture's size: lower on slower machines, and finer than it began where there is time to spare
+  const size = { walk: 1, close: 1 }; // a portrait shows little and may be drawn sharper than the valley; each finds its own size
+  const base = () => (closeUp ? Math.max(QUALITY.ratio, 2.4) : QUALITY.ratio);
   function resize() {
-    const ratio = Math.min(devicePixelRatio || 1, closeUp ? Math.max(QUALITY.ratio, 2.4) : QUALITY.ratio) * scale; // a portrait shows little and deserves a sharper picture
+    const ratio = Math.min(devicePixelRatio || 1, base() * size[closeUp ? 'close' : 'walk']);
     const w = Math.max(2, Math.round(innerWidth * ratio)), h = Math.max(2, Math.round(innerHeight * ratio));
     renderer.setSize(w, h, false);
     post.resize(w, h);
@@ -275,21 +277,41 @@ async function start() {
   }
   addEventListener('resize', resize);
   resize();
-  const pace = { sum: 0, n: 0, hold: 0 };
+  const pace = { sum: 0, n: 0, skip: 0, beat: 16.7, calm: 0, patience: 3, tried: null, cut: null, most: { walk: 9, close: 9 } };
   function watchPace(ms) {
-    if (ms > 200) return;
+    if (ms > 200 || pace.skip-- > 0) return;
+    pace.skip = 0;
     pace.sum += ms;
-    if (++pace.n < 40) return;
-    const mean = pace.sum / pace.n;
+    if (++pace.n < (pace.tried ? 12 : 40)) return;
+    const mean = pace.sum / pace.n, which = closeUp ? 'close' : 'walk', now = size[which], { tried, cut } = pace;
     pace.sum = pace.n = 0;
-    if (pace.hold-- > 0) return;
-    const next = mean > 26 ? scale * 0.85 : mean < 14 ? scale * 1.1 : scale;
-    const wanted = clamp(next, 0.5, 1);
-    if (Math.abs(wanted - scale) > 0.02) {
-      if (wanted > scale) pace.hold = 6;
-      scale = wanted;
-      resize();
-    }
+    pace.tried = pace.cut = null;
+    let next = now;
+    if (mean < 25) pace.beat = 16.7;
+    if (tried?.which === which && mean > pace.beat * 1.12) { // finer was too much: go back, and ask again only much later
+      next = pace.most[which] = tried.from;
+      pace.patience = Math.min(240, pace.patience * 4);
+    } else if (mean > Math.max(26, pace.beat * 1.5)) {
+      const same = cut?.which === which && Math.abs(mean / cut.mean - 1) < 0.04 && mean > 31 && mean < 36;
+      if (same && cut.times > 1) { // smaller pictures come no faster: the screen itself is slow, as when a phone saves its battery
+        pace.beat = 33.4;
+        next = cut.from;
+      } else {
+        next = now * 0.85;
+        pace.cut = { which, mean, from: same ? cut.from : now, times: same ? cut.times + 1 : 1 };
+        if (pace.most[which] > now) { pace.most[which] = now * 0.98; pace.patience = Math.max(12, pace.patience); }
+      }
+    } else if (mean < pace.beat * 1.06) {
+      const top = Math.min(pace.calm < pace.patience ? pace.most[which] : 9, Math.max(1, (closeUp ? 3 : QUALITY.top) / base()), (devicePixelRatio || 1) / base());
+      if (++pace.calm > 2) next = Math.max(now, Math.min(now * 1.12, top));
+    } else pace.calm = 0;
+    next = clamp(next, 0.5, 2);
+    if (Math.abs(next - now) < 0.02) return;
+    if (next > now) pace.tried = { which, from: now };
+    pace.calm = 0;
+    pace.skip = 5;
+    size[which] = next;
+    resize();
   }
   function setDetail(on) {
     fine = on;
@@ -297,8 +319,9 @@ async function start() {
     grass.userData.thin(on ? 1 : phone ? 0.75 : 0.4);
     meadow.userData.thin(on ? 1 : 0.6);
     QUALITY.ratio = on ? (phone ? 2 : 1.75) : (phone ? 1.25 : 1);
-    scale = 1;
-    pace.hold = 3;
+    QUALITY.top = on ? 2.5 : QUALITY.ratio;
+    Object.assign(size, { walk: 1, close: 1 });
+    Object.assign(pace, { skip: 60, calm: 0, patience: 3, tried: null, cut: null, most: { walk: 9, close: 9 } });
     resize();
   }
 

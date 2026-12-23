@@ -26,14 +26,39 @@ export function paleHair(k) {
   for (const o of strands) o.receiveShadow = k < 0.5; // one lock's shade on the next is too coarse to be looked at closely
 }
 
-// Her running shirt, and how her tights crease at the knee and ankle.
-const TEE = { hip: 0.96, hem: 0.835, waist: 1.0, chest: 1.17, deep: 0.007, calm: 0.55, pulled: true }, TIGHTS = { hip: 0.92, hem: 0.7, waist: 1.0, chest: 1.1, deep: 0.001, crumple: 0.3 };
+// Her running shirt, and her sweatpants, whose larger folds are really there (tools/sweats.py).
+const TEE = { hip: 1.04, hem: 0.945, waist: 1.03, chest: 1.17, deep: 0.007, calm: 0.55, pulled: true }, SWEATS = { hip: 0.88, hem: 0.7, waist: 0.8, chest: 0.94, deep: 0.0012, crumple: 0.75, calm: 0.5 };
 const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
 
 // Her hair is woven of pale thread and takes its colour here: `far` out of doors, `near` in a portrait; `curve` holds the threads apart;
 // `shine` is how bright the light on it is, of its own and by how pale a thread is; `glint` and `glow` colour the narrow and the wide shine.
-const HAIR = { curve: 2.1, far: [0.026, 0.024, 0.026], near: [0.034, 0.032, 0.036], shine: [0.12, 0.75], glint: [0.86, 0.94, 1.08], glow: [0.1, 0.082, 0.078], inside: [0.3, 0.29, 0.3], rim: [0.4, 0.46, 0.56] };
+const HAIR = { curve: 2.1, far: [0.026, 0.024, 0.026], near: [0.034, 0.032, 0.036], shine: [0.12, 0.75], glint: [0.86, 0.94, 1.08], glow: [0.1, 0.082, 0.078], inside: [0.42, 0.41, 0.43], rim: [0.4, 0.46, 0.56] };
 const rgb = list => `vec3(${list.map(v => v.toFixed(3)).join(', ')})`;
+
+// Where the bands of her sweatpants begin (tools/sweats.py), and what is stitched on their hip.
+const CUFF = 0.172, BAND = 0.928;
+let sewn = null;
+function label() {
+  if (sewn) return sewn;
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = 512; c.height = 256;
+  g.fillStyle = '#000'; g.fillRect(0, 0, 512, 256);
+  g.fillStyle = g.strokeStyle = '#fff'; g.textAlign = 'center';
+  g.save(); g.translate(256, 74); g.rotate(-0.5); // the leaf of the valley, as on her shoes
+  g.beginPath(); g.moveTo(-84, 0); g.bezierCurveTo(-40, -52, 34, -44, 88, 0); g.bezierCurveTo(34, 44, -40, 52, -84, 0); g.fill();
+  g.strokeStyle = '#000'; g.lineWidth = 6; g.beginPath(); g.moveTo(-96, 0); g.lineTo(70, 0);
+  for (const x of [-40, -8, 24]) for (const s of [-1, 1]) { g.moveTo(x, 0); g.lineTo(x + 26, s * 26); }
+  g.stroke(); g.restore();
+  g.font = '700 62px Georgia, "Times New Roman", serif';
+  try { g.letterSpacing = '5px'; } catch { /* older browsers set it a little closer */ }
+  g.fillText('Highbough', 256, 196, 500);
+  g.font = '700 23px Helvetica, Arial, sans-serif';
+  try { g.letterSpacing = '6px'; } catch { /* as above */ }
+  g.fillText('TREETOP ATHLETICS', 256, 238, 440);
+  sewn = new THREE.CanvasTexture(c);
+  sewn.anisotropy = 8;
+  return sewn;
+}
 
 function dressUp(root, sway, stride) {
   // The finest ends and edges of her hair are drawn a second time, softly, over what lies behind them.
@@ -67,31 +92,31 @@ function dressUp(root, sway, stride) {
         shader.uniforms.uRim = rim;
         shader.uniforms.uSheen = sheen;
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vLock, vAlong; attribute vec3 _along; uniform vec3 uSway; uniform float uTime; uniform vec2 uWind;')
-          .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvAlong = normalMatrix * (skinMatrix * vec4(_along / max(length(_along), .1), 0.)).xyz;')
+          .replace('#include <common>', '#include <common>\nvarying vec3 vLock, vAlong; varying float vFall; attribute vec4 _along; uniform vec3 uSway; uniform float uTime; uniform vec2 uWind;')
+          .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvAlong = normalMatrix * (skinMatrix * vec4(_along.xyz / max(length(_along.xyz), .1), 0.)).xyz;')
           // Locks that touch keep their order along their whole way: how short their direction is says how far each counts as nearer to the eye.
           .replace('#include <project_vertex>', `#include <project_vertex>
-            { vec4 nearer = projectionMatrix * (mvPosition + vec4(0., 0., clamp(1. - length(_along), 0., .5) * .016, 0.)); gl_Position.z = nearer.z / nearer.w * gl_Position.w; }`)
+            { vec4 nearer = projectionMatrix * (mvPosition + vec4(0., 0., clamp(1. - length(_along.xyz), 0., .5) * .016, 0.)); gl_Position.z = nearer.z / nearer.w * gl_Position.w; }`)
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             float loose = smoothstep(1.53, 1.34, position.y); loose *= loose;
             float flutter = sin(uTime * 2.3 + position.x * 14. + position.y * 9.) * .5 + sin(uTime * 4.1 + position.z * 21.) * .25;
             vec2 off_ = normalize(position.xz - vec2(0., .02) + 1e-5); float low_ = smoothstep(1.42, 1.34, position.y); // what lies on her shoulders cannot swing into them
             vec3 swing_ = uSway + vec3(.006, .002, .006) * flutter; swing_.xz -= off_ * min(dot(swing_.xz, off_), 0.) * low_; transformed += loose * swing_ * (1. - .35 * low_);
-            vLock = position;`);
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock, vAlong; uniform vec3 uRim; uniform float uSheen, uVeil, uSoak; float thread_ = .7, part_ = 1., scalp_ = 0.; ${NOISE_GLSL}`)
+            vLock = position; vFall = sign(position.x) * (.3 + 2.84 * _along.w); // which strand of her hair it is, as the way round her head from her face`);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock, vAlong; varying float vFall; uniform vec3 uRim; uniform float uSheen, uVeil, uSoak; float thread_ = .7, part_ = 1., scalp_ = 0.; ${NOISE_GLSL}`)
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);')
           // Which side of a lock one sees says nothing about where it lies: every strand is lit as the outside of her head.
           .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;')
           // The pale thread it is woven from takes the colour of her own hair here.
           .replace('#include <color_fragment>', `#include <color_fragment>
             ${m.userData.soft ? 'diffuseColor.a = min(1., diffuseColor.a * 2.);' : ''}
-            { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(${HAIR.curve})) * mix(${rgb(HAIR.far)}, ${rgb(HAIR.near)}, near_); thread_ = pale.g; part_ = mix(1., .15 + .85 * smoothstep(.002, .026, abs(vLock.x)), smoothstep(1.56, 1.6, vLock.y)); // the two sides meet in the dark
+            { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(${HAIR.curve})) * mix(${rgb(HAIR.far)}, ${rgb(HAIR.near)}, near_); thread_ = pale.g; part_ = mix(1., .42 + .58 * smoothstep(.001, .022, abs(vLock.x)), smoothstep(1.56, 1.6, vLock.y)); // the two sides meet in the dark
              
               { // the parting: a thin line of scalp, and hairs that begin at either side of it, none quite where its neighbour does
                 float on_ = smoothstep(1.585, 1.6, vLock.y) * (.35 * smoothstep(-.02, .03, vLock.z) + .65 * smoothstep(.04, .105, vLock.z)), side_ = abs(vLock.x - .0007 * sin(vLock.z * 70.) - .0004 * sin(vLock.z * 190.)), ragged = vnoise(vec2(vLock.z * 1500., vLock.x > 0. ? 3. : 9.)) * .6 + vnoise(vec2(vLock.z * 420., vLock.x > 0. ? 5. : 1.)) * .4;
-                ${m.name === 'hair' ? `if (side_ < (.0002 + .0015 * ragged) * on_ * ${m.userData.soft ? '.5' : '1.'}) discard;` : 'scalp_ = on_ * (1. - smoothstep(.0004, .0015, side_ - .0006 * ragged)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .165, .125), .8 * scalp_); part_ *= 1. - scalp_;'} }
+                ${m.name === 'hair' ? `if (side_ < (.0002 + .0021 * ragged) * on_ * ${m.userData.soft ? '.5' : '1.'}) discard;` : 'scalp_ = on_ * (1. - smoothstep(.0002, .0024, side_ - .0006 * ragged)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .122, .095), .72 * scalp_); part_ *= 1. - scalp_;'} }
               diffuseColor.rgb *= mix(${rgb(HAIR.inside)}, vec3(1.), smoothstep(-.35, .1, dot(normalize(vNormal), normalize(vViewPosition))));
-              if (uSoak > 0.) { float turn_ = atan(vLock.x, -vLock.z - .02), clump = vnoise(vec2(turn_ * 14., vLock.y * 5.)) * .6 + vnoise(vec2(turn_ * 41., vLock.y * 9.)) * .4; // rain draws it together into darker strands
+              if (uSoak > 0.) { float turn_ = vFall, clump = vnoise(vec2(turn_ * 14., vLock.y * 5.)) * .6 + vnoise(vec2(turn_ * 41., vLock.y * 9.)) * .4; // rain draws it together into darker strands
                 diffuseColor.rgb *= mix(vec3(1.), vec3(.8, .77, .73) * (.72 + .56 * clump), uSoak * (1. - near_)); } }`) // in a portrait she has dried it // the inside of it, behind her neck, lies in the dark
           .replace('#include <aomap_fragment>', `#include <aomap_fragment>
             { vec3 own_ = max(diffuseColor.rgb, vec3(.02)), falls_ = reflectedLight.indirectDiffuse / own_; // out of doors the green light of the wood must not turn her hair khaki
@@ -99,8 +124,8 @@ function dressUp(root, sway, stride) {
             { float out_ = clamp((1. - uSheen) * 2., 0., 1.), much_ = dot(reflectedLight.directDiffuse, vec3(.3333)), sun_ = out_ * 1.9 * max(much_ - .1, 0.); // nor full sun make it yellow
               reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, much_ * vec3(1.02, .99, .97), .7 * out_) / (1. + sun_); reflectedLight.directSpecular /= 1. + sun_; }
             // The light lies on it in thin streaks, along threads and between locks, and hardly at all on the inside.
-            float turned_ = atan(vLock.x, -vLock.z - .02), streak_ = vnoise(vec2(turned_ * 34. + vLock.y * 4., vLock.y * 3.)) * .55 + vnoise(vec2(turned_ * 90., vLock.y * 6.)) * .45;
-            float pale_ = part_ * smoothstep(.02, .25, thread_) * (.12 + 1.1 * smoothstep(.25, .8, thread_)) * (.25 + 1.2 * smoothstep(.3, .75, streak_)) * .42 * smoothstep(-.1, .35, dot(normalize(vNormal), normalize(vViewPosition)));
+            float turned_ = vFall, streak_ = vnoise(vec2(turned_ * 34. + vLock.y * 4., vLock.y * 3.)) * .55 + vnoise(vec2(turned_ * 90., vLock.y * 6.)) * .45;
+            float pale_ = part_ * smoothstep(.02, .25, thread_) * (.12 + 1.1 * smoothstep(.25, .8, thread_)) * (.25 + 1.2 * smoothstep(.3, .75, streak_)) * .42 * smoothstep(-.1, .35, dot(normalize(vNormal), normalize(vViewPosition)))${m.name === 'hair' ? '' : ' * .3'}; // the sheet beneath has no strands to shine
             reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, vec3(.3333)) * vec3(1.02, 1., .98), .7) * pale_ * .8 * (1.5 - uSheen) * (1.7 - 1.4 * uSheen) * (1. + .5 * uSoak * clamp((1. - uSheen) * 2., 0., 1.)); reflectedLight.indirectSpecular = dot(reflectedLight.indirectSpecular, vec3(.33)) * vec3(.97, .99, 1.04) * pale_ * 2.2;
               { float high = dot(normalize(vNormal), normalize((viewMatrix * vec4(${sun}, 0.)).xyz)); // in a portrait the lamp behind her only rims the crown
                 reflectedLight.directDiffuse *= 1. - (uSheen - .5) * 2. * mix(.45, .95, smoothstep(-.1, .4, high)); } // dark roots do not glare`)
@@ -110,12 +135,13 @@ function dressUp(root, sway, stride) {
             float rim = pow(1. - abs(dot(normalize(vNormal), toEye)), 2.5);
             totalEmissiveRadiance += diffuseColor.rgb * uRim * ${rgb(HAIR.rim)} * (rim * .55 + .2) * (.5 + .5 * max(dot(-toEye, sunDir), 0.));
             // Seen from afar her hair parts into locks; up close (uSheen at 1) it is left as it is.
-            float round_ = atan(vLock.x, -vLock.z - .02), lock = vnoise(vec2(round_ * 9. + vLock.y * 3., vLock.y * 2.)) * .6 + vnoise(vec2(round_ * 23., vLock.y * 5.)) * .4;
+            float round_ = vFall, lock = vnoise(vec2(round_ * 9. + vLock.y * 3., vLock.y * 2.)) * .6 + vnoise(vec2(round_ * 23., vLock.y * 5.)) * .4;
             float parted = (1. - uSheen) * 2.;
             diffuseColor.rgb *= mix(1., (.62 + .62 * lock) * mix(.8, 1.04, smoothstep(1.37, 1.5, vLock.y)), parted * .8);
             // Each hair is a thin round thread: a pale glint where it lies across the light, and a wider warm one nearer the root.
             vec3 n = normalize(vNormal), thread = normalize(vAlong + vec3(0., -1e-4, 0.)), from = normalize(vec3(-.25, .75, .6)), half_ = normalize(toEye + from);
             float own = (sampledDiffuseColor.g - .7) * clamp(.0011 / max(fwidth(vMapUv.x), 1e-6), 0., 1.) + (lock - .5) * .3 * parted, a1 = dot(normalize(thread + n * (own * .34 - .1)), half_), a2 = dot(normalize(thread + n * (own * .5 + .16)), half_), lum = (${HAIR.shine[0].toFixed(3)} + ${HAIR.shine[1].toFixed(3)} * thread_ * thread_) * part_ * smoothstep(.02, .25, thread_) * mix(.35, 1., smoothstep(1.3, 1.43, vLock.y));
+            totalEmissiveRadiance += vec3(.0125, .0115, .013) * thread_ * thread_ * (.35 + 1.3 * vnoise(vec2(vFall * 60., vLock.y * 5.))) * part_; // even in its deepest shade one sees that it is hair
             float lit = smoothstep(-.25, .55, dot(n, from)), glint = pow(max(1. - a1 * a1, 0.), 42.), warm = pow(max(1. - a2 * a2, 0.), 14.);
             totalEmissiveRadiance += (${rgb(HAIR.glint)} * glint * lum * .4 + ${rgb(HAIR.glow)} * warm * (.1 + .5 * lum)) * lit * uSheen;`);
       });
@@ -145,27 +171,36 @@ function dressUp(root, sway, stride) {
           .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${m.name === 'arm' ? 'roughnessFactor = mix(roughnessFactor, .2, clamp(vNail, 0., 1.)); // her nails shine' : ''}`)
           // Pores, seen only from close by.
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-            { vec2 at = vPore * ${m.name === 'face' ? '900.' : '1300.'}; float fine = max(fwidth(at.x), fwidth(at.y)), seen_ = smoothstep(1.1, .3, fine);
-              if (seen_ > 0.) { float e = .35, h = pore(at), hx = pore(at + vec2(e, 0.)), hy = pore(at + vec2(0., e)); vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); vec2 du = dFdx(vPore), dv = dFdy(vPore);
-                float det = du.x * dv.y - du.y * dv.x; if (abs(det) > 1e-14) { vec3 T = normalize((dx * dv.y - dy * du.y) / det), B = normalize((dy * du.x - dx * dv.x) / det); normal = normalize(normal + (T * (h - hx) + B * (h - hy)) * ${m.name === 'face' ? '.34' : '.2'} * seen_ * smoothstep(.12, .5, dot(normal, normalize(vViewPosition)))); } } }`)
-          .replace('#include <common>', `#include <common>\nvarying vec2 vPore; varying float vHid, vNail; ${NOISE_GLSL}
-            float pore(vec2 p){ return vnoise(p) * .6 + vnoise(p * 2.3 + 7.) * .4; }`);
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPore; varying float vHid, vNail; attribute vec3 _along;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNail = ' + (m.name === 'arm' ? '_along.z' : '0.') + ';\nvHid = smoothstep(.085, .055, position.z) * smoothstep(.04, .055, abs(position.x)) * smoothstep(1.4, 1.44, position.y);\nvPore = ' + (m.name !== 'skin' ? '_along.xy' : 'abs(position.x) < .2 ? vec2(atan(position.x, position.z + .02) * .09, position.y) : vec2(atan(position.z - .025, abs(position.x) * .69 + position.y * .72 - 1.016) * .04, abs(position.x) * .72 - position.y * .69)') + ';');
+            { vec3 at = vRest * ${m.name === 'face' ? '1500.' : '1300.'}, wide_ = fwidth(at); float seen_ = smoothstep(1.1, .3, max(max(wide_.x, wide_.y), wide_.z));
+              if (seen_ > 0.) { // the same grain all over her, however her pictures are laid out
+                vec3 up_ = pores(at) * .6 + pores(at * 2.3 + 7.) * .92, px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection;
+                normal = normalize(normal - ${m.name === 'face' ? '.000085' : '.00006'} * seen_ * smoothstep(.12, .5, dot(normal, normalize(vViewPosition))) * sign(det) / max(abs(det), 1e-12) * (dot(up_, dFdx(at)) * r1 + dot(up_, dFdy(at)) * r2)); } }`)
+          .replace('#include <common>', `#include <common>\nvarying vec3 vRest; varying float vHid, vNail;
+            float grain_(vec3 p){ p = fract(p * vec3(.1031, .1103, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+            vec3 pores(vec3 p){ // which way small hills rise
+              vec3 i = floor(p), f = p - i, u = f * f * (3. - 2. * f), du = 6. * f * (1. - f);
+              float a = grain_(i), b = grain_(i + vec3(1, 0, 0)), c = grain_(i + vec3(0, 1, 0)), d = grain_(i + vec3(1, 1, 0)), e = grain_(i + vec3(0, 0, 1)), g = grain_(i + vec3(1, 0, 1)), h = grain_(i + vec3(0, 1, 1)), k = grain_(i + vec3(1, 1, 1));
+              float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d, k5 = a - c - e + h, k6 = a - b - e + g, k7 = -a + b + c - d + e - g - h + k;
+              return du * vec3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y); }`);
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest; varying float vHid, vNail;' + (m.name === 'arm' ? ' attribute vec3 _along;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvNail = ' + (m.name === 'arm' ? '_along.z' : '0.') + ';\nvHid = smoothstep(.13, .07, position.z) * smoothstep(.04, .055, abs(position.x)) * smoothstep(1.4, 1.44, position.y);\nvRest = position;');
       });
-    } else if (m.name === 'tee' || m.name === 'leggings') {
+    } else if (m.name === 'tee' || m.name === 'sweats') {
       const tee = m.name === 'tee';
       m.envMapIntensity = tee ? 1.2 : 1;
-      if (tee) m.emissive.setRGB(0.02, 0.02, 0.02);
+      m.emissive.setRGB(...(tee ? [0.02, 0.02, 0.02] : [0.006, 0.006, 0.0065]));
       patch(m, m.name, shader => {
         shader.uniforms.uRim = rim;
         shader.uniforms.uSheen = sheen;
         shader.uniforms.uSoak = soak;
-        drape(shader, { ...(tee ? TEE : TIGHTS), stride, sway, sleeves: true, swing: tee ? 0.08 : 0 });
-        trueColour(shader, 0.3, '1., 1., .99', tee ? '.7 * clamp((1. - uSheen) * 2., 0., 1.)' : '0.');
+        if (!tee) shader.uniforms.uLabel = { value: label() };
+        drape(shader, { ...(tee ? TEE : SWEATS), stride, sway, sleeves: true, swing: tee ? 0.08 : 0 });
+        trueColour(shader, 0.3, '1., 1., .99', `${tee ? '.7' : '.9'} * clamp((1. - uSheen) * 2., 0., 1.)`);
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vEdge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = uv;');
         // Seams, trim and knit are drawn from how far each spot is from an edge, so they stay crisp at any size.
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-            varying vec2 vEdge; uniform vec3 uRim; uniform float uSheen, uSoak;
+            varying vec2 vEdge; ${tee ? '' : `uniform sampler2D uLabel;
+            float grain_(vec3 p){ p = fract(p * vec3(.1031, .1103, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+            float wool(vec3 p){ vec3 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(mix(grain_(i), grain_(i + vec3(1, 0, 0)), f.x), mix(grain_(i + vec3(0, 1, 0)), grain_(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(grain_(i + vec3(0, 0, 1)), grain_(i + vec3(1, 0, 1)), f.x), mix(grain_(i + vec3(0, 1, 1)), grain_(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`} uniform vec3 uRim; uniform float uSheen, uSoak;
             float line(float at, float where, float half_){ float w = fwidth(at) + 1e-6; return clamp((half_ - abs(at - where)) / w + .5, 0., 1.) * min(1., half_ * 2. / w); }`)
           .replace('#include <color_fragment>', tee ? `#include <color_fragment>
             { float round_ = atan(vCut.x, vCut.z), soft_ = max(fwidth(vEdge.y), 1e-5), collar = 1. - smoothstep(-soft_, soft_, vEdge.y - .017);
@@ -178,18 +213,40 @@ function dressUp(root, sway, stride) {
               float knit = sin(vCut.x * 2600.) * sin(vCut.y * 2600.); vec3 step_ = fwidth(vCut) * 2600.; diffuseColor.rgb *= 1. + .07 * knit * smoothstep(1., .4, max(step_.x, step_.y));
               float damp_ = uSoak * clamp((1. - uSheen) * 2., 0., 1.) * smoothstep(.35, .75, smoothstep(1.22, 1.44, vCut.y) * .85 + .18 * sin(vCut.x * 31. + sin(vCut.y * 27.) * 1.4) * sin(vCut.y * 38. + vCut.z * 21.) + .3 * (uSoak - .6)); // rain darkens the shoulders first
               diffuseColor.rgb *= mix(vec3(1.), vec3(.74, .77, .81), damp_); }` : `#include <color_fragment>
-            { float middle = .134 + (vCut.y < .472 ? (.472 - vCut.y) * .067 : (.472 - vCut.y) * .115), outer = step(middle, abs(vCut.x));
-              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .66, .7), outer * line(vEdge.y, 0., .0042));
-              diffuseColor.rgb *= 1. - .4 * (line(vEdge.x, .016, .0007) + outer * line(abs(vEdge.y), .0085, .0006)); }`)
+            { // Brushed fleece, spun from grey and white wool: short dashes of thread, a little uneven in the piece.
+              vec2 at = vEdge; float left = step(0., vCut.x), cord = step(3., at.y), w = max(fwidth(at.x), fwidth(at.y)), near_ = clamp(.0011 / max(w, 1e-6), 0., 1.);
+              float fleck = (wool(vCut * vec3(2300., 900., 2300.)) - .5) * .44 * near_ + (wool(vCut * vec3(1050., 330., 1050.) + 9.) - .5) * .42 * clamp(near_ * 1.8, 0., 1.) + (vnoise(vec2(vCut.x + vCut.z, vCut.y) * vec2(70., 30.) + 3.) - .5) * .1;
+              float dark = smoothstep(.7, .88, wool(vCut * vec3(1700., 520., 1700.) + 40.)) * near_, cuff = smoothstep(${CUFF + 0.0015}, ${CUFF - 0.0015}, at.y), band = smoothstep(${BAND - 0.0012}, ${BAND + 0.0012}, at.y) * (1. - cord), body_ = (1. - cuff) * (1. - band) * (1. - cord);
+              diffuseColor.rgb *= 1. + fleck * (1. - cord); diffuseColor.rgb *= 1. - .3 * dark * (1. - cord);
+              // Ribs: deep at the cuffs, fine and gathered in the waistband.
+              float ribs = cuff * sin(at.x * 1450.) * smoothstep(2., .7, fwidth(at.x) * 1450.) * .3 + band * sin(at.x * 1900. + 2. * vnoise(at * 90.)) * smoothstep(2., .7, fwidth(at.x) * 1900.) * .16;
+              diffuseColor.rgb *= 1. + ribs - .05 * (cuff + band);
+              float rows_ = band * (line(at.y, .9425, .0005) + line(at.y, .9565, .0005)) * (.55 + .45 * sin(at.x * 2600.));
+              float edges = line(at.y, ${CUFF}, .0009) + line(at.y, ${BAND}, .0009);
+              // The seam down the outside with a row of stitches at each hand; slanting pockets before it; one seam down the front and back.
+              float side_ = body_ * line(at.x, 0., .0008), rowed = body_ * (line(abs(at.x), .0034, .00045)) * (.5 + .5 * sin(at.y * 2400.)), middle = body_ * line(vCut.x, 0., .0007) * step(.72, at.y);
+              vec2 from = vec2(.066, .926), to = vec2(.007, .782), way = to - from; float t_ = clamp(dot(at - from, way) / dot(way, way), 0., 1.), off = dot(at - from, normalize(vec2(-way.y, way.x))), on_ = body_ * step(.001, t_) * step(t_, .999);
+              float mouth = on_ * line(off, 0., .0011), hem_ = on_ * (line(off, .0065, .00045) + line(off, .0085, .00045)) * (.5 + .5 * sin(t_ * 380.)), under = on_ * smoothstep(-.011, -.001, off) * step(off, 0.);
+              float bar = body_ * (line(at.y - from.y + .004, 0., .0016) * line(at.x, from.x - .004, .006) + line(at.y, to.y, .0014) * line(at.x, to.x, .006));
+              diffuseColor.rgb *= 1. - .42 * min(side_ + middle * .8 + mouth * 1.4 + edges, 1.4) - .2 * min(rowed + hem_ + rows_ + bar * .8, 1.) - .2 * under;
+              // Her own label, sewn on the left hip.
+              vec2 spot = vec2((.186 - at.x) / .076, (.802 - at.y) / .038 + .5); float sewn = left * body_ * step(0., spot.x) * step(spot.x, 1.) * step(0., spot.y) * step(spot.y, 1.);
+              if (sewn > 0.) { float ink = texture2D(uLabel, vec2(spot.x, 1. - spot.y)).r; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.035, .062, .115) * (.8 + .4 * sin((at.x + at.y) * 5200.) * smoothstep(1.6, .6, w * 5200.)), ink); }
+              // Eyelets, and the cords that come out of them.
+              float hole = length(vec2(abs(vCut.x) - .0135, vCut.y - ${BAND + 0.011})) + step(vCut.z, .05); vec3 metal = vec3(.32, .33, .35);
+              diffuseColor.rgb = mix(diffuseColor.rgb, metal, band * smoothstep(.0052 + w, .0052, hole)); diffuseColor.rgb *= 1. - .85 * band * smoothstep(.0027 + w, .0027, hole);
+              float plait = sin(at.x * 25.13 + at.y * 1500.) * .5 + sin(at.x * 25.13 - at.y * 1500.) * .5;
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .72, .7) * (1. + .22 * plait * near_), cord);
+              float damp_ = uSoak * clamp((1. - uSheen) * 2., 0., 1.) * smoothstep(.3, .7, vnoise(vCut.xy * vec2(16., 9.)) * .7 + .35 * uSoak); diffuseColor.rgb *= mix(vec3(1.), vec3(.62, .64, .67), damp_); }`)
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
             { float seen_ = smoothstep(.02, .3, abs(dot(normalize(vNormal), normalize(vViewPosition)))); // the last thread of the outline must not sparkle
-              reflectedLight.directDiffuse *= mix(.3, 1., seen_); reflectedLight.directSpecular *= seen_;${tee ? '' : ' float lum_ = dot(reflectedLight.directDiffuse, vec3(.3333)); reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, lum_ * vec3(.72, .98, 1.3), .7) / (1. + 5. * lum_); /* thick navy knit, whatever the light */'} }`)
+              reflectedLight.directDiffuse *= mix(.3, 1., seen_); reflectedLight.directSpecular *= seen_; }`)
           .replace('#include <emissivemap_fragment>', `
             { // Out of doors the low light catches her outline.
               vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sun}, 0.)).xyz); float turned = 1. - max(dot(normalize(vNormal) * faceDirection, toEye), 0.);
               totalEmissiveRadiance += (diffuseColor.rgb * .8 + .03) * uRim * pow(turned, 2.6) * smoothstep(1., .86, turned) * (.25 + .75 * max(dot(-toEye, sunDir), 0.)) * smoothstep(-.35, .35, dot(normalize(vNormal) * faceDirection, sunDir)) * clamp((1. - uSheen) * 2., 0., 1.) * 1.5; }` + (tee ? '' : `
-            { float edge = 1. - max(dot(normalize(vNormal) * faceDirection, normalize(vViewPosition)), 0.); // the soft shine of stretched knit
-              totalEmissiveRadiance += vec3(.016, .02, .028) * edge * edge * 1.6; }`));
+            { float edge = 1. - max(dot(normalize(vNormal) * faceDirection, normalize(vViewPosition)), 0.); // the soft nap of the fleece stands in the light at its outline
+              totalEmissiveRadiance += diffuseColor.rgb * edge * edge * vec3(.1, .1, .105); }`));
       });
     } else if (m.name === 'gold') {
       m.envMapIntensity = 1.3;
@@ -208,7 +265,7 @@ function dressUp(root, sway, stride) {
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .44, .47), max(smoothstep(.158, .164, vFoot.z), smoothstep(.041, .035, length(vec2(vFoot.z + .012, vFoot.y - .022)))) * .6); }`);
       });
     } else if (m.name === 'shoe') {
-      patch(m, 'shoe', shader => trueColour(shader, 0.4, '1., 1., .99', '.8'));
+      patch(m, 'shoe', shader => trueColour(shader, 0.4, '1., 1., .99', '1.7'));
     } else if (m.name === 'dress' || m.name === 'pearl' || m.name === 'seam') {
       m.envMapIntensity = 1.25;
       if (m.name !== 'pearl') {
