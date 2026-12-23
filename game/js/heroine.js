@@ -137,7 +137,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             if (vLock.y > uVeil) discard;
             vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sun}, 0.)).xyz);
             float rim = pow(1. - abs(dot(normalize(vNormal), toEye)), 2.5);
-            totalEmissiveRadiance += diffuseColor.rgb * uRim * ${rgb(HAIR.rim)} * (rim * .55 + .2) * (.5 + .5 * max(dot(-toEye, sunDir), 0.));
+            totalEmissiveRadiance += diffuseColor.rgb * uRim * ${rgb(HAIR.rim)} * (rim * .55${m.name === 'hair' ? '' : ' * .25'} + .2) * (.5 + .5 * max(dot(-toEye, sunDir), 0.));
             // Seen from afar her hair parts into locks; up close (uSheen at 1) it is left as it is.
             float round_ = vFall, lock = vnoise(vec2(round_ * 9. + vLock.y * 3., vLock.y * 2.)) * .6 + vnoise(vec2(round_ * 23., vLock.y * 5.)) * .4;
             float parted = (1. - uSheen) * 2.;
@@ -146,6 +146,8 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             vec3 n = normalize(vNormal), thread = normalize(vAlong + vec3(0., -1e-4, 0.)), from = normalize(vec3(-.25, .75, .6)), half_ = normalize(toEye + from);
             float own = (sampledDiffuseColor.g - .7) * clamp(.0011 / max(fwidth(vMapUv.x), 1e-6), 0., 1.) + (lock - .5) * .3 * parted, a1 = dot(normalize(thread + n * (own * .34 - .1)), half_), a2 = dot(normalize(thread + n * (own * .5 + .16)), half_), lum = (${HAIR.shine[0].toFixed(3)} + ${HAIR.shine[1].toFixed(3)} * thread_ * thread_) * part_ * smoothstep(.02, .25, thread_) * mix(.35, 1., smoothstep(${HAIR.lit[0].toFixed(2)}, ${HAIR.lit[1].toFixed(2)}, vLock.y));
             totalEmissiveRadiance += vec3(.0125, .0115, .013) * thread_ * thread_ * (.35 + 1.3 * vnoise(vec2(vFall * 60., vLock.y * 5.))) * part_; // even in its deepest shade one sees that it is hair
+            { float in_ = smoothstep(.25, -.15, dot(normalize(vNormal), toEye)), fine_ = vnoise(vec2(vFall * 150., vLock.y * 3.)) * .55 + vnoise(vec2(vFall * 330. + 7., vLock.y * 6.)) * .45, y_ = smoothstep(1.3, 1.42, vLock.y) * smoothstep(1.585, 1.5, vLock.y); // behind her neck a little warm light comes back from her skin
+              totalEmissiveRadiance += diffuseColor.rgb * vec3(1.25, 1.02, .92) * (.05 + 1.5 * smoothstep(.38, .8, fine_)) * in_ * y_ * uSheen; }
             float lit = smoothstep(-.25, .55, dot(n, from)), glint = pow(max(1. - a1 * a1, 0.), 42.), warm = pow(max(1. - a2 * a2, 0.), 14.);
             totalEmissiveRadiance += (${rgb(HAIR.glint)} * glint * lum * .4 + ${rgb(HAIR.glow)} * warm * (.1 + .5 * lum)) * lit * uSheen;`);
       });

@@ -36,8 +36,20 @@ export function addLanding(y, t, onDeck, fine) {
     for (const s of [-1, 1]) { timber.beam(heel.clone().addScaledVector(side, s * 0.2), tip.clone().addScaledVector(side, s * 0.12), 0.09, 0.2, tone(OAK)); tie(at(0, 5.15, s * 0.1), at(4.1, 3.93, s * 0.16), 0.02); tie(at(0, 5.2, s * 0.06), tip.clone().addScaledVector(side, s * 0.1), 0.02); tie(at(-0.05, 5.15, s * 0.05), at(-2.1, 0.55, s * 0.5), 0.02); }
     for (let k = 1; k < 7; k++) { const m = heel.clone().lerp(tip, k / 7), w = 0.2 - 0.08 * k / 7; timber.pole([m.clone().addScaledVector(side, -w), m.clone().addScaledVector(side, w)], 0.035, 6, DARK); }
     turned(gold, at(0, 5.3), [[0.17, 0], [0.18, 0.05], [0.09, 0.1], [0.075, 0.2], [0.12, 0.28], [0.12, 0.36], [0.02, 0.48], [0.001, 0.6]], big ? 16 : 10, BRASS);
-    // what holds it down: blocks of stone in a crate behind it
-    for (const [s, q] of [[-0.5, 0], [0.5, 0], [0, 0.32]]) { const p = at(-2.1, q, s); stone.beam(p.clone().addScaledVector(side, -0.44), p.clone().addScaledVector(side, 0.44), 0.62, 0.32, tone([0.17, 0.16, 0.14])); }
+    // what holds it down: a slatted crate, bound with iron and heaped with stones from the river
+    {
+      const L = 0.95, W = 0.42, H = 0.74, wood = () => tone([0.98, 0.78, 0.58], 0.35), p = (o, h, q) => at(-2.1 + o, h, q);
+      for (const o of [-1, 1]) for (const q of [-1, 1]) timber.beam(p(o * W, 0, q * L), p(o * W, H + 0.05, q * L), 0.1, 0.1, wood());
+      for (const h of [0.13, 0.36, 0.59]) { for (const o of [-1, 1]) timber.beam(p(o * (W + 0.055), h, -L - 0.08), p(o * (W + 0.055), h, L + 0.08), 0.035, 0.18, wood()); for (const q of [-1, 1]) timber.beam(p(-W - 0.04, h, q * (L + 0.055)), p(W + 0.04, h, q * (L + 0.055)), 0.035, 0.18, wood()); }
+      for (const q of [-0.5, 0.5]) for (const o of [-1, 1]) gold.beam(p(o * (W + 0.078), 0.02, q), p(o * (W + 0.078), H - 0.04, q), 0.055, 0.012, IRON);
+      timber.beam(p(0, 0.03, -L), p(0, 0.03, L), W * 2, 0.05, DARK);
+      for (let k = 0; k < (big ? 26 : 17); k++) { // the lower ones are never seen, so there are none: these lie on top
+        const w = (k % 9) / 8 * 2 - 1, row = Math.floor(k / 9) - 1, r = 0.13 + 0.07 * Math.abs(Math.sin(k * 5.3)), g = new THREE.SphereGeometry(1, big ? 14 : 10, big ? 9 : 7), v = g.attributes.position, grey = 0.85 + 0.3 * Math.sin(k * 2.7);
+        for (let n = 0; n < v.count; n++) { const x = v.getX(n), z = v.getZ(n), h = v.getY(n), b = 1 + 0.1 * Math.sin(x * 3.1 + k) * Math.sin(z * 2.7 + k * 2) + 0.07 * Math.sin(h * 4.3 + x * 2 + k * 3); v.setXYZ(n, x * b, h * b * 0.68, z * b * 0.86); }
+        g.computeVertexNormals();
+        stone.add(g, new THREE.Matrix4().compose(p(row * 0.27 + 0.05 * Math.sin(k * 7), H - 0.06 + 0.07 * Math.cos(w * 1.4) * (row ? 0.6 : 1.5), w * (L - 0.16)), new THREE.Quaternion().setFromEuler(new THREE.Euler(k, k * 2.1, k * 0.7)), vec(r, r, r)), [0.3 * grey, 0.285 * grey, 0.26 * grey]);
+      }
+    }
     block(at(-2.1, 0, -0.45), 0.5, 0.7); block(at(-2.1, 0, 0.45), 0.5, 0.7); block(foot, 0.75, 5);
     // a winch with a crank on each side
     const drum = at(-0.5, 1.2);
