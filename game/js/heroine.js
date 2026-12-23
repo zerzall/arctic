@@ -155,7 +155,7 @@ function dressUp(root, sway, stride) {
         // Outdoors her skin stays as fair as it is up close.
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSheen, uSoak;')
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);')
-          .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb * vec3(.94, 1., 1.08), pow(diffuseColor.rgb, vec3(.86, .78, .75)) * vec3(.99, 1., 1.), (1. - uSheen) * 2.);');
+          .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb * vec3(.94, 1., 1.08), pow(diffuseColor.rgb, vec3(.93, .9, .89)) * vec3(.95, .93, .92), (1. - uSheen) * 2.);');
         // The inner edge of her lower lip lies in the shade of the upper one, however low the sun.
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInner = smoothstep(.35, .75, normal.y) * smoothstep(.0265, .0235, abs(position.x)) * smoothstep(1.438, 1.443, position.y) * smoothstep(1.459, 1.454, position.y) * step(.105, position.z);\nvLid = smoothstep(.6, .8, normal.y) * step(.016, abs(position.x)) * smoothstep(.049, .046, abs(position.x)) * smoothstep(1.505, 1.508, position.y) * smoothstep(1.517, 1.514, position.y) * step(.105, position.z);');
@@ -175,7 +175,20 @@ function dressUp(root, sway, stride) {
               if (seen_ > 0.) { // the same grain all over her, however her pictures are laid out
                 vec3 up_ = pores(at) * .6 + pores(at * 2.3 + 7.) * .92, px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection;
                 normal = normalize(normal - ${m.name === 'face' ? '.000085' : '.00006'} * seen_ * smoothstep(.12, .5, dot(normal, normalize(vViewPosition))) * sign(det) / max(abs(det), 1e-12) * (dot(up_, dFdx(at)) * r1 + dot(up_, dFdy(at)) * r2)); } }`)
+          // Under the skin of her neck and chest: the two cords from behind her ears to the pit of her throat, her collarbones and the hollows above them.
+          .replace('#include <normal_fragment_maps>', m.name !== 'skin' ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
+            if (vRest.y > 1.27 && vRest.z > -.02) {
+              vec3 at = vec3(abs(vRest.x), vRest.yz), up_ = vec3(0.); float high = 0.;
+              up_ += ridge(at, vec3(.0125, 1.334, .066), vec3(.047, 1.405, .03), .0085, .0019 * smoothstep(1.415, 1.375, at.y), high);
+              up_ += ridge(at, vec3(.013, 1.3235, .071), vec3(.05, 1.331, .056), .0068, .0019, high) + ridge(at, vec3(.05, 1.331, .056), vec3(.13, 1.347, .02), .0072, .0018, high);
+              up_ += ridge(at, vec3(0., 1.335, .064), vec3(0., 1.3385, .063), .0095, -.0024, high) + ridge(at, vec3(.043, 1.346, .05), vec3(.08, 1.353, .03), .0125, -.0026, high);
+              up_ += ridge(at, vec3(0., 1.352, .062), vec3(0., 1.395, .078), .0115, .0014, high); up_.x *= sign(vRest.x);
+              vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection;
+              normal = normalize(normal - sign(det) / max(abs(det), 1e-12) * (dot(up_, dFdx(vRest)) * r1 + dot(up_, dFdy(vRest)) * r2));
+              diffuseColor.rgb *= pow(vec3(clamp(1. + 62. * high, .8, 1.06)), vec3(.7, 1.1, 1.2));
+            }`)
           .replace('#include <common>', `#include <common>\nvarying vec3 vRest; varying float vHid, vNail;
+            vec3 ridge(vec3 p, vec3 a, vec3 b, float w, float h, inout float high){ vec3 ab = b - a, v = p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0., 1.); h *= exp(-dot(v, v) / (w * w)); high += h; return -2. * h / (w * w) * v; } // which way it rises
             float grain_(vec3 p){ p = fract(p * vec3(.1031, .1103, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
             vec3 pores(vec3 p){ // which way small hills rise
               vec3 i = floor(p), f = p - i, u = f * f * (3. - 2. * f), du = 6. * f * (1. - f);

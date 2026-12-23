@@ -481,8 +481,8 @@ def ear_light(b):
             other = np.flatnonzero(b.used & (b.share("head") > 0.9) & (at[:, 0] < -0.06) & (at[:, 1] > 0.63) & (at[:, 1] < 0.76))
             much[other] = much[here][nearest(b.pos[other] * [-1, 1, 1], b.pos[here])]
     ear = smooth(np.abs(at[:, 0]), 0.069, 0.073) * smooth(at[:, 1], 0.64, 0.655) * (1 - smooth(at[:, 1], 0.745, 0.755)) * (at[:, 2] > 0.005) * (at[:, 2] < 0.07)
-    much = np.clip(much * 1.06, 0.12, 1)[:, None]
-    return much ** np.array([0.75, 1.25, 1.35]) * (1 - ear[:, None] * np.array([0.0, 0.05, 0.05]))
+    much = np.clip(much * 1.08, 0.17, 1)[:, None]
+    return much ** np.array([0.52, 1.2, 1.4]) * (1 - ear[:, None] * np.array([0.0, 0.05, 0.05]))
 
 
 def lasting(picture):
@@ -652,7 +652,7 @@ def face_skin(hero):
     temple = paint_mask(b, (1 - smooth(above, 0.012, 0.034)) * (b.share("head") > 0.5), skin.shape[0], FACE_UV)  # finer hairs along the hairline
     above_ear = paint_mask(b, smooth(np.abs(np.arctan2(p[:, 0], p[:, 2])), 1.0, 1.3) * (b.share("head") > 0.5), skin.shape[0], FACE_UV)
     temple = temple * (1 - 0.9 * above_ear)  # behind the temples it is thick from the start
-    ground = np.array([34, 28, 26], dtype=np.float32) * (1 - temple) + np.array([70, 55, 48], dtype=np.float32) * temple
+    ground = np.array([36, 27, 24], dtype=np.float32) * (1 - temple) + np.array([80, 54, 43], dtype=np.float32) * temple
     scalp = scalp * (1 - 0.45 * temple)
     skin = skin * (1 - scalp) + (ground * (1 - part) + np.array([176, 140, 120], dtype=np.float32) * part) * scalp
     # Her brows: a soft dark brown, as goes with black hair.

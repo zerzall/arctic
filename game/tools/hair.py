@@ -200,10 +200,10 @@ def make_hair(hero):
                 push[1:-1] = (push[:-2] + 2 * push[1:-1] + push[2:]) / 4
                 push[-1] = (push[-1] + push[-2]) / 2
             path = path + push
-        for _ in range(3):  # where it meets the shoulder it lies over it in a bow
+        for _ in range(12):  # where it meets the shoulder it lies over it in a bow
             even = path.copy()
             even[1:-1] = (path[:-2] + 2 * path[1:-1] + path[2:]) / 4
-            path = path + (even - path) * smooth(r, 0.45, 0.6)[:, None]
+            path = path + (even - path) * smooth(r, 0.36, 0.5)[:, None]
         return path
 
     def settle(path, lift):
