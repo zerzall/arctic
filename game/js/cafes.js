@@ -22,11 +22,14 @@ export const posts = {};
 const metalOf = yard => yard.brass || yard.gold;
 
 export function cup(yard, at, size = 1, colour = CUP, full = true) {
-  const s = 0.045 * size;
-  turn(yard.stone, at, [[s * 1.75, 0.004], [s * 1.9, 0.014], [s * 0.6, 0.012]], 12, dim(colour, 0.9)); // its saucer
-  turn(yard.stone, at, [[s * 0.55, 0.012], [s * 0.95, 0.03 * size], [s * 1.08, 0.075 * size], [s * 0.96, 0.073 * size]], 12, colour);
-  turn(yard.stone, at, [[s * 1.0, 0.066 * size], [0.002, 0.066 * size]], 10, full ? COFFEE : dim(colour, 0.7));
-  yard.stone.pole([0.028, 0.045, 0.056, 0.034].map((h, i) => vec(at.x + s * [1, 1.65, 1.5, 0.95][i], at.y + (h + 0.008) * size, at.z)), 0.007 * size, 5, colour);
+  const s = 0.045 * size, n = yard.fine < 1 ? 16 : 26;
+  turn(yard.stone, at, [[s * 1.1, 0.0015], [s * 1.72, 0.008], [s * 1.95, 0.0145], [s * 1.88, 0.0165], [s * 1.6, 0.0125], [s * 0.6, 0.0115]], n, dim(colour, 0.9)); // its saucer
+  turn(yard.stone, at, [[s * 0.55, 0.012], [s * 0.95, 0.03 * size], [s * 1.08, 0.075 * size], [s * 1.03, 0.0775 * size], [s * 0.96, 0.073 * size]], n, colour);
+  turn(yard.stone, at, [[s * 1.0, 0.066 * size], [0.002, 0.066 * size]], n - 2, full ? COFFEE : dim(colour, 0.7));
+  { // its handle: an ear bent round, both ends sunk in the side
+    const steps = yard.fine < 1 ? 6 : 10;
+    yard.stone.pole(Array.from({ length: steps }, (_, i) => { const b = -1.75 + i / (steps - 1) * 3.5; return vec(at.x + s * (0.98 + 0.56 * Math.cos(b) + (b < 0 ? -0.1 : 0.04)), at.y + (0.049 + 0.021 * Math.sin(b)) * size, at.z); }), Array.from({ length: steps }, (_, i) => (0.0052 + 0.0016 * Math.abs(i / (steps - 1) * 2 - 1)) * size), 7, colour);
+  }
 }
 
 /** The brass machine: two domes, an eagle's perch of pipes, taps and levers. */
@@ -127,7 +130,7 @@ export function cafeTable(yard, at, seats, { angle = 0, sweet = true, candle = t
   yard.prop('round_wooden_table_01', c, 0.8);
   addSolid(c.x, c.z, 0.55, c.y - 0.5, c.y + 1);
   const top = at.clone().add(vec(0, TABLE, 0));
-  if (candle) { turn(yard.stone, top, [[0.05, 0], [0.055, 0.02], [0.03, 0.03], [0.03, 0.05]], 10, CLAY); turn(yard.stone, top.clone().add(vec(0, 0.045, 0)), [[0.018, 0], [0.018, 0.07], [0.002, 0.075]], 8, CREAM); if (yard.flame) yard.flame(top.clone().add(vec(0, 0.14, 0))); }
+  if (candle) { turn(yard.stone, top, [[0.052, 0], [0.06, 0.008], [0.062, 0.016], [0.057, 0.017], [0.034, 0.012], [0.026, 0.02], [0.027, 0.046], [0.031, 0.05], [0.024, 0.049]], 20, CLAY); turn(yard.stone, top.clone().add(vec(0, 0.045, 0)), [[0.0185, 0], [0.0175, 0.06], [0.0185, 0.068], [0.015, 0.0715], [0.008, 0.066], [0.001, 0.065]], 14, CREAM, { shade: (y, t) => (y > 0.05 ? 1.15 : 0.95 + 0.07 * Math.sin(t * 5 + y * 40)) }); if (yard.flame) yard.flame(top.clone().add(vec(0, 0.14, 0))); }
   if (sweet) yard.prop('croissant', timber.world(top.clone().add(vec(-0.2, 0, -0.12))), 1, 1.2);
   if (shade) {
     timber.pole([at, at.clone().add(vec(0, 2.7, 0))], [0.05, 0.035], 7, POST);

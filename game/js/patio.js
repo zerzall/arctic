@@ -311,6 +311,23 @@ export function addPatio(scene, yard, court, pool, quality) {
   { const c = world(0.1, 0, -0.86); posts['Cloudside Kitchen'] = { x: c.x, y: floor, z: c.z, yaw: TERRACE.way + GRILL.face }; }
   { const c = world(0.95, 0, 1.45), to = world(0.1, 0, -0.86); posts['Kitchen queue'] = { x: c.x, y: floor, z: c.z, yaw: Math.atan2(to.x - c.x, to.z - c.z) }; }
 
+  /** A plate as it leaves the kitchen: the roll cut in two, its filling showing, with pickles and a dip beside it. */
+  const served = (at, a) => {
+    const own = random(Math.round(at.x * 97 + at.z * 31) >>> 0), m = shift(at.x, at.y, at.z).multiply(turn(a)), n = yard.fine < 1 ? 18 : 30, MEAT = [0.33, 0.14, 0.055], LEAF = [0.09, 0.17, 0.035], PINK = [0.42, 0.11, 0.19], CRUST = [0.5, 0.33, 0.16];
+    place(m);
+    stone.lathe([[0.055, 0], [0.062, 0.003], [0.098, 0.012], [0.107, 0.0175], [0.103, 0.0185], [0.088, 0.0125], [0.004, 0.0085]], n, [0.4, 0.38, 0.33], { shade: (y, t) => (y > 0.0165 ? 0.55 + 0.3 * (Math.sin(t * 14) > 0) : 1) });
+    for (const [x, z, spin, tip] of [[-0.012, -0.024, 0.18, 1.3], [0.012, 0.034, 0.02, 1.16]]) {
+      place(m.clone().multiply(shift(x - 0.045, 0.038, z)).multiply(turn(spin)).multiply(new THREE.Matrix4().makeRotationZ(-tip)));
+      stone.lathe([[0.003, -0.012], [0.02, -0.008], [0.0285, 0.004], [0.0305, 0.03], [0.0312, 0.05], [0.0325, 0.052]], 14, [0.5, 0.47, 0.4], { shade: (y, t) => 0.78 + 0.24 * Math.sin(t * 2 + y * 90) }); // paper round the foot of it
+      stone.lathe([[0.03, 0.044], [0.0305, 0.07], [0.0312, 0.092], [0.0295, 0.0955], [0.027, 0.092]], 14, CRUST, { shade: (y, t) => 0.72 + 0.42 * Math.max(0, Math.sin(t * 5 + y * 60) * Math.sin(t * 3 - y * 110)) });
+      stone.lathe([[0.0275, 0.0915], [0.014, 0.0935], [0.002, 0.094]], 12, MEAT, { shade: (y, t) => 0.8 + 0.3 * Math.sin(t * 7) });
+      for (let k = 0; k < 15; k++) { const b = own() * TAU, r = Math.sqrt(own()) * 0.023, s_ = 0.0045 + own() * 0.0045, c = vec(Math.cos(b) * r, 0.094 + own() * 0.004, Math.sin(b) * r); stone.beam(c.clone().add(vec(s_ * 1.1, 0.001, s_ * 0.4)), c.clone().sub(vec(s_ * 1.1, 0.001, s_ * 0.6)), s_, s_ * 0.8, [MEAT, LEAF, [0.36, 0.05, 0.028], [0.42, 0.39, 0.3], shade(MEAT, 1.5)][k % 5]); }
+    }
+    place(m);
+    for (let k = 0; k < 7; k++) { const x = 0.052 + own() * 0.02, z = -0.045 + own() * 0.04, b = own() * TAU, c = vec(x, 0.017 + k * 0.0022, z), d = vec(Math.cos(b) * 0.015, 0.003 * (own() - 0.5), Math.sin(b) * 0.015); stone.beam(c.clone().sub(d), c.clone().add(d), 0.0065, 0.0065, k % 3 === 2 ? LEAF : PINK); }
+    turned(stone, vec(0.066, 0.012, 0.03), [[0.012, 0], [0.021, 0.006], [0.0245, 0.017], [0.0225, 0.018], [0.0205, 0.0135]], 14, [0.12, 0.2, 0.2]); turned(stone, vec(0.066, 0.012, 0.03), [[0.0212, 0.0142], [0.01, 0.0152], [0.001, 0.0156]], 12, [0.56, 0.54, 0.46]);
+    place();
+  };
   // Three tables under parasols, looking out on the garden and the stall.
   base = court;
   place();
@@ -318,11 +335,8 @@ export function addPatio(scene, yard, court, pool, quality) {
   for (const [x, z, at, cover_] of [[-14.4, 9.4, [0.9, 3.4, 5.0], SAFFRON], [-19.6, 10.6, [1.0, 2.9, 5.2], TEAL], [-12.8, 0.6, [0.2, 2.4, 4.4], MADDER]]) {
     seats.push(...cafeTable(yard, vec(x, 0, z), at, { shade: cover_, sweet: false }));
     for (const a of at.slice(0, 2)) { // a plate each
-      const p = vec(x + Math.sin(a + 0.55) * 0.34, TABLE, z + Math.cos(a + 0.5) * 0.33);
-      turned(stone, p, [[0.06, 0], [0.1, 0.012], [0.105, 0.016], [0.07, 0.01], [0.002, 0.008]], 18, [0.42, 0.4, 0.36]);
-      place(shift(p.x, p.y + 0.045, p.z).multiply(turn(a)).multiply(new THREE.Matrix4().makeRotationZ(1.5)));
-      stone.lathe([[0.004, -0.09], [0.03, -0.08], [0.036, 0.04], [0.034, 0.08], [0.026, 0.085]], 12, BREAD, { shade: (y, t) => 0.85 + 0.2 * Math.sin(t * 3 + y * 50) });
-      place();
+      const p = vec(x + Math.sin(a + 0.68) * 0.37, TABLE, z + Math.cos(a + 0.68) * 0.37);
+      served(p, a);
     }
   }
   seats.forEach((s, i) => { posts['patio' + i] = s; });
