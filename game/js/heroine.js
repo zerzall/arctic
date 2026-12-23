@@ -27,7 +27,7 @@ export function paleHair(k) {
 }
 
 // Her running shirt, and how her tights crease at the knee and ankle.
-const TEE = { hip: 0.95, hem: 0.79, waist: 1.0, chest: 1.17, deep: 0.007, calm: 0.55, pulled: true }, TIGHTS = { hip: 0.92, hem: 0.7, waist: 1.0, chest: 1.1, deep: 0.001, crumple: 0.3 };
+const TEE = { hip: 0.96, hem: 0.835, waist: 1.0, chest: 1.17, deep: 0.007, calm: 0.55, pulled: true }, TIGHTS = { hip: 0.92, hem: 0.7, waist: 1.0, chest: 1.1, deep: 0.001, crumple: 0.3 };
 const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
 
 // Her hair is woven of pale thread and takes its colour here: `far` out of doors, `near` in a portrait; `curve` holds the threads apart;
@@ -207,8 +207,8 @@ function dressUp(root, sway, stride) {
             diffuseColor.rgb *= 1. + .12 * rib * cuff * smoothstep(1.6, .5, fine);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .44, .47), max(smoothstep(.158, .164, vFoot.z), smoothstep(.041, .035, length(vec2(vFoot.z + .012, vFoot.y - .022)))) * .6); }`);
       });
-    } else if (m.name === 'shoe' || m.name === 'foam') {
-      patch(m, m.name, shader => trueColour(shader, 0.4, '1., 1., .99'));
+    } else if (m.name === 'shoe') {
+      patch(m, 'shoe', shader => trueColour(shader, 0.4, '1., 1., .99', '.8'));
     } else if (m.name === 'dress' || m.name === 'pearl' || m.name === 'seam') {
       m.envMapIntensity = 1.25;
       if (m.name !== 'pearl') {

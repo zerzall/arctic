@@ -280,7 +280,7 @@ export function addScarf(her) {
 /** Her running shoes: she slips them off at the door of the prayer hall, and they wait on the rack there until she comes out. */
 export function addShoes(her, scene) {
   const worn = [], socks = [], pair = new THREE.Group(), spot = inHall(...SHOES.hers);
-  her.group.traverse(o => { if (o.isMesh) { if (['shoe', 'foam', 'sole'].includes(o.material.name)) worn.push(o); else if (o.material.name === 'sock') socks.push(o); } });
+  her.group.traverse(o => { if (o.isMesh) { if (o.material.name === 'shoe') worn.push(o); else if (o.material.name === 'sock') socks.push(o); } });
   for (const o of worn) { // set side by side, and empty: what goes up the leg is folded back into the shoe
     const g = o.geometry.clone(), at = g.attributes.position = new THREE.BufferAttribute(Float32Array.from({ length: o.geometry.attributes.position.count * 3 }, (_, i) => o.geometry.attributes.position.getComponent(Math.floor(i / 3), i % 3)), 3);
     for (let i = 0; i < at.count; i++) { const x = at.getX(i), y = at.getY(i), over = Math.max(0, y - 0.082); at.setXYZ(i, x - Math.sign(x) * 0.072, y - over * 1.7, at.getZ(i)); }

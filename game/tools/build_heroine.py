@@ -21,6 +21,7 @@ from glbwrite import Glb
 from hair import make_hair
 from meshops import catmull_clark, hull, icosphere, nearest, ray_to_hull, ribbon, split_by_uv, tube, vertex_normals
 from mhdata import Targets, fetch, load_pack
+from trainers import Trainers
 
 GAME = Path(__file__).resolve().parents[1]
 SCALE = 0.1  # MakeHuman units are decimetres
@@ -51,8 +52,13 @@ SHAPE = {
     "armslegs/%-lowerarm-scale-depth-decr": 0.15,
     "armslegs/l-hand-scale-decr": 0.25,
     "armslegs/r-hand-scale-decr": 0.25,
-    "armslegs/l-lowerleg-muscle-decr": 0.3,
-    "armslegs/r-lowerleg-muscle-decr": 0.3,
+    # Long, slim legs: narrow at the ankle and the knee, with the soft curve of a runner's calf.
+    "armslegs/%-lowerleg-muscle-decr": 0.15,
+    "armslegs/%-lowerleg-fat-decr": 0.6,
+    "armslegs/%-lowerleg-scale-horiz-decr": 0.25,
+    "armslegs/%-lowerleg-scale-depth-decr": 0.1,
+    "armslegs/%-upperleg-fat-decr": 0.45,
+    "armslegs/%-upperleg-scale-horiz-decr": 0.15,
     "ears/%-ear-wing-decr": 0.7,
 }
 
@@ -946,7 +952,7 @@ def relax(points, quads, rounds, much=0.6):
 def tee_edges(b, joint):
     """For each point of the body, how far inside the shirt it lies: from its hem and sleeves, and from its neck."""
     x, y, z = b.pos.T
-    hem = y - (0.792 - 0.012 * np.clip(-z / 0.1, -1, 1))
+    hem = y - (0.838 - 0.012 * np.clip(-z / 0.1, -1, 1))
     sleeve = np.full(len(y), 1.0)
     for side in "LR":
         a, e = joint[f"upperArm.{side}"], joint[f"foreArm.{side}"]
@@ -1145,64 +1151,12 @@ def make_leggings(hero, material):
     sew(hero, "leggings", points, quads, [ankle, waist], np.stack([ankle, stripe], axis=1), material)
 
 
-def running_shoe(image):
-    """The source photograph of a running shoe, made white with grey-blue shading and no maker's marks."""
-    rgb = np.asarray(image.convert("RGB").resize((1024, 1024), Image.LANCZOS), dtype=np.float32).copy()
-    for u0, v0, u1, v1, du, dv in ((0.40, 0.765, 0.51, 0.85, 0, 0.0), (0.46, 0.38, 0.60, 0.47, 0.0, 0.0)):
-        a, b_, c, d = (int(t * 1024) for t in (u0, v0, u1, v1))
-        patch = rgb[b_:d, a:c]
-        w, h_ = c - a, d - b_
-        tx, ty = np.linspace(0, 1, w)[None, :, None], np.linspace(0, 1, h_)[:, None, None]
-        across = patch[:, :3].mean(axis=1, keepdims=True) * (1 - tx) + patch[:, -3:].mean(axis=1, keepdims=True) * tx
-        down = patch[:3].mean(axis=0, keepdims=True) * (1 - ty) + patch[-3:].mean(axis=0, keepdims=True) * ty
-        rgb[b_:d, a:c] = (across + down) / 2 + np.random.default_rng(3).normal(0, 3, (h_, w, 1))
-    light = rgb.max(axis=-1, keepdims=True) / 255
-    blue = np.clip((rgb[..., 2:] - rgb[..., :1] - 25) / 60, 0, 1)
-    sole = np.zeros((1024, 1024, 1), dtype=np.float32)
-    sole[:300, 230:] = 1
-    white = np.array([232, 232, 230]) * (0.58 + 0.5 * np.clip(light * 1.35, 0, 1) ** 0.7)
-    trim = np.array([92, 112, 138]) * (0.55 + 0.6 * light)
-    out = white * blue + trim * (1 - blue)
-    out = np.where(light < 0.1, np.array([150, 154, 160]), out)
-    out[880:, 770:] = np.array([226, 226, 224]) * (0.86 + 0.16 * light[880:, 770:])  # the sock
-    return Image.fromarray(np.clip(out, 0, 255).astype("u1"))
-
-
-def make_trainers(hero, shoes, texture):
-    """Running shoes and short socks, on a thick pale sole."""
-    b, glb = hero.body, hero.glb
-    quads = np.array([list(f) if len(f) == 4 else [*f, f[-1]] for f in shoes["faces"]], dtype=np.int64)
-    uvs = np.array([list(f) if len(f) == 4 else [*f, f[-1]] for f in shoes["face_uvs"]], dtype=np.int64)
-    keep = shoes["pos"][quads][:, :, 1].max(axis=1) < 0.165
-    pos, faces, face_uvs, coords, (weights,) = catmull_clark(shoes["pos"], quads[keep], uvs[keep], shoes["uvs"], [shoes["weights"]])
-    used = np.unique(faces)
-    pos[:, 1] = np.where(pos[:, 1] < 0.09, np.maximum(pos[:, 1], 0.006), pos[:, 1])
-    tris = np.concatenate([faces[:, [0, 1, 2]], faces[:, [0, 2, 3]]])
-    normals = vertex_normals(pos, tris)
-    vertex, coords, triangles = split_by_uv(faces, face_uvs, coords)
-    pos = pos - normals * (0.007 * smooth(pos[:, 1], 0.112, 0.127))[:, None]  # the sock goes up inside the leggings
-    hero.add("trainers", pos[vertex], normals[vertex], coords, weights[vertex], triangles, texture)
-    foam = glb.material("foam", color=(0.8, 0.8, 0.79, 1), roughness=0.7)
-    grip = glb.material("sole", color=(0.1, 0.13, 0.17, 1), roughness=0.85)
-    columns = 56
-    theta = np.linspace(0, 2 * np.pi, columns, endpoint=False)
-    direction = np.stack([np.sin(theta), np.cos(theta)], axis=1)
-    for side in "LR":
-        mine = used[pos[used, 0] * hero.joint[f"foot.{side}"][0] > 0]
-        cloud, own = pos[mine], weights[mine]
-        shape = hull(cloud[cloud[:, 1] < 0.034][:, [0, 2]])
-        middle = (shape.min(axis=0) + shape.max(axis=0)) / 2
-        reach = ray_to_hull(shape, middle, direction)
-        ahead = direction[:, 1] * reach / reach.max()
-        rings = []
-        for h, wide in ((0.0, 0.0), (0.0, -0.004), (0.003, 0.001), (0.007, 0.002), (0.015, 0.0045), (0.024, 0.003), (0.0275, 0.0005), (0.028, -0.006)):
-            flat = middle + direction * (reach * (0.02 if h == 0 and wide == 0 else 1) + wide)[:, None]
-            heel = 0.35 * smooth(-ahead, 0.0, 0.9)
-            spring = 0.007 * smooth(ahead, 0.72, 1.0) * (1 if h < 0.01 else 0.4)
-            rings.append(np.stack([flat[:, 0], h * (1 + heel) + spring, flat[:, 1]], axis=1))
-        rings = np.array(rings)
-        loft(hero, f"foam.{side}", rings[2:], cloud, own, foam)
-        loft(hero, f"grip.{side}", rings[:4], cloud, own, grip)
+def make_trainers(hero, shoes):
+    """Running shoes and short socks, laced up, both in one piece with one picture."""
+    pair = Trainers(shoes)
+    pos, normals, coords, weights, tris = pair.parts()
+    hero.add("trainers", pos, normals, coords, weights, tris,
+             hero.glb.material("shoe", hero.texture(pair.picture(), name="shoe"), roughness=0.62, double=True))
 
 
 def make_socks(hero, material):
@@ -1332,8 +1286,7 @@ def build(assets, out, outfit="sport"):
     if sport:
         make_tee(hero, glb.material("tee", color=(0.74, 0.755, 0.78, 1), roughness=0.8, double=True))
         make_leggings(hero, glb.material("leggings", color=(0.03, 0.04, 0.062, 1), roughness=0.62, double=True))
-        shoe = glb.material("shoe", hero.texture(running_shoe(hero.source("outfit_shoes06.jpg")), name="shoe"), roughness=0.62, double=True)
-        make_trainers(hero, shoes, shoe)
+        make_trainers(hero, shoes)
         make_socks(hero, glb.material("sock", color=(0.72, 0.72, 0.71, 1), roughness=0.95))
     else:
         # White strappy dress and pearls.
