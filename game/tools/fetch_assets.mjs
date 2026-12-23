@@ -23,7 +23,7 @@ const TEXTURES = {
 const SMALL = { weave: 768, cloth: 512 };
 // target share of the original triangles, texture size, allowed error
 const MODELS = {
-  fern_02: [1, 512], calathea_orbifolia_01: [0.35, 512], anthurium_botany_01: [0.1, 512, 0.05],
+  calathea_orbifolia_01: [0.35, 512], anthurium_botany_01: [0.1, 512, 0.05],
   shrub_sorrel_01: [1, 512], weed_plant_02: [0.4, 512], shrub_04: [0.25, 512],
   rock_moss_set_01: [0.12, 1024], dead_tree_trunk: [0.05, 1024, 0.05],
   wicker_basket_01: [0.12, 512, 0.05], ceramic_vase_01: [0.25, 512], wooden_bucket_02: [0.4, 512, 0.03],

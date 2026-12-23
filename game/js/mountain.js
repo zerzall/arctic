@@ -259,7 +259,7 @@ function pennant(kit, k, spot) {
 }
 
 /** How wide a shadow each thing throws straight down, for its size. */
-const ROUND = { wooden_stool_01: 0.42, round_wooden_table_01: 1.05, wine_barrel_01: 0.75, wooden_crate_02: 0.72, potted_plant_04: 0.55, wooden_bucket_02: 0.36, wicker_basket_01: 0.45, throw_pillows_01: 0.7, spinning_wheel_01: 0.6, fern_02: 0.8, calathea_orbifolia_01: 0.6, wooden_lantern_01: 0.35 };
+const ROUND = { wooden_stool_01: 0.42, round_wooden_table_01: 1.05, wine_barrel_01: 0.75, wooden_crate_02: 0.72, potted_plant_04: 0.55, wooden_bucket_02: 0.36, wicker_basket_01: 0.45, throw_pillows_01: 0.7, spinning_wheel_01: 0.6, anthurium_botany_01: 0.6, calathea_orbifolia_01: 0.6, wooden_lantern_01: 0.35 };
 /** Soft dark rounds under whatever stands on the floor: a hundred lamps cast no sharp shadows. */
 function underfoot(list) {
   const kit = new Kit(12);
@@ -557,7 +557,7 @@ export function addMountain(scene, tex, forest, quality) {
   { // what stands about in a market: casks and crates between the stalls, runners before the counters, green things in pots
     const put = (name, t, g, size = 1, r = 0, high = 1.2) => { const p = spot(t, g); hall.prop(name, vec(p.x, F, p.z), size); if (r) addSolid(p.x, p.z, r, F - 1, F + high); return p; };
     for (const [name, t, g, s, r] of [['wine_barrel_01', 4.235, 0.75, 0.95, 0.42], ['wooden_crate_02', 4.5, 0.6, 0.95, 0.42], ['wicker_basket_01', 4.475, 1.35, 1.1, 0], ['wooden_crate_02', 5.045, 0.55, 1, 0.42], ['potted_plant_04', 5.3, 1.1, 1.5, 0.35], ['potted_plant_04', 3.96, 1.0, 1.4, 0.35],
-      ['potted_plant_04', 2.3, 0.9, 1.5, 0.35], ['potted_plant_04', 1.44, 1.2, 1.3, 0.3], ['wine_barrel_01', 1.78, 0.9, 0.9, 0.42], ['wooden_crate_02', 1.85, 1.0, 0.8, 0.4], ['wooden_bucket_02', 1.8, 1.8, 1, 0], ['calathea_orbifolia_01', 2.2, 0.6, 1.2, 0], ['fern_02', 2.06, 0.55, 1.1, 0], ['fern_02', 3.0, 0.8, 1.2, 0], ['fern_02', 5.42, 0.6, 1.2, 0], ['calathea_orbifolia_01', 3.9, 0.6, 1.1, 0]]) put(name, t, g, s, r);
+      ['potted_plant_04', 2.3, 0.9, 1.5, 0.35], ['potted_plant_04', 1.44, 1.2, 1.3, 0.3], ['wine_barrel_01', 1.78, 0.9, 0.9, 0.42], ['wooden_crate_02', 1.85, 1.0, 0.8, 0.4], ['wooden_bucket_02', 1.8, 1.8, 1, 0], ['calathea_orbifolia_01', 2.2, 0.6, 1.2, 0], ['anthurium_botany_01', 2.06, 0.55, 1.1, 0], ['anthurium_botany_01', 3.0, 0.8, 1.2, 0], ['anthurium_botany_01', 5.42, 0.6, 1.2, 0], ['calathea_orbifolia_01', 3.9, 0.6, 1.1, 0]]) put(name, t, g, s, r);
     for (const [t, c] of [[4.09, RUST], [4.35, OCHRE], [4.63, PLUM], [4.91, TEAL], [5.17, RUST]]) inPlace(t, 1.75, F, () => cloth.sheet((u, v) => vec((u - 0.5) * 1.9, 0.034, 0.98 + v * 0.8), 44, 16, c, { trim: (u, v) => { const q = Math.abs(v - 0.5) * 2, w = Math.abs(u - 0.5) * 2; return w > 0.95 ? CREAM : q > 0.78 || w > 0.88 ? dim(c, 0.55) : Math.abs((u * 6) % 1 - 0.5) * 2 + q * 1.25 < 0.72 ? CREAM : null; } }));
     for (let k = 0; k < 22; k++) { const t = [2.15, 2.95, 5.4, 5.95, 1.0][k % 5] + (rnd() - 0.5) * 0.16, p = spot(t, 0.35 + rnd() * 0.6); mushroom(hall, vec(p.x, F - 0.02, p.z), 0.12 + rnd() * 0.34, k % 5 === 2 ? VIOLET : CYAN, (rnd() - 0.5) * 0.3); }
   }
