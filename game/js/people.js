@@ -545,6 +545,7 @@ function combed(m) {
           vec3 own = diffuse; float pale = grey_ = smoothstep(.2, .6, dot(own, vec3(.33))); diffuseColor.rgb = own * mix(mix(.38, .5, pale), mix(1.24, .8, pale), thread_) * mix(vec3(1.), vec3(1.05, .99, .93), thread_ * (1. - pale)); }`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { float much = dot(reflectedLight.directDiffuse, vec3(.333)); reflectedLight.directDiffuse *= (1. - .3 * smoothstep(.1, .6, dot(diffuse, vec3(.33)))) / (1. + 1.2 * much); // full sun does not bleach it
+          reflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(1.14, 1., .84), grey_); // nor does the blue of the shade turn grey hair blue
           reflectedLight.directSpecular *= .22 * thread_ * (1. - .8 * grey_); reflectedLight.indirectSpecular *= thread_ * (1. - .6 * grey_); }`)
       .replace('#include <emissivemap_fragment>', `
         vec3 toEye = normalize(vViewPosition), n = normalize(vNormal), up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), sunDir = normalize((viewMatrix * vec4(${sunward}, 0.)).xyz);
