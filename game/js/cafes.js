@@ -1,9 +1,10 @@
-// Coffee shops: a counter with a brass machine under a striped awning, shelves of cups, and tables to sit at.
+// Coffee shops: a counter with a brass machine under a roof of giant leaves, shelves of cups, and tables to sit at.
 // They stand on the decks of Highbough and in the cave town alike.
 import * as THREE from 'three';
 import { vec } from './kit.js';
 import { addSolid } from './world.js';
 import { addBox } from './hollows.js';
+import { HUES, leafRoof, parasol, wound } from './canopy.js';
 import { shopSign, write } from './signs.js';
 import { GLAZED, POWDER, RIBBED, ware } from './ware.js';
 
@@ -54,7 +55,7 @@ export function machine(yard, at) {
  * The shop itself, facing +z with its counter at the middle. yard needs timber, cloth, stone, a metal kit, lantern() and prop().
  * angle: which way +z looks, as an angle about the upright.
  */
-export function cafe(yard, { name, stripe = [0.62, 0.2, 0.09], wide = 2.9, angle = 0, menu = ['Black root', 'Honey & cream', 'Ember spice', 'Cloud milk'], roof = true, y0 = 0 } = {}) {
+export function cafe(yard, { name, stripe = [0.62, 0.2, 0.09], wide = 2.9, angle = 0, menu = ['Black root', 'Honey & cream', 'Ember spice', 'Cloud milk'], roof = true, leaf = HUES.ember } = {}) {
   const { timber, cloth, stone } = yard, metal = metalOf(yard), rnd = yard.rnd, w = wide / 2, tone = c => yard.tone(c, 0.25);
   const world = p => timber.world(p), box = (x, z, along, across, low, high) => { const c = world(vec(x, 0, z)); addBox(c.x, c.z, along, across, -angle, c.y + low, c.y + high); };
   // The counter: panelled boards, a thick top and a foot rail of brass.
@@ -97,12 +98,15 @@ export function cafe(yard, { name, stripe = [0.62, 0.2, 0.09], wide = 2.9, angle
     ware(stone, vec(x, 0.47 * s, z), [[0.215 * s, 0], [0.12 * s, 0.035], [0.003, 0.05]], 16, [0.12, 0.055, 0.025], POWDER);
     const c = world(vec(x, 0, z)); addSolid(c.x, c.z, 0.26 * s, c.y - 0.5, c.y + 0.7);
   }
-  // Posts, a striped awning, the name, lanterns, and what there is today.
+  // Posts, the roof, the name, lanterns, and what there is today.
   if (roof) {
     const posts = [[-w - 0.22, 0.95, 2.35], [w + 0.22, 0.95, 2.35], [-w - 0.14, back - 0.1, 2.85], [w + 0.14, back - 0.1, 2.85]];
-    for (const [x, z, h] of posts) { timber.pole([vec(x, 0, z), vec(x, h, z)], [0.065, 0.05], 8, tone(POST)); const c = world(vec(x, 0, z)); addSolid(c.x, c.z, 0.12, c.y - 0.5, c.y + 2.2); }
-    for (const [i, j] of [[0, 1], [2, 3], [0, 2], [1, 3]]) timber.pole([posts[i], posts[j]].map(([x, z, h]) => vec(x, h - 0.05, z)), 0.045, 6, POST);
-    cloth.sheet((u, v) => vec((u - 0.5) * (wide + 0.75), 2.92 - v * 0.62 - 0.1 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) - (v > 0.94 ? 0.075 * (1 + Math.cos(u * TAU * 9)) + 0.05 : 0), mix2(back - 0.3, 1.32, Math.min(1, v * 1.06))), 70, 9, stripe, { pattern: u => (Math.floor(u * 14) % 2 ? CREAM : null) });
+    for (const [x, z, h] of posts) { if (yard.leafage) wound(yard, vec(x, 0, z), vec(x, h, z), 0.05, 1.4); else timber.pole([vec(x, 0, z), vec(x, h, z)], [0.065, 0.05], 8, tone(POST)); const c = world(vec(x, 0, z)); addSolid(c.x, c.z, 0.12, c.y - 0.5, c.y + 2.2); }
+    if (yard.leafage) leafRoof(yard, wide + 0.75, [back - 0.32, 2.92], [1.3, 2.36], leaf);
+    else {
+      for (const [i, j] of [[0, 1], [2, 3], [0, 2], [1, 3]]) timber.pole([posts[i], posts[j]].map(([x, z, h]) => vec(x, h - 0.05, z)), 0.045, 6, POST);
+      cloth.sheet((u, v) => vec((u - 0.5) * (wide + 0.75), 2.92 - v * 0.62 - 0.1 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) - (v > 0.94 ? 0.075 * (1 + Math.cos(u * TAU * 9)) + 0.05 : 0), mix2(back - 0.3, 1.32, Math.min(1, v * 1.06))), 70, 9, stripe, { pattern: u => (Math.floor(u * 14) % 2 ? CREAM : null) });
+    }
   }
   const signAt = vec(0, 2.02, 1.0);
   shopSign(yard, signAt, vec(1, 0, 0), name, { high: 0.19, hang: 0.14 });
@@ -134,8 +138,7 @@ export function cafeTable(yard, at, seats, { angle = 0, sweet = true, candle = t
   if (candle) { turn(yard.stone, top, [[0.052, 0], [0.06, 0.008], [0.062, 0.016], [0.057, 0.017], [0.034, 0.012], [0.026, 0.02], [0.027, 0.046], [0.031, 0.05], [0.024, 0.049]], 20, CLAY); turn(yard.stone, top.clone().add(vec(0, 0.045, 0)), [[0.0185, 0], [0.0175, 0.06], [0.0185, 0.068], [0.015, 0.0715], [0.008, 0.066], [0.001, 0.065]], 14, CREAM, { shade: (y, t) => (y > 0.05 ? 1.15 : 0.95 + 0.07 * Math.sin(t * 5 + y * 40)) }); if (yard.flame) yard.flame(top.clone().add(vec(0, 0.14, 0))); }
   if (sweet) yard.prop('croissant', timber.world(top.clone().add(vec(-0.2, 0, -0.12))), 1, 1.2);
   if (shade) {
-    timber.pole([at, at.clone().add(vec(0, 2.7, 0))], [0.05, 0.035], 7, POST);
-    yard.cloth.sheet((u, v) => at.clone().add(vec(Math.cos(u * TAU) * v * 1.6, 2.78 - v * v * 0.5 - v * 0.12 - (v > 0.95 ? 0.1 * (1 + Math.cos(u * TAU * 12)) : 0), Math.sin(u * TAU) * v * 1.6)), 72, 6, shade, { pattern: u => (Math.floor(u * 12) % 2 ? CREAM : null) });
+    parasol(yard, at, shade);
   }
   return seats.map(a => {
     const p = at.clone().add(vec(Math.sin(a) * 1.08, 0, Math.cos(a) * 1.08)), s = timber.world(p);

@@ -25,6 +25,8 @@ import { dressLedges } from './mountain.js';
 import { mapBoard, shopSign, signpost } from './signs.js';
 import { addLanding } from './landing.js';
 import { paper, staves } from './nook.js';
+import { HUES, leafRoof, leafage, wound } from './canopy.js';
+import { layFloor, parquet } from './parquet.js';
 
 const TAU = Math.PI * 2;
 // Timber tints multiply a grey board, so they may go above one.
@@ -32,7 +34,7 @@ const OAK = [1.2, 0.98, 0.76], PALE = [1.6, 1.36, 1.04], DARK = [0.6, 0.48, 0.38
 const TEAL = [0.09, 0.3, 0.32], RUST = [0.62, 0.2, 0.09], OCHRE = [0.86, 0.5, 0.14], CREAM = [0.95, 0.86, 0.68], PLUM = [0.34, 0.12, 0.2];
 const CLOTHS = [TEAL, RUST, OCHRE, CREAM, PLUM];
 const LAMP = [0.985, 0.985]; // the lamp-coloured corner of the glow picture
-const KINDS = ['timber', 'weave', 'cloth', 'glow', 'sign', ...HOLY];
+const KINDS = ['timber', 'weave', 'cloth', 'glow', 'sign', 'leafage', 'parquet', ...HOLY];
 const CLAY = [0.5, 0.215, 0.115], PETALS = [[1.5, 0.62, 0.08], [1.35, 0.2, 0.32], [1.5, 1.35, 1.15], [0.72, 0.42, 1.35], [1.5, 1.05, 0.2]];
 const NAMES = ['Osk', 'Maren', 'Ilva', 'Dorrin', 'Sefa', 'Teo', 'Wren', 'Bram', 'Isa', 'Tea room', 'Book nook', 'Looms', 'Games', 'Map room', 'Star loft', 'Seed store', 'Treasury'];
 
@@ -177,7 +179,7 @@ function materials(tex, fine) {
     ...holy, sign,
     timber: weathered(tex.timber, tex.timber_n, 'timber', { normalScale: new THREE.Vector2(0.9, 0.9) }),
     weave: weathered(tex.weave, tex.weave_n, 'weave'),
-    cloth, glow,
+    cloth, glow, leafage: leafage(), parquet: parquet(tex),
   };
 }
 
@@ -541,7 +543,7 @@ function framing(yard, t, y, { R, girth, sides, trunk = t }) {
 }
 
 /** Boards round a trunk (or over a stump), with the frame that carries them. */
-function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stout = 1, cut, girth = trunkRadius, framed = false, paved = false, trunk: at_ = t } = {}) {
+function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stout = 1, cut, girth = trunkRadius, framed = false, paved = false, slab = 0, trunk: at_ = t } = {}) {
   const { timber, rnd, fine } = yard, sides = 12, half = Math.PI / sides, board = 0.27 / Math.max(0.75, fine), full = R * Math.cos(half);
   const gone = k => cut !== undefined && (k - cut + sides) % sides < 2, split = k => cut !== undefined && k === (cut + 1) % sides; // where a stair comes up
   for (let k = 0; k < sides; k++) {
@@ -564,6 +566,7 @@ function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stou
       timber.pole([at(mix(root, R, 0.2), -0.3), at(mix(root, R, 0.4), -drop * 0.65)], 0.08 * stout, 5, yard.tone(POST));
     }
   }
+  if (paved && !framed) layFloor(yard, t.x, y, t.z, R, { inner, slab });
   if (framed) {
     framing(yard, t, y, { R, girth, sides, trunk: at_ });
     // A second, dark layer of boards: no bright cloud shows between those one walks on.
@@ -796,9 +799,8 @@ export function addTown(scene, tex, models, forest, quality) {
   // -- the landing deck, on the great stump
   {
     const t = TREES.pad, y = onTree.pad = yard(3), gaps = gapsFor(t);
-    deck(y, t, t.y, { inner: 0.02, struts: 12, drop: 5 });
+    deck(y, t, t.y, { inner: 0.02, struts: 12, drop: 5, paved: true, slab: 5.2 });
     deckRail(y, t, t.y, gaps);
-    y.timber.pole(Array.from({ length: 40 }, (_, k) => onDeck(t, k / 40 * TAU, 6.6, t.y + 0.012)), 0.05, 4, PALE, { closed: true });
     for (let k = 0; k < 8; k++) { // landing lights round the edge
       const a = k / 8 * TAU + 0.55;
       if (gaps.some(([m]) => Math.abs(wrap(a - m)) < 0.3)) continue;
@@ -809,22 +811,24 @@ export function addTown(scene, tex, models, forest, quality) {
     stack(y, t, 2.0, 8.6, [['wooden_crate_02', 0, 0, 1.1], ['wooden_crate_02', 0.13, 0.25, 0.9], ['wicker_basket_01', -0.12, 0.3, 1.2], ['wooden_bucket_02', -0.2, -0.1, 1.1]]);
     stack(y, t, 1.2, 8.7, [['wooden_crate_02', 0, 0, 1.2], ['wicker_basket_01', 0.11, 0.1, 1.3]]);
     planter(y, t, 1.6, 9.2);
-    coffee(y, polar(t, 0.52, 13.2, t.y), 0.52, { name: 'The Landing Cup', stripe: RUST, menu: ['Black root', 'Pilot’s double', 'Honey & cream', 'Ember spice'] });
+    coffee(y, polar(t, 0.52, 13.2, t.y), 0.52, { name: 'The Landing Cup', leaf: HUES.ember, menu: ['Black root', 'Pilot’s double', 'Honey & cream', 'Ember spice'] });
     addLanding(y, t, onDeck, fine);
-    for (const [a, r, seats, shade] of [[0.2, 12.6, [0.4, 2.9], OCHRE], [0.9, 12.6, [1.4, 3.6, 5.4], TEAL]]) y.seats.push(...cafeTable(y, polar(t, a, r, t.y), seats, { shade }));
+    for (const [a, r, seats, shade] of [[0.2, 12.6, [0.4, 2.9], HUES.honey], [0.9, 12.6, [1.4, 3.6, 5.4], HUES.ember]]) y.seats.push(...cafeTable(y, polar(t, a, r, t.y), seats, { shade }));
   }
   // -- where the ramp comes up
   {
     const t = TREES.stair, y = onTree.stair = yard(5), gaps = gapsFor(t), top = RAMP.from + RAMP.sweep + RAMP.landing / 2;
-    deck(y, t, t.y);
+    deck(y, t, t.y, { paved: true });
     ramp(y);
     deckRail(y, t, t.y, [...gaps, [top, RAMP.landing / 2 + 0.02], ...doors(t)]);
-    // A stall under a striped awning
+    // A stall under a roof of leaves
     const a = 0.85, c = onDeck(t, a, 8.6, t.y), side = vec(-Math.sin(a), 0, Math.cos(a)), out = vec(Math.cos(a), 0, Math.sin(a));
     const spot = (s, o, h) => c.clone().addScaledVector(side, s).addScaledVector(out, o).add(vec(0, h, 0));
     y.timber.plank(spot(-1.1, 0.35, 0.9), spot(-1.1, -0.35, 0.9), spot(1.1, -0.35, 0.9), spot(1.1, 0.35, 0.9), 0.07, y.tone(PALE));
-    for (const [s, o] of [[-1, -0.28], [1, -0.28], [-1, 0.28], [1, 0.28]]) y.timber.pole([spot(s, o, 0), spot(s, o, o > 0 ? 2.5 : 2.15)], 0.05, 6, y.tone(POST));
-    y.cloth.sheet((u, v) => spot((u - 0.5) * 2.7, 0.6 - v * 1.6, 2.58 - v * 0.48 - Math.sin(u * Math.PI) * 0.1 - (v > 0.95 ? 0.08 * (1 + Math.cos(u * TAU * 6)) : 0)), 24, 6, OCHRE, { pattern: u => (Math.floor(u * 8) % 2 ? CREAM : null) });
+    for (const [s, o] of [[-1, -0.5], [1, -0.5], [-1, 0.5], [1, 0.5]]) wound(y, spot(s, o, 0), spot(s, o, o > 0 ? 2.62 : 2.3), 0.04, 1.4);
+    y.place(new THREE.Matrix4().makeRotationY(Math.atan2(-out.x, -out.z)).setPosition(c));
+    leafRoof(y, 2.5, [-0.95, 2.72], [1.05, 2.22], HUES.honey);
+    y.place(new THREE.Matrix4());
     [-0.8, -0.35, 0.2, 0.7].forEach((s, i) => y.prop(['wicker_basket_01', 'ceramic_vase_01', 'wicker_basket_01', 'ceramic_vase_01'][i], spot(s, 0, 0.9), [0.7, 0.8, 0.8, 0.65][i]));
     for (const s of [-0.7, 0, 0.7]) addSolid(spot(s, 0, 0).x, spot(s, 0, 0).z, 0.42, t.y - 0.5, t.y + 1.6);
     y.lantern(spot(0, -0.5, 2.2), 0.14, 0.1);
@@ -836,7 +840,7 @@ export function addTown(scene, tex, models, forest, quality) {
   // -- the hearth, where people sit together
   {
     const t = TREES.hearth, y = onTree.hearth = yard(7), gaps = gapsFor(t), a = 3.5;
-    deck(y, t, t.y);
+    deck(y, t, t.y, { paved: true });
     deckRail(y, t, t.y, [...gaps, ...doors(t)]);
     const c = onDeck(t, a, 7.3, t.y), { fire } = hearthHall(y, c);
     fires.push(fire);
@@ -854,7 +858,7 @@ export function addTown(scene, tex, models, forest, quality) {
   // -- the garden
   {
     const t = TREES.garden, y = onTree.garden = yard(9), gaps = gapsFor(t);
-    deck(y, t, t.y);
+    deck(y, t, t.y, { paved: true });
     deckRail(y, t, t.y, [...gaps, ...doors(t)]);
     for (const [a, r] of [[2.1, 8.9], [2.35, 8.9], [3.16, 9], [3.42, 9], [4.1, 9], [5.4, 8.9]]) planter(y, t, a, r);
     bench(y, t, 5.75, 8.8);
@@ -864,7 +868,7 @@ export function addTown(scene, tex, models, forest, quality) {
   // -- the loft, highest of the five
   {
     const t = TREES.loft, y = onTree.loft = yard(11), gaps = gapsFor(t);
-    deck(y, t, t.y);
+    deck(y, t, t.y, { paved: true });
     deckRail(y, t, t.y, [...gaps, ...doors(t)]);
     const c = onDeck(t, 3.62, 8.1, t.y);
     y.prop('round_wooden_table_01', c, 0.8);
@@ -879,11 +883,11 @@ export function addTown(scene, tex, models, forest, quality) {
   let townHall;
   {
     const t = TREES.hall, y = onTree.hall = yard(15), R = rim(t), gaps = gapsFor(t), spot = (a, r) => polar(t, a, r, t.y);
-    deck(y, t, t.y, { R, inner: 0.02, struts: 12, drop: 5.2, stout: 1.25 });
+    deck(y, t, t.y, { R, inner: 0.02, struts: 12, drop: 5.2, stout: 1.25, paved: true });
     deckRail(y, t, t.y, gaps, R);
     townHall = addTownHall(scene, y, tex, quality);
-    coffee(y, spot(-1.49, 11.7), -1.49, { name: 'The Mossy Cup', stripe: TEAL });
-    for (const [a, r, seats, shade] of [[-1.12, 11.3, [0.6, 2.6, 4.4], RUST], [-0.82, 11.6, [1.2, 4.0], null], [-1.9, 11.4, [0.2, 2.2, 4.6], OCHRE], [-2.18, 11.6, [1.4, 3.9], null]]) y.seats.push(...cafeTable(y, spot(a, r), seats, { shade }));
+    coffee(y, spot(-1.49, 11.7), -1.49, { name: 'The Mossy Cup', leaf: HUES.lagoon });
+    for (const [a, r, seats, shade] of [[-1.12, 11.3, [0.6, 2.6, 4.4], HUES.lagoon], [-0.82, 11.6, [1.2, 4.0], null], [-1.9, 11.4, [0.2, 2.2, 4.6], HUES.plum], [-2.18, 11.6, [1.4, 3.9], null]]) y.seats.push(...cafeTable(y, spot(a, r), seats, { shade }));
     for (const [a, r] of [[2.0, 12.7], [2.45, 12.7], [1.05, 12.7]]) planter(y, t, a, r - WIDER);
     for (const [a, r] of [[2.22, 12.6], [0.05, 12.6]]) bench(y, t, a, r - WIDER);
     for (const a of [2.0, 2.45, 1.05, 0.3, -0.2]) { const p = spot(a, 13.1); y.timber.pole([p, p.clone().add(vec(0, 2.1, 0)), spot(a, 12.7).add(vec(0, 2.5, 0))], [0.06, 0.05, 0.035], 6, POST); y.lantern(spot(a, 12.7).add(vec(0, 2.5, 0)), 0.2, 0.12); }
@@ -1081,7 +1085,7 @@ function finishYards(scene, yards, mats, models, forest) {
       if (!y[k].count) continue;
       const mesh = new THREE.Mesh(y[k].geometry(), mats[k]);
       mesh.receiveShadow = k !== 'glow' && k !== 'screen';
-      mesh.castShadow = mesh.receiveShadow && !['gold', 'tile', 'script', 'carpet', 'inlay', 'lapis', 'vault', 'stars', 'vines', 'paving'].includes(k); // these lie on walls that cast already
+      mesh.castShadow = mesh.receiveShadow && !['gold', 'tile', 'script', 'carpet', 'inlay', 'lapis', 'vault', 'stars', 'vines', 'paving', 'parquet'].includes(k); // these lie on walls that cast already
       mesh.matrixAutoUpdate = false;
       scene.add(mesh);
     }

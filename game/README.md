@@ -63,6 +63,8 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `lift.js`: the lift from the loft up above the clouds, and the glass bridge between two walls of water to the mosque's gate.
 - `gates.js`: the mosque's carved doors, which open as she walks up.
 - `mosque.js`: the mosque on its own tree: gate, court, terrace, arcade, hall with its ring of columns and minarets, its carved wood (drawn in code), and the writing on it (real verses: read the note at the top before changing it).
+- `parquet.js`: the town's floors: chevron boards, a border of inlaid leaves, and the great stump with amber in its cracks.
+- `canopy.js`: parasols and shop roofs of giant leaves.
 - `gardens.js`: the garden round the mosque, and its butterflies.
 - `courtyard.js`: the court round the mosque in the style of old Persia and Baghdad: paving, pierced parapet, domed kiosks, wind towers, columned porch, honeycomb cone, spiral lamp towers, pool, palms.
 - `tilework.js`: its painted brick, star tiles, vine tiles and the floor.

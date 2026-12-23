@@ -1,4 +1,4 @@
-// What makes a harbour of the landing deck: a ring of inlaid wood to come down on, a crane that lifts goods from the
+// What makes a harbour of the landing deck: a crane that lifts goods from the
 // forest floor, a mast with a wind sock and a light, freight under a tied cloth, a brass tank with its hose, coils of rope.
 import * as THREE from 'three';
 import { vec } from './kit.js';
@@ -20,10 +20,7 @@ export function addLanding(y, t, onDeck, fine) {
   const along = (kit, a, b, profile, sides, colour) => { const keep = kit.at.clone(); kit.at.multiply(new THREE.Matrix4().compose(a, new THREE.Quaternion().setFromUnitVectors(UP, b.clone().sub(a).normalize()), vec(1, 1, 1))); kit.lathe(profile, sides, colour); kit.at.copy(keep); };
   const coil = (a, r, wide, turns) => { const c = onDeck(t, a, r, t.y), n = Math.round(turns * (big ? 22 : 14)); timber.pole(Array.from({ length: n + 1 }, (_, k) => { const w = k / n * turns, ring = wide * (0.62 + 0.38 * Math.abs((w * 0.5) % 2 - 1)); return c.clone().add(vec(Math.cos(w * TAU) * ring, 0.03 + w * 0.036, Math.sin(w * TAU) * ring)); }), 0.022, big ? 6 : 5, ROPE); block(c, wide * 0.8, 0.3); };
 
-  // The ring: wedges of light and red wood between two dark lines.
-  const cells = 96;
-  timber.sheet((u, v) => flat(-u * TAU, 5.35 + v * 0.72), cells, 1, PALE, { pattern: u => tone(Math.floor(u * cells) % 6 < 3 ? PAINT : RED, 0.3) });
-  for (const r of [5.27, 6.07]) timber.sheet((u, v) => flat(-u * TAU, r + v * 0.08), cells, 1, DARK);
+  for (let k = 0; k < 96; k++) rnd(); // the ring to come down on lies in the floor itself: parquet.js
 
   // -- the crane, out over the edge
   {
