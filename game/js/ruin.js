@@ -29,7 +29,7 @@ const NET = /* glsl */`float net(vec2 p){ float t = uTime * .33; vec2 q = p * 1.
 
 /** Wet stone under the lake: courses of blocks, a floor of small tiles, and light that wanders over it as it does below water. */
 function drownedStone(cut) {
-  const m = ownMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.5 }), 'stone'), before = m.onBeforeCompile;
+  const m = ownMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.5 }), 'drowned'), before = m.onBeforeCompile;
   m.onBeforeCompile = shader => {
     before(shader);
     shader.uniforms.uWakeful = wakeful;

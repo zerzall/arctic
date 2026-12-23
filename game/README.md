@@ -41,6 +41,7 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 
 - `world.js`: the shape of the land, as plain functions. Everything else reads heights from it.
 - `terrain.js`, `forest.js`, `plants.js`, `water.js`, `places.js`, `sky.js`: what you see.
+- `falls.js`: the waterfalls: curtains that fall as fast as real water, their foam and their spray.
 - `decks.js`: the town as plain numbers, and what is underfoot at any height. `town.js` builds what it
   describes from planks, poles and cloth, using the shapes in `kit.js`.
 - `rooms.js`: what stands in the seventeen houses; the household models are fetched after the valley has opened.
@@ -77,6 +78,7 @@ These tools rebuild the files in `assets/`, and `js/gait.js`:
     python3 tools/shrink_heroine.py         # once, right after it: a smaller file with the same look
     python3 tools/build_people.py           # also needs scipy and bpy, Blender as a Python module, which drapes the clothes; locks.py grows the hair
     python3 tools/build_leaves.py           # also needs scipy
+    cd tools && python3 build_falls.py      # falling water, spray and foam; needs scipy
     python3 tools/build_sprays.py           # after build_leaves.py; needs bpy and scipy
     python3 tools/build_gait.py             # also needs scipy and h5py; writes js/gait.js, downloads 480 MB of recordings
     cd tools && npm install && node fetch_assets.mjs && node shrink_people.mjs

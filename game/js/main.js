@@ -56,18 +56,18 @@ const HOUSEHOLD = ['flower_gazania', 'flower_ursinia', 'flower_empodium', 'periw
 // -- loading ------------------------------------------------------------------------
 
 function loadAll(onProgress) {
-  const total = (TEXTURES.length * 2 + 1) * 0.35 + MODELS.length * 0.3 + 10;
+  const total = (TEXTURES.length * 2 + 4) * 0.35 + MODELS.length * 0.3 + 10;
   let done = 0, part = 0;
   const tick = weight => { done += weight; onProgress((done + part) / total); };
   const gltf = new GLTFLoader();
   // Plain image loading works in more places than fetching blobs.
   gltf.register(parser => { parser.textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
   const images = new THREE.TextureLoader(), tex = {}, models = {};
-  const texture = async name => {
+  const texture = async (name, plain) => {
     const t = await images.loadAsync(`assets/textures/${name}.webp`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = phone ? 4 : 8;
-    if (!name.endsWith('_n')) t.colorSpace = THREE.SRGBColorSpace;
+    if (!plain && !name.endsWith('_n')) t.colorSpace = THREE.SRGBColorSpace;
     tex[name] = t;
     tick(0.35);
   };
@@ -88,7 +88,7 @@ function loadAll(onProgress) {
     });
     return g;
   }).catch(() => null);
-  return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), phone ? null : texture('leaves_n'), ...MODELS.map(model)])
+  return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), texture('falls', true), texture('spray', true), texture('foam', true), phone ? null : texture('leaves_n'), ...MODELS.map(model)])
     .then(([heroine]) => ({ heroine, tex, models, body, thing }));
 }
 const breathe = () => new Promise(r => setTimeout(r, 0)); // let the loading bar draw
@@ -147,7 +147,7 @@ async function start() {
   const grass = addGrass(scene, { count: QUALITY.grass, reach: QUALITY.grassReach });
   const meadow = addGrass(scene, { count: QUALITY.meadow, reach: QUALITY.meadowReach, blades: 4, from: QUALITY.grassReach * 0.72, broad: 3.4 });
   const fallen = addFallen(scene, phone ? { count: 6000, reach: 11 } : { count: 26000, reach: 18 });
-  addWater(scene, phone ? 13 : 26);
+  addWater(scene, phone ? 13 : 26, { tex, rocks: models.rock_moss_set_01, fine: !phone });
   addSpores(scene, QUALITY.spores);
   addMist(scene, phone ? 45 : 90, seen);
   const falling = addFalling(scene, phone ? 60 : 170), sky = createWeather(), falls = addWeather(scene, QUALITY);

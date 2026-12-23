@@ -184,7 +184,7 @@ function rainbow(scene) {
   mesh.renderOrder = 4.4;
   mesh.updateMatrixWorld();
   mesh.matrixAutoUpdate = false;
-  return { mesh, show(after) { const h = hour.value, day = 1 - h.x * (1 - Math.abs(h.z)); much.value = day * mix(0.035, 0.24, after) * (1 - 0.8 * weather.value.x); mesh.visible = much.value > 0.004; } };
+  return { mesh, show(after) { const h = hour.value, day = 1 - h.x * (1 - Math.abs(h.z)); much.value = day * 0.17 * after * (1 - 0.8 * weather.value.x); mesh.visible = much.value > 0.004; } };
 }
 
 /** Everything that falls. Returns what keeps it going. */
