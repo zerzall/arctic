@@ -5,7 +5,7 @@ import { addSolid, clamp, mix, noise, random, smooth } from './world.js';
 import { CLOSE_GLSL, NOISE_GLSL, byHour, patch, time } from './shading.js';
 import { Kit, vec } from './kit.js';
 import { CYAN, GOLD, Nook, nookMaterials, ownMaterial, dreamWater, springWater } from './nook.js';
-import { fishShape } from './lift.js';
+import { FISH_GLSL, fishShape } from './fish.js';
 import { addPool } from './light.js';
 import { moonstone } from './moon.js';
 import { RUIN, stairAt } from './secrets.js';
@@ -155,9 +155,9 @@ function lake() {
 
 /** Fish: some go round the hall outside, some climb in the pillar of water. All of them carry a little light. */
 function shoal(fine) {
-  const shape = fishShape(), g = new THREE.InstancedBufferGeometry(), rnd = random(177), out = fine ? 84 : 44, up = fine ? 46 : 26, orbit = [], swim = [], one = [], two = [];
+  const shape = fishShape(fine), g = new THREE.InstancedBufferGeometry(), rnd = random(177), out = fine ? 84 : 44, up = fine ? 46 : 26, orbit = [], swim = [], one = [], two = [];
   const HUES = [[[0.1, 0.9, 0.95], [0.02, 0.2, 0.5]], [[1, 0.5, 0.12], [0.6, 0.1, 0.05]], [[0.55, 0.4, 1], [0.12, 0.08, 0.5]], [[1, 0.85, 0.3], [0.25, 0.5, 0.1]], [[0.95, 0.4, 0.7], [0.4, 0.06, 0.3]]];
-  g.index = shape.index; for (const k of ['position', 'color']) g.setAttribute(k, shape.attributes[k]); g.setAttribute('normal2', shape.attributes.normal);
+  g.index = shape.index; for (const k of ['position', 'uv']) g.setAttribute(k, shape.attributes[k]); g.setAttribute('normal2', shape.attributes.normal);
   for (let i = 0; i < out + up; i++) {
     const school = random(500 + Math.floor(i / 7)), wild = i % 7, c = HUES[Math.floor(school() * 5)], inner = i >= out;
     orbit.push(inner ? 0.28 + rnd() * 0.55 : 9.7 + school() * 2.6 + (rnd() - 0.5) * 0.7, inner ? rnd() * 6.7 : 0.9 + school() * 3.4 + (rnd() - 0.5) * 0.8, inner ? rnd() * TAU : school() * TAU + wild * 0.055 + (rnd() - 0.5) * 0.04, inner ? 0.14 + rnd() * 0.1 : (0.2 + school() * 0.3) * (wild ? 1 : 1.05));
@@ -167,15 +167,15 @@ function shoal(fine) {
   for (const [name, list, size] of [['orbit', orbit, 4], ['swim', swim, 3], ['one', one, 3], ['two', two, 3]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), size));
   g.instanceCount = out + up;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uTime: time, uWakeful: wakeful },
-    vertexShader: `attribute vec4 orbit; attribute vec3 swim, normal2, one, two; uniform float uTime, uWakeful; varying vec3 vHue; varying float vFar;
+    vertexShader: `attribute vec4 orbit; attribute vec3 swim, normal2, one, two; uniform float uTime, uWakeful; varying vec3 vBody, vOne, vTwo, vN; varying vec2 vPart; varying float vFar, vOwn;
       void main(){ bool inner = orbit.x < 2.; float s = orbit.w, t = orbit.z + uTime * swim.x, way = sign(swim.x), y = inner ? mod(orbit.y + uTime * swim.y * (1. + 0. * uWakeful), 6.7) + .45 : orbit.y + sin(uTime * .3 + swim.z * 20.) * .3, r = orbit.x + sin(uTime * .41 + swim.z * 9.) * (inner ? .05 : .25);
         vec3 on = vec3(-sin(t) * way, inner ? .35 : 0., cos(t) * way); on = normalize(on); vec3 side = vec3(cos(t), 0., sin(t)), top = normalize(cross(side, on)) * way * -1.; if (top.y < 0.) top = -top;
-        vec3 q = position; q.z += sin(uTime * (9. - s * 6.) + swim.z * 60. + position.x * 5.) * .12 * smoothstep(.25, -.6, position.x); q *= s;
+        vec3 q = position; if (uv.x > 3.) q.y += sin(uTime * 8. + swim.z * 50.) * .05 * uv.y; q.z += sin(uTime * (9. - s * 6.) + swim.z * 60. + position.x * 5.) * .12 * smoothstep(.25, -.6, position.x); q *= s;
         vec3 p = vec3(${f(H.x)}, ${f(LOW)}, ${f(H.z)}) + vec3(cos(t) * r, y, sin(t) * r) + on * q.x + top * q.y + side * q.z;
-        vec3 n = on * normal2.x + top * normal2.y + side * normal2.z; float stripe = smoothstep(.02, .14, position.y + position.x * .25 + .05 * sin(position.x * 22.));
-        vHue = mix(one, two, stripe) * (.55 + .55 * smoothstep(-.6, 1., n.y)) * (1. + .35 * uWakeful); if (length(position.xy - vec2(.36, .045)) < .05) vHue = vec3(.01); vFar = inner ? 0. : smoothstep(9., 14., r);
+        vec3 n = on * normal2.x + top * normal2.y + side * normal2.z; vBody = position; vPart = uv; vOne = one; vTwo = two; vN = n; vOwn = swim.z; vFar = inner ? 0. : smoothstep(9., 14., r);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-    fragmentShader: 'varying vec3 vHue; varying float vFar; void main(){ gl_FragColor = vec4(mix(vHue * 1.15, vec3(.015, .16, .19), vFar * .75), 1.); }' }));
+    fragmentShader: `varying vec3 vBody, vOne, vTwo, vN; varying vec2 vPart; varying float vFar, vOwn; uniform float uWakeful; ${NOISE_GLSL} ${FISH_GLSL}
+      void main(){ float gloss, cut; vec3 c = fishCoat(vBody, vPart, vOne, vTwo, vOwn < .35 ? 4. : 0., vOwn, gloss, cut); if (cut < .5) discard; c *= (.62 + .6 * smoothstep(-.6, 1., normalize(vN).y)) * (1. + .35 * uWakeful); gl_FragColor = vec4(mix(c * 1.15, vec3(.015, .16, .19), vFar * .75), 1.); }` }));
   mesh.frustumCulled = false;
   return mesh;
 }

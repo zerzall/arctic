@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { BRIDGES, LIFT, TREES, bridgeHeight, mastRadius, trunkRadius } from './decks.js';
 import { rooted } from './forest.js';
 import { NOISE_GLSL, byHour, patch } from './shading.js';
-import { addSolid, clamp, mix, random, smooth } from './world.js';
+import { FISH_GLSL, fishShape } from './fish.js';
+import { addSolid, clamp, mix, noise, random, smooth } from './world.js';
 import { Kit, vec } from './kit.js';
 import { turned } from './mosque.js';
 
@@ -189,18 +190,6 @@ export function createLift(player, look) {
   return lift;
 }
 
-/** A fish, nose towards +x, about a metre long. */
-export function fishShape() {
-  const body = new Kit(10), ringOf = [[-0.5, 0.012, 0.03], [-0.44, 0.05, 0.075], [-0.3, 0.1, 0.17], [-0.1, 0.125, 0.225], [0.12, 0.1, 0.19], [0.3, 0.05, 0.09], [0.4, 0.022, 0.05]];
-  body.sheet((u, v) => { const f = v * (ringOf.length - 1), i = Math.min(ringOf.length - 2, Math.floor(f)), t = f - i, [x, w, h] = ringOf[i].map((q, n) => mix(q, ringOf[i + 1][n], t)), a = u * TAU; return vec(-x, Math.sin(a) * h, Math.cos(a) * w); }, 10, 12, WHITE, { uv: [1, 1], tile: 1 });
-  const fin = (...pts) => { const c = pts.map(p => vec(...p)); for (let i = 1; i < c.length - 1; i++) body.quad(c[0], c[i], c[i + 1], c[i + 1], [9, 9, 9, 9], WHITE); };
-  fin([-0.36, 0, 0], [-0.66, 0.24, 0], [-0.58, 0.02, 0], [-0.66, -0.24, 0]);
-  fin([0.2, 0.17, 0], [0.02, 0.36, 0], [-0.2, 0.3, 0], [-0.26, 0.1, 0]);
-  fin([0.02, -0.19, 0], [-0.12, -0.33, 0], [-0.24, -0.1, 0]);
-  for (const s of [-1, 1]) fin([0.16, -0.03, s * 0.09], [-0.04, -0.1, s * 0.25], [0.02, 0.03, s * 0.12]);
-  return body.geometry();
-}
-
 /** Sand, rock and coral, weed that sways, shoals of fish, bubbles, and the water that holds them. */
 function aquarium(scene, frame, quality, high, a0, a1) {
   const { from, to, half: W, lane: C, top: T, floor: F, under: U } = TANK, rnd = random(77), fine = quality.town < 1 ? 0.55 : 1, group = new THREE.Group(), bright = { value: 1 };
@@ -222,32 +211,40 @@ function aquarium(scene, frame, quality, high, a0, a1) {
     float caustic(vec2 p){ float t = uTime * .5; vec2 q = p * 1.5 + vec2(vnoise(p * 1.7 + t), vnoise(p * 1.7 - t + 9.)) * 1.3;
       float a = 1. - abs(vnoise(q + t * .6) * 2. - 1.), b = 1. - abs(vnoise(q * 1.7 - t * .7 + 5.) * 2. - 1.); return pow(a, 5.) * .9 + pow(b, 6.) * .7; }`;
   const uniforms = shader => { shader.uniforms.uBright = bright; shader.uniforms.uTank = { value: inverse }; };
-  const living = (key, vertex, extra = '') => patch(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), key, shader => {
+  const living = (key, vertex, extra = '', head = '', paint = '') => patch(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), key, shader => {
     uniforms(shader);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vIn, vFace; uniform float uTime; ${extra}\n#ifndef USE_ENVMAP\nattribute vec3 normal2;\n#endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFace = normal2;\n${vertex}\nvIn = transformed;`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vFace;\n${WET}`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vFace;\n${WET}\n${head}`)
       .replace('#include <opaque_fragment>', `
-        vec3 n = normalize(vFace); if (!gl_FrontFacing && ${key === 'reef' ? 'false' : 'true'}) n = -n;
+        vec3 n = normalize(vFace), sight = normalize((uTank * vec4(cameraPosition, 1.)).xyz - vIn); float gloss = 0.; if (${key === 'reef' ? 'false' : 'dot(n, sight) < 0.'}) n = -n;
+        ${paint}
         float up = n.y * .5 + .5, glint = caustic(vIn.xz + vIn.y * .3) * smoothstep(-.1, .7, n.y);
-        outgoingLight = deepen(diffuseColor.rgb * (mix(vec3(.10, .22, .34), vec3(.8, .86, .8), up * up) + vec3(.55, .62, .52) * glint), vIn);
+        float wetly = pow(max(dot(n, normalize(sight + vec3(.25, .95, .1))), 0.), 26.) * gloss, edge_ = pow(1. - abs(dot(n, sight)), 3.) * gloss;
+        outgoingLight = deepen(diffuseColor.rgb * (mix(vec3(.10, .22, .34), vec3(.8, .86, .8), up * up) + vec3(.55, .62, .52) * glint + vec3(.1, .22, .26) * edge_) + vec3(.55, .7, .7) * wetly, vIn);
         #include <opaque_fragment>`);
   });
   const finish = (kit, material) => { const g = kit.geometry(); g.setAttribute('normal2', g.attributes.normal); const m = new THREE.Mesh(g, material); m.frustumCulled = false; group.add(m); return m; };
 
   // -- the reef
   const reef = new Kit(8), weed = new Kit(9), aside = z => smooth(C - 0.35, C + 0.45, Math.abs(z)), bed = (x, z) => F + 0.28 + 0.2 * Math.sin(x * 0.9 + 1) * Math.cos(z * 0.8) + 0.1 * Math.sin(x * 2.3 + z * 1.7) + aside(z) * (2.25 + 0.25 * Math.sin(x * 1.3 + z) + 0.75 * smooth(C + 0.7, W, Math.abs(z))), roof = z => (Math.abs(z) < C + 0.12 ? U - 0.12 : T - 0.3), into = (v, a, b) => clamp(v, a, b);
-  const nx = 40, nz = 64;
+  const nx = 40, nz = 64, parts = []; // sand 0, rock 1, brain coral 2, branches 3, fans 4
+  const mark = part => { while (parts.length < reef.count) parts.push(part); };
   reef.sheet((u, v) => { const x = mix(from + 0.03, to - 0.03, u), z = mix(-W + 0.03, W - 0.03, v); return vec(x, bed(x, z), z); }, nx, nz, [0.95, 0.76, 0.47]);
   for (const s of [-1, 1]) { // the sand as one sees it through the outer glass
     reef.sheet((u, v) => { const x = mix(from + 0.03, to - 0.03, s > 0 ? u : 1 - u), z = s * (W - 0.03); return vec(x, mix(F, bed(x, z), v), z); }, nx, 6, [0.5, 0.4, 0.27]);
     reef.sheet((u, v) => { const z = mix(-W + 0.03, W - 0.03, s > 0 ? 1 - u : u), x = s > 0 ? to - 0.03 : from + 0.03; return vec(x, mix(F, bed(x, z), v), z); }, nz, 6, [0.5, 0.4, 0.27]);
   }
-  const blob = (x, y, z, r, colour, squash = 0.7, bumps = 3) => {
-    const s = rnd() * 9, g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, q = vec();
-    for (let i = 0; i < p.count; i++) { q.fromBufferAttribute(p, i); q.multiplyScalar(r * (1 + 0.16 * Math.sin(q.x * bumps + s) * Math.cos(q.z * bumps - s) + 0.09 * Math.sin(q.y * bumps * 2.3 + s))); p.setXYZ(i, q.x, q.y * squash, q.z); }
-    const nm = g.attributes.normal; // round, not faceted
-    for (let i = 0; i < p.count; i++) { q.fromBufferAttribute(p, i); q.y /= squash * squash; q.normalize(); nm.setXYZ(i, q.x, q.y, q.z); }
+  mark(0);
+  const blob = (x, y, z, r, colour, squash = 0.7, craggy = true) => {
+    const s = rnd() * 9, g = new THREE.IcosahedronGeometry(1, fine > 0.8 ? 7 : 5), p = g.attributes.position, nm = g.attributes.normal, q = vec(), a = vec(), b = vec(), c = vec(), X = vec();
+    const lump = (x, y, z) => (noise(x * 1.3 + s, y * 1.3 + z) - 0.5) * 0.55 + (noise(z * 1.7 - s, x * 1.7 + y * 0.6) - 0.5) * 0.4 + (craggy ? (noise(x * 3.7 + z, y * 3.7 + s) - 0.5) * 0.3 - 0.1 * Math.abs(noise(z * 4.1 + s, y * 4.1 - x) - 0.5) : 0);
+    const on = (d, out) => { d.normalize(); const k = r * (1 + lump(d.x, d.y, d.z)); return out.set(d.x * k, d.y * k * squash, d.z * k); };
+    for (let i = 0; i < p.count; i++) {
+      q.fromBufferAttribute(p, i).normalize(); X.set(-q.z, 0.3 - q.y * 0.2, q.x).cross(q).normalize(); const Y = vec().crossVectors(q, X), e = 0.02;
+      on(q.clone(), a); on(q.clone().addScaledVector(X, e), b); on(q.clone().addScaledVector(Y, e), c); // its normal from its own bumps, round and not faceted
+      p.setXYZ(i, a.x, a.y, a.z); b.sub(a).cross(c.sub(a)).normalize(); nm.setXYZ(i, b.x, b.y, b.z);
+    }
     reef.add(g, new THREE.Matrix4().makeRotationY(s).setPosition(x, y, z), colour);
   };
   const HUES = [[0.95, 0.28, 0.32], [1, 0.52, 0.16], [0.85, 0.3, 0.72], [0.98, 0.76, 0.3], [0.5, 0.36, 0.95], [0.3, 0.85, 0.62]];
@@ -262,25 +259,51 @@ function aquarium(scene, frame, quality, high, a0, a1) {
   };
   const place = () => [into(mix(from, to, rnd()), from + 0.5, to - 0.5), rnd() < 0.82 ? (rnd() < 0.5 ? -1 : 1) * mix(C + 0.45, W - 0.45, rnd()) : mix(-C + 0.4, C - 0.4, rnd())];
   for (let k = 0; k < 18; k++) { const [x, z] = place(), r = 0.22 + rnd() * 0.26; blob(x, bed(x, z) + r * 0.15, z, r, [0.34 + rnd() * 0.14, 0.32, 0.36], 0.75); }
-  for (let k = 0; k < 18; k++) { const [x, z] = place(), r = 0.13 + rnd() * 0.2; blob(x, bed(x, z) + r * 0.4, z, r, HUES[k % 6], 0.85, 9); }
+  mark(1);
+  for (let k = 0; k < 18; k++) { const [x, z] = place(), r = 0.13 + rnd() * 0.2; blob(x, bed(x, z) + r * 0.4, z, r, HUES[k % 6], 0.85, false); }
+  mark(2);
   for (let k = 0; k < Math.round(36 * fine); k++) { const [x, z] = place(); coral(x, z, 0.2 + rnd() * 0.2, HUES[(k * 5 + 1) % 6]); }
+  mark(3);
   for (let k = 0; k < 9; k++) { // fans
     const [x, z] = place(), turn = rnd() * 3, size = 0.35 + rnd() * 0.35, c = HUES[(k + 2) % 6], y = bed(x, z);
     for (let i = 0; i < 13; i++) { const a = (i / 12 - 0.5) * 2.1, at = (v, w = 0) => vec(x + Math.sin(a * v + w) * v * size * Math.cos(turn), y + Math.cos(a * v + w) * v * size * 1.15, z + Math.sin(a * v + w) * v * size * Math.sin(turn)); reef.pole([at(0), at(0.35), at(0.7, 0.03), at(1)], [0.03, 0.022, 0.016, 0.01], 4, c); }
     for (const v of [0.45, 0.65, 0.85]) reef.pole(Array.from({ length: 13 }, (_, i) => { const a = (i / 12 - 0.5) * 2.1 * v; return vec(x + Math.sin(a) * v * size * Math.cos(turn), y + Math.cos(a) * v * size * 1.15, z + Math.sin(a) * v * size * Math.sin(turn)); }), 0.009, 4, c);
   }
-  finish(reef, living('reef', ''));
+  mark(4);
+  finish(reef, living('reef', 'vKind = kind; vSelf = position;', 'attribute float kind; varying float vKind; varying vec3 vSelf;', `varying float vKind; varying vec3 vSelf;
+    float h3(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+    float n3(vec3 p){ vec3 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); vec2 o = vec2(0., 1.);
+      return mix(mix(mix(h3(i), h3(i + o.yxx), f.x), mix(h3(i + o.xyx), h3(i + o.yyx), f.x), f.y), mix(mix(h3(i + o.xxy), h3(i + o.yxy), f.x), mix(h3(i + o.xyy), h3(i + 1.), f.x), f.y), f.z); }
+    float maze(vec3 p){ return abs(fract((n3(p * 8.5) + .35 * n3(p * 17. + 5.)) * 5.) - .5) * 2.; }
+    float cups(vec3 p){ vec3 i = floor(p), f = p - i - .5 - .3 * (vec3(h3(i), h3(i + 3.7), h3(i + 9.1)) - .5); return length(f); }
+    float high_(vec3 p, float k){ // how far the grown things stand out from their shape
+      if (k < .5) return .011 * sin(p.x * 11. + 4. * n3(p * 1.4) + p.z * 5.) + .004 * n3(p * 47.);
+      if (k < 1.5) return .06 * n3(p * 6.) + .03 * n3(p * 15.) + .012 * n3(p * 43.);
+      if (k < 2.5) return .013 * smoothstep(.1, .75, maze(p));
+      return .006 * smoothstep(.42, .2, cups(p * 44.)) + .004 * n3(p * 30.); }`, `
+        { vec3 p = vSelf; float k = vKind, far = distance((uTank * vec4(cameraPosition, 1.)).xyz, vIn), near_ = 1. - smoothstep(5., 11., far);
+          if (near_ > 0.) { vec3 sx = dFdx(p), sy = dFdy(p), r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1), h = high_(p, k); vec2 g = clamp(vec2(high_(p + sx, k) - h, high_(p + sy, k) - h) * near_, -length(sx) * 1.5, length(sx) * 1.5); n = normalize(abs(det) * n - sign(det) * (g.x * r1 + g.y * r2)); }
+          vec3 c = diffuseColor.rgb;
+          if (k < .5) { c *= (.86 + .2 * n3(p * 2.3)) * (.8 + .4 * n3(p * 63.)); c = mix(c, vec3(.95, .9, .82), .7 * smoothstep(.83, .87, n3(p * 31. + 7.))); c = mix(c, vec3(.35, .22, .16), .6 * smoothstep(.84, .87, n3(p * 27. + 40.))); } // bits of shell in the sand
+          else if (k < 1.5) { float m = n3(p * 3.1), f = n3(p * 17.); c *= (.55 + .9 * f) * (.8 + .5 * m); c = mix(c, vec3(.62, .17, .34) * (.6 + .7 * f), .8 * smoothstep(.56, .66, n3(p * 2.6 + 7.) + .12 * (f - .5))); c = mix(c, vec3(.16, .36, .1) * (.5 + f), .75 * smoothstep(.55, .72, n3(p * 3.7 + 21.) * .8 + .3 * n.y)); c = mix(c, vec3(.85, .55, .16), .8 * smoothstep(.72, .76, n3(p * 5.3 + 60.))); } // rose crusts, weed on top, sponges
+          else if (k < 2.5) { float w = smoothstep(.1, .75, maze(p)); c = mix(c * vec3(.42, .46, .5), mix(c, vec3(1., .95, .8), .2) * 1.08, w) * (.75 + .5 * n3(p * 4.)); }
+          else if (k < 3.5) { float o = cups(p * 44.); c *= .78 + .4 * n3(p * 21.); c = mix(c, mix(c, vec3(1., .97, .85), .7), smoothstep(.42, .25, o) * (1. - smoothstep(.02, .06, fwidth(p.x) * 6.))); }
+          else c *= .7 + .6 * n3(p * 38.);
+          diffuseColor.rgb = c; gloss = k < .5 ? 0. : .16; }`)).geometry.setAttribute('kind', new THREE.Float32BufferAttribute(parts, 1));
   for (let k = 0; k < Math.round(50 * fine); k++) { // ribbons of weed in tufts
     const [cx, cz] = place(), tall = 0.6 + rnd() ** 2 * 2.6, green = rnd() < 0.7 ? [0.16, 0.62, 0.24] : [0.6, 0.3, 0.16];
     for (let b = 0; b < 6; b++) {
       const x = into(cx + (rnd() - 0.5) * 0.4, from + 0.2, to - 0.2), z = into(cz + (rnd() - 0.5) * 0.4, -W + 0.2, W - 0.2), a = rnd() * TAU, h = Math.max(0.1, Math.min(tall * (0.6 + rnd() * 0.5), roof(z) - bed(x, z))), w = 0.035 + rnd() * 0.03, y = bed(x, z) - 0.05;
-      weed.sheet((u, v) => vec(x + Math.cos(a) * (u - 0.5) * 2 * w * (1 - 0.75 * v) , y + v * h, z + Math.sin(a) * (u - 0.5) * 2 * w * (1 - 0.75 * v)), 1, 7, green.map(c => c * (0.7 + rnd() * 0.5)), { uv: [1, 1], tile: 1 });
+      const full = v => w * (0.3 + 0.7 * smooth(0, 0.25, v)) * (1 - smooth(0.55, 1, v)) + 0.002, curl = rnd() * 6, lie = 0.12 + rnd() * 0.2, b_ = a + 1.57; // it narrows at both ends, folds along its rib, and its rim is frilled
+      weed.sheet((u, v) => { const k = (u - 0.5) * 2, out = k * full(v), up_ = Math.abs(k) * full(v) * (0.45 + 0.4 * Math.sin(v * 34 + curl + k)) + lie * h * v * v * 0.5; return vec(x + Math.cos(a) * out + Math.cos(b_) * up_, y + v * h, z + Math.sin(a) * out + Math.sin(b_) * up_); }, 2, fine > 0.8 ? 16 : 10, green.map(c => c * (0.7 + rnd() * 0.5)), { uv: [1, 1], tile: 1 });
     }
   }
-  finish(weed, living('weed', `{ float up = max(position.y - (abs(position.z) > ${C.toFixed(2)} ? .1 : ${(F + 0.3).toFixed(2)}), 0.); transformed.x += (sin(uTime * .8 + position.x * 1.3 + up * 1.1) * .11 + sin(uTime * 1.7 + position.z * 3. + up * 2.) * .035) * up; transformed.z += cos(uTime * .7 + position.z * 1.1 + up) * .05 * up; }`));
+  finish(weed, living('weed', `{ float up = max(position.y - (abs(position.z) > ${C.toFixed(2)} ? .1 : ${(F + 0.3).toFixed(2)}), 0.); transformed.x += (sin(uTime * .8 + position.x * 1.3 + up * 1.1) * .11 + sin(uTime * 1.7 + position.z * 3. + up * 2.) * .035) * up; transformed.z += cos(uTime * .7 + position.z * 1.1 + up) * .05 * up; } vLeaf = uv;`, 'varying vec2 vLeaf;', 'varying vec2 vLeaf;', `
+      float k_ = abs(vLeaf.x - .5) * 2., rib = smoothstep(.16, .05, k_), vein = .5 + .5 * sin((vLeaf.y * 60. - k_ * 5.) * 6.28318 * .5); vein = mix(vein, .5, smoothstep(.4, 1.4, fwidth(vLeaf.y * 190.)));
+      diffuseColor.rgb *= (.55 + .75 * vLeaf.y) * (.82 + .3 * vein); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.7, 1.45, .8), rib * .6 + .35 * smoothstep(.75, 1., k_)); gloss = .35;`));
 
   // -- the fish: one shape, bent and coloured for each, every one on a round of its own
-  const shoal = new THREE.InstancedBufferGeometry(), many = Math.round(126 * fine), shape = fishShape();
+  const shoal = new THREE.InstancedBufferGeometry(), many = Math.round(126 * fine), shape = fishShape(fine > 0.8), forms = [], FORMS = [[1.05, 1.1], [1.5, 0.82], [1.75, 0.75], [0.72, 0.85], [0.98, 0.95], [0.95, 1.15]];
   shoal.index = shape.index;
   for (const k of ['position', 'uv', 'color']) shoal.setAttribute(k, shape.attributes[k]);
   shoal.setAttribute('normal2', shape.attributes.normal);
@@ -292,21 +315,20 @@ function aquarium(scene, frame, quality, high, a0, a1) {
     const rx = big ? 2.3 + rnd() * 0.6 : 0.9 + g() * 1.9, rz = below ? 0.8 + g() * 0.6 : big ? 0.4 : 0.25 + g() * 0.4, cx = mix(from + rx + 0.6, to - rx - 0.6, big ? rnd() : g()), cz = below ? 0 : wall * mix(C + rz + 0.32, W - rz - 0.32, big ? 0.5 : g()), cy = below ? U - 0.85 : big ? 1.1 + rnd() * 1.2 : mix(0.75, T - 0.45, g());
     rounds.push(cx + (rnd() - 0.5) * 0.4, below ? cy + (rnd() - 0.5) * 0.6 : into(cy + (rnd() - 0.5) * 0.7, 0.55, T - 0.35), cz + (rnd() - 0.5) * 0.24, s);
     drift.push(rx, rz, (school ? g() * 6 + (i % 9) * 0.17 : rnd() * TAU), (g() < 0.5 ? -1 : 1) * (big ? 0.2 : 0.32 + 0.2 * g()));
-    one.push(...kind[0]); two.push(...kind[1], kind[2]);
+    one.push(...kind[0]); two.push(...kind[1], kind[2]); { const [h, w] = FORMS[KINDS.indexOf(kind)]; forms.push(h, w, (i * 0.618) % 1); }
   }
-  for (const [name, list, size] of [['round', rounds, 4], ['drift', drift, 4], ['one', one, 3], ['two', two, 4]]) shoal.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), size));
+  for (const [name, list, size] of [['round', rounds, 4], ['drift', drift, 4], ['one', one, 3], ['two', two, 4], ['form', forms, 3]]) shoal.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), size));
   shoal.instanceCount = many;
   const fish = new THREE.Mesh(shoal, living('fish', `
       float s = round.w, t = drift.z + uTime * drift.w, bob = sin(uTime * .37 + drift.z * 3.);
       vec3 mid = vec3(round.x + cos(t) * drift.x, round.y + bob * .16, round.z + sin(t) * drift.y);
       vec2 on = normalize(vec2(-sin(t) * drift.x, cos(t) * drift.y) * sign(drift.w));
       float beat = sin(uTime * (7. - s * 4.) + drift.z * 9. - position.x * -5.) * .11 * smoothstep(.25, -.6, position.x);
-      vec3 q = position; q.z += beat; q *= s;
+      vec3 q = position * vec3(1., form.xy), face_ = normalize(normal2 / vec3(1., form.xy)); if (uv.x > 3.) q.yz += vec2(sin(uTime * 7. + drift.z * 11.) * .05, sin(uTime * 7. + drift.z * 11. + 1.) * sign(q.z) * .03) * uv.y; q.z += beat; q *= s;
       transformed = mid + vec3(on.x * q.x - on.y * q.z, q.y, on.y * q.x + on.x * q.z);
-      vFace = vec3(on.x * normal2.x - on.y * normal2.z, normal2.y, on.y * normal2.x + on.x * normal2.z);
-      float bands = two.w > .5 ? smoothstep(.1, .4, sin(position.x * two.w * 5. + 1.2 + (two.w > 6. ? sin(position.y * 14.) * 1.5 : 0.))) : smoothstep(.02, .12, position.y + position.x * .3);
-      vColor.rgb = mix(one, two.xyz, bands) * (.75 + .5 * smoothstep(.2, -.2, position.y));
-      if (length(position.xy - vec2(.36, .045)) < .05) vColor.rgb = vec3(.02);`, 'attribute vec4 round, drift, two; attribute vec3 one;'));
+      vFace = vec3(on.x * face_.x - on.y * face_.z, face_.y, on.y * face_.x + on.x * face_.z);
+      vBody = position; vPart = uv; vOne = one; vTwo = two; vOwn = form.z;`, 'attribute vec4 round, drift, two; attribute vec3 one, form; varying vec3 vBody, vOne; varying vec2 vPart; varying vec4 vTwo; varying float vOwn;',
+    `varying vec3 vBody, vOne; varying vec2 vPart; varying vec4 vTwo; varying float vOwn;\n${FISH_GLSL}`, 'float cut; diffuseColor.rgb = fishCoat(vBody, vPart, vOne, vTwo.xyz, vTwo.w, vOwn, gloss, cut); if (cut < .5) discard;'));
   fish.frustumCulled = false;
   group.add(fish);
 
