@@ -49,6 +49,29 @@ const white = new THREE.Color(1, 1, 1);
 /** Fields of grass, asked before each picture which of their squares to draw. */
 export const fields = [];
 
+/** Where the picture is taken from, for shapes that change with distance. */
+export const from = { value: new THREE.Vector2(1e5, 1e5) };
+const beds = [];
+/**
+ * Bushes: `fine` ones stand within `near` metres of the eye, the plain ones (placed with scatter) everywhere else; their materials
+ * leave out what is on the wrong side of that line. Only the few that are close are sent to the graphics card.
+ */
+export function scatterNear(scene, fine, material, items, near, most) {
+  const mesh = new THREE.InstancedMesh(fine, material, most), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = mesh.matrixAutoUpdate = false; mesh.receiveShadow = true; mesh.count = 0; mesh.visible = false;
+  scene.add(mesh);
+  beds.push({ mesh, near, most, at: new THREE.Vector2(1e6, 1e6), list: items.map(it => { m.compose(new THREE.Vector3(it.x, it.y, it.z), q.setFromEuler(e.set(it.tilt || 0, it.ry || 0, 0, 'YXZ')), new THREE.Vector3(it.s, it.sy || it.s, it.s)); return { x: it.x, y: it.y, z: it.z, matrix: m.toArray(), colour: (it.colour || white).toArray() }; }) });
+}
+function sortBed(b, eye) {
+  if (Math.hypot(b.at.x - eye.x, b.at.y - eye.z) < 1.2) return;
+  b.at.set(eye.x, eye.z);
+  let n = 0;
+  if (eye.y < 60) for (const t of b.list) if (n < b.most && Math.hypot(t.x - eye.x, t.z - eye.z) < b.near + 1.6 && Math.abs(t.y - eye.y) < 60) { b.mesh.instanceMatrix.array.set(t.matrix, n * 16); b.mesh.instanceColor.array.set(t.colour, n * 3); n++; }
+  b.mesh.count = n; b.mesh.visible = n > 0; b.mesh.instanceMatrix.needsUpdate = b.mesh.instanceColor.needsUpdate = true;
+}
+
 const woods = [], world = new THREE.Matrix4(), seen = new THREE.Frustum();
 /**
  * Trees, each looked at on its own: left out when off screen, and drawn from a simpler shape when further than `near` metres.
@@ -106,6 +129,7 @@ function sortWood(wood, eye, view, reach) {
 export function cullScatter(eye, reach = 1, camera) {
   if (camera) { camera.updateMatrixWorld(); seen.setFromProjectionMatrix(world.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
   for (const f of fields) if (camera) f.userData.cull(seen, camera);
+  if (camera) { from.value.set(eye.x, eye.z); for (const b of beds) sortBed(b, eye); }
   for (const w of woods) sortWood(w, eye, camera ? seen : null, reach);
   for (const g of groups) g.mesh.visible = Math.hypot(g.centre.x - eye.x, g.centre.z - eye.z) - g.radius < g.far * reach;
 }

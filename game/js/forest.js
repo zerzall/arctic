@@ -8,7 +8,7 @@ import { LEDGE, ROCK } from './deep.js';
 import { HOUSES, LIFT, MAST, TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
 import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, byHour, patch, time } from './shading.js';
 import { barkShade, leafShade } from './light.js';
-import { scatter, scatterTrees, watch } from './scatter.js';
+import { from, scatter, scatterNear, scatterTrees, watch } from './scatter.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 
 const TAU = Math.PI * 2;
@@ -275,6 +275,29 @@ export function foliage(clumps, cards, seed, kind = 0) {
   return all.geometry();
 }
 
+/** A bush seen from close by: many small sprays, each arched like a hand, growing out of the clump's skin. */
+function bush(clumps, sprays, seed) {
+  const rnd = random(seed), all = new Leaves(), o = vec(), u = vec(), w = vec(), n = vec(), p = vec(), out = vec();
+  for (const { at, size } of clumps) for (let c = 0; c < sprays; c++) {
+    const a = (c + rnd() * 0.6) * 2.39996, z = mix(-0.55, 0.98, (c + rnd()) / sprays), q = Math.sqrt(1 - z * z);
+    o.set(Math.cos(a) * q, z, Math.sin(a) * q);
+    w.set(rnd() - 0.5, rnd() * 0.9 - 0.2, rnd() - 0.5).multiplyScalar(1.1).add(o).normalize(); // which way it grows
+    u.set(-o.z + rnd() - 0.5, (rnd() - 0.5) * 0.9, o.x + rnd() - 0.5).cross(w).cross(w).normalize(); // and how it lies: with its face to the outside
+    n.crossVectors(u, w); if (n.dot(o) < 0) n.negate();
+    const start = 0.3 + rnd() * 0.32, long = 0.5 + rnd() * 0.24, half = long * (0.5 + rnd() * 0.1), flip = rnd() < 0.5, base = all.count, droop = 0.2 + rnd() * 0.3, dome = 0.12 + rnd() * 0.12, lit = 0.86 + rnd() * 0.32;
+    for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) {
+      const sx = i / 2, sy = j / 2, s = sx * 2 - 1;
+      p.copy(o).multiplyScalar(start).addScaledVector(u, s * half).addScaledVector(w, sy * long).addScaledVector(n, -s * s * dome * long); p.y -= sy * sy * droop * long;
+      out.copy(p).multiplyScalar(0.9).addScaledVector(n, 0.45); out.y += 0.32; out.normalize();
+      const far = Math.min(1, p.length()), light = (0.4 + 0.62 * far * far) * (0.74 + 0.28 * smooth(-0.5, 0.6, p.y)) * lit;
+      p.y *= 0.72; p.multiplyScalar(size).add(at);
+      all.point(p, out, 0, flip ? 1 - sx : sx, sy, 0.2 + far * 0.65, light);
+    }
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const k = base + j * 3 + i; all.index.push(k, k + 1, k + 3, k + 1, k + 4, k + 3); }
+  }
+  return all.geometry();
+}
+
 /** GLSL: is this spot inside one of a tree's openings? `cuts` are openings as in old.js, `foot` the height they count from. */
 export function cutting(cuts, cores, bark) {
   const n = cuts.length;
@@ -382,13 +405,15 @@ bool overMosque(vec3 p, float trunk){
   return (p.y > ${f(m.y - 13)} && (r < 28. + wave || near_ < 9. + wave)) || (p.y > ${f(LIFT.low + 4)} && length(l) < 5.2 + wave * .4); }`;
 })();
 
-function leafMaterial(map, facing) {
+/** `side` keeps only what is nearer (1) or further (-1) than `near` metres from the eye: a bush has a fine shape and a plain one. */
+function leafMaterial(map, facing, side = 0, near = 0) {
   map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
   const material = new THREE.MeshStandardMaterial({ map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.62, envMapIntensity: 0.8 });
-  patch(material, facing ? 'leaves' : 'leaves-plain', shader => {
+  patch(material, (facing ? 'leaves' : 'leaves-plain') + (side ? side > 0 ? '-near' : '-far' : ''), shader => {
+    if (side) shader.uniforms.uFrom = from;
     if (facing) shader.uniforms.uFacing = { value: facing };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec2 leaf; varying vec3 vBall, vPlace; varying float vLight;\n${SWAY_GLSL}`)
+      .replace('#include <common>', `#include <common>\nattribute vec2 leaf; varying vec3 vBall, vPlace; varying float vLight; ${side ? 'uniform vec2 uFrom;' : ''}\n${SWAY_GLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLight = leaf.y;
         vPlace = vec3(0.);
@@ -396,6 +421,7 @@ function leafMaterial(map, facing) {
           vPlace = (instanceMatrix * vec4(position, 1.)).xyz;
           vBall = mat3(instanceMatrix) * normal;
           transformed.xz += sway(instanceMatrix[3].xz + position.xz, leaf.x * .5);
+          ${side ? `if (distance(instanceMatrix[3].xz, uFrom) ${side > 0 ? '>' : '<='} ${near.toFixed(1)}) transformed = vec3(0., -1e4, 0.);` : ''}
         #else
           vBall = normal;
           transformed.xz += sway(position.xz, leaf.x * .3);
@@ -576,11 +602,11 @@ export function addForest(scene, tex, quality) {
   addShelves(scene, rnd, [...grown.flat().filter(t => pathWas(t.x, t.z) < 26).map(t => [giants[t.kind], t]), [elder, elderAt], [homes[0], riser], ...town.flatMap((l, i) => l.map(t => [homes[i], t]))], sides > 40);
 
   // Undergrowth: leafy mounds that fill the ground between the trunks, some in autumn and plum colours.
-  const mounds = [3, 8, 15, 27].map((seed, k) => {
+  const heaps = [3, 8, 15, 27].map((seed, k) => {
     const r = random(seed), clumps = [];
     for (let i = 0; i < 4 + k % 2; i++) { const a = i * 2.4 + r(), d = i ? 0.45 + r() * 0.4 : 0; clumps.push({ at: vec(Math.cos(a) * d, 0.2 + r() * 0.3 + (i ? 0 : 0.35), Math.sin(a) * d), size: 0.62 + r() * 0.35 }); }
-    return foliage(clumps, 8, 140 + seed, k % 2);
-  });
+    return clumps;
+  }), mounds = heaps.map((clumps, k) => foliage(clumps, 9, 143 + k * 7, 0));
   const beds = mounds.map(() => []);
   for (let tries = 0, n = 0; tries < quality.mounds * 6 && n < quality.mounds; tries++) {
     const below = tries % 4 === 0; // a good share of it under the town, where it is seen from above
@@ -601,7 +627,9 @@ export function addForest(scene, tex, quality) {
       if (fbm(x * 0.17 + 31, z * 0.17, 2) < 0.4 || heightAt(x, z) < 0.35 || pathAt(x, z) < 1.7 + s || slopeAt(x, z) > 1.2 || Object.values(PLACES).some(p => Math.hypot(p.x - x, p.z - z) < p.r * 0.7)) continue;
       beds[Math.floor(r() * beds.length)].push({ x, y: heightAt(x, z) - 0.16 * s, z, ry: r() * TAU, s, sy: s * (0.7 + r() * 0.5), colour: r() < 0.08 ? new THREE.Color(1.5, 0.72, 0.34) : new THREE.Color().setHSL(0.21 + r() * 0.2, 0.42, 0.6 + r() * 0.24) });
     } }
-  mounds.forEach((g, i) => scatter(scene, g, leaves, beds[i], { cast: quality.plantShadows, far: 190, cell: 80 }));
+  { const near = sides > 40 ? 30 : 12, plain = leafMaterial(tex.leaves, tex.leaves_n, -1, near), close = leafMaterial(tex.leaves, tex.leaves_n, 1, near);
+    mounds.forEach((g, i) => scatter(scene, g, plain, beds[i], { cast: quality.plantShadows, far: 190, cell: 80 }));
+    heaps.forEach((clumps, i) => scatterNear(scene, bush(clumps, sides > 40 ? 26 : 15, 300 + i), close, beds[i], near, sides > 40 ? 90 : 30)); }
 
   // Vines over the edges of the valley's cliffs.
   const veil = new Leaves(), hung = [], tufts = [];

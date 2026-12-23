@@ -96,23 +96,25 @@ export function addTerrain(scene, tex) {
         float broad = fbm2(at * .06), fine = vnoise(at * 1.4) * .6 + vnoise(at * 4.7 + 9.) * .4;
         vec2 a = at * .31, b = mat2(.8,.6,-.6,.8) * at * .11;
         vec3 moss = mix(texture2D(t_moss, a).rgb, texture2D(t_moss, b).rgb, .45);
-        moss *= mix(vec3(.62,.86,.5), vec3(.5,.84,.66), smoothstep(.3,.65,broad)) * 1.02;
+        moss *= mix(vec3(.6,.77,.44), vec3(.46,.73,.58), smoothstep(.3,.65,broad));
         vec3 litter = mix(texture2D(t_litter, a * 1.2).rgb, texture2D(t_litter, b * 1.7).rgb, .35) * vec3(1.12,1.08,.86);
         vec3 trail = mix(texture2D(t_path, a).rgb, texture2D(t_path, b * 1.6).rgb, .35) * vec3(1.62,1.54,1.36);
-        float wLitter = smoothstep(.36, .72, fbm2(at * .09 + 31.) + (fine - .5) * .34 + (1. - g.b) * .4) * .85;
-        float wTrail = smoothstep(.3, .6, g.r + (fine - .5) * .62);
+        float close_ = nearness(26.), crumbs = close_ > 0. ? (vnoise(at * 13.) * .55 + vnoise(at * 31. + 5.) * .45 - .5) * close_ : 0.; // tufts and crumbs along every edge, where one is near enough to see them
+        float wLitter = smoothstep(.36, .72, fbm2(at * .09 + 31.) + (fine - .5) * .34 + crumbs * .3 + (1. - g.b) * .4) * .85;
+        float wTrail = smoothstep(.22, .68, g.r + (fine - .5) * .5 + crumbs * .34), verge = 0.;
         float wShore = g.g < .15 ? 0. : smoothstep(.35, .8, g.g + (fine - .5) * .3 - smoothstep(.5, .68, fbm2(at * .23 + 71.)) * .42 * smoothstep(-.1, .25, vLand.y)); // here and there the moss grows right down to the water
         float wCliff = smoothstep(.22, .4, 1. - up.y + (fine - .5) * .1);
         // Where two grounds meet, the higher bits of one lie on top of the other: no soft smears.
         float highMoss = moss.g * 2.4, highLitter = dot(litter, vec3(.9)), highTrail = dot(trail, vec3(.8));
         wLitter = smoothstep(.3, .7, wLitter + (highLitter - highMoss) * .55 * wLitter * (1. - wLitter) * 4.);
-        wTrail = smoothstep(.3, .7, wTrail + (highTrail - .3) * .5 * wTrail * (1. - wTrail) * 4.);
+        wTrail = smoothstep(.24, .76, wTrail + (highTrail - .3 - (highMoss - .3) * .45) * .6 * wTrail * (1. - wTrail) * 4.); verge = smoothstep(.02, .3, g.r + (fine - .5) * .3) * (1. - wTrail);
+        wLitter = max(wLitter, verge * .72 * smoothstep(.36, .62, fine + crumbs)); // old leaves gather at the edge of the trail
         float closeBy = nearness(9.);
         moss *= closeUp(t_moss, a * 3.7 + .31, closeBy * .75); litter *= closeUp(t_litter, a * 3.3 + .31, closeBy * .6); trail *= closeUp(t_path, a * 3.5 + .31, closeBy * .7);
         vec3 col = mix(moss, litter, wLitter);
         vec3 nor = mix(texture2D(n_moss, a).xyz, texture2D(n_litter, a * 1.2).xyz, wLitter);
         trail = mix(trail, mix(vec3(dot(trail, vec3(.3, .5, .2))) * vec3(1.02, .98, .9), trail, .42), mix(.4, 1., uDusk)); // the red of old leaves fades with the light
-        col = mix(col, trail, wTrail);
+        col = mix(col, trail, wTrail) * (1. - .3 * wTrail * (1. - wTrail) * 4.); // damp earth shows between the two
         // The river's edge: dark silt with rounded stones of many greys in it, and dry leaves washed together along the line of the flood.
         if (wShore > 0.) {
         vec3 silt = vec3(dot(trail, vec3(.3, .5, .2))) * vec3(.74, .72, .6);

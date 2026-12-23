@@ -6,6 +6,7 @@ import { OLD } from './old.js';
 import { CLOSE_GLSL, NOISE_GLSL, STEPS_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 import { fields, scatter } from './scatter.js';
+import { fern, frondPicture } from './ferns.js';
 import { allBarks, barkNear } from './forest.js';
 
 const TAU = Math.PI * 2;
@@ -172,7 +173,7 @@ export function addFallen(scene, { count, reach }) {
         float here = landHeight(at), hx = landHeight(at + vec2(.25, 0.)) - here, hz = landHeight(at + vec2(0., .25)) - here;
         grow *= step(.09, here) * step(length(vec2(hx, hz)), .22);
         float turn = spot.w * 40., tip = (fract(spot.w * 91.) - .5) * .55; vec3 u = normalize(vec3(-hx * 4., 1., -hz * 4.) + vec3(sin(turn * 3.), 0., cos(turn * 5.)) * tip), f = normalize(cross(u, vec3(cos(turn), 0., sin(turn))));
-        lie = mat3(cross(f, u), u, f);
+        lie = mat3(cross(u, f), u, f);
         vec3 objectNormal = lie * normal;`)
       .replace('#include <begin_vertex>', `
         float odd = fract(spot.z * 57.3 + spot.w * 13.1), size = (.4 + .75 * fract(spot.w * 23.7)) * grow;
@@ -212,7 +213,7 @@ export function pieces(gltf) {
 }
 
 export function leafy(material, key, stiffness) {
-  const m = new THREE.MeshStandardMaterial({ map: material.map || null, normalMap: material.normalMap || null, roughness: 0.62, side: THREE.DoubleSide });
+  const cut = material.alphaTest || 0, m = new THREE.MeshStandardMaterial({ map: material.map || null, normalMap: material.normalMap || null, roughness: 0.62, side: THREE.DoubleSide, alphaTest: cut, alphaToCoverage: cut > 0, vertexColors: !!material.vertexColors });
   return patch(m, key, shader => {
     shader.uniforms.uFeet = feet;
     shader.vertexShader = shader.vertexShader
@@ -224,6 +225,11 @@ export function leafy(material, key, stiffness) {
           vec2 push = sway(at + position.xz, .1 * lift * ${stiffness.toFixed(2)}) + normalize(away + 1e-4) * smoothstep(.9, .2, length(away)) * lift * .45;
           transformed.xz += (transpose(mat2(instanceMatrix[0].xz, instanceMatrix[2].xz)) * push) / (size * size);
         #endif`);
+    if (cut) shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
+        { vec2 texel = vMapUv * vec2(textureSize(map, 0)), ddx = dFdx(texel), ddy = dFdy(texel); diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(ddx, ddx), dot(ddy, ddy)))) * .3; } // far off, leaflets keep their weight
+        #include <alphatest_fragment>`);
+    shader.fragmentShader = shader.fragmentShader // a leaf is thin: its underside takes light from above as well, only less of it
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal * (gl_FrontFacing ? 1. : .35) + (viewMatrix * vec4(0., 1., 0., 0.)).xyz * (gl_FrontFacing ? .35 : .85)); if (!gl_FrontFacing) diffuseColor.rgb *= .8;');
     shader.fragmentShader = 'uniform float uDusk;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
         totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.2,1.15,.55), vec3(.8,.3,.1), uDusk) * (.05 * (1. - uDusk) + .75 * pow(max(dot(-normalize(vViewPosition), sunDir), 0.), 4.));`)
@@ -258,8 +264,14 @@ export function addPlants(scene, models, quality) {
     kinds.forEach((kind, i) => sets[i].length && scatter(scene, kind.geometry, material, sets[i], { far, cast }));
   };
   const q = quality.plants;
+  const frond = leafy({ map: frondPicture(), alphaTest: 0.42, vertexColors: true }, 'fern', 1), ferns = [fern(1, 13, q >= 1), fern(2, 10, q >= 1), fern(3, 15, q >= 1)];
+  const growFerns = (spots, { size, far, tint, cast = false }) => {
+    const sets = ferns.map(() => []);
+    for (const s of spots) sets[Math.floor(rnd() * 3)].push({ ...s, y: heightAt(s.x, s.z) - 0.03, ry: rnd() * TAU, s: size[0] + rnd() * (size[1] - size[0]), tilt: (rnd() - 0.5) * 0.16, colour: tint() });
+    ferns.forEach((g, i) => sets[i].length && scatter(scene, g, frond, sets[i], { far, cast }));
+  };
   const clump = (x, z, f, cut) => fbm(x * f + 60, z * f, 2) > cut;
-  grow('fern_02', place(1500 * q, (x, z) => clump(x, z, 0.06, 0.47) && soil(x, z, 1.7, -0.2)),
+  growFerns(place(1500 * q, (x, z) => clump(x, z, 0.06, 0.47) && soil(x, z, 1.7, -0.2)),
     { size: [1.0, 2.3], far: q >= 1 ? 62 : 46, tint: () => hsl(0.24 + rnd() * 0.12, 0.45, 0.62 + rnd() * 0.15), cast: quality.plantShadows });
   grow('shrub_sorrel_01', place(1900 * q, (x, z) => clump(x + 90, z, 0.08, 0.45) && soil(x, z, 1.1, -0.3)),
     { size: [1.3, 2.4], far: 34, tint: () => hsl(0.3 + rnd() * 0.12, 0.4, 0.7) });
@@ -283,13 +295,13 @@ export function addPlants(scene, models, quality) {
       feet[rnd() < 0.42 ? 0 : rnd() < 0.6 ? 1 : 2].push({ x, z });
     }
   }
-  grow('fern_02', feet[0], { size: [0.8, 1.9], light: true, far: q >= 1 ? 48 : 30, tint: () => hsl(0.25 + rnd() * 0.1, 0.48, 0.62 + rnd() * 0.16) });
+  growFerns(feet[0], { size: [0.8, 1.9], far: q >= 1 ? 48 : 30, tint: () => hsl(0.25 + rnd() * 0.1, 0.48, 0.62 + rnd() * 0.16) });
   grow('shrub_sorrel_01', feet[1], { size: [1.4, 2.6], far: 32, light: true, tint: () => hsl(0.27 + rnd() * 0.13, 0.42, 0.72) });
   grow('weed_plant_02', feet[2], { size: [0.9, 1.7], far: 36, light: true, tint: () => hsl(0.22 + rnd() * 0.1, 0.45, 0.68) });
 
   // The banks: ferns and broad leaves crowd down to the water, with reeds standing at its edge.
   const bank = (x, z, a, b) => { const r = riverAt(x, z); return r.d > a && r.d < b && pathAt(x, z) > 1.8 && heightAt(x, z) > 0.12 && slopeAt(x, z) < 1 && kept(x, z) && free(x, z, -0.2); };
-  grow('fern_02', place(620 * q, (x, z) => bank(x, z, 1.5, 11) && fbm(x * 0.11, z * 0.11 + 30, 2) > 0.42),
+  growFerns(place(620 * q, (x, z) => bank(x, z, 1.5, 11) && fbm(x * 0.11, z * 0.11 + 30, 2) > 0.42),
     { size: [1.1, 2.6], far: q >= 1 ? 75 : 54, tint: () => hsl(0.27 + rnd() * 0.1, 0.45, 0.62 + rnd() * 0.15), cast: quality.plantShadows });
   grow('calathea_orbifolia_01', place(230 * q, (x, z) => bank(x, z, 1.5, 9) && fbm(x * 0.09 + 50, z * 0.09, 2) > 0.48),
     { size: [1.5, 3], far: 70, tint: () => hsl(0.34 + rnd() * 0.1, 0.3, 0.72).multiplyScalar(2.3), cast: quality.plantShadows });
