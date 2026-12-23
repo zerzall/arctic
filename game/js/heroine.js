@@ -191,6 +191,16 @@ function dressUp(root, sway, stride) {
       patch(m, 'gold', shader => { // it mirrors the green of the wood, and must still look like gold
         shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular = dot(reflectedLight.indirectSpecular, vec3(.35, .35, .3)) * vec3(1.5, 1.02, .5);\n#include <aomap_fragment>');
       });
+    } else if (m.name === 'sock') { // only worn where shoes are left at the door
+      o.visible = false;
+      patch(m, 'sock', shader => {
+        trueColour(shader, 0.4, '1., 1., .99', '.5');
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFoot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFoot = position;');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFoot;').replace('#include <color_fragment>', `#include <color_fragment>
+          { float cuff = smoothstep(.085, .092, vFoot.y), a = atan(vFoot.x - sign(vFoot.x) * .1, vFoot.z + .01), rib = sin(a * 30.), fine = fwidth(a) * 30.; // ribbed above the ankle, with a navy line, and a grey heel and toe
+            diffuseColor.rgb *= 1. + .12 * rib * cuff * smoothstep(1.6, .5, fine);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .44, .47), max(smoothstep(.158, .164, vFoot.z), smoothstep(.041, .035, length(vec2(vFoot.z + .012, vFoot.y - .022)))) * .6); }`);
+      });
     } else if (m.name === 'shoe' || m.name === 'foam') {
       patch(m, m.name, shader => trueColour(shader, 0.4, '1., 1., .99'));
     } else if (m.name === 'dress' || m.name === 'pearl' || m.name === 'seam') {

@@ -8,8 +8,8 @@
 import * as THREE from 'three';
 import { hallTurn, litHall, patch, NOISE_GLSL } from './shading.js';
 import { basinWater, threads } from './fountain.js';
-import { addSolid, mix, random } from './world.js';
-import { READERS, TERRACE } from './decks.js';
+import { addSolid, mix, random, smooth } from './world.js';
+import { READERS, SHOES, TERRACE } from './decks.js';
 import { vec } from './kit.js';
 import { wares } from './ware.js';
 import { slack } from './light.js';
@@ -651,6 +651,24 @@ export function addMosque(yard, t, pool) {
     solid(c.x, c.z, 0.24, 0.7);
   });
   place();
+  { // the rack by the door, where shoes are left: everyone's slippers, and room for a guest's
+    const { from, to, z, high } = SHOES;
+    for (const x of [from, to]) for (const s of [-0.13, 0.13]) timber.beam(vec(x, 0, z + s), vec(x, high + 0.16, z + s), 0.045, 0.04, WOOD);
+    for (const x of [from, to]) timber.beam(vec(x, high + 0.16, z - 0.16), vec(x, high + 0.16, z + 0.16), 0.05, 0.035, WOOD);
+    for (const y of [0.13, high - 0.012]) for (const s of [-0.12, -0.04, 0.04, 0.12]) timber.beam(vec(from, y, z + s), vec(to, y, z + s), 0.055, 0.022, WOOD);
+    /** A soft slipper, open at the heel, its toe a little turned up. */
+    const slipper = (x, y, yaw, colour, inner) => {
+      place(shift(x, y, z - 0.1).multiply(turn(yaw)));
+      stone.sheet((u, v) => {
+        const t = v < 0.42 ? v / 0.42 * 0.46 : 0.46 + (v - 0.42) / 0.58 * 0.54, a = u * TAU, wide = 0.046 * Math.sqrt(Math.max(0, 1 - Math.abs(2 * t - 1) ** 3.4)) * (0.8 + 0.2 * smooth(0.2, 0.7, t)), up = Math.max(0, Math.sin(a));
+        const high_ = v < 0.421 ? 0.014 : 0.016 + 0.046 * Math.sqrt(Math.max(0, 1 - ((t - 0.46) / 0.55) ** 2));
+        return vec(-Math.cos(a) * wide, 0.002 + (up ** 0.7) * high_ + 0.022 * Math.max(0, t - 0.8) ** 1.3 * 5, t * 0.26);
+      }, 14, 19, colour, { trim: (u, v) => u < 0.5 && u > 0.04 && v < 0.43 ? inner : colour });
+    };
+    const pairs = [[-2.32, 0.145, [0.3, 0.16, 0.07]], [-1.98, 0.145, [0.42, 0.33, 0.2]], [-1.65, 0.145, [0.12, 0.17, 0.2]], [-2.3, high, [0.34, 0.07, 0.06]], [-1.97, high, [0.22, 0.13, 0.07]]];
+    pairs.forEach(([x, y, c], i) => { for (const s of [-1, 1]) slipper(x + s * 0.054, y, s * 0.05 + (i % 3 - 1) * 0.08, c, [0.5, 0.4, 0.27]); });
+    place();
+  }
   for (const [x, z] of [[-5.55, -0.7], [5.45, -0.6]]) { // cushions along the walls
     for (let i = 0; i < 3; i++) turned(stone, vec(x + (i % 2) * 0.1, 0.03, z + i * 0.62), [[0.02, 0], [0.26, 0.02], [0.29, 0.07], [0.26, 0.13], [0.02, 0.15]], 14, [[0.3, 0.06, 0.08], [0.05, 0.16, 0.24], [0.42, 0.26, 0.09]][i]);
   }

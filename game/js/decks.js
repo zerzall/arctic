@@ -95,6 +95,10 @@ export function inHall(x, z) {
   const t = TREES.mosque, s = Math.sin(TERRACE.way), c = Math.cos(TERRACE.way), far = z - TERRACE.back;
   return { x: t.x + x * c + far * s, y: t.y + TERRACE.rise, z: t.z - x * s + far * c };
 }
+/** Whether a spot lies within the prayer hall, on its carpet, where nobody wears shoes. */
+export const onCarpet = (x, z, y) => { if (y < TREES.mosque.y - 1) return false; const c = inCourt(x, z); return eight(c.x, c.z + TERRACE.back) < 6.3; };
+/** The rack beside its door: from here to there, how deep, the height of its upper shelf, and the place that is kept for a guest. */
+export const SHOES = { from: -2.52, to: -1.44, z: 5.74, high: 0.415, hers: [-1.62, 5.66] };
 /** Where people sit and read in it: x, z, and which way they face. */
 export const READERS = [...[2.5, -0.35, -1.9].map(a => [-2.75 + Math.sin(a) * 1.5, -0.9 + Math.cos(a) * 1.5, a + Math.PI]), [3.3, -0.2, Math.PI]];
 

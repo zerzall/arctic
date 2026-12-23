@@ -1087,6 +1087,54 @@ def make_trainers(hero, shoes, texture):
         loft(hero, f"grip.{side}", rings[:4], cloud, own, grip)
 
 
+def make_socks(hero, material):
+    """Short white socks, seen only where she leaves her shoes at the door.
+
+    Knitted in rings drawn tight round the foot, so that the toes do not show: straight across from the toes
+    to the instep, then fanning round the heel about the bend of the ankle, then up the leg.
+    """
+    b, columns, bend = hero.body, 26, 0.118
+    theta = np.linspace(0, 2 * np.pi, columns, endpoint=False)
+    direction = np.stack([np.cos(theta), np.sin(theta)], axis=1)
+    for side in "LR":
+        mine = b.used & (b.share("foot", "toe", "shin") > 0.5) & (b.pos[:, 1] < 0.24) & (b.pos[:, 0] * hero.joint[f"foot.{side}"][0] > 0)
+        cloud, own = b.pos[mine], b.weights[mine]
+        x, y, z = cloud.T
+        front = z[np.abs(y - bend) < 0.008].max() + 0.008
+
+        def ring(along, away, place):
+            """Outline of the points in the plane where `along` is 0; `away` is how far each lies from the bend."""
+            near = np.abs(along) < 0.007
+            shape = hull(np.stack([x[near], away[near]], axis=1))
+            middle = (shape.min(axis=0) + shape.max(axis=0)) / 2
+            flat = middle + direction * (ray_to_hull(shape, middle, direction) + 0.0024)[:, None]
+            return np.stack([flat[:, 0], *place(flat[:, 1])], axis=1)
+
+        rings, tip = [], z.max()
+        for at in np.linspace(tip - 0.024, front + 0.012, 9):
+            rings.append(ring(z - at, bend - y, lambda r, at=at: (bend - r, np.full(columns, at))))
+        for a in np.linspace(0, np.pi / 2, 10):
+            dy, dz = y - bend, z - front
+            behind = np.where(-dy * np.cos(a) - dz * np.sin(a) > 0, dz * np.cos(a) - dy * np.sin(a), 1.0)
+            rings.append(ring(behind, -dy * np.cos(a) - dz * np.sin(a), lambda r, a=a: (bend - r * np.cos(a), front - r * np.sin(a))))
+        for at in np.linspace(bend + 0.014, 0.176, 4):
+            rings.append(ring(y - at, front - z, lambda r, at=at: (np.full(columns, at), front - r)))
+        first = rings[0]
+        heart = first.mean(axis=0)
+        cap = [np.where([True, True, False], heart * [1, 0.93, 1] + (first - heart) * np.sqrt(max(0.0, 1 - t ** 2.4)), 0) + [0, 0, heart[2] + (tip + 0.003 - heart[2]) * t] for t in (0.999, 0.94, 0.78, 0.5)]
+        rings = np.array(cap + rings)
+        for _ in range(2):
+            rings[4:-1] = rings[4:-1] * 0.5 + (rings[3:-2] + rings[5:]) * 0.25
+        rings[..., 1] = np.maximum(rings[..., 1], 0.0015)
+        loft(hero, f"sock.{side}", rings if vertex_order(rings) else rings[:, ::-1], cloud, own, material)
+
+
+def vertex_order(rings):
+    """Whether the faces of a stack of rings look outwards."""
+    a, b_, d = rings[8, 0], rings[8, 1], rings[9, 1]
+    return np.dot(np.cross(b_ - a, d - a), a - rings[8].mean(axis=0)) > 0
+
+
 # -- assembly ----------------------------------------------------------------------
 
 def hairline(az):
@@ -1162,6 +1210,7 @@ def build(assets, out, outfit="sport"):
         make_leggings(hero, glb.material("leggings", color=(0.03, 0.04, 0.062, 1), roughness=0.62, double=True))
         shoe = glb.material("shoe", hero.texture(running_shoe(hero.source("outfit_shoes06.jpg")), name="shoe"), roughness=0.62, double=True)
         make_trainers(hero, shoes, shoe)
+        make_socks(hero, glb.material("sock", color=(0.72, 0.72, 0.71, 1), roughness=0.95))
     else:
         # White strappy dress and pearls.
         white = glb.material("dress", hero.texture(fabric((238, 229, 212)), name="dress"), roughness=0.66, double=True)

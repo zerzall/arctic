@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createHeroine, veil } from './heroine.js';
-import { BRIDGES, HOUSES, HOUSE, READERS, STEP, TERRACE, TREES, WIDER, deckAt, inHall } from './decks.js';
+import { BRIDGES, HOUSES, HOUSE, READERS, SHOES, STEP, TERRACE, TREES, WIDER, deckAt, inHall } from './decks.js';
 import { Kit } from './kit.js';
 import { drape, trueColour } from './cloth.js';
 import { NOISE_GLSL, SUN, patch, time, byHour } from './shading.js';
@@ -275,6 +275,31 @@ export function addScarf(her) {
       for (const h of hair) h.visible = worn < 1;
     },
   };
+}
+
+/** Her running shoes: she slips them off at the door of the prayer hall, and they wait on the rack there until she comes out. */
+export function addShoes(her, scene) {
+  const worn = [], socks = [], pair = new THREE.Group(), spot = inHall(...SHOES.hers);
+  her.group.traverse(o => { if (o.isMesh) { if (['shoe', 'foam', 'sole'].includes(o.material.name)) worn.push(o); else if (o.material.name === 'sock') socks.push(o); } });
+  for (const o of worn) { // set side by side, and empty: what goes up the leg is folded back into the shoe
+    const g = o.geometry.clone(), at = g.attributes.position = new THREE.BufferAttribute(Float32Array.from({ length: o.geometry.attributes.position.count * 3 }, (_, i) => o.geometry.attributes.position.getComponent(Math.floor(i / 3), i % 3)), 3);
+    for (let i = 0; i < at.count; i++) { const x = at.getX(i), y = at.getY(i), over = Math.max(0, y - 0.082); at.setXYZ(i, x - Math.sign(x) * 0.072, y - over * 1.7, at.getZ(i)); }
+    g.boundingSphere = null;
+    const m = new THREE.Mesh(g, o.material);
+    m.receiveShadow = true;
+    pair.add(m);
+  }
+  pair.position.set(spot.x, spot.y + SHOES.high, spot.z);
+  pair.rotation.y = TERRACE.way + 0.06;
+  pair.visible = false;
+  scene.add(pair);
+  let off = false;
+  return { update(inside) {
+    if (inside === off || !socks.length) return;
+    off = pair.visible = inside;
+    for (const o of worn) o.visible = !inside;
+    for (const o of socks) o.visible = inside;
+  } };
 }
 
 /** Everyone, in the order that matters: phones leave the last ones out. */

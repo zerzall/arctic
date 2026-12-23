@@ -18,7 +18,7 @@ import { addPlaces, crossesRail, footing, humming, layDeck } from './places.js';
 import { addGliding } from './glide.js';
 import { addMysteries, inRuin } from './mysteries.js';
 import { RUIN, sunken } from './secrets.js';
-import { DECK, LIFT, PATIO, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled, inWashroom, keepWashroom } from './decks.js';
+import { DECK, LIFT, PATIO, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled, inWashroom, keepWashroom, onCarpet } from './decks.js';
 import { boxed, inWood, keepHollow, keepOffBoxes } from './hollows.js';
 import { OLD, RISE, hollowGap, inMother } from './old.js';
 import { addAncients } from './ancients.js';
@@ -32,7 +32,7 @@ import { addWords } from './signs.js';
 import { addMountain } from './mountain.js';
 import { LEDGE, atRock, inRock } from './deep.js';
 import { placeModel, roomLamps, showRooms } from './rooms.js';
-import { FACES, addPeople, addScarf } from './people.js';
+import { FACES, addPeople, addScarf, addShoes } from './people.js';
 import { addBirds } from './birds.js';
 import { createLift } from './lift.js';
 import { addBoats } from './boats.js';
@@ -245,7 +245,7 @@ async function start() {
   setHour(1);
 
   scene.traverse(o => { if (o.isMesh && !o.renderOrder && o.material.alphaTest > 0 && !o.material.transparent) o.renderOrder = 0.5; }); // leaves after the solid things that hide many of them
-  const crowd = addPeople(scene, tex, QUALITY), her = createHeroine(heroine), scarf = addScarf(her);
+  const crowd = addPeople(scene, tex, QUALITY), her = createHeroine(heroine), scarf = addScarf(her), shoes = addShoes(her, scene);
   scene.add(her.group);
   her.group.userData.stay = true;
   her.group.traverse(o => o.layers.set(1));
@@ -619,7 +619,7 @@ async function start() {
     followSun();
     turnMirrors(dt, player.at);
     soak.value = clamp(soak.value + (weather.value.x > 0.25 && !cover && player.at.y > -1 ? dt / 24 * weather.value.x : -dt / (cover ? 16 : 34)));
-    { const m = PATIO, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); scarf.update(dt, player.at.y > m.y - 7 && d < (scarf.worn ? 46 : 42)); }
+    { const m = PATIO, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); scarf.update(dt, player.at.y > m.y - 7 && d < (scarf.worn ? 46 : 42)); shoes.update(onCarpet(player.at.x, player.at.z, player.at.y)); }
     boating.update(dt, player);
     animals?.update(dt, player, camera, playing && !closeUp ? { say, call: audio.call } : {});
     town.lift.update(dt, camera.position);
