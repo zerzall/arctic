@@ -128,3 +128,26 @@ export function drownedStone(cut, wakeful) {
   m.customProgramCacheKey = () => `own-drowned-${cut}`;
   return m;
 }
+
+/** Mother of pearl: its colours change with where it is seen from; its back is ribbed and rough. `pearl` lights it from where it lies. */
+export function nacre(wakeful, pearl, over = false) { // `over`: it is the upper half, which lies the other way round
+  const m = ownMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.34 }), 'nacre'), before = m.onBeforeCompile;
+  m.onBeforeCompile = shader => {
+    before(shader);
+    shader.uniforms.uWakeful = wakeful; shader.uniforms.uPearl = { value: pearl };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vFan;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFan = uv;');
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float uWakeful; uniform vec3 uPearl; varying vec2 vFan; ${NOISE_GLSL} ${SPECK_GLSL}\nvoid main() {`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float inner = gl_FrontFacing ? ${over ? '0. : 1.' : '1. : 0.'}; vec3 sight = normalize(vViewPosition);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { float rings = vFan.y * 11. + .3 * vnoise(vFan * vec2(9., 5.)), look = abs(dot(normal, sight)); vec3 film = .5 + .5 * cos(6.28318 * (look * 1.35 + .35 * vnoise(vFan * vec2(5., 4.)) + vFan.y * .4) + vec3(0., 2.1, 4.2));
+          vec3 lining = mix(vec3(.62, .6, .59), film * .85, .36) * (.9 + .1 * smoothstep(.0, .3, abs(fract(rings) - .5))), back = mix(vec3(.4, .27, .2), vec3(.72, .6, .47), smoothstep(.2, .8, vnoise(vec2(rings, 3.)))) * (.55 + .6 * sandy(vFan * vec2(160., 60.)));
+          diffuseColor.rgb = mix(back, lining, inner); }`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        { vec3 to = (viewMatrix * vec4(uPearl, 1.)).xyz + vViewPosition; float far_ = dot(to, to); vec3 v = to / sqrt(far_); float shine = pow(max(dot(normal, normalize(v + sight)), 0.), 40.);
+          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(.85, .95, 1.) * (.1 + .3 * uWakeful) * inner * (.25 + .75 * max(dot(normal, v), 0.)) / (.35 + far_ * 1.6);
+          reflectedLight.directSpecular += vec3(1., .95, .95) * shine * inner * (.25 + .6 * uWakeful) + inner * vec3(.03, .1, .11) * pow(1. - abs(dot(normal, sight)), 3.) * 3.; }`);
+  };
+  m.customProgramCacheKey = () => `own-nacre-${over}`;
+  return m;
+}

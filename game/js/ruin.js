@@ -7,7 +7,7 @@ import { Kit, vec } from './kit.js';
 import { CYAN, GOLD, Nook, nookMaterials, ownMaterial, dreamWater, springWater } from './nook.js';
 import { FISH_GLSL, fishShape } from './fish.js';
 import { addPool } from './light.js';
-import { BAY, FRIEZE, HALL_LAMPS, NET, STAIR_LAMPS, WINDOW, drownedStone } from './drowned.js';
+import { BAY, FRIEZE, HALL_LAMPS, NET, STAIR_LAMPS, WINDOW, drownedStone, nacre } from './drowned.js';
 import { moonstone } from './moon.js';
 import { RUIN, stairAt } from './secrets.js';
 
@@ -251,19 +251,23 @@ export function addRuin(scene, tex, quality) {
   // The shell on its stone, at the far side, with a pearl in it that wakes.
   const shellAt = round(WAY, H.r - 1.85, 0), lid = new THREE.Group(), base = new Nook(47, 1), cover = new Nook(48, 1), frame = new THREE.Matrix4().makeRotationY(-WAY - Math.PI / 2 ).setPosition(shellAt); base.lamps = cover.lamps = below.lamps;
   base.stone.at.copy(frame); base.stone.lathe([[0.85, 0], [0.85, 0.14], [0.7, 0.2], [0.66, 0.6], [0.78, 0.68], [0.78, 0.76], [0.001, 0.78]], 9, SAND);
-  base.stone.at.copy(frame).multiply(new THREE.Matrix4().makeTranslation(0, 1.0, -0.62)); valve(base.stone, 1.2, -0.62, PEARL.map(c => c * 0.75));
+  const cup = new Nook(49, 1), lining = nacre(wakeful, vec(0, 1.02, 0.1).applyMatrix4(frame)); cup.lamps = below.lamps; cup.stone.at.copy(frame).multiply(new THREE.Matrix4().makeTranslation(0, 1.0, -0.62)); valve(cup.stone, 1.2, -0.62, PEARL);
   valve(cover.stone, 1.2, 0.72, PEARL.map(c => c * 0.8));
-  lid.add(cover.build({ stone: ownMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.32 }), 'stone') }, () => 0.2)); lid.position.copy(vec(0, 1.0, -0.62).applyMatrix4(frame)); lid.rotation.order = 'YXZ'; lid.rotation.y = -WAY - Math.PI / 2;
+  cover.lamps = below.lamps.map(([p, k, c]) => [p.clone().applyMatrix4(new THREE.Matrix4().makeRotationY(-WAY - Math.PI / 2).setPosition(vec(0, 1.0, -0.62).applyMatrix4(frame)).invert()), k, c]); // as its lid sees them
+  lid.add(cover.build({ stone: nacre(wakeful, vec(0, 1.02, 0.1).applyMatrix4(frame), true) }, () => 0.2)); lid.position.copy(vec(0, 1.0, -0.62).applyMatrix4(frame)); lid.rotation.order = 'YXZ'; lid.rotation.y = -WAY - Math.PI / 2;
   const shine = new THREE.MeshBasicMaterial({ color: 0xffffff }), pearl = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 18), patch(shine, 'pearl', shader => {
-    shader.uniforms.uWakeful = wakeful; shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvN = normal;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vN; uniform float uTime, uWakeful;').replace('#include <color_fragment>', 'float r = .5 + .5 * sin(vN.y * 5. + vN.x * 3. + uTime * .6); diffuseColor.rgb = mix(vec3(.75, .95, 1.), vec3(1., .75, .9), r) * (.35 + .4 * smoothstep(-.3, 1., vN.y) + 2.2 * uWakeful);'); }));
+    shader.uniforms.uWakeful = wakeful; shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vN, vSee;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvN = normal; vSee = cameraPosition - (modelMatrix * vec4(position, 1.)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vN, vSee; uniform float uTime, uWakeful; ${NOISE_GLSL}`).replace('#include <color_fragment>', `vec3 n = normalize(vN), eye = normalize(vSee), back = reflect(-eye, n); float look = dot(n, eye), swirl = vnoise(n.xy * 2.3 + uTime * .13) + .5 * vnoise(n.zy * 5. - uTime * .17 + 4.);
+      vec3 film = .5 + .5 * cos(6.28318 * (look * .9 + swirl * .5) + vec3(0., 2.1, 4.2)), body = mix(vec3(.9, .86, .84), film, .3) * (.3 + .42 * smoothstep(-.7, .9, n.y));
+      body += vec3(.1, .5, .55) * pow(1. - max(look, 0.), 2.5) * .8 + 1.1 * smoothstep(.93, .985, dot(back, normalize(vec3(.35, .85, .3)))) + vec3(1., .8, .5) * .5 * smoothstep(.95, .99, dot(back, normalize(vec3(-.7, .4, -.5))));
+      diffuseColor.rgb = body + uWakeful * (vec3(.55, .75, .8) * (.35 + .65 * max(look, 0.)) + film * .25 * swirl);`); }));
   pearl.position.copy(vec(0, 1.02, 0.1).applyMatrix4(frame));
   addSolid(shellAt.x, shellAt.z, 0.95, LOW - 1, LOW + 3);
   // Two benches, and what the lake has brought in.
   for (const a of [WAY + 1.15, WAY - 1.15]) { const p = round(a, H.r - 1.5, 0), side = vec(-Math.sin(a), 0, Math.cos(a)); below.stone.beam(p.clone().addScaledVector(side, -0.95).add(vec(0, 0.44, 0)), p.clone().addScaledVector(side, 0.95).add(vec(0, 0.44, 0)), 0.5, 0.12, SAND); for (const s of [-0.65, 0.65]) below.stone.beam(p.clone().addScaledVector(side, s), p.clone().addScaledVector(side, s).add(vec(0, 0.4, 0)), 0.2, 0.42, SAND.map(c => c * 0.8)); for (const s of [-0.6, 0, 0.6]) { const q = p.clone().addScaledVector(side, s); addSolid(q.x, q.z, 0.34, LOW - 1, LOW + 1); } }
   const wet = drownedStone(false, wakeful), blocks = drownedStone(true, wakeful), all = { ...materials, stone: wet }, dim = () => 0.07;
   shaft.add(down.build(all, shadeDown), wall.build({ stone: blocks }, shadeDown), falling(spout, LOW + 0.2, 0.2), bottom);
-  hall.add(below.build(all, dim), shell.build({ stone: blocks }, dim), base.build({ stone: wet }, () => 0.15), lid, pearl, lake(), shoal(fine), jellies(fine), pillar, pond, sky, beam);
+  hall.add(below.build(all, dim), shell.build({ stone: blocks }, dim), base.build({ stone: wet }, () => 0.15), cup.build({ stone: lining }, () => 0.2), lid, pearl, lake(), shoal(fine), jellies(fine), pillar, pond, sky, beam);
   // A faint light stands over the stair after dark, for whoever comes by on the river.
   const sign = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.2, 9, 32, 1, true).translate(X, 4, Z), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: time, uMuch: { value: 0 } }, vertexShader: beam.material.vertexShader,
     fragmentShader: `varying vec3 vN, vAt; varying vec2 vU; uniform float uTime, uMuch; ${NOISE_GLSL} void main(){ float e = pow(abs(dot(normalize(vN.xz), normalize((vAt - cameraPosition).xz))), 2.), s = .5 + vnoise(vec2(vU.x * 20., uTime * .12 - vU.y)); gl_FragColor = vec4(vec3(.12, .6, .62) * e * s * pow(1. - vU.y, 2.) * uMuch, 1.); }` }));
