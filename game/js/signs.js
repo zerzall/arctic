@@ -6,6 +6,7 @@ import { byHour, patch } from './shading.js';
 import { HALF, PATHS, PLACES, SIZE, addSolid, clamp, fbm, heightAt, mix, pathAt, random, smooth } from './world.js';
 import { BRIDGES, TREES, rim } from './decks.js';
 import { ROCK } from './deep.js';
+import { MOTHER } from './old.js';
 
 const TAU = Math.PI * 2, OAK = [1.15, 0.9, 0.66], PALE = [1.7, 1.38, 1.0], DARK = [0.55, 0.42, 0.32], IRON = [0.16, 0.15, 0.15], POST = [0.95, 0.74, 0.55];
 
@@ -96,12 +97,23 @@ export function valleyMap(big = true) {
   c.strokeStyle = '#6a2f12'; c.lineWidth = 2.5;
   for (const b of BRIDGES) { c.beginPath(); c.moveTo(...put(b.p.x, b.p.z)); c.lineTo(...put(b.q.x, b.q.z)); c.stroke(); }
   for (const t of Object.values(TREES)) { c.beginPath(); c.arc(...put(t.x, t.z), rim(t) * K * 0.8, 0, TAU); c.fillStyle = '#d99a4a'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#4b200b'; c.stroke(); }
+  { // the Skymother: her crown from above, her roots, and the bough
+    const [a, b] = put(MOTHER.x, MOTHER.z), [e, f] = put(MOTHER.bough.tip.x, MOTHER.bough.tip.z), R = 27 * K;
+    c.lineCap = 'round'; c.strokeStyle = '#4b200b';
+    for (let k = 0; k < 9; k++) { const q = k / 9 * TAU + 0.5; c.lineWidth = 9; c.beginPath(); c.moveTo(a + Math.cos(q) * R, b + Math.sin(q) * R); c.quadraticCurveTo(a + Math.cos(q + 0.15) * R * 1.6, b + Math.sin(q + 0.15) * R * 1.6, a + Math.cos(q - 0.05) * R * 2, b + Math.sin(q - 0.05) * R * 2); c.stroke(); }
+    c.lineWidth = 13; c.beginPath(); c.moveTo(a, b); c.lineTo(e, f); c.stroke(); c.lineWidth = 6; c.strokeStyle = '#d99a4a'; c.stroke();
+    c.strokeStyle = '#3f2110'; c.lineWidth = 4; c.fillStyle = '#7d8f45';
+    c.beginPath(); for (let k = 0; k <= 72; k++) { const q = k / 72 * TAU, r = R * (1.28 + 0.13 * Math.abs(Math.sin(q * 6))); c.lineTo(a + Math.cos(q) * r, b + Math.sin(q) * r); } c.fill(); c.stroke();
+    c.lineWidth = 2; c.strokeStyle = 'rgba(63,33,16,.55)'; for (const [r, n] of [[0.98, 5], [0.66, 4], [0.34, 3]]) { c.beginPath(); for (let k = 0; k <= 60; k++) { const q = k / 60 * TAU, w = R * (r + 0.08 * Math.abs(Math.sin(q * n))); c.lineTo(a + Math.cos(q) * w, b + Math.sin(q) * w); } c.stroke(); }
+    c.fillStyle = '#d99a4a'; c.strokeStyle = '#4b200b'; c.lineWidth = 3; c.beginPath(); c.arc(e, f, 5.2 * K, 0, TAU); c.fill(); c.stroke();
+  }
   c.textAlign = 'center'; c.textBaseline = 'middle';
   const label = (text, x, z, dy = 0, size = 21) => { const [a, b] = put(x, z); c.font = `700 ${size}px Georgia, serif`; c.lineWidth = 6; c.strokeStyle = 'rgba(247,226,176,.92)'; c.strokeText(text, a, b + dy); c.fillStyle = '#35140a'; c.fillText(text, a, b + dy); };
   const { pad, garden, loft, stair, hearth, mosque, library, hall } = TREES;
   for (const [text, t, dy] of [['Landing', pad, 0], ['Garden', garden, 0], ['Loft', loft, 0], ['Stair', stair, 0], ['Hearth', hearth, 0], ['Mosque', mosque, 0], ['Library', library, 0], ['Town Hall', hall, 0]]) label(text, t.x, t.z, dy);
   for (const p of Object.values(PLACES)) if (p !== PLACES.landing) label(p.name, clamp(p.x, -135, 135), p.z, 34, 19);
   label('Emberdeep', ROCK.x - 2, ROCK.z, 38, 25);
+  label('The Skymother', MOTHER.x, MOTHER.z, 0, 25);
   for (const [text, x, z] of more) label(text, x, z, 0, 21);
   { const g = c.createRadialGradient(512, 512, 380, 512, 512, 720); g.addColorStop(0, 'rgba(90,48,18,0)'); g.addColorStop(1, 'rgba(80,40,14,.62)'); c.fillStyle = g; c.fillRect(0, 0, 1024, 1024); }
   c.save(); c.translate(120, 900); c.strokeStyle = '#4b200b'; c.fillStyle = '#4b200b'; c.lineWidth = 3; // north

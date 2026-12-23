@@ -62,8 +62,9 @@ export const MOTHER = {
   B.at = (on, side = 0) => [t.x + Math.cos(B.a) * on - Math.sin(B.a) * (B.side(on) + side), B.high(on), t.z + Math.sin(B.a) * on + Math.cos(B.a) * (B.side(on) + side)];
   const [x, y, z] = B.at(B.to); B.tip = { x, y, z };
 }
-/** How far a spot is outside her hall, and outside the ground kept clear round her and below her bough. */
+/** How far a spot is outside her hall. */
 export const motherGap = (x, z) => Math.hypot(x - MOTHER.x, z - MOTHER.z) - MOTHER.room;
+export const inMother = at => at.y < MOTHER.level + MOTHER.dome && motherGap(at.x, at.z) < 0.5;
 
 /** How far a spot is outside the floor of the nearest hollow; less than nothing inside. */
 export const hollowGap = (x, z) => Math.min(...Object.values(OLD).map(t => Math.hypot(x - t.x, z - t.z) - t.room));

@@ -1,7 +1,7 @@
 // The Skymother: the great hall inside the greatest tree of the valley, the way that winds up through it, the window over
 // the falls, and the bough that reaches out across the river to a nest. Where one can stand is in decks.js; her trunk grows in forest.js.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addSolid, heightAt, mix, noise, random, smooth } from './world.js';
 import { byHour, patch, time } from './shading.js';
 import { MOTHER } from './hollows.js';
@@ -18,6 +18,21 @@ const t = MOTHER, W = t.ramp, B = t.bough, L = t.look, foot = t.level, TOP = foo
 const polar = (a, r, y) => vec(t.x + Math.cos(a) * r, y, t.z + Math.sin(a) * r);
 /** On the bough: so far out, so far to the side, so high above its boards. */
 const bough = (on, side = 0, h = 0) => { const [x, y, z] = B.at(on, side); return vec(x, y + h, z); };
+
+/** On the balcony: so far out from the middle, so far to the side, so high above its boards. */
+const porch = (on, w, h = 0) => vec(t.x + Math.cos(L.a) * on - Math.sin(L.a) * w, foot + L.up + h, t.z + Math.sin(L.a) * on + Math.cos(L.a) * w);
+const NEST = (a, r, h = 0) => vec(B.tip.x + Math.cos(a) * r, B.tip.y + h, B.tip.z + Math.sin(a) * r), BENCH = B.a + 0.75;
+
+/** Who is found here. */
+export const motherFolk = (() => {
+  const who = (spot, to, does, more) => ({ x: spot.x, y: spot.y, z: spot.z, yaw: Math.atan2(to.x - spot.x, to.z - spot.z), does, ...more }), seat = W.end + W.landing + 0.38 + 0.66 * 4;
+  return [
+    who(polar(-1.9, 5.6, foot), polar(0, 0, foot), 'stand', { name: 'Linnea', body: 'maren', look: 'linnea', lines: ['Put your hand on the bark and wait. That slow beat is not yours.', 'She was already old when the river found its way round her.', 'Up is the only way that is not a way out. Mind the little doors as you go.'] }),
+    who(NEST(BENCH + 0.44, 4.2), NEST(BENCH + 0.44, 0), 'sit', { name: 'Rowan', body: 'teo', look: 'rowan', lines: ['Under us, sixty steps of air and then the river. Lovely, is it not?', 'The big leaf by the rail holds. I have tried it. Twice.', 'At night her bark lights up from the roots. Come back for that.'] }),
+    who(porch(31.0, 1.75), porch(32.2, 2.05), 'stand', { name: 'Vesna', body: 'sefa', look: 'vesna', lines: ['I have painted these falls every day for a year. They have not held still once.', 'Look through the glass. There is somebody living up beside the water, I am sure of it.'] }),
+    who(polar(W.from - seat, t.room - 0.68, TOP), polar(W.from - seat, 0, TOP), 'sit', { name: 'Ebbe', body: 'dorrin', look: 'ebbe', lines: ['I meant to walk straight to the top. I have been sitting here since breakfast.', 'Every lantern in here was hung by somebody who was glad to have arrived.'] }),
+  ];
+})();
 
 export function addMother(scene, tex, forest, quality) {
   const fine = quality.town, full = fine >= 1, nook = new Nook(t.seed, fine), out = new Nook(171, fine), bark = new Kit(t.seed), wild = { limbs: [] }, veins = new Kit(3), { rnd } = nook, glade = [];
@@ -84,7 +99,7 @@ export function addMother(scene, tex, forest, quality) {
   for (let q = from; q < to; q += 0.42) { const p = (r, h) => polar(W.from - q, r, TOP + h); nook.rind.pole([p(t.room + 0.3, -2.6), p(t.room - 0.5, -1.9), p(t.room - 1.7, -0.75), p(W.in + 0.1, -0.24)], [0.3, 0.23, 0.17, 0.1], full ? 8 : 6, ROOT, { grain: 0.32 }); }
   for (let k = 0; k < 9; k++) { // long banners, let down into the hall
     const q = W.end + 0.62 + k * 0.52, a = W.from - q, c = CLOTHS[k % 5], c2 = CLOTHS[(k + 2) % 5], long = 7.5 + (k * 3 % 4) * 1.6, half = 0.062;
-    nook.cloth.sheet((u, v) => polar(a + (u - 0.5) * half * 2, W.in - 0.17 - 0.06 * Math.sin(v * 9 + k) * v - 0.03 * Math.cos(u * 14 + v * 5) * v, TOP - 0.1 - v * (long - Math.abs(u - 0.5) * 1.3)), full ? 14 : 8, full ? 34 : 18, c, { trim: (u, v) => (u < 0.1 || u > 0.9 || v > 0.93 || Math.abs(Math.abs(v - 0.24) * long * 0.7 - (0.5 - Math.abs(u - 0.5)) * 1.1) < 0.09 || (Math.abs(u - 0.5) + Math.abs(v - 0.55) * long * 0.75 < 0.3) ? c2 : null) });
+    nook.cloth.sheet((u, v) => polar(a + (u - 0.5) * half * 2, W.in - 0.17 - 0.06 * Math.sin(v * 9 + k) * v - 0.03 * Math.cos(u * 14 + v * 5) * v, TOP - 0.1 - v * (long - Math.abs(u - 0.5) * 1.3)), full ? 14 : 8, full ? 34 : 18, c, { trim: (u, v) => (u < 0.1 || u > 0.9 || v > 0.94 || Math.abs((v * 4 + 0.5) % 1 - 0.5) < 0.05 ? c2 : null) });
   }
   for (let k = 0; k < 7; k++) { // seats against the wall, with cushions
     const q = from + 0.38 + k * 0.66, seat = (dq, r, h) => polar(W.from - q - dq, r, TOP + h);
@@ -102,8 +117,12 @@ export function addMother(scene, tex, forest, quality) {
   const steps = full ? 64 : 36;
   for (let k = 0; k < 7; k++) {
     const stout = h => (0.2 + 0.09 * (k * 5 % 4)) * (1 + 0.9 * Math.abs(2 * h - 1) ** 3) + 0.045 * Math.sin(h * 40 + k * 2) + 0.03 * Math.sin(h * 97 + k);
-    nook.rind.pole(Array.from({ length: steps + 1 }, (_, i) => twist(k, i / steps)), Array.from({ length: steps + 1 }, (_, i) => stout(i / steps)), full ? 10 : 6, CORE, { grain: 0.32 });
+    nook.rind.pole(Array.from({ length: steps + 1 }, (_, i) => twist(k, i / steps)), Array.from({ length: steps + 1 }, (_, i) => stout(i / steps)), full ? 18 : 8, CORE, { grain: 0.32 });
     for (const q of k % 2 ? [0, 3] : [1.4]) veins.pole(Array.from({ length: steps * 2 + 1 }, (_, i) => { const h = i / steps / 2, w = h * 34 + k + q, g = stout(h) * 0.97; return twist(k, h).add(vec(Math.cos(w) * g, 0, Math.sin(w) * g)); }), Array.from({ length: steps * 2 + 1 }, (_, i) => 0.032 + 0.016 * Math.sin(i * 0.9 + k)), 5, k % 3 ? AMBER : [0.3, 0.9, 0.8]);
+  }
+  for (let k = 0; k < (full ? 14 : 7); k++) { // finer ones cling to them
+    const of = k % 7, from = 0.02 + (k * 5 % 9) * 0.05, to = Math.min(0.97, from + 0.4 + (k % 4) * 0.12), n = full ? 44 : 22, stout = h => (0.2 + 0.09 * (of * 5 % 4)) * (1 + 0.9 * Math.abs(2 * h - 1) ** 3), w0 = k * 1.9;
+    nook.rind.pole(Array.from({ length: n + 1 }, (_, i) => { const h = mix(from, to, i / n), w = w0 + h * (k % 2 ? 26 : -19), g = stout(h) + 0.05; return twist(of, h).add(vec(Math.cos(w) * g, 0, Math.sin(w) * g)); }), Array.from({ length: n + 1 }, (_, i) => (0.055 + (k % 3) * 0.022) * Math.sin(Math.PI * Math.min(1, 0.06 + i / n * 0.96)) ** 0.4), full ? 8 : 5, [0.72, 0.53, 0.37], { grain: 0.32 });
   }
   veins.pole(Array.from({ length: steps + 1 }, (_, i) => { const h = i / steps; return polar(h * 21, 0.16, foot + 0.2 + h * (t.dome - 3)); }), Array.from({ length: steps + 1 }, (_, i) => (0.2 + 0.09 * Math.sin(i * 1.1) + 0.05 * Math.sin(i * 2.7)) * Math.min(1, (steps - i) / 8 + 0.1)), full ? 12 : 7, [0.9, 0.5, 0.17]); // and her sap goes up through the middle
   { // It climbs in the wall as well, in veins that part and wander.
@@ -137,14 +156,14 @@ export function addMother(scene, tex, forest, quality) {
     const water = springWater(R - 0.1, [1.5, 1, 0.62]); water.position.set(t.x, foot + 0.2, t.z); scene.add(water);
     const own = random(97);
     for (let k = 0; k < 30; k++) { // stones round it, no two alike
-      const a = (k + own() * 0.4) / 30 * TAU, s = 0.34 + own() * 0.24, g = new THREE.IcosahedronGeometry(1, full ? 2 : 1), P = g.attributes.position, c = 0.12 + own() * 0.09;
+      const a = (k + own() * 0.4) / 30 * TAU, s = 0.34 + own() * 0.24, ball = new THREE.IcosahedronGeometry(1, full ? 3 : 2), g = (ball.deleteAttribute('normal'), ball.deleteAttribute('uv'), mergeVertices(ball)), P = g.attributes.position, c = 0.12 + own() * 0.09;
       for (let i = 0; i < P.count; i++) { const v = vec(P.getX(i), P.getY(i), P.getZ(i)), q = 0.86 + 0.28 * noise(v.x * 1.7 + k * 3, v.z * 1.7 + v.y * 1.3); P.setXYZ(i, v.x * q, v.y * q, v.z * q); }
-      g.computeVertexNormals();
-      nook.stone.add(g, new THREE.Matrix4().compose(polar(a, R + 0.1 + own() * 0.12, foot + 0.12), new THREE.Quaternion().setFromEuler(new THREE.Euler(own() * 0.5, -a + own() * 0.6, own() * 0.4)), vec(s * 0.8, s * 0.62, s * 1.25)), [c, c * 1.02, c * 0.86]);
+      g.computeVertexNormals(); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(P.count * 2), 2));
+      nook.stone.add(g, new THREE.Matrix4().compose(polar(a, R + 0.1 + own() * 0.12, foot + 0.12), new THREE.Quaternion().setFromEuler(new THREE.Euler(own() * 0.5, -a + own() * 0.6, own() * 0.4)), vec(s * 0.8, s * 0.62, s * 1.25)), [c * 0.8, c * 0.82, c * 0.7]);
     }
     addSolid(t.x, t.z, R + 0.42, foot - 1, foot + 1);
     addPool(vec(t.x, foot + 1.2, t.z), 1.2);
-    for (let k = 0; k < 6; k++) nook.shine(polar(k / 6 * TAU, 3.2, foot + 0.9), 0.9, k % 2 ? [1, 0.7, 0.4] : CYAN, false);
+    for (let k = 0; k < 6; k++) nook.shine(polar(k / 6 * TAU, 2.6, foot + 0.9), 0.5, k % 2 ? [1, 0.7, 0.4] : CYAN, false);
   }
   // A garden of glowing things round the wall, wherever there is no way through.
   for (let k = 0; k < 17; k++) {
@@ -164,7 +183,7 @@ export function addMother(scene, tex, forest, quality) {
     for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; wild.limbs.push(limb([vec(x + Math.cos(a) * 0.55, y - 0.15, z + Math.sin(a) * 0.55), vec(x + Math.cos(a) * 0.22, y + 0.2, z + Math.sin(a) * 0.22), vec(x, y + 0.75, z)], [0.05, 0.1, 0.12], 6)); }
     const p = lampAt(out.lantern(vec(x, y + 3.62, z).addScaledVector(i, 0.95), 0.3, 0.25, 1.6)); addPool(p, 1.1); addSolid(x, z, 0.3, y - 1, y + 3);
   }
-  lookout(out, wild, lampAt);
+  lookout(out, wild, lampAt, full);
   longBough(out, wild, full, lampAt, rail, glade);
 
   // -- put together ------------------------------------------------------------------------------------------
@@ -267,7 +286,7 @@ function girdle(out, full) {
 }
 
 /** The balcony before the window that looks to the falls. */
-function lookout(out, wild, lampAt) {
+function lookout(out, wild, lampAt, full) {
   const { timber, rnd } = out, y = foot + L.up, c = Math.cos(L.a), s = Math.sin(L.a), put = (on, w, h = 0) => vec(t.x + c * on - s * w, y + h, t.z + s * on + c * w), wall = w => { let on = 28; for (let i = 0; i < 4; i++) on = Math.sqrt(Math.max(1, t.skin(L.a + Math.atan2(w, on), y) ** 2 - w * w)); return on; };
   for (let w = -L.half - 0.35; w < L.half + 0.3; w += 0.29) timber.plank(put(wall(w) - 0.8, w), put(wall(w) - 0.8, w + 0.27), put(L.to + 0.3 - 0.06 * w * w + rnd() * 0.08, w + 0.27), put(L.to + 0.3 - 0.06 * w * w, w), 0.09, out.tone(WOOD, 0.4));
   for (const w of [-2.5, 0, 2.5]) { timber.beam(put(wall(w) - 1, w, -0.24), put(L.to, w, -0.24), 0.2, 0.26, DARK); wild.limbs.push(limb([put(wall(w) - 1, w * 0.7, -5.4), put(wall(w) + 1.6, w * 0.85, -3.3), put(L.to - 1.4, w, -1.2), put(L.to - 0.4, w, -0.35)], [0.42, 0.3, 0.2, 0.12], 8)); }
@@ -275,13 +294,39 @@ function lookout(out, wild, lampAt) {
   for (const [on, w] of edge) timber.pole([put(on, w, -0.2), put(on, w, 1.12)], 0.055, 6, DARK);
   for (const [h, r] of [[1.08, 0.055], [0.72, 0.024], [0.38, 0.024]]) timber.pole(edge.map(([on, w]) => put(on, w, h)), r, 6, h > 1 ? PALE : ROPE);
   for (const w of [-3, 3]) { timber.pole([put(32.6, w, 0), put(32.6, w, 2.6), put(32.4, w * 0.84, 2.85)], 0.05, 6, DARK); lampAt(out.lantern(put(32.4, w * 0.84, 2.85), 0.18, 0.2, 1.3)); }
-  const eye = put(33.3, 1.0, 1.3), aim = vec(38 - eye.x, 26 - eye.y, -141 - eye.z).normalize(); // a spyglass that looks at the falls
+  easel(out, put, full);
+  const eye = put(33.3, -0.9, 1.3), aim = vec(38 - eye.x, 26 - eye.y, -141 - eye.z).normalize(); // a spyglass that looks at the falls
   for (const k of [0, 1, 2]) timber.pole([eye.clone().add(vec(0, -0.1, 0)), eye.clone().add(vec(Math.cos(k * 2.09) * 0.36, -1.3, Math.sin(k * 2.09) * 0.36))], 0.025, 5, DARK);
   out.brass.pole([-0.42, 0.05, 0.06, 0.42, 0.43, 0.62].map(d => eye.clone().addScaledVector(aim, d)), [0.035, 0.035, 0.05, 0.05, 0.065, 0.065], 12, [0.75, 0.5, 0.2]);
   addSolid(eye.x, eye.z, 0.3, y - 0.5, y + 1.3);
   timber.plank(put(30.6, -2.95, 0.45), put(30.6, -2.5, 0.45), put(32.2, -2.5, 0.45), put(32.2, -2.95, 0.45), 0.07, PALE);
   for (const on of [30.8, 32]) timber.beam(put(on, -2.72, 0), put(on, -2.72, 0.4), 0.36, 0.09, DARK);
   { const b = put(31.4, -2.75); addSolid(b.x, b.z, 0.55, y - 0.5, y + 0.5); }
+}
+
+/** Vesna's easel, with today's picture of the falls on it. */
+function easel(out, put, full) {
+  const { timber, cloth } = out, at = put(32.05, 2.0), into = put(31.0, 1.75).sub(at).setY(0).normalize(), side = vec(-into.z, 0, into.x), p = (s, h, o = 0) => at.clone().addScaledVector(side, s).addScaledVector(into, o).add(vec(0, h, 0));
+  for (const s of [-1, 1]) timber.pole([p(s * 0.42, 0, 0.16), p(s * 0.08, 1.95, -0.12)], 0.02, 5, PALE);
+  timber.pole([p(0, 0, -0.5), p(0, 1.9, -0.12)], 0.02, 5, PALE);
+  timber.beam(p(-0.42, 0.93, 0.05), p(0.42, 0.93, 0.05), 0.08, 0.03, PALE);
+  const blend = (a, b, k) => a.map((c, i) => mix(c, b[i], Math.min(1, Math.max(0, k))));
+  const picture = (q, v) => { // sky, cliffs, the white water and the green bank, in broad strokes
+    const u = 1 - q, n = noise(u * 9, v * 5) - 0.5, m = noise(u * 38 + 7, v * 21) - 0.5, stroke = noise(u * 13 + v * 6, v * 60) - 0.5, cliff = 0.27 + 0.2 * Math.abs(u - 0.64) + n * 0.13;
+    let c = blend([0.4, 0.56, 0.74], [0.86, 0.76, 0.66], v * 2.4 + n * 0.5); // the sky, paler towards the cliffs
+    c = blend(c, [0.96, 0.74, 0.66], smooth(0.012, 0.007, (u - 0.24) ** 2 * 1.9 + (v - 0.13) ** 2)); // Oru
+    c = blend(c, blend([0.16, 0.2, 0.19], [0.34, 0.4, 0.3], 0.5 + m * 0.9 + n), smooth(cliff - 0.012, cliff + 0.012, v));
+    c = blend(c, [0.2 + m * 0.2, 0.36 + m * 0.3, 0.1], smooth(cliff + 0.09, cliff + 0.02, v) * smooth(cliff - 0.03, cliff, v)); // trees along the top
+    c = blend(c, [0.88 + stroke * 0.2, 0.94, 0.97], smooth(0.05 + v * 0.03, 0.03 + v * 0.03, Math.abs(u - 0.68 + n * 0.02)) * smooth(cliff, cliff + 0.03, v) * smooth(0.76, 0.72, v));
+    c = blend(c, blend([0.1, 0.34, 0.38], [0.62, 0.84, 0.84], smooth(0.62, 0.8, 0.5 + stroke + n * 0.4)), smooth(0.7, 0.73, v)); // the pool
+    c = blend(c, blend([0.13, 0.26, 0.07], [0.5, 0.56, 0.14], 0.5 + m * 1.3), smooth(0.84, 0.87, v + n * 0.12 + (u - 0.5) ** 2 * 0.3));
+    return c.map(k => k * (0.9 + stroke * 0.3));
+  };
+  cloth.sheet((u, v) => p((u - 0.5) * 0.84, 1.6 - v * 0.62, 0.075 - v * 0.02), full ? 96 : 40, full ? 70 : 30, [1, 1, 1], { trim: picture });
+  timber.beam(p(-0.43, 1.61, 0.04), p(0.43, 1.61, 0.04), 0.04, 0.03, DARK);
+  for (const s of [-1, 1]) timber.beam(p(s * 0.43, 0.96, 0.05), p(s * 0.43, 1.62, 0.04), 0.03, 0.04, DARK);
+  for (let k = 0; k < 5; k++) { const q = p(-0.3 + k * 0.13, 0.95, 0.1); out.brass.at.makeTranslation(q.x, q.y, q.z); out.brass.lathe([[0.026, 0], [0.03, 0.05], [0.024, 0.05], [0.004, 0.03]], 8, CLOTHS[k]); out.brass.at.identity(); }
+  addSolid(at.x, at.z, 0.36, foot + L.up - 0.5, foot + L.up + 1.6);
 }
 
 /** The bough: living wood as thick as a house, boards along its back, and a nest at the end, high over the river. */
@@ -319,7 +364,7 @@ function longBough(out, wild, full, lampAt, rail, glade) {
 
   // The nest.
   const n = B.tip, at = (a, r, h = 0) => vec(n.x + Math.cos(a) * r, n.y + h, n.z + Math.sin(a) * r), back = B.a + Math.PI;
-  for (let r = 1.12; r < B.nest - 0.1; r += 0.36) { const m = Math.max(5, Math.round(r * TAU / 1.4)), o = rnd() * TAU; for (let k = 0; k < m; k++) { const a = o + k / m * TAU, b = o + (k + 0.985) / m * TAU, h = (rnd() - 0.5) * 0.012; timber.plank(at(b, r, h), at(b, r + 0.34, h), at(a, r + 0.34, h), at(a, r, h), 0.09, out.tone(r % 1.4 < 0.36 ? PALE : WOOD, 0.4)); } }
+  for (let r = 1.12; r < B.nest - 0.1; r += 0.36) { const m = Math.max(13, Math.round(r * TAU / 1.1)), o = rnd() * TAU; for (let k = 0; k < m; k++) { const a = o + k / m * TAU, b = o + (k + 0.985) / m * TAU, h = (rnd() - 0.5) * 0.012; timber.plank(at(b, r, h), at(b, r + 0.34, h), at(a, r + 0.34, h), at(a, r, h), 0.09, out.tone(r % 1.4 < 0.36 ? PALE : WOOD, 0.4)); } }
   { // in the middle a round of old wood, with her sign cut in it: a tree inside a ring of leaves
     const { timber: T, brass } = out;
     T.at.makeTranslation(n.x, n.y, n.z); T.lathe([[1.16, -0.05], [1.16, 0.035], [1.1, 0.055], [0.98, 0.055], [0.94, 0.03], [0.02, 0.03]], 40, [0.8, 0.6, 0.42]); T.at.identity();

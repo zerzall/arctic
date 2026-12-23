@@ -19,7 +19,7 @@ import { addMysteries, inRuin } from './mysteries.js';
 import { RUIN, sunken } from './secrets.js';
 import { DECK, LIFT, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled, inWashroom, keepWashroom } from './decks.js';
 import { boxed, inWood, keepHollow, keepOffBoxes } from './hollows.js';
-import { OLD, RISE, hollowGap } from './old.js';
+import { OLD, RISE, hollowGap, inMother } from './old.js';
 import { addAncients } from './ancients.js';
 import { addHalos } from './nook.js';
 import { addRise, createRide } from './rise.js';
@@ -416,7 +416,7 @@ async function start() {
     if (++placed % 12 !== 1) return;
     const gap = o => Math.hypot(at.x - o.x, at.z - o.z), old = OLD.library;
     cover = roofOver(at.x, at.z) > at.y + 2.2 ? 1 : 0;
-    place = mountain.inside(at) ? 'cave' : mysteries.inMoon(at) ? 'moon' : sunken(at.x, at.z, at.y) && at.y < -0.5 ? 'ruin' : gap(old) < 17 && at.y > 25 && at.y < 70 ? 'library' : at.y > 340 && gap(TREES.mosque) < 24 ? 'mosque' : at.y > 170 ? 'high'
+    place = mountain.inside(at) ? 'cave' : mysteries.inMoon(at) ? 'moon' : sunken(at.x, at.z, at.y) && at.y < -0.5 ? 'ruin' : inMother(at) ? 'mother' : gap(old) < 17 && at.y > 25 && at.y < 70 ? 'library' : at.y > 340 && gap(TREES.mosque) < 24 ? 'mosque' : at.y > 170 ? 'high'
       : at.y > 24 && at.y < 90 && gap(TREES.hall) < 85 ? 'town' : at.y < 20 && gap(PLACES.gloam) < 17 ? 'gloam' : at.y < 20 && gap(PLACES.wishes) < 16 ? 'wishes' : at.y < 20 && gap(PLACES.stones) < 16 ? 'stones' : 'wood';
   }
 
@@ -546,7 +546,7 @@ async function start() {
     if (!told && playing && night.value > 0.45 && !day.racing) { told = true; if (!mountain.inside(player.at)) say('The wood is waking up. Night flowers open.'); }
     for (const s of steps.value) s.w = Math.max(0, s.w - dt / 2.8);
     awake.update(player.at);
-    falls(mountain.inside(player.at) || mysteries.inside(player.at) || hollowGap(player.at.x, player.at.z) < -0.3 && player.at.y < 60);
+    falls(mountain.inside(player.at) || mysteries.inside(player.at) || inMother(player.at) || hollowGap(player.at.x, player.at.z) < -0.3 && player.at.y < 60);
   }
   let trod = 0;
   $('weather').addEventListener('click', () => say(sky.next()));
@@ -607,7 +607,7 @@ async function start() {
     ancients.update(dt, player.at);
     rise.update(dt, player.at, ride.on, playing ? audio.song : null);
     mysteries.update(dt, player.at, playing && !closeUp ? camera : null, playing ? { say, grind: audio.grind, note: audio.note } : {});
-    { const { x, y, z } = player.at; falling(dt, y > 300 || !!houseAt(x, z, y, 0) || (y > 20 && inHall(x, z)) || mountain.inside(player.at) || mysteries.inside(player.at) || (y < 60 && hollowGap(x, z) < 0) || Math.hypot(x - RISE.x, z - RISE.z) < 7); }
+    { const { x, y, z } = player.at; falling(dt, y > 300 || !!houseAt(x, z, y, 0) || (y > 20 && inHall(x, z)) || mountain.inside(player.at) || mysteries.inside(player.at) || (y < 60 && hollowGap(x, z) < 0) || inMother(player.at) || Math.hypot(x - RISE.x, z - RISE.z) < 7); }
     grass.visible = meadow.visible = fallen.visible = player.at.y - heightAt(player.at.x, player.at.z) < 9;
     her.head(head);
     crowd.update(dt, player.at, head, camera, playing && !closeUp ? speak : () => {});

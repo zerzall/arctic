@@ -9,7 +9,7 @@ valley, winding paths lead through hollow trees, a fallen giant, a wood of glowi
 field of paper lanterns. High in the town, a hole in a trunk draws you in and lifts you through the tree,
 past a hidden room, to a nest above the clouds. A long bridge leads to
 Emberdeep, a town inside the mountain, with a market, coffee and a cantina where a band plays. Signposts show the way. There are
-twenty-eight places to find, among them a fallen moon that opens at night, a drowned hall under the lake and seven stones that sing. Giant sail leaves
+thirty-one places to find, among them the Skymother, a tree so great that a way winds twice round inside her, up to a window over the falls and a bough one can walk out along above the river; a fallen moon that opens at night, a drowned hall under the lake and seven stones that sing. Giant sail leaves
 wait at the edges of the town and carry whoever jumps out over the wood; wind blooms on the ground lift her back up; and a mossback carries her, on land and water, with flowers waking in its footsteps.
 Warm rain, mist and glowing seeds pass through by themselves, or at the touch of the cloud button. It is evening when you arrive. Time flows by itself, one full
 round of dawn, day, sunset, evening and night in 24 minutes; the sun and moon button lets it run on to the next part.
@@ -46,6 +46,7 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `rooms.js`: what stands in the seventeen houses; the household models are fetched after the valley has opened.
 - `old.js`: the hollow trees, the fallen giant and the library as plain numbers. `hollows.js`: walls and ways inside them.
   `ancients.js` and `library.js` build what is inside, with the shapes and baked lamplight in `nook.js`.
+- `mother.js`: the Skymother: her hall, the way up, the window, the bough with its nest, and who is found there. `ivy.js`: ivy on the great trunks. `rugs.js`: how the rugs are woven.
 - `people.js`: the townspeople, their clothes, routes, poses and lines. `birds.js`: the flocks.
 - `heroine.js`: her body, arms, jump, idle, blink and hair, worked out from how she moves. The townspeople move by the same code.
 - `hours.js`: the clock, where the sun, the ringed giant and the stars stand, and the light of each hour. `wake.js`: what comes out only at night.

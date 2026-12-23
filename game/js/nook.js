@@ -30,6 +30,16 @@ vec3 heartwood(vec3 p, out float height){
   wood = mix(wood, wood * vec3(1.18, 1.08, .92), smoothstep(.45, .7, broad)) * mix(.72, 1.12, smoothstep(.25, .6, broad));
   return wood * (.72 + .56 * fibre) * (.91 + .18 * stroke.y) * (1. - .28 * smoothstep(.18, .5, stroke.x)) * (1. - .8 * crack);
 }`;
+/** GLSL: stone as it comes out of the river: cloudy, gritty, pitted, with a little lichen. */
+const RIVERSTONE = /* glsl */`float carved;
+vec3 riverstone(vec3 colour, vec3 p){
+  vec3 w = abs(normalize(cross(dFdx(p), dFdy(p)))); w = pow(w, vec3(3.)); w /= w.x + w.y + w.z;
+  float close = nearness(16.), broad = fbm2(vec2(p.x + p.y * .7, p.z - p.y * .6) * 1.9), knob = vnoise(p.zy * 7.3) * w.x + vnoise(p.xz * 7.3) * w.y + vnoise(p.xy * 7.3) * w.z;
+  float grit = mix(.5, vnoise(p.zy * 41.) * w.x + vnoise(p.xz * 41.) * w.y + vnoise(p.xy * 41.) * w.z, close), pit = close * smoothstep(.8, .95, vnoise(p.zy * 88.) * w.x + vnoise(p.xz * 88.) * w.y + vnoise(p.xy * 88.) * w.z);
+  float moss = smoothstep(.56, .72, broad + knob * .14) * .55;
+  carved = knob * .8 + grit * .2 - pit * .16;
+  return mix(colour * (.62 + .76 * broad) * (.82 + .36 * grit) * (1. - .3 * pit) * (.86 + .28 * knob), colour * vec3(.78, 1.02, .56), moss);
+}`;
 export function ownMaterial(material, key, cuts, core) {
   const wooden = key === 'heart' || key === 'rind';
   const cut = cuts && (cuts.glsl ? cuts : cutting(cuts));
@@ -40,8 +50,9 @@ export function ownMaterial(material, key, cuts, core) {
     if (cut) Object.assign(shader.uniforms, cut.uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lit; varying vec4 vLit; varying vec3 vSpot;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit; vSpot = position;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vLit; varying vec3 vSpot; uniform float uTime, uDusk;\n${cut ? cut.glsl : ''}${wooden ? NOISE_GLSL + CLOSE_GLSL + HEARTWOOD : key === 'rug' ? WOOL_GLSL : ''}`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vLit; varying vec3 vSpot; uniform float uTime, uDusk;\n${cut ? cut.glsl : ''}${wooden ? NOISE_GLSL + CLOSE_GLSL + HEARTWOOD : key === 'stone' ? NOISE_GLSL + CLOSE_GLSL + RIVERSTONE : key === 'rug' ? WOOL_GLSL : ''}`)
       .replace('#include <map_fragment>', `${cut ? 'if (cutAway(vSpot)) discard;' : ''}\n${wooden ? 'diffuseColor.rgb = heartwood(vSpot, carved);' : key === 'rug' ? WOOL : '#include <map_fragment>'}${key === 'cloth' ? '\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.4,.4,.2))) * 1.5;' : ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>${key === 'stone' ? '\ndiffuseColor.rgb = riverstone(diffuseColor.rgb, vSpot);' : ''}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.indirectDiffuse *= vLit.a * mix(vec3(1.), vec3(.85, .8, .8), uDusk);
         reflectedLight.indirectSpecular *= vLit.a * ${key === 'brass' ? '1.6' : '.5'};
@@ -52,9 +63,9 @@ export function ownMaterial(material, key, cuts, core) {
           reflectedLight.directSpecular += min(vLit.rgb, 1.5) * material.specularColor * (.16 + .5 * smoothstep(-.1, .95, back.y) + 1.5 * pow(max(dot(back, vec3(.45, .62, .64)), 0.), 14.) + .5 * pow(max(dot(back, vec3(-.7, .3, .64)), 0.), 20.)); }`
     : 'reflectedLight.directSpecular += vLit.rgb * material.specularColor * .12;'}`);
   };
-  if (wooden) { const before = material.onBeforeCompile; material.onBeforeCompile = shader => { before(shader); shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
+  if (wooden || key === 'stone') { const before = material.onBeforeCompile; material.onBeforeCompile = shader => { before(shader); shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
     { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
-      normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dFdx(carved) * r1 + dFdy(carved) * r2) * .055 * nearness(26.)); }`); }; }
+      normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dFdx(carved) * r1 + dFdy(carved) * r2) * ${wooden ? '.055' : '.026'} * nearness(26.)); }`); }; }
   material.customProgramCacheKey = () => `own-${key}-${cuts ? cuts.length : 0}`;
   return material;
 }

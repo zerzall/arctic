@@ -10,6 +10,7 @@ import { slack } from './light.js';
 import { PLACES, clamp, heightAt, mix, noise, smooth } from './world.js';
 import { LIBRARY, OLD } from './old.js';
 import { deepFolk } from './mountain.js';
+import { motherFolk } from './mother.js';
 import { beatAt, voiceAt } from './song.js';
 import { posts } from './cafes.js';
 
@@ -42,6 +43,10 @@ const CLOTHES = {
   joss: wear('#d8cba8', '#3f4650', '#2a6f78', '#2a6f78', '#5b2f2a', '#f0dcae', '#4a3a2c', '#1c1511', '#4a2c1c'),
   mira: wear('#e2d5b6', '#5d4b3a', '#c0762c', '#2f5f6b', '#6b3f22', '#f0d08a', '#6a4a30', '#1f1712', '#6a4428'),
   tolly: wear('#cbb890', '#4e4236', '#3f6a4a', '#8a4a2a', '#53351f', '#dcae58', '#54392a', '#1b1512', '#5a4632'),
+  linnea: wear('#dfe0d2', '#4a4740', '#3c6a58', '#c7a24c', '#4a2f1f', '#e6d49a', '#5a3d28', '#1d1612', '#e2dccf'),
+  rowan: wear('#cfc0a0', '#3f4238', '#7a4a22', '#58703a', '#53351f', '#e0b866', '#54392a', '#1b1512', '#6e2f16'),
+  vesna: wear('#e4dac2', '#40465a', '#33507c', '#b2443a', '#5b2f2a', '#f0dcae', '#583a26', '#1c1511', '#2a1a14'),
+  ebbe: wear('#cdc3ac', '#454238', '#6a5a84', '#6a5a84', '#3f2a1c', '#d8c48c', '#453124', '#191411', '#8f8a80'),
   isa: wear('#d9cdb4', '#54483b', '#a8502f', '#3e6f69', '#50321f', '#ead3a0', '#5e4029', '#1c1511', '#3a2a1e'),
 };
 
@@ -539,7 +544,7 @@ const MANNER = { maren: { width: 0.7, hips: 0.9 }, osk: { width: 0.95, hips: 0.5
 /** Nobody is there at first; `join` brings in everyone who shares a body, once that has been fetched. */
 export function addPeople(scene, tex, quality) {
   const people = [], v = new THREE.Vector3(), still = new THREE.Vector3();
-  const all = [...cast().slice(0, quality.people), ...deepFolk.slice(0, quality.deep), ...readers()].map((who, i) => ({ ...who, i }));
+  const all = [...cast().slice(0, quality.people), ...deepFolk.slice(0, quality.deep), ...motherFolk.slice(0, quality.town < 1 ? 2 : 4), ...readers()].map((who, i) => ({ ...who, i }));
   const join = async (name, body, prepare) => {
    const come = [];
    const here = all.filter(who => who.body === name), models = here.map(() => SkeletonUtils.clone(body.scene)); // all copied before any is dressed

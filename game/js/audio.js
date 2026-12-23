@@ -18,6 +18,7 @@ export function createAudio() {
     hush: { chords: [[38, 57, 62, 64, 69], [43, 57, 62, 66, 69], [40, 59, 62, 66, 69], [45, 57, 61, 64, 71]], bells: [[74, 81], [74, 78], [76, 83], [73, 76]], pad: 0.42, ring: 0.12, harp: 0 },
     deep: { chords: [[36, 55, 62, 67, 71], [32, 56, 63, 67, 70], [34, 53, 62, 65, 72], [29, 53, 60, 67, 72]], bells: [[79, 83, 86], [80, 82, 87], [77, 82, 86], [79, 84, 89]], pad: 1, ring: 0.3, harp: 0 },
   };
+  MOODS.mother = { chords: [[33, 52, 57, 64, 71], [38, 54, 57, 62, 69], [31, 50, 57, 62, 66], [35, 54, 59, 62, 69]], bells: [[76, 81, 83, 88], [78, 81, 86, 90], [74, 81, 85, 86], [74, 78, 83, 90]], pad: 1.1, ring: 0.3, harp: 0.16 };
   const SCALE = [62, 64, 66, 69, 71, 74, 76]; // of the seven stones, and the pictures in the stars
 
   function start() {
@@ -319,6 +320,11 @@ export function createAudio() {
     gloam: t => { const n = 1 + Math.floor(rnd() * 3), notes = [49, 52, 54, 56, 59, 61, 64, 66]; for (let i = 0; i < n; i++) knock(some(notes), t + 0.05 + i * some([0.24, 0.36, 0.48]), 0.09 * (0.5 + rnd() * 0.5)); return 0.9 + rnd() * 2.2; },
     wishes: t => { const n = 2 + Math.floor(rnd() * 3); for (let i = 0; i < n; i++) tone(some([88, 90, 93, 95, 98, 100, 102]), t + 0.05 + i * (0.07 + rnd() * 0.1), 2.2, 0.009 + rnd() * 0.009, 'sine', 0.12); return 1.2 + rnd() * 3; },
     moon: t => { const n = some([79, 83, 86, 90, 91]); for (const d of [0, 0.09, 12.05]) tone(n + d, t + 0.05, 6, d > 1 ? 0.006 : 0.014, 'sine', 1.4); return 2 + rnd() * 4; },
+    mother: t => { // her slow heart, wood that gives in the wind far above, and drops of light
+      for (const [d, l] of [[0, 1], [0.42, 0.6]]) { tone(38, t + 0.05 + d, 0.9, 0.07 * l, 'sine', 0.05); tone(50, t + 0.05 + d, 0.5, 0.028 * l, 'triangle', 0.03); }
+      if (rnd() < 0.3) creak(t + 1.4);
+      if (rnd() < 0.7) for (let i = 0, n = 1 + Math.floor(rnd() * 3); i < n; i++) tone(some([81, 83, 86, 88, 90, 93]), t + 1 + rnd() * 2.6, 3, 0.008 + rnd() * 0.006, 'sine', 0.06);
+      return 4.4; },
     ruin: t => { if (rnd() < 0.6) bubble(t + 0.03, 0.03 * (0.4 + rnd())); else tone(some([55, 62, 67, 71]) + 12, t + 0.05, 5, 0.018, 'sine', 0.8); return 0.8 + rnd() * 2.8; },
     high: t => { breath(t, 3 + rnd() * 3, 0.03 + rnd() * 0.03, 380, 700, 'bandpass', master, 0.5); return 3 + rnd() * 5; },
   };
@@ -352,7 +358,7 @@ export function createAudio() {
     /** How far off the sounds of the valley are, how high up she stands, what place it is and what the sky does. */
     update({ river: riverGap, falls: fallsGap, fire: fireGap, height, music = 0, muffled = 0, under = false, night = 0, dawn = 0, place = 'wood', wet = 0, cover = 0, humming = null, stonesGap = 99 }) {
       if (!ctx || ctx.state !== 'running') return;
-      const now = ctx.currentTime, closed = under || place === 'ruin' || place === 'moon', indoors = closed || place === 'library';
+      const now = ctx.currentTime, closed = under || place === 'ruin' || place === 'moon', indoors = closed || place === 'library' || place === 'mother';
       band.gain.setTargetAtTime(Math.min(1, music * 1.15), now, 0.25);
       wall.frequency.setTargetAtTime(muffled > 0 ? 9000 * 0.075 ** muffled : 9000, now, 0.4);
       if (music > 0.012) perform(now);
@@ -395,7 +401,7 @@ export function createAudio() {
       if (place === 'library' && now > nextTick) { nextTick = now + 1; ticks++; chirp(now + 0.02, ticks % 2 ? 1900 : 1500, ticks % 2 ? 1700 : 1350, 0.014, 0.022, 'triangle', bells); }
       while (next < now + 1.5) {
         if (music > 0.03 && muffled < 0.7 || under) { next = now + 1.6; break; } // one tune at a time
-        const mood = MOODS[{ town: night > 0.6 ? 'night' : 'town', high: 'high', gloam: 'gloam', library: 'hush', mosque: 'hush', moon: 'deep', ruin: 'deep', stones: 'hush' }[place] || (night > 0.5 ? 'night' : 'valley')];
+        const mood = MOODS[{ town: night > 0.6 ? 'night' : 'town', high: 'high', gloam: 'gloam', library: 'hush', mosque: 'hush', moon: 'deep', ruin: 'deep', mother: 'mother', stones: 'hush' }[place] || (night > 0.5 ? 'night' : 'valley')];
         const chord = mood.chords[bar % 4], scale = mood.bells[bar % 4], length = 9.5;
         chord.forEach((n, i) => {
           held(n, next + i * 0.35, length, (i ? 0.024 : 0.075) * mood.pad, i ? 'triangle' : 'sine');
