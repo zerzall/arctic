@@ -263,7 +263,7 @@ function addStones(scene, tex) {
     if (singing) { singing = Math.max(0, singing - dt); if (!singing) W.fill(0.1); }
     lift.value += ((singing > 3 ? 1 : 0) - lift.value) * (1 - Math.exp(-0.9 * dt));
     humming.chorus = lift.value;
-    beam.visible = lift.value > 0.01; beam.material.uniforms.uMuch.value = lift.value * 0.6;
+    beam.visible = lift.value > 0.01; beam.material.uniforms.uMuch.value = lift.value * 0.34;
     if (near < 40) { light.position.copy(own); light.color.setHex(0x4fe8d8); light.intensity = hum.value * 9 + lift.value * 24; }
   };
 }

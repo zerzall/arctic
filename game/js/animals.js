@@ -6,10 +6,12 @@ import { clamp, heightAt, mix, random, slopeAt, smooth, solidsNear } from './wor
 import { deckAt } from './decks.js';
 import { footing } from './places.js';
 import { boats, fromBoat, inBoat, pierAt } from './moor.js';
-import { byHour, patch } from './shading.js';
+import { byHour, patch, time } from './shading.js';
+import { bump } from './glide.js';
+import { barkNear } from './forest.js';
 import { blade } from './boats.js';
 
-const TAU = Math.PI * 2, near = a => Math.atan2(Math.sin(a), Math.cos(a)), v3 = a => vec(a[0], a[1], a[2]);
+const TAU = Math.PI * 2, SEAT = vec(0, 0.475, 0.3), near = a => Math.atan2(Math.sin(a), Math.cos(a)), v3 = a => vec(a[0], a[1], a[2]);
 
 /** The file is an ordinary glTF container, but holds four plain tables of points instead of scenes. */
 export async function loadAnimals(url = 'assets/animals.glb') {
@@ -151,7 +153,7 @@ function body(name, kind, material, shells, extras, tint) {
 }
 
 function poseLegs(s, B, t, ground) {
-  const { legs, world, K, bone } = B, quick = smooth(1.2, 2.6, s.v), duty = mix(0.64, 0.42, quick), A = Math.min(K.reach * mix(0.5, 1, smooth(0, K.walk, s.v)) * mix(1, 1.75, quick), K.legs * 0.42);
+  const { legs, world, K, bone } = B, quick = smooth(1.2, 2.6, s.v), duty = mix(0.64, 0.42, quick), A = Math.min(K.reach * mix(0.5, 1, smooth(0, K.walk, s.v)) * mix(1, 1.75, quick) * (s.ridden ? mix(1, 1.9, smooth(0.5, 1.6, s.v)) : 1), K.legs * 0.42);
   s.phase += Math.max(s.v, Math.abs(s.spin) * K.r * 0.8) * duty / (2 * A) * s.dt;
   const going = smooth(0.02, 0.18, s.v + Math.abs(s.spin) * K.r * 0.6), cy = Math.cos(s.yaw), sy = Math.sin(s.yaw);
   for (const l of legs) {
@@ -228,6 +230,42 @@ const HOMES = [ // kind, x, z, height, how far they roam, how big
 ];
 const HELLO = { lanterntail: 'A lanterntail! It would like to come along.', mossback: 'A mossback, carrying its garden to better grass.', reedstag: 'A reedstag. Stand still, and it may come closer.', pufflet: 'Pufflets, out on the water.' };
 
+const UP = vec(0, 1, 0);
+/** Little flowers that spring up behind a ridden mossback, and fold away again. */
+function footprints(scene, fine) {
+  const N = fine ? 70 : 36, LAST = 26, kit = new Kit(61), rnd = random(88);
+  for (let k = 0; k < 7; k++) { const a = k / 7 * TAU + rnd() * 0.5, l = 0.1 + rnd() * 0.1; blade(kit, vec(Math.cos(a) * 0.02, 0, Math.sin(a) * 0.02), vec(Math.cos(a) * l, l * (0.7 + rnd() * 0.5), Math.sin(a) * l), 0.016, vec(0, 1, 0), { sag: 0.2, across: 2, along: 4, colour: LEAVES[k % 3] }); }
+  for (let k = 0; k < 4; k++) {
+    const a = k / 4 * TAU + 0.6 + rnd(), r = 0.05 + rnd() * 0.09, h = 0.13 + rnd() * 0.12, head = vec(Math.cos(a) * r, h, Math.sin(a) * r), c = [[1, 1, 1], [0.9, 0.95, 1], [1, 0.9, 0.95], [1, 1, 0.9]][k], w = 0.032 + rnd() * 0.016;
+    kit.pole([vec(head.x * 0.3, 0, head.z * 0.3), head], 0.0035, 4, LEAVES[1]);
+    for (let j = 0; j < 5; j++) { const b = j / 5 * TAU + a; blade(kit, head, head.clone().add(vec(Math.cos(b) * w * 1.5, w * 0.35, Math.sin(b) * w * 1.5)), w * 0.62, vec(0, 1, 0), { across: 2, along: 3, colour: c.map(v => v * 0.99 + 2) }); } // over 2: takes its own colour
+    kit.add(bulb(w * 0.34, 6, 5), new THREE.Matrix4().makeTranslation(head.x, head.y + 0.006, head.z), [0.85, 0.55, 0.06]);
+  }
+  const material = patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6 }), 'footprint', shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 bloom; uniform float uTime; varying float vLit;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\n{ vec3 hue = .5 + .5 * cos(6.283 * (bloom.y + vec3(0., .36, .62))); vLit = step(1.5, vColor.r); if (vLit > .5) vColor.rgb = mix(vec3(1.), hue, .72) * (vColor.rgb - 2.); }')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n{ float age = uTime - bloom.x, up = smoothstep(0., .9, age), open = up * (1. + .25 * sin(min(age, 1.6) * 6.) * exp(-age * 2.)) * smoothstep(${LAST}., ${LAST - 5}., age); transformed *= open * bloom.z; transformed.x += transformed.y * .12 * sin(uTime * 1.6 + bloom.y * 20.); }`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLit; uniform float uDusk, uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vLit * (.12 + .55 * uDusk + 1.2 * uNight);');
+  });
+  const mesh = new THREE.InstancedMesh(kit.geometry(), material, N), bloom = new THREE.InstancedBufferAttribute(new Float32Array(N * 4).fill(-1e3), 4), m = new THREE.Matrix4(), e = new THREE.Euler();
+  mesh.geometry.setAttribute('bloom', bloom); mesh.frustumCulled = false; mesh.visible = false; mesh.receiveShadow = true;
+  scene.add(mesh);
+  let at = 0, gone = 0, side = 1, last = -1e3;
+  return {
+    walk(s, dt) {
+      if ((gone += s.v * dt) < 0.42) return;
+      gone = 0; side = -side; last = time.value;
+      for (let j = 0; j < 2; j++) {
+        const o = side * (0.3 + rnd() * 0.28) * s.size, b = (-0.7 + rnd() * 0.5) * s.size, x = s.x + Math.cos(s.yaw) * o + Math.sin(s.yaw) * b, z = s.z - Math.sin(s.yaw) * o + Math.cos(s.yaw) * b, f = footing(x, z, s.y + 0.3);
+        if (f.wood || f.y < 0.12) continue;
+        m.makeRotationFromEuler(e.set(0, rnd() * TAU, 0)).setPosition(x, f.y - 0.01, z); mesh.setMatrixAt(at, m); bloom.setXYZW(at, time.value + j * 0.15, rnd(), 0.75 + rnd() * 0.75, 0); at = (at + 1) % N;
+      }
+      mesh.instanceMatrix.needsUpdate = bloom.needsUpdate = true;
+    },
+    update() { mesh.visible = time.value - last < LAST + 1; },
+  };
+}
+
 export function addAnimals(scene, kinds, quality, spots) {
   const fine = quality.town === 1, shells = fine ? 14 : 5, glow = { thick: { value: 1 } }, rnd = random(9090), all = [], bodies = [], met = new Set();
   const dark = patch(new THREE.MeshStandardMaterial({ color: 0x0b0808, roughness: 0.28 }), 'animal-nose', () => {}), beak = patch(new THREE.MeshStandardMaterial({ color: 0xd9822b, roughness: 0.45 }), 'animal-beak', () => {});
@@ -265,8 +303,73 @@ export function addAnimals(scene, kinds, quality, spots) {
     if (s.K.r > 0.3) { const spread = name === 'mossback' ? [0.55, -0.35] : [0]; for (const l of spread) bodies.push({ s, l: l * size, at: vec(), r: (name === 'mossback' ? 0.52 : 0.3) * size }); }
   }
 
-  const crumbs = [];
+  const crumbs = [], trail = footprints(scene, fine);
   let clock = 0;
+
+  // Riding: whoever climbs on a mossback's shoulders is carried, and says where to.
+  const act = { L: [38, 16, 52, 0], R: [34, 14, 58, 0], sit: 0, bow: 0, astride: 0, seat: 0.62 }, from = vec(), seat = vec(), lean = new THREE.Vector3(), ride = { on: null, act, t: 0, far: 0, back: 0, left: 0, told: false, taught: 0, off: 0 };
+  const seatOf = (s, out) => { // on its shoulders, as they were a moment ago
+    const B = s.body, w = B.world.spine; if (!w) return out.set(s.x, s.y + 1.4 * s.size, s.z);
+    out.copy(SEAT).applyQuaternion(w.q).add(w.p).multiplyScalar(s.size).applyAxisAngle(UP, s.yaw); out.x += s.x; out.y += s.y; out.z += s.z; return out;
+  };
+  const passable = (s, x, z) => { // it wades and swims, but does not climb
+    if (Math.max(Math.abs(x), Math.abs(z)) > 168) return false;
+    const f = footing(x, z, s.y), land = heightAt(x, z), deep = land < -0.4;
+    if (f.deck || (f.wood && land < 0.5) || Math.abs(Math.max(f.y, -0.72 * s.size) - s.y) > 0.8) return false;
+    if (deep && (z < -119 || boats.some(o => { const [l, f] = inBoat(o, x, z); return Math.abs(l) < 1.9 && Math.abs(f) < 4; }) || pierAt(x, z, 0.6) !== null)) return false;
+    if (!deep && slopeAt(x, z) > 1.1) return false;
+    if (bodies.some(o => o.s !== s && Math.hypot(o.at.x - x, o.at.z - z) < o.r + 0.6 && Math.abs(o.at.y - s.y) < 2)) return false;
+    if (deckAt(x, z, s.y + 3.1) > s.y + 0.5) return false; // she would strike her head
+    return !solidsNear(x, z, s.y + 0.6).some(o => Math.hypot(o.x - x, o.z - z) < o.r + 0.5 * s.size) && !bump(x, s.y + 0.4, z, barkNear(x, z, 4), 0.4);
+  };
+  function carry(dt, input, p, look, { say, call, tread } = {}) {
+    if (ride.back) { look.far += (ride.back - look.far) * (1 - Math.exp(-2 * dt)); if (Math.abs(ride.back - look.far) < 0.05) ride.back = 0; }
+    ride.left -= dt;
+    const s = ride.on;
+    if (!s) {
+      act.astride = Math.max(0, act.astride - dt * 4);
+      const close = ride.left < 0 && p.grounded && p.at.y < 25 && all.find(o => o.name === 'mossback' && o.size > 0.8 && Math.abs(o.y - p.at.y) < 1 && Math.hypot(o.x + Math.sin(o.yaw) * 0.25 - p.at.x, o.z + Math.cos(o.yaw) * 0.25 - p.at.z) < 1.75);
+      if (close && !ride.told) { ride.told = true; say?.('It lowers its shoulder. Jump up, and it carries you.'); }
+      if (!close || !input.jump) return false;
+      input.jump = false;
+      Object.assign(ride, { on: close, t: 0, far: look.far, back: 0 }); from.copy(p.at); close.ridden = true; close.mode = 'rest'; close.graze = 0; call?.(2.1); p.grounded = true; p.rise = 0;
+      return true;
+    }
+    ride.t += dt;
+    const push = Math.min(1, Math.hypot(input.x, input.y)), k = n => 1 - Math.exp(-n * dt), settled = smooth(0, 0.55, ride.t), swims = heightAt(s.x, s.z) < -0.72 * s.size;
+    s.dt = Math.min(dt, 0.05);
+    let turn = 0, want = 0;
+    if (push > 0.08 && settled === 1) {
+      const way = Math.atan2(Math.sin(look.yaw) * input.y - Math.cos(look.yaw) * input.x, Math.cos(look.yaw) * input.y + Math.sin(look.yaw) * input.x), off = near(way - s.yaw), fast = input.run || (input.touch && push > 0.8);
+      turn = clamp(off * 2, -1, 1) * mix(1.15, 0.8, smooth(1, 3, s.v)); want = (fast ? 3.3 : 1.55) * (swims ? 0.5 : 1) * mix(0.25, 1, smooth(1.9, 0.5, Math.abs(off)));
+    }
+    if (s.v > 0.2) { // it minds its own way round trees
+      const room = 0.9 + s.v * 0.55, ok = o => passable(s, s.x + Math.sin(s.yaw + o) * room, s.z + Math.cos(s.yaw + o) * room);
+      if (!ok(0)) { const o = [0.4, -0.4, 0.8, -0.8, 1.3, -1.3].find(o => ok(o * (s.hand || 1))); if (o) { s.hand = Math.sign(o) * (s.hand || 1); turn = s.hand * 1.2; want = Math.min(want, 1.3); } else want = Math.min(want, 0.6); }
+    }
+    s.v += (want - s.v) * k(want > s.v ? 1.5 : 2.2); if (s.v < 0.01) s.v = 0;
+    s.spin += (turn - s.spin) * k(4.5); s.bend += (clamp(s.spin * 0.6, -0.6, 0.6) - s.bend) * k(5); s.yaw += s.spin * dt;
+    const x = s.x + Math.sin(s.yaw) * s.v * dt, z = s.z + Math.cos(s.yaw) * s.v * dt;
+    if (passable(s, x, z) || !passable(s, s.x, s.z)) { s.x = x; s.z = z; } else if (passable(s, x, s.z)) s.x = x; else if (passable(s, s.x, z)) s.z = z; else s.v *= Math.exp(-6 * dt);
+    const floor = Math.max(footing(s.x, s.z, s.y + 0.3).y, -0.72 * s.size + 0.03 * Math.sin(clock * 1.7)); s.y += (floor - s.y) * k(9);
+    s.home.x = s.x; s.home.z = s.z; s.home.y = s.y; // wherever she leaves it, there it will graze
+    seatOf(s, seat); seat.y -= act.seat;
+    p.at.lerpVectors(from, seat, settled); p.at.y += Math.sin(Math.PI * settled) * 0.55 * (settled < 1 ? 1 : 0);
+    p.yaw += near(s.yaw - p.yaw) * (settled < 1 ? k(7) : 1); p.v.set(0, 0, 0); p.turn = s.spin; p.spin = 0; p.grounded = true; p.rise = 0;
+    act.astride = smooth(0.12, 0.5, ride.t); const hold = smooth(0.2, 0.7, ride.t), sway = Math.sin(s.phase * TAU) * smooth(0.1, 1.2, s.v); act.L[3] = act.R[3] = hold; act.L[0] = 31 + 5 * sway; act.R[0] = 29 + 5 * sway; act.L[2] = 24 - 7 * sway; act.R[2] = 27 - 7 * sway;
+    if (input.lookX || input.lookY) ride.idle = 0; else ride.idle = (ride.idle ?? 9) + dt;
+    if (ride.idle > 1.4 && s.v > 0.4) look.yaw += near(s.yaw - look.yaw) * k(0.7) * clamp(input.y + 0.3, 0, 1);
+    look.far += (Math.max(5.2, ride.far) - look.far) * k(1.4);
+    if (!ride.taught && ride.t > 1.6) { ride.taught = 1; say?.('Flowers wake where it walks. Jump to climb down.'); }
+    if (s.v > 0.25 && !swims) trail.walk(s, dt);
+    const beat = Math.floor(s.phase * 4); if (beat !== ride.beat) { ride.beat = beat; if (s.v > 0.2) tread?.(s.size, heightAt(s.x, s.z) < 0.05); }
+    if (input.jump && ride.t > 0.9) { // down on whichever side is open
+      input.jump = false;
+      const side = [1.35, -1.35].map(l => ({ l, x: s.x + Math.cos(s.yaw) * l, z: s.z - Math.sin(s.yaw) * l })).find(o => heightAt(o.x, o.z) > -0.8 && !solidsNear(o.x, o.z, s.y + 0.8).some(q => Math.hypot(q.x - o.x, q.z - o.z) < q.r + 0.3));
+      if (side) { ride.on = null; s.ridden = false; s.wait = 6; ride.left = 0.8; ride.back = ride.far; act.L[3] = act.R[3] = 0; p.v.set(Math.cos(s.yaw) * Math.sign(side.l) * 2.4, 0, -Math.sin(s.yaw) * Math.sign(side.l) * 2.4); p.rise = 1.6; p.grounded = false; p.at.x += (side.x - s.x) * 0.45; p.at.z += (side.z - s.z) * 0.45; call?.(1.7); return false; }
+    }
+    return true;
+  }
   const goTo = (s, x, z, dt, speed) => { // walk there, round whatever is in the way
     const want = Math.atan2(x - s.x, z - s.z), room = 0.35 + s.K.r * s.size + s.v * 0.4;
     let way = null;
@@ -317,11 +420,13 @@ export function addAnimals(scene, kinds, quality, spots) {
     }
     // Where it looks: at her, or here and there.
     if (!look) { if ((s.gazeIn = (s.gazeIn || 0) - dt) < 0) { s.gazeIn = 1.5 + Math.random() * 4; s.gx = (Math.random() - 0.5) * 1.3; s.gy = (Math.random() - 0.4) * 0.4; } }
+    if (s.ridden) { sit = graze = 0; look = false; joy = 0.35; }
     const eyeY = s.y + (s.body.rest.head.y - s.sit * s.K.legs * 0.1 || 0.27) * s.size, lx = look ? clamp(near(to - s.yaw), -1.25, 1.25) * (Math.abs(near(to - s.yaw)) > 2.2 ? 0 : 1) : graze ? 0 : s.gx || 0, ly = look ? clamp(Math.atan2(P.y + 1.45 - eyeY, d), -0.5, s.name === 'lanterntail' ? 0.42 : 0.8) : graze ? 0 : s.gy || 0, k = n => 1 - Math.exp(-n * dt);
     s.lookX += (lx - s.lookX) * k(4); s.lookY += (ly - s.lookY) * k(4);
     if ((s.tip = (s.tip || 2) - dt) < 0) { s.tip = 2 + Math.random() * 5; s.cockTo = look && Math.random() < 0.6 ? (Math.random() < 0.5 ? -1 : 1) * 0.3 : 0; s.flick[Math.random() < 0.5 ? 0 : 1] = 1; }
     s.cock += ((s.cockTo || 0) - s.cock) * k(5); s.flick[0] *= Math.exp(-7 * dt); s.flick[1] *= Math.exp(-7 * dt); s.ruffle *= Math.exp(-1.3 * dt); if (s.ruffle < 0.05) s.ruffle = 0;
     s.sit += (sit * (s.v < 0.12 ? 1 : 0) - s.sit) * k(3.6); s.graze += (graze - s.graze) * k(s.name === 'pufflet' ? 5 : 1.7); s.joy += (joy - s.joy) * k(2);
+    if (s.ridden) return;
     s.v += (s.want * (1 - smooth(0.05, 0.4, s.sit)) - s.v) * k(s.name === 'mossback' ? 1.6 : 4); if (s.v < 0.004) s.v = 0;
     s.spin += (s.turn - s.spin) * k(6); s.bend += (clamp(s.spin * 0.5, -0.6, 0.6) - s.bend) * k(5);
     s.yaw += s.spin * dt;
@@ -332,16 +437,16 @@ export function addAnimals(scene, kinds, quality, spots) {
   }
 
   return {
-    bodies, all,
+    bodies, all, ride, carry,
     update(dt, player, camera, { say, call } = {}) {
-      clock += dt;
+      clock += dt; trail.update(camera);
       const P = player.at, last = crumbs.at(-1), speed = Math.hypot(player.v.x, player.v.z);
       player.speed = speed;
       this.calm = speed < 0.15 ? (this.calm || 0) + dt : 0;
       if (!last || Math.hypot(P.x - last.x, P.z - last.z, P.y - last.y) > 0.8) { crumbs.push(P.clone()); if (crumbs.length > 60) crumbs.shift(); }
       for (const s of all) {
         const { group, fur, skin, shade, eyes } = s.body;
-        s.dt = Math.min(dt, 0.05);
+        if (!s.ridden) s.dt = Math.min(dt, 0.05);
         const far = Math.hypot(camera.position.x - s.x, camera.position.z - s.z, (camera.position.y - s.y)), shown = far < s.K.sees * (fine ? 1 : 0.7);
         group.visible = shown;
         if (!shown && s.fond <= 0 && s.how !== 'boat') continue;

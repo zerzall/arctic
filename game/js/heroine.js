@@ -318,17 +318,20 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     v.set(-0.022 + shift * 0.014, legs.stand - 0.003 - Math.abs(shift) * 0.002, 0.004);
     place.lerpVectors(v, place, legs.state.moving);
     legs.bend(dt, group.position, yaw, place);
-    const loose = Math.max(air, sit);
+    const ride = act?.astride || 0, loose = Math.max(air, sit, ride);
     if (loose > 0.001) { // sitting or in the air, the legs follow the body instead of the ground
       bone.hips.position.lerp(v.copy(hipsRest), loose);
       for (const side of 'LR') {
         const s = side === 'L' ? 1 : -1, left = side === 'L';
         const pose = (name, x, y = 0, z = 0) => bone[name + side].quaternion.slerp(turned(x, y, z, q), loose);
+        if (act?.hang > 0 && !sit) { pose('thigh', left ? 6 : 15, s * 2); pose('shin', left ? 16 : 34); pose('foot', 38); continue; } // hanging from her hands, legs trailing
+        if (ride) { pose('thigh', -62, s * 6, s * 30); pose('shin', 72); pose('foot', 4); continue; } // astride a broad back
         if (act?.floor) { pose('thigh', -80, s * 7); pose('shin', 150); pose('foot', 42); continue; } // on the heels
         pose('thigh', sit ? (left ? -87 : -84) : (left ? -42 : 4), sit ? s * 9 : 0);
         pose('shin', sit ? (left ? 78 : 88) : (left ? 62 : 30));
         pose('foot', sit ? (left ? 9 : -4) : 22);
       }
+      if (ride) model.position.y = (act.seat - hipsRest.y + 0.1) * ride;
       if (sit) { // rest the lower foot on the ground
         group.updateMatrixWorld(true);
         let low = 1e9;

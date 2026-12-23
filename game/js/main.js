@@ -13,12 +13,13 @@ import { cullScatter } from './scatter.js';
 import { addFalling, addMist } from './air.js';
 import { addWeather, bakeRoofs, createWeather, roofOver } from './weather.js';
 import { addWater, pictureMirrors, seen, turnMirrors } from './water.js';
-import { addPlaces, crossesRail, footing, layDeck } from './places.js';
+import { addPlaces, crossesRail, footing, humming, layDeck } from './places.js';
+import { addGliding } from './glide.js';
 import { addMysteries, inRuin } from './mysteries.js';
 import { RUIN, sunken } from './secrets.js';
 import { DECK, LIFT, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled, inWashroom, keepWashroom } from './decks.js';
 import { boxed, inWood, keepHollow, keepOffBoxes } from './hollows.js';
-import { RISE, hollowGap } from './old.js';
+import { OLD, RISE, hollowGap } from './old.js';
 import { addAncients } from './ancients.js';
 import { addHalos } from './nook.js';
 import { addRise, createRide } from './rise.js';
@@ -26,7 +27,7 @@ import { addLibrary } from './library.js';
 import { addTown, setOut } from './town.js';
 import { addWords } from './signs.js';
 import { addMountain } from './mountain.js';
-import { atRock, inRock } from './deep.js';
+import { LEDGE, atRock, inRock } from './deep.js';
 import { placeModel, roomLamps, showRooms } from './rooms.js';
 import { FACES, addPeople, addScarf } from './people.js';
 import { addBirds } from './birds.js';
@@ -132,7 +133,7 @@ async function start() {
   addHalos(scene);
   addWords(scene, QUALITY);
   const visit = addPlaces(scene, tex, QUALITY), mysteries = addMysteries(scene, tex, QUALITY);
-  const boating = addBoats(scene, tex, QUALITY);
+  const boating = addBoats(scene, tex, QUALITY), gliding = addGliding(scene, QUALITY);
   addPlants(scene, models, QUALITY);
   const awake = addNight(scene, QUALITY);
   paintGround((x, z) => {
@@ -310,6 +311,8 @@ async function start() {
   }
   function walk(dt, input) {
     const p = player, forward = look.yaw;
+    if (gliding.step(dt, input, player, look, { say: playing ? say : null, sound: audio.air })) return 0;
+    if (animals?.carry(dt, input, player, look, { say: playing ? say : null, call: audio.call, tread: audio.tread })) return 0;
     if (ride.step(dt, input, audio.lift) || lift.step(dt, input, audio.lift, mood.amount > 0) || boating.step(dt, input, player, look, her.legs, { say: playing ? say : null, chime: audio.lift, posing: mood.amount > 0 })) return boating.stride;
     wish.set(Math.sin(forward) * input.y - Math.cos(forward) * input.x, 0, Math.cos(forward) * input.y + Math.sin(forward) * input.x);
     const push = Math.min(1, wish.length()), depth = Math.max(0, -heightAt(p.at.x, p.at.z)), wade = footing(p.at.x, p.at.z, p.at.y).wood ? 1 : 1 - clamp(depth / 0.9) * 0.6;
@@ -404,7 +407,16 @@ async function start() {
     return Math.min(Math.hypot(p.v.x, p.v.z), Math.hypot(p.at.x - x0, p.at.z - z0) / Math.max(dt, 1e-3)); // held up by a rail, she slows with it
   }
   const under = (x, z) => footing(x, z, player.at.y).y; // the ground beneath each foot
-  const surfaceAt = at => footing(at.x, at.z, at.y).wood ? (at.y > 9 && Object.values(TREES).every(q => Math.hypot(at.x - q.x, at.z - q.z) > (q.r || DECK)) ? 'bridge' : 'wood') : heightAt(at.x, at.z) < 0.02 ? 'water' : 'moss';
+  const surfaceAt = at => footing(at.x, at.z, at.y).wood ? (at.y > 9 && Object.values(TREES).every(q => Math.hypot(at.x - q.x, at.z - q.z) > (q.r || DECK)) ? 'bridge' : ['cave', 'moon', 'ruin'].includes(place) ? 'stone' : 'wood') : heightAt(at.x, at.z) < 0.02 ? 'water' : weather.value.z > 0.45 && !cover ? 'wet' : 'moss';
+  // -- what place this is, for the ear
+  let place = 'wood', cover = 0, placed = 0;
+  function listen(at) {
+    if (++placed % 12 !== 1) return;
+    const gap = o => Math.hypot(at.x - o.x, at.z - o.z), old = OLD.library;
+    cover = roofOver(at.x, at.z) > at.y + 2.2 ? 1 : 0;
+    place = mountain.inside(at) ? 'cave' : mysteries.inMoon(at) ? 'moon' : sunken(at.x, at.z, at.y) && at.y < -0.5 ? 'ruin' : gap(old) < 17 && at.y > 25 && at.y < 70 ? 'library' : at.y > 340 && gap(TREES.mosque) < 24 ? 'mosque' : at.y > 170 ? 'high'
+      : at.y > 24 && at.y < 90 && gap(TREES.hall) < 85 ? 'town' : at.y < 20 && gap(PLACES.gloam) < 17 ? 'gloam' : at.y < 20 && gap(PLACES.wishes) < 16 ? 'wishes' : at.y < 20 && gap(PLACES.stones) < 16 ? 'stones' : 'wood';
+  }
 
   const underDeck = (x, y, z) => deckAt(x, z, y + 0.5) > y - 0.2;
   // -- the camera: behind her as she walks, in front of her for a portrait
@@ -417,7 +429,7 @@ async function start() {
     look.pitch = clamp(look.pitch + input.lookY, -0.5, 1.15);
     look.far = clamp(look.far + input.zoom, 1.7, 7.5);
     const tall = camera.aspect < 0.8;
-    smoothY.v += (player.at.y - smoothY.v) * (1 - Math.exp(-(ride.on || lift.on || boating.on ? 40 : player.grounded ? 12 : 7) * dt));
+    smoothY.v += (player.at.y - smoothY.v) * (1 - Math.exp(-(ride.on || lift.on || boating.on || gliding.on || animals?.ride.on ? 40 : player.grounded ? 12 : 7) * dt));
     if (ride.on && !input.lookX && !input.lookY) { look.yaw += 0.16 * dt; look.pitch += (0.16 - look.pitch) * (1 - Math.exp(-0.9 * dt)); } // turning slowly in the light
 
     target.set(player.at.x, smoothY.v + 1.42, player.at.z);
@@ -572,8 +584,10 @@ async function start() {
     her.group.position.copy(player.at);
     const stepped = her.update(dt, {
       speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise, ground: under,
-      gaze: blend < 0.5 ? camera.position : null, portrait: mood.amount * (1 - blend),
+      gaze: blend < 0.5 ? camera.position : null, portrait: mood.amount * (1 - blend), act: gliding.act.hang > 0 ? gliding.act : animals?.ride.act.astride > 0 ? animals.ride.act : null,
     });
+    if (gliding.on) gliding.hold(her.group, player);
+    gliding.update(dt, player, camera.position);
     if (stepped) { audio.step(surfaceAt(player.at), speed > 3); if (night.value > 0.02) steps.value[trod = (trod + 1) % steps.value.length].set(player.at.x, player.at.y, player.at.z, 1); }
     pass(dt);
     film(dt, input);
@@ -596,12 +610,15 @@ async function start() {
     her.head(head);
     crowd.update(dt, player.at, head, camera, playing && !closeUp ? speak : () => {});
     if (playing) visit(dt, player.at, onFind, { say, note: audio.note });
+    listen(player.at);
+    const drift = 0.2 / (1 + (Math.hypot(player.at.x - LEDGE.x, player.at.y - LEDGE.y, player.at.z - LEDGE.z) / 15) ** 2), inside = mountain.inside(player.at), tune = mountain.music(player.at); // the band is heard outside the cave, too
     audio.update({
       river: Math.min(Math.hypot(Math.max(0, riverAt(player.at.x, player.at.z).d) + 1.5, Math.max(0, player.at.y - 3) * 1.5), 1.5 + town.washing.gap(player.at) * 2.2),
       falls: Math.min(...FALLS.map((f, i) => Math.hypot(player.at.x - f.x, player.at.z - f.z) * (i ? 1.5 : 1))),
       fire: Math.min(...town.fires.map(f => f.distanceTo(player.at))),
       height: player.at.y,
-      music: mountain.music(player.at), under: mountain.inside(player.at), night: night.value, dawn: Math.max(0, -hour.value.z),
+      music: inside ? tune : Math.max(tune, drift > 0.02 ? drift : 0), muffled: inside ? 1 - smooth(0.05, 0.4, tune) : 1, under: inside, night: night.value, dawn: Math.max(0, -hour.value.z),
+      place, cover, wet: weather.value.x, humming, stonesGap: Math.hypot(player.at.x - PLACES.stones.x, player.at.z - PLACES.stones.z),
     });
   }
   let drawn = 0;
@@ -666,7 +683,7 @@ async function start() {
     }
   })();
   if (window.starboughTest) await met;
-  if (window.starboughTest) window.starboughTest({ THREE, sky, mysteries, roofOver, rise, boating, get animals() { return animals; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
+  if (window.starboughTest) window.starboughTest({ THREE, sky, mysteries, roofOver, rise, boating, gliding, get animals() { return animals; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 

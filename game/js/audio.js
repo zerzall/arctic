@@ -1,15 +1,24 @@
-// All sound is made on the spot: slow chords, bells, wind, water, birds and footsteps.
+// All sound is made on the spot: slow chords, bells, wind, water, rain, birds and footsteps. Every place has its own mood:
+// its chords, how many bells ring in it, and what else can be heard there.
 import { random } from './world.js';
 import { time } from './shading.js';
 import { between } from './song.js';
 
 export function createAudio() {
-  let ctx = null, master, river, falls, leaves, fire, nextPop = 0, nextChime = 0, nextChirp = 0, noiseBuffer, bells, quiet = false, next = 0, bar = 0, band, played = 0;
+  let ctx = null, master, river, falls, leaves, fire, rain, drops, gust, hollow, far_, wall, stones = [], flight = 0, nextEvent = 0, nextTick = 0, nextRoll = 0, nextWoodpecker = 0, nextPop = 0, nextChime = 0, nextChirp = 0, noiseBuffer, bells, quiet = false, next = 0, bar = 0, band, played = 0, ticks = 0;
   const rnd = random(17);
   const hz = n => 440 * 2 ** ((n - 69) / 12);
-  // A gentle turn around D lydian: chord notes, then the bell notes that suit it.
-  const CHORDS = [[38, 57, 62, 66, 69], [40, 56, 59, 64, 71], [35, 54, 59, 62, 69], [43, 55, 62, 66, 71]];
-  const BELLS = [[74, 78, 81, 85, 88], [76, 80, 83, 88], [71, 78, 81, 86], [74, 79, 83, 86, 90]];
+  // For each mood four chords, the bell notes that suit them, how strong the chords are, how many bells, and how much of a thumb harp.
+  const MOODS = {
+    valley: { chords: [[38, 57, 62, 66, 69], [40, 56, 59, 64, 71], [35, 54, 59, 62, 69], [43, 55, 62, 66, 71]], bells: [[74, 78, 81, 85, 88], [76, 80, 83, 88], [71, 78, 81, 86], [74, 79, 83, 86, 90]], pad: 1, ring: 0.55, harp: 0 }, // a gentle turn around D lydian
+    night: { chords: [[38, 57, 60, 64, 69], [34, 53, 60, 62, 69], [41, 55, 60, 64, 67], [36, 55, 58, 62, 67]], bells: [[69, 72, 76, 81], [70, 74, 77, 81], [72, 76, 79, 84], [70, 74, 79, 82]], pad: 1, ring: 0.36, harp: 0 },
+    town: { chords: [[43, 55, 59, 62, 69], [42, 57, 62, 66, 69], [40, 55, 59, 66, 67], [36, 55, 60, 64, 71]], bells: [[74, 79, 83, 86], [74, 78, 81, 86], [71, 76, 79, 83], [72, 76, 79, 83, 88]], pad: 0.8, ring: 0.2, harp: 0.7 },
+    high: { chords: [[45, 64, 69, 71, 76], [43, 62, 69, 71, 74], [38, 62, 64, 69, 78], [40, 59, 66, 71, 76]], bells: [[81, 83, 88, 93], [83, 86, 90, 95], [81, 86, 88, 93], [83, 88, 90, 95]], pad: 0.9, ring: 0.42, harp: 0 },
+    gloam: { chords: [[37, 56, 61, 64, 71], [33, 57, 61, 64, 68], [35, 54, 59, 66, 73], [33, 52, 61, 63, 68]], bells: [[73, 76, 80], [73, 76, 81], [71, 78, 83], [73, 75, 80]], pad: 0.8, ring: 0.14, harp: 0 },
+    hush: { chords: [[38, 57, 62, 64, 69], [43, 57, 62, 66, 69], [40, 59, 62, 66, 69], [45, 57, 61, 64, 71]], bells: [[74, 81], [74, 78], [76, 83], [73, 76]], pad: 0.42, ring: 0.12, harp: 0 },
+    deep: { chords: [[36, 55, 62, 67, 71], [32, 56, 63, 67, 70], [34, 53, 62, 65, 72], [29, 53, 60, 67, 72]], bells: [[79, 83, 86], [80, 82, 87], [77, 82, 86], [79, 84, 89]], pad: 1, ring: 0.3, harp: 0 },
+  };
+  const SCALE = [62, 64, 66, 69, 71, 74, 76]; // of the seven stones, and the pictures in the stars
 
   function start() {
     if (ctx) { ctx.resume?.(); return; }
@@ -43,12 +52,24 @@ export function createAudio() {
 
     band = ctx.createGain(); // the players in the cantina
     band.gain.value = 0;
-    band.connect(master);
-    { const echo = ctx.createGain(); echo.gain.value = 0.55; band.connect(echo).connect(hall); }
+    wall = ctx.createBiquadFilter(); // through rock and leaves only the low notes carry
+    wall.type = 'lowpass';
+    wall.frequency.value = 9000;
+    band.connect(wall).connect(master);
+    { const echo = ctx.createGain(); echo.gain.value = 0.55; wall.connect(echo).connect(hall); }
 
-    const bed = (frequency, q, level, type = 'bandpass') => {
+    // Rain is a great many small drops: some on leaves, some in puddles.
+    const drip = ctx.createBuffer(2, ctx.sampleRate * 4, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const out = drip.getChannelData(c);
+      for (let k = 0; k < 520; k++) {
+        const from = Math.floor(rnd() * out.length), round = rnd() < 0.35, f = round ? 700 + rnd() * 1500 : 0, level = rnd() ** 3 * (round ? 0.5 : 0.9), length = (round ? 0.03 : 0.007) * (0.6 + rnd()) * ctx.sampleRate;
+        for (let i = 0; i < length * 4; i++) out[(from + i) % out.length] += level * Math.exp(-i / length) * (f ? Math.sin(i / ctx.sampleRate * 6.283 * f * (1 + i / length * 0.12)) : rnd() * 2 - 1);
+      }
+    }
+    const bed = (frequency, q, level, type = 'bandpass', buffer = noiseBuffer) => {
       const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      s.buffer = noiseBuffer;
+      s.buffer = buffer;
       s.loop = true;
       s.playbackRate.value = 0.8 + rnd() * 0.3;
       f.type = type;
@@ -68,6 +89,22 @@ export function createAudio() {
     lfo.start();
     river = bed(900, 0.6, 0);
     falls = bed(520, 0.3, 0, 'lowpass');
+    rain = bed(5200, 0.2, 0, 'lowpass');
+    drops = bed(6500, 0.2, 0, 'lowpass', drip);
+    gust = bed(500, 0.6, 0);
+    hollow = bed(170, 0.8, 0, 'lowpass'); // the breath of caves and deep halls
+    far_ = bed(300, 0.5, 0, 'lowpass');
+    stones = SCALE.map((n, k) => {
+      const g = ctx.createGain(), shake = ctx.createOscillator(), depth = ctx.createGain();
+      g.gain.value = 0;
+      shake.frequency.value = 0.21 + k * 0.047;
+      depth.gain.value = 7;
+      shake.connect(depth);
+      shake.start();
+      for (const [half, level] of [[-12, 1], [0, 0.42], [7.02, 0.12], [12.03, 0.1]]) { const o = ctx.createOscillator(), l = ctx.createGain(); o.frequency.value = hz(n + half); depth.connect(o.detune); l.gain.value = level; o.connect(l).connect(g); o.start(); }
+      g.connect(bells);
+      return g;
+    });
     next = ctx.currentTime + 0.4;
   }
 
@@ -83,12 +120,30 @@ export function createAudio() {
     o.start(at);
     o.stop(at + length + 0.05);
   }
+  /** A long note that comes and goes like breath, and leaves as the next one comes. */
+  function held(note, at, length, level, type) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), sway = level * (0.8 + rnd() * 0.4);
+    o.type = type;
+    o.frequency.value = hz(note);
+    o.detune.value = (rnd() - 0.5) * 8;
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(level, at + 3.6);
+    g.gain.linearRampToValueAtTime(sway, at + length * 0.7);
+    g.gain.linearRampToValueAtTime(level * 0.8, at + length);
+    g.gain.linearRampToValueAtTime(0, at + length + 4);
+    o.connect(g).connect(bells);
+    o.start(at);
+    o.stop(at + length + 4.05);
+  }
   function bell(note, at, level) {
     tone(note, at, 3.4, level, 'sine', 0.006);
     tone(note + 12, at, 1.6, level * 0.35, 'sine', 0.004);
     tone(note + 19.02, at, 0.7, level * 0.16, 'sine', 0.003);
   }
   function bird(at) {
+    const kind = rnd();
+    if (kind < 0.24) { const out = aside(), f = 2100 + rnd() * 900; for (let i = 0, n = 7 + Math.floor(rnd() * 7); i < n; i++) chirp(at + i * 0.062, f * (1 + 0.06 * (i % 2)), f * (1.1 - i * 0.012), 0.05, 0.02 * Math.sin(Math.PI * (i + 0.7) / (n + 0.4)), 'sine', out); return; } // a trill
+    if (kind < 0.44) { const f = 1250 + rnd() * 500, b = some([0.84, 0.75, 1.26]); chirp(at, f, f, 0.32, 0.026, 'sine', bells); chirp(at + 0.4, f * b, f * b * 0.985, 0.55, 0.026, 'sine', bells); return; } // two long notes
     const f0 = 1700 + rnd() * 1500, notes = 2 + Math.floor(rnd() * 4), pan = ctx.createStereoPanner?.() || ctx.createGain();
     if (pan.pan) pan.pan.value = rnd() * 1.6 - 0.8;
     pan.connect(bells);
@@ -210,6 +265,63 @@ export function createAudio() {
     s.connect(f).connect(g).connect(master);
     s.start(at, rnd() * 2.5, 0.1);
   }
+  /** A noise that swells and fades: a page, a wing of cloth, thunder far off. */
+  function breath(at, length, level, from, to, type = 'bandpass', out = master, peak = 0.35) {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuffer;
+    s.loop = true;
+    f.type = type;
+    f.Q.value = 0.8;
+    f.frequency.setValueAtTime(from, at);
+    f.frequency.linearRampToValueAtTime(to, at + length);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(level, at + length * peak);
+    g.gain.linearRampToValueAtTime(0, at + length);
+    s.connect(f).connect(g).connect(out);
+    s.start(at, rnd() * 2.5);
+    s.stop(at + length + 0.05);
+  }
+  function thunder(at) { const long = 4 + rnd() * 4; breath(at, long, 0.5, 130, 60, 'lowpass', master, 0.16 + rnd() * 0.2); for (let i = 0; i < 3; i++) breath(at + rnd() * long * 0.6, 0.9 + rnd() * 1.4, 0.3 * rnd(), 190, 70, 'lowpass', master, 0.2); }
+  /** Someone talking a few rooms away: the tune of speech without its words. */
+  function mutter(at, level) {
+    const out = aside(), low = rnd() < 0.5, f0 = low ? 105 + rnd() * 30 : 185 + rnd() * 50, n = 3 + Math.floor(rnd() * 6);
+    let t = at;
+    for (let i = 0; i < n; i++) {
+      const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), length = 0.09 + rnd() * 0.13, pitch = f0 * (1.12 - 0.22 * i / n + rnd() * 0.12);
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(pitch, t);
+      o.frequency.linearRampToValueAtTime(pitch * (0.94 + rnd() * 0.1), t + length);
+      f.type = 'bandpass';
+      f.Q.value = 2.2;
+      f.frequency.setValueAtTime(350 + rnd() * 300, t);
+      f.frequency.linearRampToValueAtTime(420 + rnd() * 500, t + length);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(level * (0.6 + rnd() * 0.6), t + 0.03);
+      g.gain.linearRampToValueAtTime(0, t + length);
+      o.connect(f).connect(g).connect(out);
+      o.start(t);
+      o.stop(t + length + 0.02);
+      t += length + 0.02 + (rnd() < 0.2 ? 0.16 : 0.03) * rnd();
+    }
+  }
+  /** A drop falling into still water somewhere in the dark. */
+  function drop(at, level) { const f = 700 + rnd() * 900; chirp(at, f, f * 1.9, 0.045, level, 'sine', bells); if (rnd() < 0.4) chirp(at + 0.09 + rnd() * 0.08, f * 1.2, f * 2, 0.03, level * 0.4, 'sine', bells); }
+  function bubble(at, level) { const f = 260 + rnd() * 380; for (let i = 0, n = 2 + Math.floor(rnd() * 5); i < n; i++) chirp(at + i * (0.05 + rnd() * 0.05), f * (1 + i * 0.09), f * (1.5 + i * 0.1), 0.05, level * (1 - i / n), 'sine', bells); }
+  /** A mushroom struck like a bar of soft wood. */
+  function knock(note, at, level) { tone(note, at, 0.9, level, 'sine', 0.003); tone(note + 24.2, at, 0.16, level * 0.3, 'sine', 0.002); tone(note + 12, at, 0.3, level * 0.25, 'triangle', 0.002); }
+  function harp(note, at, level) { tone(note, at, 1.8, level, 'triangle', 0.003); tone(note + 12.03, at, 0.7, level * 0.4, 'sine', 0.002); tone(note + 28, at, 0.08, level * 0.35, 'sine', 0.001); }
+  const some = list => list[Math.floor(rnd() * list.length)];
+  /** What happens in a place now and then. Returns how long until the next time. */
+  const HAPPENS = {
+    town: (t, night) => { if (rnd() < 0.62 * (1 - night * 0.7)) mutter(t + 0.05, 0.02 * (0.4 + rnd())); else if (rnd() < 0.4) creak(t + 0.05); else if (rnd() < 0.4) for (let i = 0; i < 2; i++) tone(96 + rnd() * 6, t + 0.05 + i * 0.13, 0.35, 0.008, 'sine', 0.002); return 0.8 + rnd() * 3.4; }, // cups, boards, neighbours
+    library: t => { if (rnd() < 0.7) { breath(t + 0.05, 0.28 + rnd() * 0.15, 0.03, 2600, 5200, 'bandpass', bells); if (rnd() < 0.5) breath(t + 0.32, 0.1, 0.02, 1400, 900, 'bandpass', bells); } else creak(t); return 3 + rnd() * 8; },
+    cave: t => { drop(t + 0.03, 0.03 * (0.3 + rnd())); if (rnd() < 0.12) breath(t, 5, 0.03, 160, 260, 'lowpass'); return 0.7 + rnd() * 3; },
+    gloam: t => { const n = 1 + Math.floor(rnd() * 3), notes = [49, 52, 54, 56, 59, 61, 64, 66]; for (let i = 0; i < n; i++) knock(some(notes), t + 0.05 + i * some([0.24, 0.36, 0.48]), 0.09 * (0.5 + rnd() * 0.5)); return 0.9 + rnd() * 2.2; },
+    wishes: t => { const n = 2 + Math.floor(rnd() * 3); for (let i = 0; i < n; i++) tone(some([88, 90, 93, 95, 98, 100, 102]), t + 0.05 + i * (0.07 + rnd() * 0.1), 2.2, 0.009 + rnd() * 0.009, 'sine', 0.12); return 1.2 + rnd() * 3; },
+    moon: t => { const n = some([79, 83, 86, 90, 91]); for (const d of [0, 0.09, 12.05]) tone(n + d, t + 0.05, 6, d > 1 ? 0.006 : 0.014, 'sine', 1.4); return 2 + rnd() * 4; },
+    ruin: t => { if (rnd() < 0.6) bubble(t + 0.03, 0.03 * (0.4 + rnd())); else tone(some([55, 62, 67, 71]) + 12, t + 0.05, 5, 0.018, 'sine', 0.8); return 0.8 + rnd() * 2.8; },
+    high: t => { breath(t, 3 + rnd() * 3, 0.03 + rnd() * 0.03, 380, 700, 'bandpass', master, 0.5); return 3 + rnd() * 5; },
+  };
   /** Rope and board giving under a step. */
   function creak(at) {
     const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), f0 = 95 + rnd() * 70;
@@ -237,15 +349,29 @@ export function createAudio() {
     pause(on) {
       if (ctx) (on ? ctx.suspend() : ctx.resume()).catch?.(() => {});
     },
-    /** How far off the sounds of the valley are, and how high up she stands. */
-    update({ river: riverGap, falls: fallsGap, fire: fireGap, height, music = 0, under = false, night = 0, dawn = 0 }) {
+    /** How far off the sounds of the valley are, how high up she stands, what place it is and what the sky does. */
+    update({ river: riverGap, falls: fallsGap, fire: fireGap, height, music = 0, muffled = 0, under = false, night = 0, dawn = 0, place = 'wood', wet = 0, cover = 0, humming = null, stonesGap = 99 }) {
       if (!ctx || ctx.state !== 'running') return;
-      const now = ctx.currentTime;
+      const now = ctx.currentTime, closed = under || place === 'ruin' || place === 'moon', indoors = closed || place === 'library';
       band.gain.setTargetAtTime(Math.min(1, music * 1.15), now, 0.25);
+      wall.frequency.setTargetAtTime(muffled > 0 ? 9000 * 0.075 ** muffled : 9000, now, 0.4);
       if (music > 0.012) perform(now);
-      river.g.gain.setTargetAtTime(0.075 * Math.exp(-riverGap / 11), now, 0.4);
-      falls.g.gain.setTargetAtTime(0.42 * Math.exp(-fallsGap / 24), now, 0.4);
-      leaves.g.gain.setTargetAtTime(under ? 0.006 : height > 9 ? 0.075 : 0.035, now, 1.2); // windier up in the crowns
+      river.g.gain.setTargetAtTime(closed ? 0 : 0.075 * Math.exp(-riverGap / 11), now, 0.4);
+      falls.g.gain.setTargetAtTime(closed ? 0 : 0.42 * Math.exp(-fallsGap / 24), now, 0.4);
+      leaves.g.gain.setTargetAtTime(indoors ? 0.004 : height > 9 ? 0.075 : 0.035, now, 1.2); // windier up in the crowns
+      hollow.g.gain.setTargetAtTime(place === 'ruin' ? 0.2 : closed ? 0.12 : 0, now, 1.2);
+      // Rain: bright in the open, a dull drumming under a roof, gone below ground.
+      const wetness = closed ? 0 : wet;
+      rain.g.gain.setTargetAtTime(wetness * (cover > 0.5 ? 0.05 : 0.085), now, 0.6);
+      rain.f.frequency.setTargetAtTime(cover > 0.5 ? 620 : 5600, now, 0.35);
+      drops.g.gain.setTargetAtTime(wetness * (cover > 0.5 ? 0.16 : 0.24), now, 0.6);
+      drops.f.frequency.setTargetAtTime(cover > 0.5 ? 900 : 6500, now, 0.35);
+      if (now > nextRoll) { if (nextRoll && wetness > 0.55) thunder(now + 0.1); nextRoll = now + 22 + rnd() * 45; }
+      // The rush of flying.
+      flight *= 0.94;
+      gust.g.gain.setTargetAtTime(flight * 0.24, now, 0.12);
+      gust.f.frequency.setTargetAtTime(280 + 700 * flight, now, 0.15);
+      stones.forEach((g, k) => g.gain.setTargetAtTime(humming && stonesGap < 45 ? (humming.stones[k] * 0.038 + (humming.chorus > 0 ? 0.016 : 0)) * Math.exp(-Math.max(0, stonesGap - 6) / 11) : 0, now, 0.5));
       const warm = Math.exp(-fireGap / 5);
       fire.g.gain.setTargetAtTime(0.3 * warm, now, 0.3);
       if (now > nextPop) {
@@ -254,23 +380,35 @@ export function createAudio() {
       }
       if (now > nextChirp) { // crickets everywhere at night, frogs along the water
         nextChirp = now + 0.35 + rnd() * 0.8;
-        if (night > 0.2 && !under && height < 60) { cricket(now + 0.03, 0.011 * night); if (riverGap < 14 && rnd() < 0.3) frog(now + 0.05 + rnd() * 0.3, 0.05 * night * Math.exp(-riverGap / 9)); }
+        if (night > 0.2 && !indoors && height < 60 && wet < 0.4) cricket(now + 0.03, 0.011 * night);
+        if ((night > 0.2 || wet > 0.4) && !indoors && riverGap < 22 && rnd() < 0.42) { const l = 0.05 * Math.max(night, wet * 0.6) * Math.exp(-riverGap / 11), t = now + 0.05 + rnd() * 0.3; frog(t, l); if (rnd() < 0.5) frog(t + 0.5 + rnd() * 0.2, l * 0.6); }
+      }
+      if (now > nextWoodpecker) { // somebody is busy on a trunk
+        if (nextWoodpecker && night < 0.2 && wet < 0.3 && !indoors && height < 80) { const out = aside(), n = 9 + Math.floor(rnd() * 7), f = 900 + rnd() * 400, l = 0.02 + rnd() * 0.02; for (let i = 0; i < n; i++) chirp(now + 0.1 + i * 0.058, f, f * 0.6, 0.02, l * (1 - i / n * 0.6), 'triangle', out); }
+        nextWoodpecker = now + 14 + rnd() * 34;
       }
       if (now > nextChime) { // wind chimes on the houses
         nextChime = now + 2.5 + rnd() * 7;
-        if (height > 9 && !under) for (let i = 0, n = 1 + Math.floor(rnd() * 4); i < n; i++) tone([86, 88, 93, 95, 98][Math.floor(rnd() * 5)], now + 0.05 + i * (0.09 + rnd() * 0.16), 1.5, 0.012 + rnd() * 0.012, 'sine', 0.003);
+        if (place === 'town') for (let i = 0, n = 1 + Math.floor(rnd() * 4); i < n; i++) tone([86, 88, 93, 95, 98][Math.floor(rnd() * 5)], now + 0.05 + i * (0.09 + rnd() * 0.16), 1.5, 0.012 + rnd() * 0.012, 'sine', 0.003);
       }
+      if (now > nextEvent) nextEvent = now + (HAPPENS[place] ? HAPPENS[place](now, night) : 1);
+      if (place === 'library' && now > nextTick) { nextTick = now + 1; ticks++; chirp(now + 0.02, ticks % 2 ? 1900 : 1500, ticks % 2 ? 1700 : 1350, 0.014, 0.022, 'triangle', bells); }
       while (next < now + 1.5) {
-        if (music > 0.03 || under) { next = now + 1.6; break; } // one tune at a time
-        const chord = CHORDS[bar % 4], scale = BELLS[bar % 4], length = 9.5;
+        if (music > 0.03 && muffled < 0.7 || under) { next = now + 1.6; break; } // one tune at a time
+        const mood = MOODS[{ town: night > 0.6 ? 'night' : 'town', high: 'high', gloam: 'gloam', library: 'hush', mosque: 'hush', moon: 'deep', ruin: 'deep', stones: 'hush' }[place] || (night > 0.5 ? 'night' : 'valley')];
+        const chord = mood.chords[bar % 4], scale = mood.bells[bar % 4], length = 9.5;
         chord.forEach((n, i) => {
-          tone(n, next + i * 0.12, length + 4, i ? 0.05 : 0.11, i ? 'triangle' : 'sine', 3.2);
-          if (i) tone(n + 0.06, next + i * 0.12, length + 4, 0.03, 'sine', 3.8);
+          held(n, next + i * 0.35, length, (i ? 0.024 : 0.075) * mood.pad, i ? 'triangle' : 'sine');
+          if (i) held(n + 0.06, next + i * 0.35, length, 0.016 * mood.pad, 'sine');
         });
-        for (let i = 0; i < 6; i++) if (rnd() < 0.55) bell(scale[Math.floor(rnd() * scale.length)], next + i * length / 6 + rnd() * 0.12, 0.04 + rnd() * 0.05);
-        if (rnd() < 0.8 * (1 - night)) bird(next + 1 + rnd() * 7);
-        for (let i = 0; i < 5 * dawn; i++) if (rnd() < 0.8) bird(next + rnd() * 9); // the wood greets the morning
-        if (rnd() < 0.5 * night) owl(next + 2 + rnd() * 5);
+        for (let i = 0; i < 6; i++) if (rnd() < mood.ring) bell(some(scale), next + i * length / 6 + rnd() * 0.12, 0.04 + rnd() * 0.05);
+        if (mood.harp) for (let i = 0; i < 16; i++) if (rnd() < mood.harp * (i % 4 ? 0.5 : 0.95)) harp(i % 4 ? some(chord.slice(1)) + (rnd() < 0.4 ? 12 : 0) : chord[1 + (i / 4) % 4], next + 0.4 + i * length / 16.8 + rnd() * 0.015, 0.03 + (i % 4 ? 0 : 0.016) + rnd() * 0.012); // someone on a balcony, practising
+        if (!indoors) {
+          if (rnd() < 0.8 * (1 - night) * (1 - wet * 0.8)) bird(next + 1 + rnd() * 7);
+          if (height > 9 && height < 90 && rnd() < 0.5 * (1 - night)) bird(next + rnd() * 9);
+          for (let i = 0; i < 9 * dawn; i++) if (rnd() < 0.8) bird(next + rnd() * 9); // the wood greets the morning
+          if (rnd() < 0.5 * night) owl(next + 2 + rnd() * 5);
+        }
         next += length;
         bar++;
       }
@@ -282,15 +420,39 @@ export function createAudio() {
       const now = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
       s.buffer = noiseBuffer;
       f.type = surface === 'water' ? 'bandpass' : 'lowpass';
-      f.frequency.value = { wood: 420, water: 1300, moss: 900 }[surface] * (0.85 + rnd() * 0.3);
+      f.frequency.value = { wood: 420, water: 1300, moss: 900, wet: 1150, stone: 1700 }[surface] * (0.85 + rnd() * 0.3);
       f.Q.value = surface === 'wood' ? 5 : 0.8;
-      const level = (surface === 'wood' ? 0.4 : surface === 'water' ? 0.2 : 0.13) * (run ? 1.35 : 1), length = surface === 'water' ? 0.26 : 0.12;
+      const level = { wood: 0.4, water: 0.2, stone: 0.16, wet: 0.13, moss: 0.13 }[surface] * (run ? 1.35 : 1), length = surface === 'water' ? 0.26 : surface === 'stone' ? 0.07 : 0.12;
+      if (surface === 'stone') { chirp(now, 210, 120, 0.05, 0.05 * (run ? 1.3 : 1), 'sine', bells); if (rnd() < 0.5) breath(now + 0.03, 0.09, 0.018, 3800, 2600, 'bandpass', bells); } // a heel, and grit
+      if (surface === 'wet') chirp(now + 0.05 + rnd() * 0.03, 420, 780 + rnd() * 200, 0.05, 0.022, 'sine', master);
       g.gain.setValueAtTime(level, now);
       g.gain.exponentialRampToValueAtTime(0.0001, now + length);
       s.connect(f).connect(g).connect(master);
       s.start(now, rnd() * 2.5, length + 0.02);
     },
-    /** One of a row of soft bells, for being lifted or let down. */
+    /** A sail leaf: how it opens, the wind in it, and coming down. */
+    air: {
+      open() { if (!ctx || quiet) return; const t = ctx.currentTime + 0.02; breath(t, 0.5, 0.3, 240, 900, 'bandpass', master, 0.25); breath(t + 0.05, 0.3, 0.16, 90, 60, 'lowpass', master, 0.2); },
+      wind(k) { flight = Math.max(flight, k); },
+      land(water) { if (!ctx || quiet) return; const t = ctx.currentTime + 0.01; if (water) { breath(t, 0.7, 0.26, 1500, 700, 'bandpass', master, 0.08); bubble(t + 0.2, 0.05); } else breath(t, 0.24, 0.3, 500, 200, 'lowpass', master, 0.08); breath(t, 0.8, 0.07, 1600, 3200, 'bandpass', master, 0.3); },
+    },
+    /** A heavy, soft foot. */
+    tread(size, water) { if (!ctx || quiet) return; const t = ctx.currentTime + 0.005; if (water) breath(t, 0.4, 0.05, 700, 1200, 'bandpass', master, 0.4); else { chirp(t, 78 / size, 44, 0.13, 0.2, 'sine', master); breath(t, 0.16, 0.05, 700, 400, 'bandpass', master, 0.15); } },
+    /** One of the seven stones, or of the pictures in the stars; the eighth is all of them. */
+    note(k) {
+      if (!ctx || quiet) return;
+      const t = ctx.currentTime + 0.03;
+      if (k < SCALE.length) { bell(SCALE[k], t, 0.12); tone(SCALE[k] - 12, t, 5, 0.06, 'sine', 0.4); }
+      else { SCALE.forEach((n, i) => bell(n, t + i * 0.17, 0.09)); for (const n of [38, 50, 57, 62, 66, 69]) tone(n, t + 1.2, 9, 0.055, 'sine', 1.6); }
+    },
+    /** Stone moving over stone. */
+    grind() {
+      if (!ctx || quiet) return;
+      const t = ctx.currentTime + 0.02;
+      breath(t, 2.8, 0.34, 170, 120, 'lowpass', master, 0.2);
+      for (let i = 0; i < 16; i++) breath(t + 0.1 + i * 0.15 + rnd() * 0.08, 0.12 + rnd() * 0.1, 0.05 + rnd() * 0.05, 420 + rnd() * 300, 300, 'bandpass', bells);
+      chirp(t + 2.7, 90, 48, 0.3, 0.3, 'sine', master);
+    },
     /** A small, pleased trill. */
     call(size = 1) {
       if (!ctx || quiet) return;
