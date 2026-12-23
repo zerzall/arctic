@@ -868,19 +868,19 @@ def strand_texture(width=1024, height=1024, strips=8, sheet=False):
             streaks += (line[:, j] * (1 - g) + line[:, j + 1] * g) * amount
         light[:, strip * lane:(strip + 1) * lane] = streaks
         # The ends gather into points: a few broad ones, each split into finer ones.
-        count = 5 if not sheet else 40
+        count = 3 if not sheet else 40
         x = np.linspace(0, count - 1e-6, lane)
         tip = np.abs(x % 1 - 0.5) * 2
         fine = np.abs(x * 3.3 % 1 - 0.5) * 2
         hairs = np.repeat(RNG.random(lane // 2 + 1), 2)[:lane]
-        ends = (np.interp(x, np.arange(count + 1), RNG.uniform(0.945, 1.0, count + 1)) - 0.034 * tip ** 1.6 - 0.014 * fine
-                - 0.03 * hairs ** 3 - (0.2 * RNG.random() if wisp else 0))[None, :]
+        ends = (np.interp(x, np.arange(count + 1), RNG.uniform(0.945 if sheet else 0.92, 1.0, 41 if sheet else 6)[:count + 1]) - (0.04 if sheet else 0.07) * tip ** 1.8
+                - (0.014 if sheet else 0.012) * fine - 0.022 * hairs ** 3 - (0.2 * RNG.random() if wisp else 0))[None, :]
         solid = 0.94 if not wisp else 0.3
         gaps = np.repeat(RNG.random(lane // 3 + 1), 3)[None, :lane]
         reach = solid * (1 + (smooth(gaps, 0.4, 0.6) - 0.5) * 0.5 * wisp)
-        narrow = 1 - (0.3 if not wisp else 0.4) * smooth(v, 0.72, 1.0) ** 1.5
+        narrow = 1 - (0.42 if not wisp else 0.5) * smooth(v, 0.68, 1.0) ** 1.4
         across = 1 if sheet else np.clip((reach * narrow - np.abs(u)) * 12 + 0.2, 0, 1)
-        alpha[:, strip * lane:(strip + 1) * lane] = across * np.clip((ends - v) / 0.02, 0, 1)
+        alpha[:, strip * lane:(strip + 1) * lane] = across * np.clip((ends - v) / (0.02 if sheet else 0.034), 0, 1)
     ramp = np.array([[190, 163, 143], [213, 188, 167], [229, 206, 186], [240, 221, 204]], dtype=np.float32)
     rgb = np.stack([np.interp(light, [0.2, 0.42, 0.6, 0.85], ramp[:, i]) for i in range(3)], axis=-1)
     if not sheet:
@@ -903,9 +903,9 @@ GUIDES = np.array([
     [(.012, 7.62, 1.275), (.19, 7.575, 1.29), (.36, 7.39, 1.30), (.51, 7.08, 1.29), (.585, 6.72, 1.215),
      (.635, 6.32, 1.09), (.585, 5.92, .98), (.485, 5.52, .90)],
     [(.012, 7.93, .93), (.32, 7.88, .98), (.63, 7.60, .96), (.80, 7.18, .91), (.885, 6.72, .84),
-     (.95, 6.24, .77), (.935, 5.85, .71), (.85, 5.50, .64)],
+     (.93, 6.24, .77), (.89, 5.85, .71), (.80, 5.50, .64)],
     [(.012, 8.06, .52), (.41, 7.97, .50), (.765, 7.68, .42), (.92, 7.16, .33), (.975, 6.63, .27),
-     (1.03, 6.13, .22), (1.01, 5.79, .17), (.93, 5.47, .12)],
+     (1.0, 6.13, .22), (.955, 5.79, .17), (.87, 5.47, .12)],
     [(.012, 8.04, .16), (.34, 7.90, .02), (.63, 7.60, -.20), (.77, 7.11, -.36), (.825, 6.61, -.40),
      (.84, 6.12, -.38), (.80, 5.78, -.35), (.72, 5.44, -.32)],
     [(.012, 7.93, -.08), (.10, 7.77, -.31), (.12, 7.46, -.53), (.10, 7.06, -.62), (.08, 6.60, -.64),
@@ -963,7 +963,7 @@ def make_hair(hero):
     for side in (-1, 1):
         base = len(pos)
         for c, f in enumerate(np.linspace(0.02, 1.06, columns)):
-            path = strand(f, s * 0.95)
+            path = strand(f, s * 0.915)
             out = outward(path)
             path = path - out * (0.006 + 0.024 * smooth(s, 0, 0.12) + 0.02 * smooth(s, 0.3, 0.8))[:, None]
             path[:, 0] -= 0.035 * (1 - smooth(s, 0.0, 0.07))  # the two sheets cross under the parting
@@ -988,7 +988,7 @@ def make_hair(hero):
 
     def lock(side, f, lift, width, lane, level, longer=0.0, wave=1.0, turn=0.0, gather=1.0):
         # Layered: the pieces beside her face are the shortest, and towards the tips the locks gather in twos and threes.
-        longer = longer * 1.25 - 0.04 * (1 - smooth(f, 0.02, 0.16))
+        longer = longer * 1.7 + 0.018 - 0.04 * (1 - smooth(f, 0.02, 0.16))
         path = strand(f, s * (1 + longer))
         centre = (np.floor(np.clip(f, 0, 1) * 17 + 0.3 * side) + 0.5 - 0.3 * side) / 17
         path = path + (strand(centre, s * (1 + longer)) - path) * (0.26 * gather * smooth(s, 0.42, 1.0))[:, None]
@@ -997,9 +997,10 @@ def make_hair(hero):
         across /= np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-9)
         phase = 9 * f + 1.3 * side + RNG.normal(0, 0.07)  # neighbours wave together
         loose = smooth(s, 0.3, 0.9)
-        body = 0.006 + lift * smooth(s, 0, 0.18) + 0.058 * wave * loose * np.sin(s * 6.5 + phase) + 0.035 * loose - 0.09 * smooth(s, 0.84, 1.0)
+        body = 0.006 + lift * (0.5 + 0.5 * smooth(s, 0, 0.18)) + 0.058 * wave * loose * np.sin(s * 6.5 + phase) + 0.035 * loose - 0.09 * smooth(s, 0.84, 1.0)
         path = path + out * body[:, None] + across * ((0.095 * np.sin(s * 6 + phase * 1.7) + turn) * wave * loose)[:, None]
-        half = width * (1.15 - 0.15 * smooth(s, 0, 0.3)) * (1 - 0.25 * smooth(s, 0.75, 1))
+        path[:, 0] -= 0.026 * (1 - smooth(s, 0.0, 0.05))  # the two sides meet over the parting
+        half = width * (1.15 - 0.15 * smooth(s, 0, 0.3)) * (1 - 0.62 * smooth(s, 0.76, 1.02) ** 1.2)
         shade = roots(path, f) * level * (1 + 0.09 * np.sin(f * 31 + side) * np.sin(f * 13 + 2 * side)) * (1 - 0.1 * smooth(s, 0.3, 0.75))[:, None]  # broad, soft sections
         start = len(pos)
         mirror = np.array([side, 1, 1])
