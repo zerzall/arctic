@@ -165,8 +165,23 @@ export function addTownHall(scene, yard, tex, quality) {
     for (const k of sides) {
       const m = side(k), w = r * T8;
       yard.place(m);
-      stone.quad(vec(-w, h - sill / 2 - 0.02, r), vec(w, h - sill / 2 - 0.02, r), vec(w, h, r), vec(-w, h, r), [0, 0, w * 2, 0.2], STONE);
-      stone.quad(vec(-w, h, r), vec(w, h, r), vec((r - 0.42) * T8, h, r - 0.42), vec(-(r - 0.42) * T8, h, r - 0.42), [0, 0, w * 2, 0.4], dim(STONE, 1.15));
+      timber.quad(vec(w, h - sill / 2 - 0.02, r - 0.03), vec(w, h - 0.05, r - 0.03), vec(-w, h - 0.05, r - 0.03), vec(-w, h - sill / 2 - 0.02, r - 0.03), [k * 0.37, k, k * 0.37 + sill / 2, k + w * 2], dim(OAK, 0.5));
+      { // a tread of thick boards, its nose worn round, in lengths that meet over the bearers
+        const lengths = Math.max(2, Math.round(w * 2 / 1.9)), NOSE = [1.05, 0.74, 0.5], n = 5, long = w * 2 / lengths;
+        for (let j = 0; j < lengths; j++) {
+          const x0 = -w + j * long, x1 = x0 + long - (j < lengths - 1 ? 0.006 : 0), c = yard.tone(NOSE, 0.3), u = (timber.shift += 0.271), v = (u * 3.7) % 5;
+          const end = (x, z) => Math.sign(x) * Math.min(Math.abs(x), z * T8); // mitred where two sides meet
+          const row = [[r - 0.42, h, 0, 1], [r - 0.2, h, 0, 1]];
+          for (let i = 0; i <= n; i++) { const a = i / n * TAU / 4; row.push([r - 0.035 + Math.sin(a) * 0.035, h - 0.035 + Math.cos(a) * 0.035, a, 1]); }
+          row.push([r, h - 0.075, TAU / 4, 0.7]);
+          const first = timber.count; let run = 0;
+          row.forEach(([z, y, a, lit], i) => {
+            if (i) run += Math.hypot(z - row[i - 1][0], y - row[i - 1][1]);
+            for (const x of [x0, x1]) timber.vertex(vec(end(x, z), y, z), vec(0, Math.cos(a), Math.sin(a)), u + run, v + x, c, lit);
+          });
+          for (let i = 0; i < row.length - 1; i++) { const q = first + i * 2; timber.index.push(q, q + 2, q + 3, q, q + 3, q + 1); }
+        }
+      }
       if (r === walk) for (let z = A - 0.1; z < r - 0.44; z += 0.24) { const z1 = Math.min(r - 0.42, z + 0.23); timber.plank(vec(-z1 * T8, h, z1), vec(z1 * T8, h, z1), vec(z * T8, h, z), vec(-z * T8, h, z), 0.05, yard.tone(OAK, 0.4)); }
     }
   }

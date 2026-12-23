@@ -161,7 +161,8 @@ function materials(tex) {
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * .16;');
   });
   const glow = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x0c0603, emissive: 0xffffff, emissiveMap: glowPicture(), emissiveIntensity: 1.9, roughness: 0.35 });
-  glow.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = max(diffuseColor.rgb, vec3(0.));').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= max(vColor.rgb, vec3(0.));'); };
+  glow.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      { float before = length(vViewPosition); if (before < 1.9 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(1.1, 1.9, before)) discard; } // a lantern right before the lens thins away`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = max(diffuseColor.rgb, vec3(0.));').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= max(vColor.rgb, vec3(0.));'); };
   const names = namePicture(), holy = mosqueMaterials();
   const sign = patch(new THREE.MeshStandardMaterial({ map: names, roughness: 0.7, emissive: 0xffffff, emissiveMap: names }), 'sign', () => {});
   byHour(k => { glow.emissiveIntensity = 1.9 + 0.9 * k; holy.screen.emissiveIntensity = 0.7 + 0.55 * k; sign.emissiveIntensity = 0.04 + 0.2 * k; });

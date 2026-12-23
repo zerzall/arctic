@@ -36,8 +36,9 @@ export class Kit {
     this.index.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
 
-  /** A flat-topped plank from four top corners and a thickness; grain runs from ab to dc. */
+  /** A flat-topped plank from four top corners and a thickness; the grain runs along its longer side. */
   plank(a, b, c, d, thick, colour) {
+    if (a.distanceToSquared(b) > a.distanceToSquared(d)) [a, b, c, d] = [b, c, d, a]; // the grain runs along a board, whichever way it was laid
     const down = v => v.clone().setY(v.y - thick), [a2, b2, c2, d2] = [a, b, c, d].map(down);
     const u = this.shift += 0.271, v = (u * 3.7) % 5, wide = a.distanceTo(b), long = a.distanceTo(d);
     const face = [u, v, u + wide, v + long], edge = [u, v, u + thick, v + long], end = [u, v, u + wide, v + thick];
