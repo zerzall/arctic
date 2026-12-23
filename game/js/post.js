@@ -107,7 +107,7 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
       c *= mix(1., .5, smoothstep(.35, 1.05, length(p) * 1.25));
       { float top = max(c.r, max(c.g, c.b)), over = max(top - .5, 0.); // sunlit wood, cloth and leaves keep their colour and grain instead of burning out
         c *= mix((top - over + over / (1. + over * .5)) / max(top, 1e-4), 1., lens); }
-      c = film(c * mix(mix(1.86, 1.85, uDusk), mix(mix(1.58, 1.85, uDusk), 1.38, mood), lens));
+      c = film(c * mix(mix(1.86, 1.85, uDusk), mix(mix(1.58, 1.85, uDusk), 1.48, mood), lens));
       c = max(c - .011 * late, 0.) / (1. - .011 * late); c = mix(c, c * c * (3. - 2. * c), (.4 + .12 * late) * (1. - mood) * (1. - .75 * (1. - lens) * smoothstep(.45, .9, max(c.r, max(c.g, c.b))))); // a little more body by day; portraits keep their softness
       float l = dot(c, vec3(.2126, .7152, .0722));
       c = mix(c, c * vec3(.93, 1.0, 1.05) + vec3(.002, .006, .011), (1. - smoothstep(.0, .5, l)) * mix(.75, .12, mood));
@@ -130,10 +130,10 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
   const mist = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform float aspect, mood; uniform vec2 head;
     float lamp(vec2 at, float r){ float d = length((vUv - at) * vec2(aspect, 1.)); return smoothstep(r, r * .72, d) * (.75 + .25 * smoothstep(r * .4, r * .9, d)); }
     void main(){ vec3 c = texture2D(t, vUv).rgb; vec2 p = (vUv - head) * vec2(aspect, 1.);
-      float glow = exp(-dot(p - vec2(.13, .2), p - vec2(.13, .2)) * 9.), halo = exp(-dot(p, p) * 2.6), low = smoothstep(.55, 0., vUv.y);
-      vec3 haze = vec3(.052, .088, .092) + vec3(.2, .29, .29) * halo + vec3(1.15, 1.42, 1.4) * glow;
-      haze *= 1. - .55 * low;
-      vec3 lamps = vec3(2.1, 1.02, .42) * (lamp(head + vec2(-.36 / aspect, .13), .036) + .55 * lamp(head + vec2(-.29 / aspect, -.12), .021) + .5 * lamp(head + vec2(.37 / aspect, -.05), .026) + .3 * lamp(head + vec2(.3 / aspect, -.2), .017));
+      vec2 q = p - vec2(.13, .25); float spot = exp(-dot(q, q) * 13.), cone = exp(-pow((q.x - .22 * min(q.y, 0.)) / (.13 - .55 * min(q.y, 0.)), 2.)) * exp(2.6 * min(q.y, 0.)), halo = exp(-dot(p, p) * 3.4), low = smoothstep(.62, 0., vUv.y);
+      vec3 haze = vec3(.03, .055, .06) + vec3(.11, .178, .182) * halo + vec3(1.05, 1.32, 1.3) * spot + vec3(.13, .185, .185) * cone;
+      haze *= 1. - .62 * low;
+      vec3 lamps = vec3(1.7, .7, .2) * (lamp(head + vec2(-.36 / aspect, .13), .036) + .55 * lamp(head + vec2(-.29 / aspect, -.12), .021) + .5 * lamp(head + vec2(.37 / aspect, -.05), .026) + .3 * lamp(head + vec2(.3 / aspect, -.2), .017));
       gl_FragColor = vec4(mix(c, c * vec3(.16, .2, .2) + haze + lamps, mood), 1.); }`,
   { t: { value: null }, aspect: { value: 1 }, mood: { value: 0 }, head: { value: new THREE.Vector2(0.5, 0.6) } });
   const soft = [target(4, 4), target(4, 4)];

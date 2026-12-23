@@ -338,8 +338,8 @@ def upper_lashes(part):
             "moves": {k: np.concatenate(v) for k, v in moves.items()}, "faces": new_faces, "face_uvs": new_uvs}
 
 
-def lash_picture(fitted, size=1024):
-    """The lower lashes as they came, in the lower left quarter; above them the upper ones, hair by hair, with a dark line at the lid."""
+def lash_picture(size=1024):
+    """The lower lashes in the lower left quarter, few and fine; above them the upper ones, hair by hair, with a dark line at the lid."""
     rnd, big, half = np.random.default_rng(23), 3, size // 2
     sheet = Image.new("L", (size * big, half * big))
     pen = ImageDraw.Draw(sheet)
@@ -365,9 +365,24 @@ def lash_picture(fitted, size=1024):
     out = np.zeros((size, size, 4), dtype=np.float32)
     out[..., :3] = (44, 32, 26)
     out[:half, :, 3] = ink * 0.96
-    old = np.asarray(fitted.convert("RGBA").resize((half, half), Image.LANCZOS), dtype=np.float32)[..., 3]
-    old[:int(half * 0.55)] = 0
-    out[half:, :half, 3] = old * 0.9
+    # The lower ones, from the rim of the lid down to where the fitted ones ended (both read off their picture).
+    rim = np.array([[.399, .139], [.433, .126], [.471, .114], [.519, .114], [.579, .108], [.646, .1], [.721, .103], [.79, .117], [.837, .13], [.874, .143], [.928, .175]])
+    tips = np.array([[.394, .122], [.422, .1], [.463, .078], [.513, .058], [.576, .039], [.651, .029], [.731, .029], [.801, .039], [.859, .056], [.917, .078], [.965, .118]])
+    fine, scale = Image.new("L", (half * 6, half * 6)), half * 6
+    pen, hairs = ImageDraw.Draw(fine), 46
+    at = lambda line, s: np.array([np.interp(s, np.linspace(0, 1, len(line)), c) for c in line.T])
+    for i in range(hairs * 2):  # one strip for each eye
+        other = np.array([-0.039, 0.207]) * (i >= hairs)
+        s = np.clip((i % hairs + 0.5 + rnd.uniform(-0.45, 0.45)) / hairs, 0.02, 0.97)
+        pair = (np.floor(s * hairs / 2.3) + 0.5) * 2.3 / hairs
+        root, tip = at(rim, s), at(tips, s + (pair - s) * 0.5 + rnd.uniform(-0.006, 0.006))
+        long = rnd.uniform(0.5, 1.0) * np.interp(s, [0, 0.25, 0.7, 1], [0.45, 0.72, 1.0, 0.8])
+        t = np.linspace(0, 1, 12)[:, None]
+        path = other + root + (tip - root) * t * long + np.array([0.007 * (s - 0.25), 0]) * t ** 2
+        x, y = path[:, 0] * scale, (1 - path[:, 1]) * scale
+        r = rnd.uniform(0.65, 0.95) * 3 * (1 - 0.8 * t[:, 0] ** 1.5)
+        pen.polygon(list(zip(x - r, y)) + list(zip(x[::-1] + r[::-1], y[::-1])), fill=255)
+    out[half:, :half, 3] = np.asarray(fine.resize((half, half), Image.LANCZOS), dtype=np.float32) * 0.95
     return Image.fromarray(np.clip(out, 0, 255).astype("u1"), "RGBA")
 
 
@@ -420,6 +435,31 @@ def paint_mask(body, strength, size, box=None):
         draw.polygon(points, fill=float(values[index]))
     soft = Image.fromarray((np.clip(np.asarray(mask), 0, 1) * 255).astype("u1"))
     return np.asarray(soft.filter(ImageFilter.GaussianBlur(size / 650)), dtype=np.float32)[..., None] / 255
+
+
+def paint_even(body, strength, size, box=None):
+    """As paint_mask, but running evenly from point to point, so that no patches show. Painted at half `size`."""
+    half = size // 2
+    mask = np.zeros((half, half), dtype=np.float32)
+    left, right, top, bottom = box or (0, 1, 0, 1)
+    at = np.column_stack([(body.uvs[:, 0] - left) / (right - left), (bottom - body.uvs[:, 1]) / (bottom - top)]) * half - 0.5
+    for face, places in zip(body.faces, body.face_uvs):
+        if strength[face].max() < 0.004:
+            continue
+        for k in range(1, len(face) - 1):
+            a, b, c = at[places[[0, k, k + 1]]]
+            low, high = np.maximum(np.floor(np.minimum(np.minimum(a, b), c)).astype(int), 0), np.minimum(np.ceil(np.maximum(np.maximum(a, b), c)).astype(int) + 1, half)
+            whole = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+            if (high <= low).any() or abs(whole) < 1e-6:
+                continue
+            y, x = np.mgrid[low[1]:high[1], low[0]:high[0]]
+            v = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / whole
+            w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / whole
+            inside = (v > -0.02) & (w > -0.02) & (v + w < 1.02)
+            value = strength[face[0]] * (1 - v - w) + strength[face[k]] * v + strength[face[k + 1]] * w
+            mask[low[1]:high[1], low[0]:high[0]][inside] = value[inside]
+    soft = Image.fromarray(soften(np.clip(mask, 0, 1), max(1, half // 1000)), "F").resize((size, size), Image.BICUBIC)
+    return np.clip(np.asarray(soft, dtype=np.float32), 0, 1)[..., None]
 
 
 def complexion(hero):
@@ -674,14 +714,14 @@ def face_skin(hero, look=MAKEUP):
         k = np.asarray(Image.fromarray(soften(k, 14), "F").resize((4096, 4096), Image.BICUBIC), dtype=np.float32)[..., None] * look["blush"]
         skin = skin * (1 - k * np.array([0.05, 0.34, 0.32], dtype=np.float32))
     scalp = smooth(p[:, 1] - hairline(np.arctan2(p[:, 0], p[:, 2])), -0.002, 0.007) * (b.share("head") > 0.5) * b.used
-    scalp = paint_mask(b, scalp * (np.abs(p[:, 0]) < 0.075) * (1 - on_ears(b)), skin.shape[0], FACE_UV) * 0.9
+    scalp = paint_even(b, scalp * (np.abs(p[:, 0]) < 0.075) * (1 - on_ears(b)), skin.shape[0], FACE_UV) * 0.9
     part = paint_mask(b, smooth(-np.abs(p[:, 0]), -0.006, -0.001) * smooth(p[:, 1], 0.04, 0.08), skin.shape[0], FACE_UV)
     above = p[:, 1] - hairline(np.arctan2(p[:, 0], p[:, 2]))
-    temple = paint_mask(b, (1 - smooth(above, 0.012, 0.034)) * (b.share("head") > 0.5), skin.shape[0], FACE_UV)  # finer hairs along the hairline
-    above_ear = paint_mask(b, smooth(np.abs(np.arctan2(p[:, 0], p[:, 2])), 1.0, 1.3) * (b.share("head") > 0.5), skin.shape[0], FACE_UV)
+    temple = paint_even(b, (1 - smooth(above, 0.012, 0.034)) * (b.share("head") > 0.5), skin.shape[0], FACE_UV)  # finer hairs along the hairline
+    above_ear = paint_even(b, smooth(np.abs(np.arctan2(p[:, 0], p[:, 2])), 1.0, 1.3) * (b.share("head") > 0.5), skin.shape[0], FACE_UV)
     temple = temple * (1 - 0.9 * above_ear)  # behind the temples it is thick from the start
     ground = np.array(look.get("roots", (36, 27, 24)), dtype=np.float32) * (1 - temple) + np.array([80, 54, 43], dtype=np.float32) * temple
-    scalp = scalp * (1 - 0.45 * temple)
+    scalp = scalp * (1 - 0.85 * temple)  # there the hairs are drawn one by one (heroine.js)
     skin = skin * (1 - scalp) + (ground * (1 - part) + np.array([176, 140, 120], dtype=np.float32) * part) * scalp
     # Her brows: a soft dark brown, as goes with black hair.
     size = skin.shape[0]
@@ -1426,13 +1466,13 @@ def build(assets, out, outfit="sport"):
     eye_mat = glb.material("eyes", hero.texture(grey_blue_eyes(hero.source("eyes_blue.png"), True), "PNG", "eyes"),
                            roughness=0.1, alpha="MASK", cutoff=0.5)
     hero.add_proxy("eyes", eyes, eye_mat)
-    lash_mat = glb.material("lashes", hero.texture(lash_picture(hero.source("eyelashes_eyelashes01.png")), "PNG", "lashes"),
+    lash_mat = glb.material("lashes", hero.texture(lash_picture(), "PNG", "lashes"),
                             alpha="BLEND", roughness=0.8, double=True)
     lashes = hero.proxy("proxies/eyelashes_eyelashes01.pack")
     fitted = len(lashes["pos"])
     lashes = upper_lashes(lashes)
     hero.add_proxy("lashes", lashes, lash_mat, colour=lambda p: np.stack(
-        [np.ones(len(p))] * 3 + [np.where(np.arange(len(p)) >= fitted, 1.0, 0.4)], axis=1))
+        [np.ones(len(p))] * 3 + [np.where(np.arange(len(p)) >= fitted, 1.0, 0.72)], axis=1))
 
     add_teeth(hero)
 

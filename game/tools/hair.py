@@ -384,7 +384,7 @@ def make_hair(hero):
             root, ahead = at(brow, [start])[0], at(brow, [start + 0.02])[0]
             back = at(inside, [start])[0] - root
             back, down = back / np.linalg.norm(back), (ahead - root) / np.linalg.norm(ahead - root)
-            here = root - back * (0.1 * fine.uniform(0, 1) ** 1.8 - 0.012)
+            here = root - back * ((0.1 if FEW else 0.03) * fine.uniform(0, 1) ** 1.8 - 0.012)
             free = here + np.outer(u, back * 0.24 + down * fine.uniform(0.12, 0.34))
             joined = at(inside, start + 0.012 + u * fine.uniform(0.1, 0.17))
             path = free + (joined - free) * smooth(u, 0.1, 0.9)[:, None]
@@ -400,7 +400,8 @@ def make_hair(hero):
             half, lane, edge = fine.uniform(0.026, 0.048) * (0.9 + 0.4 * u), (i % 5, 7, 5, 7, 6)[i % 5], np.array([-1.0, 0.0, 1.0])[None, :, None]
             pos = path[:, None] + across[:, None] * edge * half[:, None, None]
             flat = lambda a: np.broadcast_to(a, (many, 3, 3)).reshape(-1, 3)
-            uv = np.stack([np.broadcast_to((lane + 0.5 + 0.49 * edge[..., 0]) / LANES, (many, 3)), np.broadcast_to((0.08 + 0.4 * u)[:, None], (many, 3))], axis=-1).reshape(-1, 2)
+            run_ = 0.4 * u if FEW else 0.07 * u + 0.12 * (i * 0.618 % 1)  # a short piece of a long picture, or the hairs would run together
+            uv = np.stack([np.broadcast_to((lane + 0.5 + 0.49 * edge[..., 0]) / LANES, (many, 3)), np.broadcast_to((0.08 + run_)[:, None], (many, 3))], axis=-1).reshape(-1, 2)
             tris = [(a, a + 1, a + 3) for k in range(many - 1) for a in (k * 3, k * 3 + 1)] + [(a + 1, a + 4, a + 3) for k in range(many - 1) for a in (k * 3, k * 3 + 1)]
             tris = tris if side > 0 else [(x, z, y) for x, y, z in tris]
             shade = at(dark, start + 0.15 * u) * (BROW + (0.65 - BROW) * u)[:, None]

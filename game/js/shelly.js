@@ -13,7 +13,8 @@ const near = a => Math.atan2(Math.sin(a), Math.cos(a));
 /** Walks, turns and looks by herself. `path`: where she goes, there and back, and `from` which point of it; `ground(x, z)`: how high the floor is. */
 export function createShelly(gltf, { path, from = 0, ground }) {
   const sheen = { value: 0.5 };
-  const who = { tag: '-shelly', hair: BROWN, eye: 0.0293, iris: 'vec3(1.5, .96, .56), .85', lips: 0.0045, bones: [1.12, 0.008], rim: { value: new THREE.Vector3(1.15, 1, 0.82) }, sheen, veil: { value: 9 }, soak, strands: [] };
+  const side = [[0, .583], [.174, .516], [.3, .411], [.358, .338], [.416, .24], [.45, .08]], edge = { right: side, left: side, ends: [.062, .062], tint: 'vec3(.055, .036, .027)' };
+  const who = { tag: '-shelly', edge, hair: BROWN, eye: 0.0293, iris: 'vec3(1.5, .96, .56), .85', lips: 0.0045, bones: [1.12, 0.008], rim: { value: new THREE.Vector3(1.15, 1, 0.82) }, sheen, veil: { value: 9 }, soak, strands: [] };
   const puppet = createHeroine(gltf, { dress: (root, sway, stride) => dressUp(root, sway, stride, who), style: { width: 0.24, step: 0.98, hips: 1.4, arms: 0.8 }, seed: 11.3 });
   const gown = createGown(gltf.scene), frame = new THREE.Group();
   frame.scale.setScalar(TALL);

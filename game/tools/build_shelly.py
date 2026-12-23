@@ -206,11 +206,11 @@ def build(assets, out):
     eyes = hero.proxy("proxies/eyes_high-poly.pack")
     hero.add_proxy("eyes", eyes, glb.material("eyes", hero.texture(brown_eyes(hero.source("eyes_brown.png")), "PNG", "eyes"),
                                               roughness=0.1, alpha="MASK", cutoff=0.5))
-    lash = glb.material("lashes", hero.texture(h.lash_picture(hero.source("eyelashes_eyelashes01.png")), "PNG", "lashes"), alpha="BLEND", roughness=0.8, double=True)
+    lash = glb.material("lashes", hero.texture(h.lash_picture(), "PNG", "lashes"), alpha="BLEND", roughness=0.8, double=True)
     lashes = hero.proxy("proxies/eyelashes_eyelashes01.pack")
     fitted = len(lashes["pos"])
     lashes = h.upper_lashes(lashes)
-    hero.add_proxy("lashes", lashes, lash, colour=lambda p: np.stack([np.ones(len(p))] * 3 + [np.where(np.arange(len(p)) >= fitted, 1.0, 0.45)], axis=1))
+    hero.add_proxy("lashes", lashes, lash, colour=lambda p: np.stack([np.ones(len(p))] * 3 + [np.where(np.arange(len(p)) >= fitted, 1.0, 0.72)], axis=1))
     h.add_teeth(hero)
 
     # Long loose waves to the middle of her back, full at the crown, the same on both sides.

@@ -61,7 +61,28 @@ function label() {
 }
 
 /** Whose skin, hair and eyes are being drawn. `eye`: how far from the middle her eyes are; `lips`: how much higher her mouth lies than Tamsin's; `bones`: how much narrower and lower her collarbones. */
-const TAMSIN = { tag: '', hair: BLACK, eye: 0.0305, iris: 'vec3(.93, 1.02, 1.1), .62', lips: 0, bones: [1, 0], rim, sheen, veil, soak, strands };
+/** Where the hair begins on her brow, from the parting outwards: way round and height as seen from the middle of her head (tools/hair.py), her right side and her left; `ends`: how far along it is seen (metres). */
+const EDGE = { right: [[0, .521], [.19, .442], [.31, .331], [.37, .25], [.425, .12], [.47, -.04]], left: [[0, .521], [.196, .441], [.329, .362], [.515, .216], [.78, .063], [1.03, .036]], ends: [.062, .14], tint: 'vec3(.021, .018, .018)' };
+/** The short hairs of her brow, each drawn by itself: from the shade under her locks they run out onto the skin, one farther than the next. */
+const browHairs = edge => {
+  const list = k => edge[k].map(p => `vec2(${p.map(v => (v * .122).toFixed(5)).join(', ')})`).join(', '), n = edge.right.length;
+  return `if (vRest.y > 1.5 && vRest.z > .02) {
+    vec3 q_ = vRest - vec3(0., 1.529, .02); vec2 p_ = vec2(atan(abs(q_.x), q_.z), asin(clamp(q_.y / length(q_), -1., 1.))) * .122, px2_ = fwidth(p_);
+    vec2 edge_[${n}] = vec2[${n}](${list('right')}); if (vRest.x > 0.) edge_ = vec2[${n}](${list('left')});
+    float near_ = 1., out_ = 1., s_ = 0., run_ = 0., px_ = clamp(max(px2_.x, px2_.y), 1e-5, .01), ends_ = vRest.x > 0. ? ${edge.ends[1].toFixed(3)} : ${edge.ends[0].toFixed(3)};
+    for (int i = 0; i < ${n - 1}; i++) { vec2 a = edge_[i], ab = edge_[i + 1] - a, ap = p_ - a; float l = length(ab), t = clamp(dot(ap, ab) / (l * l), i == 0 ? -1. : 0., 1.), far = length(ap - ab * t); if (far < near_) { near_ = far; out_ = ab.x * ap.y > ab.y * ap.x ? -far : far; s_ = run_ + l * t; } run_ += l; }
+    if (out_ < .013) {
+      float cover_ = 0.;
+      for (int i = 0; i < 4; i++) { float f = float(i), w = .00052 + .00013 * f, lean = .45 + .27 * f, c = (s_ + lean * out_ + (9. - 5. * f) * out_ * max(out_, 0.) + .0002 * sin(out_ * 700. + s_ * 260. + f * 2.)) / w, id = floor(c);
+        vec2 h = fract(sin(vec2(id * 12.9898 + f * 71.3 + (vRest.x > 0. ? 37. : 0.), id * 39.346 + f * 11.1)) * 43758.5453); float grows = .0004 + .0088 * pow(h.x, 2.4) * (.75 + .25 * sin(s_ * 210. + f)), thick = mix(.00005, .000105, h.y) * smoothstep(grows + .0004, grows - .003, out_), half_ = max(thick, .5 * px_);
+        float one = clamp((half_ - abs(fract(c) - .3 - .4 * h.y) * w) / px_ + .5, 0., 1.) * min(1., thick / half_), mean = .00015 / w * (1. - pow(clamp((out_ - .0004) / .0088, 0., 1.), .42));
+        cover_ = 1. - (1. - cover_) * (1. - .92 * mix(one, mean, smoothstep(.35, .8, px_ / w))); }
+      float under_ = smoothstep(.0045, -.003, out_), shown_ = smoothstep(ends_, ends_ - .018, s_);
+      diffuseColor.rgb = mix(diffuseColor.rgb, ${edge.tint}, shown_ * (1. - (1. - cover_) * (1. - .9 * under_ * under_)));
+    }
+  }`;
+};
+const TAMSIN = { tag: '', edge: EDGE, hair: BLACK, eye: 0.0305, iris: 'vec3(.93, 1.02, 1.1), .62', lips: 0, bones: [1, 0], rim, sheen, veil, soak, strands };
 
 export function dressUp(root, sway, stride, who = TAMSIN) {
   const { hair: HAIR, strands, rim, sheen, veil, soak } = who, high = y => (y + who.lips).toFixed(4);
@@ -163,7 +184,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
         // Outdoors her skin stays as fair as it is up close.
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSheen, uSoak;')
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);')
-          .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb * vec3(.94, 1., 1.08), pow(diffuseColor.rgb, vec3(.93, .9, .89)) * vec3(.95, .93, .92), (1. - uSheen) * 2.);');
+          .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb * vec3(.94, 1., 1.08), pow(diffuseColor.rgb, vec3(.93, .9, .89)) * vec3(.95, .93, .92), (1. - uSheen) * 2.);' + (m.name === 'face' && who.edge ? '\n' + browHairs(who.edge) : ''));
         // The inner edge of her lower lip lies in the shade of the upper one, however low the sun.
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInner = smoothstep(.35, .75, normal.y) * smoothstep(.0265, .0235, abs(position.x)) * smoothstep(' + high(1.438) + ', ' + high(1.443) + ', position.y) * smoothstep(' + high(1.459) + ', ' + high(1.454) + ', position.y) * step(.105, position.z);\nvLid = smoothstep(.6, .8, normal.y) * step(.016, abs(position.x)) * smoothstep(.049, .046, abs(position.x)) * smoothstep(1.505, 1.508, position.y) * smoothstep(1.517, 1.514, position.y) * step(.105, position.z);');
