@@ -148,10 +148,10 @@ function driftlings(scene, count) {
         vec4 mv = viewMatrix * vec4(at, 1.); vFar = exp(mv.z * .012) * smoothstep(1.2, 3.4, -mv.z); gl_Position = projectionMatrix * mv; if (up <= 0.) gl_Position = vec4(2., 2., 2., 1.); }`,
     fragmentShader: `varying vec3 vPart, vN, vE; varying float vS, vFar, vNear, vPulse; ${HUES}
       void main(){ vec3 own = hueOf(vS), c; float beat = .75 + .25 * vPulse;
-        if (abs(vPart.z) < .5) { float rim = pow(1. - abs(dot(normalize(vN), normalize(vE))), 2.2), rib = pow(abs(cos(vPart.y * 4.)), 14.), hem = smoothstep(.86, 1., vPart.x), heart = exp(-vPart.x * vPart.x * 9.);
+        if (abs(vPart.z) < .5) { float rim = pow(max(0., 1. - abs(dot(normalize(vN), normalize(vE)))), 2.2), rib = pow(abs(cos(vPart.y * 4.)), 14.), hem = smoothstep(.86, 1., vPart.x), heart = exp(-vPart.x * vPart.x * 9.);
           c = own * (.05 + rim * .75 + rib * .22 * vPart.x + hem * .55) + mix(own, vec3(1.), .5) * heart * .5 * beat; }
         else { float across = 1. - abs(vPart.z) / 1.5; c = own * (across * .7 + .12) * (1. - vPart.x) * (.55 + .45 * sin(vPart.x * 22. - vPulse * 3.)); }
-        gl_FragColor = vec4(c * vFar * (.75 + vNear * .9), 1.); }`,
+        gl_FragColor = vec4(max(c, 0.) * vFar * (.75 + vNear * .9), 1.); }`,
   }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 4.1;
