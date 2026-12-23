@@ -2,7 +2,7 @@
 // lamplight. Light from every lamp is worked out once, corner by corner, and kept in the shapes.
 import * as THREE from 'three';
 import { mix, noise, random, smooth } from './world.js';
-import { CLOSE_GLSL, NOISE_GLSL, byHour, dusk, patch, time } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, byHour, dusk, patch, time, PEBBLES_GLSL } from './shading.js';
 import { cutting, glowTexture } from './forest.js';
 import { Kit, vec } from './kit.js';
 import { WOOL, WOOL_GLSL, rugMaterial } from './rugs.js';
@@ -111,7 +111,9 @@ export const inwardLight = (material, key, extra = '') => patch(material, `inwar
         vec3 tone = max(diffuseColor.rgb, vec3(0.)); float peak = max(tone.r, max(tone.g, tone.b)) + 1e-4;
         tone = mix(tone, peak * pow(tone / peak, vec3(1.55)), (1. - full) * .8); // the rim is seen through more of it
         tone *= mix(1., (.62 + .62 * fibre) * (.72 + .56 * cloud), close) * mix(.46, 1.16, pow(full, .8));
-        if (out_.y < -.5) tone *= mix(1., .38 + .95 * pow(abs(sin(vAlong.x * 75.)), 1.6), close);
+        if (vAlong.x > 50.) { // paper, folded over hoops, with a flame behind it
+          float fold = abs(fract(vAlong.y * 4.5) - .5) * 2.; tone *= mix(1., .7 + .42 * smoothstep(0., .4, fold), smoothstep(12., 3., far)) * (.82 + .5 * exp(-(vAlong.y + .25) * (vAlong.y + .25) * 6.));
+        } else if (out_.y < -.5) tone *= mix(1., .38 + .95 * pow(abs(sin(vAlong.x * 75.)), 1.6), close);
         ${extra}
         diffuseColor.rgb = tone; }`);
 });
@@ -130,10 +132,14 @@ const gemstone = () => crystalline ||= (() => {
         for (int i = 0; i < 3; i++) { // veins at three depths
           vec3 q = vGem + into * (.06 + .16 * float(i)); float a = vnoise(vec2(q.x * 5. + q.z * 3.7, q.y * 2.6 + float(i) * 7.)), b = vnoise(vec2(q.z * 6.3 - q.x * 4., q.y * 3.4 + 11. * float(i)));
           cloud += (smoothstep(.12, 0., abs(a - b)) * .55 + smoothstep(.55, .95, a) * .5) / (1. + float(i) * .7); }
+        float planes = 0.; // flaws and far faces seen through the near one: sharp on one side, fading on the other
+        for (int i = 0; i < 3; i++) { float t = float(i); vec3 m = normalize(vec3(sin(t * 2.1 + .4), .45 - .4 * t, cos(t * 2.1 + .4))); float s = fract(dot(vGem, m) * (1.5 + t * .8) + dot(into, m) * 1.9 + t * .37); planes += smoothstep(0., .02, s) * (1. - s) * (1. - s); }
+        planes *= smoothstep(40., 10., far);
+        vec3 mirrored = reflect(-eye, face); float room = smoothstep(.35, .75, vnoise(mirrored.xz * 3.1 + mirrored.y * 2.)) * (.35 + .65 * smoothstep(-.2, .6, mirrored.y));
         float side = min(vFace.x, 1. - vFace.x), line = smoothstep(.0, 1., 1. - side / max(fwidth(vFace.x) * 1.6, .035)) * smoothstep(26., 6., far);
         float breath = .88 + .12 * sin(uTime * .9 + vGem.x + vGem.z * 1.3);
         vec3 back = reflect(-eye, face); float sheen = pow(max(back.y, 0.), 6.) * .5 + pow(max(dot(back, normalize(vec3(.6, .5, .6))), 0.), 24.) * .9;
-        diffuseColor.rgb = (hue * hue * (.1 + most * .75) + hue * cloud * (.14 + most * .4) + mix(hue, vec3(1.), .55) * (line * .3 + pow(away, 3.) * .4 + sheen * .35)) * breath * uBright;`);
+        diffuseColor.rgb = (hue * hue * (.1 + most * .75) * (.42 + 1.05 * planes) + mix(hue, hue.gbr, .18) * planes * planes * .22 + vec3(1., .82, .6) * room * (.05 + .5 * pow(away, 2.5)) * .6 + hue * cloud * (.14 + most * .4) + mix(hue, vec3(1.), .55) * (line * .3 + pow(away, 3.) * .4 + sheen * .35)) * breath * uBright;`);
   });
   byHour(k => { bright.value = 1.1 + 0.35 * k; });
   return m;
@@ -152,8 +158,7 @@ export const springWater = (r, hue = [1, 1, 1]) => new THREE.Mesh(new THREE.Circ
   uniforms: { uTime: time, uDusk: dusk, uHue: { value: new THREE.Vector3(...hue) } },
   vertexShader: 'varying vec3 vAt, vTo; void main(){ vAt = position; vec4 w = modelMatrix * vec4(position, 1.); vTo = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
   fragmentShader: `varying vec3 vAt, vTo; uniform float uTime, uDusk; uniform vec3 uHue; ${NOISE_GLSL}
-    /** Pebbles on the bed: how round, which one, how far from its middle. */
-    vec3 pebbles(vec2 p){ vec2 c = floor(p), f = p - c, id = c; float a = 9., b = 9.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), k = c + g, o = g + .15 + .7 * vec2(hash21(k), hash21(k + 7.3)) - f; float d = length(o); if (d < a) { b = a; a = d; id = k; } else b = min(b, d); } return vec3(smoothstep(.02, .5, b - a) * (1.15 - .75 * a), hash21(id + 3.1), a); }
+    ${PEBBLES_GLSL}
     float swell(vec2 p){ return vnoise(p * 1.7 + uTime * vec2(.21, .13)) * .6 + vnoise(p * 4.1 - uTime * vec2(.17, .29)) * .28 + vnoise(p * 9.3 + uTime * vec2(.4, -.3)) * .12; }
     void main(){ vec2 p = vAt.xz; float out_ = length(p) / ${r.toFixed(2)}, e = .05, h = swell(p), rings = .012 * sin(out_ * ${(r * 7).toFixed(1)} - uTime * 1.7) * smoothstep(1., .2, out_);
       vec3 n = normalize(vec3((h - swell(p + vec2(e, 0.))) * 1.5, 1., (h - swell(p + vec2(0., e))) * 1.5) + vec3(p.x, 0., p.y) * rings), v = normalize(vec3(vTo.x, abs(vTo.y), vTo.z));
@@ -174,7 +179,14 @@ export function addHalos(scene) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(halos.flatMap(h => h[0].toArray()), 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(halos.flatMap(h => h[1]), 3));
+  g.setAttribute('wide', new THREE.Float32BufferAttribute(halos.map(h => h[2]), 1));
   const m = new THREE.PointsMaterial({ map: glowTexture(), vertexColors: true, size: 2.3, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  m.onBeforeCompile = shader => { // drawn a little nearer than they are, or whatever stands behind the lamp cuts them off in a straight line
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float wide;').replace('#include <logdepthbuf_vertex>', `gl_PointSize *= wide;
+      { vec4 nearer = projectionMatrix * vec4(mvPosition.xyz * max(.5, 1. - .4 * wide / max(length(mvPosition.xyz), .01)), 1.); gl_Position.z = nearer.z / nearer.w * gl_Position.w; }
+      #include <logdepthbuf_vertex>`);
+  };
+  m.customProgramCacheKey = () => 'halo';
   byHour(k => { m.color.setScalar(0.34 + 0.16 * k); });
   const all = new THREE.Points(g, m);
   all.userData.stay = true;
@@ -182,10 +194,17 @@ export function addHalos(scene) {
 }
 
 /** The paper of a lantern: round, brightest round its middle, with a hoop under the skin at every fold. */
+const paperRadius = (size, i, rows) => { const h = i / rows * 2 - 1; return size * (0.42 + 0.6 * Math.sqrt(Math.max(0, 1 - Math.abs(h) ** 2.3))) * (i % 2 ? 1.012 : 0.985); };
 export function paper(kit, size, sides, rows, [r, g, b]) {
-  const round = Array.from({ length: rows + 1 }, (_, i) => { const h = i / rows * 2 - 1; return [size * (0.42 + 0.6 * Math.sqrt(Math.max(0, 1 - Math.abs(h) ** 2.3))) * (i % 2 ? 1.012 : 0.985), h * size * 1.2]; });
-  const from = kit.count; kit.lathe(round, sides, [1, 1, 1]);
-  for (let i = from; i < kit.count; i++) { const row = Math.floor((i - from) / (sides + 1)), h = Math.abs(row / rows * 2 - 1), k = (row % 2 ? 1.04 : 0.86) * (1 - 0.34 * h * h), deep = 0.5 * h * h; kit.colour.splice(i * 3, 3, r * k, g * k * (1 - deep * 0.55), b * k * (1 - deep)); }
+  const from = kit.count; kit.lathe(Array.from({ length: rows + 1 }, (_, i) => [paperRadius(size, i, rows), (i / rows * 2 - 1) * size * 1.2]), sides, [1, 1, 1]);
+  for (let i = from; i < kit.count; i++) {
+    const row = Math.floor((i - from) / (sides + 1)), h = Math.abs(row / rows * 2 - 1), k = (row % 2 ? 1.04 : 0.86) * (1 - 0.34 * h * h), deep = 0.5 * h * h; kit.colour.splice(i * 3, 3, r * k, g * k * (1 - deep * 0.55), b * k * (1 - deep));
+    kit.uv.splice(i * 2, 2, 100 + (i - from) % (sides + 1) / sides, row / rows * 2 - 1); // tells the shader that this is paper
+  }
+}
+/** The bent staves outside it. They run where the paper has its corners, so that neither cuts through the other. */
+export function staves(kit, size, sides, rows, count, thick, colour, at = [0, 0, 0]) {
+  for (let k = 0; k < count; k++) { const a = Math.floor(k * sides / count) / sides * TAU; kit.pole(Array.from({ length: rows + 1 }, (_, i) => { const r = paperRadius(size, i, rows) + thick * 0.6; return new THREE.Vector3(at[0] + Math.sin(a) * r, at[1] + (i / rows * 2 - 1) * size * 1.2, at[2] + Math.cos(a) * r); }), thick, 4, colour); }
 }
 const KINDS = ['heart', 'rind', 'timber', 'cloth', 'stone', 'brass', 'glow', 'books', 'art', 'gem', 'rug'];
 export class Nook {
@@ -202,7 +221,7 @@ export class Nook {
   shine(at, power = 1, colour = GOLD, halo = true) {
     const p = this.timber.world(at);
     this.lamps.push([p, power, colour]);
-    if (halo) halos.push([p, colour]);
+    if (halo) halos.push([p, colour, halo === true ? 1 : halo]);
     return p;
   }
   /** A paper lantern hanging from `at`. */
@@ -210,9 +229,10 @@ export class Nook {
     const y = at.y - drop - size * 1.4, spot = new THREE.Matrix4().makeTranslation(at.x, y, at.z), was = this.glow.at.clone();
     this.timber.pole([at, vec(at.x, y + size * 1.35, at.z)], 0.011, 4, [0.6, 0.45, 0.3]);
     for (const k of ['glow', 'timber']) this[k].at.multiply(spot);
-    paper(this.glow, size, this.fine < 1 ? 10 : 16, this.fine < 1 ? 6 : 12, [colour[0], colour[1] * 0.92, colour[2] * 0.85]);
+    const [sides, rows] = this.fine < 1 ? [10, 6] : [16, 12];
+    paper(this.glow, size, sides, rows, [colour[0], colour[1] * 0.92, colour[2] * 0.85]);
     for (const h of [-1.2, 1.2]) this.timber.lathe([[0.3 * size, h * size - 0.02], [0.47 * size, h * size - 0.02], [0.47 * size, h * size + 0.03], [0.1 * size, h * size + 0.05]], 10, [0.5, 0.36, 0.26]);
-    for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; this.timber.pole([-1.2, -0.7, 0, 0.7, 1.2].map(h => vec(Math.sin(a) * size * (1.03 - 0.4 * (h / 1.2) ** 2 * 1.4), h * size, Math.cos(a) * size * (1.03 - 0.4 * (h / 1.2) ** 2 * 1.4))), 0.009, 4, [0.55, 0.4, 0.28]); }
+    staves(this.timber, size, sides, rows, 5, 0.008, [0.55, 0.4, 0.28]);
     for (const k of ['glow', 'timber']) this[k].at.copy(was);
     return this.shine(vec(at.x, y, at.z), power, colour);
   }

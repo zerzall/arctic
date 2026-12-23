@@ -53,6 +53,9 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
 float fbm2(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a*vnoise(p); p = mat2(1.624, 1.218, -1.218, 1.624) * p + 17.1; a *= .5; } return s; } // each finer layer lies turned, so that no grid shows
 `;
 
+/** GLSL: round stones lying side by side (needs NOISE_GLSL): how high, which one, how far from its middle. */
+export const PEBBLES_GLSL = /* glsl */`vec3 pebbles(vec2 p){ vec2 c = floor(p), f = p - c, id = c; float a = 9., b = 9.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), k = c + g, o = g + .15 + .7 * vec2(hash21(k), hash21(k + 7.3)) - f; float d = length(o); if (d < a) { b = a; a = d; id = k; } else b = min(b, d); } return vec3(smoothstep(.02, .5, b - a) * (1.15 - .75 * a), hash21(id + 3.1), a); }`;
+
 /** GLSL: a second, finer look at the same picture, for when the eye is close. Averages one, so nothing changes from afar. */
 export const CLOSE_GLSL = /* glsl */`
 float nearness(float far){ return 1. - smoothstep(far * .25, far, length(vViewPosition)); }

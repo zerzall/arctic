@@ -387,6 +387,10 @@ export function addMountain(scene, tex, forest, quality) {
     rock.quad(ringAt(a1, i, h), ringAt(a1, o, h), ringAt(a0, o, h), ringAt(a0, i, h), [0, 0, 1, 1], c);
     rock.quad(ringAt(a1, o, 0), ringAt(a0, o, 0), ringAt(a0, o, h), ringAt(a1, o, h), [0, 0, 1, 1], dim(c, 0.85), [0.6, 0.6, 1, 1]);
     rock.quad(ringAt(a0, i, -0.5), ringAt(a1, i, -0.5), ringAt(a1, i, h), ringAt(a0, i, h), [0, 0, 1, 1], dim(c, 0.7));
+    { const b0 = a0 - 0.03, b1 = a1 + 0.03, q = 0.375, dark = [0.62, 0.55, 0.48]; // mortar between them
+      rock.quad(ringAt(b1, i + 0.015, q), ringAt(b1, o - 0.015, q), ringAt(b0, o - 0.015, q), ringAt(b0, i + 0.015, q), [0, 0, 1, 1], dark);
+      rock.quad(ringAt(b1, o - 0.015, 0), ringAt(b0, o - 0.015, 0), ringAt(b0, o - 0.015, q), ringAt(b1, o - 0.015, q), [0, 0, 1, 1], dark);
+      rock.quad(ringAt(b0, i + 0.015, -0.5), ringAt(b1, i + 0.015, -0.5), ringAt(b1, i + 0.015, q), ringAt(b0, i + 0.015, q), [0, 0, 1, 1], dark); }
   }
   addSolid(P.x, P.z, POOL.rim, F - 1, F + 0.9);
   const worn = random(80);

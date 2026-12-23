@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CELLS, HALF, SIZE, clamp, fbm, flowGrid, heightAt, heights, noise, pathAt, smooth, solids } from './world.js';
 import { RUIN } from './secrets.js';
-import { CLOSE_GLSL, NOISE_GLSL, RINGS_GLSL, ROOF, patch, STEPS_GLSL } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, RINGS_GLSL, ROOF, patch, STEPS_GLSL, PEBBLES_GLSL } from './shading.js';
 
 const N = CELLS + 1;
 export const ground = { heights: { value: null }, map: { value: null }, flow: { value: null } };
@@ -85,6 +85,7 @@ export function addTerrain(scene, tex) {
         varying vec3 vLand; varying vec3 vUpward;
         uniform float uDusk, uNight, uTime; uniform sampler2D uGround, t_moss, t_litter, t_path, t_cliff, n_moss, n_litter, n_path, n_cliff;
         ${NOISE_GLSL}
+        ${PEBBLES_GLSL}
         ${CLOSE_GLSL}
         ${STEPS_GLSL} ${ROOF.glsl} ${RINGS_GLSL} uniform vec4 uWeather; float pool = 0., soaked = 0.;
         vec3 bump = vec3(0.), alight = vec3(0.); float damp = 0.;`)
@@ -121,6 +122,15 @@ export function addTerrain(scene, tex) {
         float stones = vnoise(at * 6.3 + 5.) * .6 + vnoise(at * 13.7 + 2.) * .4, tone = vnoise(at * 2.1 + 17.), bars = vnoise(at * .8 + 33.) * .6 + vnoise(at * 1.9 + 7.) * .4;
         silt *= mix(.55, 1.5, smoothstep(.42, .66, stones)) * mix(vec3(.78, .84, .86), vec3(1.12, 1.04, .9), tone) * mix(.5, 1.1, smoothstep(.3, .7, bars));
         silt = mix(silt, litter * .8, smoothstep(.52, .7, vnoise(at * 1.3 + 50.)) * smoothstep(.12, .4, vLand.y) * .7);
+        float stony = nearness(24.);
+        if (stony > 0.) { // near the eye they are pebbles one can count
+          vec2 bent = at + vec2(vnoise(at * 2.3), vnoise(at * 2.3 + 31.)) * .35; vec3 big = pebbles(bent * 2.3), small = pebbles(bent.yx * 6.7 + 5.);
+          vec3 sand = vec3(.2, .165, .118) * (.62 + .5 * vnoise(at * 47.) + .4 * crumbs), little = mix(mix(vec3(.17, .165, .15), vec3(.36, .33, .27), small.y), vec3(.3, .2, .15), step(.86, small.y)) * (.55 + .6 * small.x);
+          vec3 greys = mix(sand, little, smoothstep(.1, .3, small.x) * step(.3, fract(small.y * 13.)));
+          float large = step(.6, big.y) * smoothstep(.16, .34, big.x); greys *= 1. - .45 * step(.6, big.y) * (1. - large) * smoothstep(0., .16, big.x);
+          greys = mix(greys, mix(vec3(.2, .21, .2), vec3(.42, .38, .31), fract(big.y * 7.)) * (.5 + .62 * big.x) * (.86 + .28 * vnoise(at * 29.)), large);
+          silt = mix(silt, greys, stony * smoothstep(.22, .42, bars + (small.y - .5) * .3) * .95);
+        }
         col = mix(col, silt, wShore * (1. - wTrail * .6));
         }
         nor = mix(nor, texture2D(n_path, a).xyz, max(wTrail, wShore)) * 2. - 1.;
@@ -159,7 +169,7 @@ export function addTerrain(scene, tex) {
           bump = mix(bump, vec3(0., nx.y, nx.x) * w.x + vec3(nz.x, nz.y, 0.) * w.z, wCliff);
         }
         damp = clamp(g.g * 1.3 - .15, 0., 1.) * (1. - wCliff * .6);
-        col *= mix(1., .5, damp);
+        col *= mix(1., mix(.5, .74, wShore), damp);
         if (vLand.y < 0.) col *= mix(vec3(1.), vec3(.35,.62,.58), clamp(-vLand.y * .9, 0., 1.));
         col *= 1. - .3 * wShore * smoothstep(.3, .02, vLand.y); // wet at the waterline
         col *= .78 + .44 * broad;

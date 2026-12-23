@@ -29,7 +29,7 @@ export function crystals(nook, at, up, size, colour, n = 7) {
       nook.gem.quad(mid[i], mid[j], tip, tip, [0, 0, 1, 1], c, [1.2, 1.2, 2.2, 2.2]);
     }
   }
-  nook.shine(at.clone().addScaledVector(up, size * 0.6), size * 0.8, colour);
+  nook.shine(at.clone().addScaledVector(up, size * 0.6), size * 0.8, colour, Math.min(1.2, 0.3 + size * 0.5));
 }
 /** A mushroom that glows below its cap. */
 export function mushroom(nook, at, size, colour, lean = 0) {

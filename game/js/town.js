@@ -21,7 +21,7 @@ import { addWashing } from './wudu.js';
 import { feet, isFlower, leafy, pieces } from './plants.js';
 import { dressLedges } from './mountain.js';
 import { mapBoard, shopSign, signpost } from './signs.js';
-import { paper } from './nook.js';
+import { paper, staves } from './nook.js';
 
 const TAU = Math.PI * 2;
 // Timber tints multiply a grey board, so they may go above one.
@@ -263,11 +263,7 @@ class Yard {
     paper(glow, size, coarse ? 10 : 16, coarse ? 6 : 12, [1, 1, 1]);
     glow.at.copy(keep);
     for (let i = start; i < glow.count; i++) glow.uv.splice(i * 2, 2, ...LAMP);
-    for (let k = 0; k < 4; k++) {
-      const a = k / 4 * TAU + 0.4, rib = [];
-      for (let i = 0; i <= 4; i++) { const t = i / 4 * 2 - 1, r = size * (1.1 - 0.75 * t * t); rib.push(vec(c.x + Math.cos(a) * r, y + t * size * 1.3, c.z + Math.sin(a) * r)); }
-      timber.pole(rib, 0.013, 4, DARK);
-    }
+    staves(timber, size, coarse ? 10 : 16, coarse ? 6 : 12, 5, 0.01, DARK, [c.x, c.y, c.z]);
     timber.pole([vec(c.x, y + size * 1.15, c.z), vec(c.x, y + size * 1.55, c.z)], [size * 0.62, size * 0.12], 8, DARK);
     const at2 = timber.world(c);
     this.halos.push(at2);
