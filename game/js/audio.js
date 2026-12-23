@@ -434,6 +434,7 @@ export function createAudio() {
     air: {
       open() { if (!ctx || quiet) return; const t = ctx.currentTime + 0.02; breath(t, 0.5, 0.3, 240, 900, 'bandpass', master, 0.25); breath(t + 0.05, 0.3, 0.16, 90, 60, 'lowpass', master, 0.2); },
       wind(k) { flight = Math.max(flight, k); },
+      skim() { if (!ctx || quiet) return; breath(ctx.currentTime, 0.36, 0.09, 1500 + rnd() * 500, 2400, 'bandpass', master, 0.4); },
       land(water) { if (!ctx || quiet) return; const t = ctx.currentTime + 0.01; if (water) { breath(t, 0.7, 0.26, 1500, 700, 'bandpass', master, 0.08); bubble(t + 0.2, 0.05); } else breath(t, 0.24, 0.3, 500, 200, 'lowpass', master, 0.08); breath(t, 0.8, 0.07, 1600, 3200, 'bandpass', master, 0.3); },
     },
     /** A heavy, soft foot. */

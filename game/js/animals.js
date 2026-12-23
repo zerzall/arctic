@@ -10,6 +10,7 @@ import { byHour, patch, time } from './shading.js';
 import { bump } from './glide.js';
 import { barkNear } from './forest.js';
 import { blade } from './boats.js';
+import { wakes } from './water.js';
 
 const TAU = Math.PI * 2, SEAT = vec(0, 0.475, 0.3), near = a => Math.atan2(Math.sin(a), Math.cos(a)), v3 = a => vec(a[0], a[1], a[2]);
 
@@ -352,6 +353,7 @@ export function addAnimals(scene, kinds, quality, spots) {
     const x = s.x + Math.sin(s.yaw) * s.v * dt, z = s.z + Math.cos(s.yaw) * s.v * dt;
     if (passable(s, x, z) || !passable(s, s.x, s.z)) { s.x = x; s.z = z; } else if (passable(s, x, s.z)) s.x = x; else if (passable(s, s.x, z)) s.z = z; else s.v *= Math.exp(-6 * dt);
     const floor = Math.max(footing(s.x, s.z, s.y + 0.3).y, -0.72 * s.size + 0.03 * Math.sin(clock * 1.7)); s.y += (floor - s.y) * k(9);
+    if (heightAt(s.x, s.z) < -0.3) { wakes.value[12].set(s.x, s.z, Math.sin(s.yaw), Math.cos(s.yaw)); wakes.value[13].set(s.v * 0.8, 0, 1.1, 0); ride.wet = true; } else if (ride.wet) { wakes.value[12].set(1e4, 1e4, 0, 1); ride.wet = false; }
     s.home.x = s.x; s.home.z = s.z; s.home.y = s.y; // wherever she leaves it, there it will graze
     seatOf(s, seat); seat.y -= act.seat;
     p.at.lerpVectors(from, seat, settled); p.at.y += Math.sin(Math.PI * settled) * 0.55 * (settled < 1 ? 1 : 0);

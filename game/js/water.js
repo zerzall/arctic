@@ -52,7 +52,8 @@ export function turnMirrors(dt, at) {
 
 
 /** Where every leafboat is: x, z and the way it looks; then how fast it goes. */
-export const BOATS = 6, wakes = { value: Array.from({ length: BOATS * 2 }, () => new THREE.Vector4(1e4, 1e4, 0, 1)) };
+/** Six boats, and one more place for whatever else moves through the water: x, z, which way; speed, and how much shorter it is than a boat. */
+export const BOATS = 7, wakes = { value: Array.from({ length: BOATS * 2 }, () => new THREE.Vector4(1e4, 1e4, 0, 1)) };
 
 const feet = FALLS.map(f => new THREE.Vector2(f.x, f.z)); // where each fall strikes its pool
 
@@ -121,8 +122,8 @@ export function addWater(scene, steps = 26) {
         for (int k = 0; k < ${BOATS}; k++) { // soft rings round a boat, and two long folds that spread behind it
           vec2 q = vAt - uBoats[k * 2].xy; float d2 = dot(q, q);
           if (d2 > 260.) continue;
-          vec2 fore = uBoats[k * 2].zw, side = vec2(fore.y, -fore.x); float speed = clamp(uBoats[k * 2 + 1].x * .55, 0., 1.4), l = dot(q, fore), o = dot(q, side), behind = 2.4 - l;
-          float hull = length(vec2(max(abs(o) - .55, 0.), max(abs(l) - 2.4, 0.)));
+          vec2 fore = uBoats[k * 2].zw, side = vec2(fore.y, -fore.x); float speed = clamp(uBoats[k * 2 + 1].x * .55, 0., 1.4), l = dot(q, fore), o = dot(q, side), fine = 2.4 - uBoats[k * 2 + 1].z, behind = fine - l;
+          float hull = length(vec2(max(abs(o) - .55, 0.), max(abs(l) - fine, 0.)));
           float ring = exp(-hull * 1.5) * (.25 + speed * .5) * sin(hull * 8. - uTime * 2.2);
           s.xy += (side * sign(o) * smoothstep(0., .5, abs(o)) + fore * l * .15) * ring * .3;
           stir = max(stir, exp(-hull * 1.1) * (.35 + speed * .8) * (.6 + .4 * sin(hull * 8. - uTime * 2.2)));

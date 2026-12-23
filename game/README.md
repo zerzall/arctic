@@ -9,7 +9,9 @@ valley, winding paths lead through hollow trees, a fallen giant, a wood of glowi
 field of paper lanterns. High in the town, a hole in a trunk draws you in and lifts you through the tree,
 past a hidden room, to a nest above the clouds. A long bridge leads to
 Emberdeep, a town inside the mountain, with a market, coffee and a cantina where a band plays. Signposts show the way. There are
-twenty-four places to find. It is evening when you arrive. Time flows by itself, one full
+twenty-eight places to find, among them a fallen moon that opens at night, a drowned hall under the lake and seven stones that sing. Giant sail leaves
+wait at the edges of the town and carry whoever jumps out over the wood; wind blooms on the ground lift her back up; and a mossback carries her, on land and water, with flowers waking in its footsteps.
+Warm rain, mist and glowing seeds pass through by themselves, or at the touch of the cloud button. It is evening when you arrive. Time flows by itself, one full
 round of dawn, day, sunset, evening and night in 24 minutes; the sun and moon button lets it run on to the next part.
 After dark the wood wakes: flowers open, moss and water glow where they are touched, and glowing creatures rise from the rivers.
 
@@ -28,6 +30,8 @@ load three.js and two fonts.
 | Walk | W A S D or arrows | Left thumb |
 | Run | Shift | Push the left thumb all the way |
 | Jump | Space | Jump button |
+| Fly | Step under a sail leaf or into a wind bloom and jump. Forward dives, back floats, jump beats the wing | The same, with the thumb |
+| Ride | Jump beside a mossback, and again to climb down | The same |
 | Look | Drag (double-click captures the mouse) | Right thumb |
 | See her face | F, or the portrait button | Portrait button |
 
@@ -49,6 +53,9 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
   `gait.js` holds the strides (made by `tools/build_gait.py`).
 - `moor.js`: the piers and where feet stand in a boat. `boats.js`: the leafboats, how they are grown, float, and carry her. `animals.js`: the lanterntails,
   mossbacks, reedstags and pufflets, their fur and what they do. `tools/animals.mjs` makes their bodies (`assets/animals.glb`): `node tools/animals.mjs`.
+- `glide.js`: the sail leaves and wind blooms, flight, and how she finds her way round trees and down.
+- `weather.js`: rain, mist and seeds, the clouds that bring them, and a map of every roof so that it stays dry beneath.
+- `secrets.js`: the fallen moon and the drowned hall as plain numbers. `moon.js` and `ruin.js` build them, `mysteries.js` opens and closes them.
 - `lift.js`: the lift from the loft up above the clouds, and the glass bridge between two walls of water to the mosque's gate.
 - `gates.js`: the mosque's carved doors, which open as she walks up.
 - `mosque.js`: the mosque on its own tree: gate, court, terrace, arcade, hall with its ring of columns and minarets, its carved wood (drawn in code), and the writing on it (real verses: read the note at the top before changing it).
@@ -60,7 +67,7 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `light.js`: the great trees' shade over the whole valley, drawn once, and the gaps in the canopy that let the sun in; and the map of where lanterns shine.
 - `cloth.js`: folds for Tamsin's running clothes and the townspeople's clothes.
 - `shading.js`: the shared sunlight and haze. `post.js`: contact shadows, bloom, sun shafts, colour, portrait lens.
-- `controls.js`, `audio.js`: input, and sound made entirely in code.
+- `controls.js`: input. `audio.js`: sound made entirely in code; every place has its own chords and its own small noises.
 - `main.js`: loading, movement, camera and the frame loop. The valley opens first; the neighbours are fetched meanwhile and join as they arrive.
 
 These tools rebuild the files in `assets/`, and `js/gait.js`:

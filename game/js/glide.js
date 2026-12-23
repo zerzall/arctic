@@ -5,7 +5,8 @@ import { clamp, heightAt, mix, random, smooth, solidsNear } from './world.js';
 import { HOUSES, LIFT, RAIL, TREES, deckAt, rim } from './decks.js';
 import { footing } from './places.js';
 import { barkNear, inBark } from './forest.js';
-import { inRock } from './deep.js';
+import { atRock, inRock } from './deep.js';
+import { wakes } from './water.js';
 import { MOON } from './secrets.js';
 import { OLD, RISE } from './old.js';
 import { Kit, vec } from './kit.js';
@@ -32,7 +33,7 @@ export function bump(x, y, z, barks, wide = 1.15) {
   if (y > mosque.y - 14 && y < mosque.y + 48 && Math.hypot(x - mosque.x, z - mosque.z) < (y > mosque.y - 0.5 ? 15 : 21)) return true;
   if (y > LIFT.low - 2 && y < LIFT.top + 4 && Math.hypot(x - LIFT.x, z - LIFT.z) < 2.6 + wide) return true;
   if (y > RISE.tip - 6 && y < RISE.top - 0.6 && Math.hypot(x - RISE.x, z - RISE.z) < RISE.nest + 1) return true;
-  if (inRock(x, y + 1, z) || Math.hypot(x - MOON.x, y + 1 - MOON.level - MOON.c, z - MOON.z) < MOON.r + 0.9) return true;
+  if (inRock(x, y + 1, z) || atRock(x, y, z) || Math.hypot(x - MOON.x, y + 1 - MOON.level - MOON.c, z - MOON.z) < MOON.r + 0.9) return true;
   for (const t of Object.values(OLD)) { const d = Math.hypot(x - t.x, z - t.z); if (y < t.height && d < t.r * 2.6 && d < t.skin(Math.atan2(z - t.z, x - t.x), y + 1) + wide) return true; }
   return solidsNear(x, z, y + 1).some(s => s.r > 0.22 && (s.r < 4 || s.low > -1e6 || s.high < 1e6) && (s.high < 1e6 || s.low > -1e6 || y < land + 26) && Math.hypot(s.x - x, s.z - z) < s.r + wide * 0.6);
 }
@@ -42,7 +43,7 @@ export function bump(x, y, z, barks, wide = 1.15) {
 const SPINE = v => 0.52 - 0.5 * (v - 0.3) ** 2 * (v > 0.3 ? 1.35 : 1);
 /** Broad and heart-shaped, its tip ahead, arched like a wing. Its middle is at her hands. */
 function sail(fine) {
-  const nu = fine ? 36 : 20, nv = fine ? 26 : 14, position = [], uv = [], index = [], g = new THREE.BufferGeometry();
+  const nu = fine ? 36 : 20, nv = fine ? 44 : 24, position = [], uv = [], index = [], g = new THREE.BufferGeometry();
   for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
     const u = i / nu * 2 - 1, v = (j / nv) ** 1.25, m = Math.abs(u), wide = 2.75 * Math.sin(Math.PI * Math.max(v, 0.0004) ** 0.62) ** 1.02 * (1 + 0.012 * Math.sin(v * 70) * m ** 6), x = u * wide, lobe = -1.35 * m ** 1.6 * (1 - v) ** 2.2;
     position.push(x, SPINE(v) - 0.125 * x * x * (1 - 0.16 * m) + 0.035 * Math.min(1, m * 9) + 0.02 * Math.sin(v * 24 + u * 2) * m * m, mix(-0.95, 2.35, v) + lobe);
@@ -178,7 +179,7 @@ export function addGliding(scene, quality) {
   const act = { L: [168, 9, 14, 0], R: [168, 9, 14, 0], hang: 0, sit: 0, bow: 0 };
 
   function land(p, floor, sound) {
-    ride.on = false; p.at.y = floor; p.grounded = true; p.rise = 0; p.v.set(Math.sin(p.yaw) * s.v * 0.55, 0, Math.cos(p.yaw) * s.v * 0.55); p.spin = p.turn = 0;
+    ride.on = false; if (s.wake) { wakes.value[12].set(1e4, 1e4, 0, 1); s.wake = false; } s.skim = 0; p.at.y = floor; p.grounded = true; p.rise = 0; p.v.set(Math.sin(p.yaw) * s.v * 0.55, 0, Math.cos(p.yaw) * s.v * 0.55); p.spin = p.turn = 0;
     sound?.land?.(floor < -0.1);
     letGo(p);
   }
@@ -219,9 +220,13 @@ export function addGliding(scene, quality) {
           for (const o of [0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6]) if (!wide(o * s.hand, far) && !wide(o * s.hand, far * 0.55)) { s.hand *= Math.sign(o) || 1; dodge = s.hand * mix(2.6, 0.75, far / 11); break; }
           break;
         }
-        const floor = Math.max(footing(at.x, at.z, at.y).y, -1.2), gap = at.y - floor, close = s.t > 1.2 ? smooth(3.4, 0.3, gap) : 0, high = smooth(80, 150, at.y);
+        const wet = heightAt(at.x, at.z) < -0.6 && footing(at.x, at.z, at.y).y < -0.6, floor = wet ? 0.2 : Math.max(footing(at.x, at.z, at.y).y, -1.2), gap = at.y - floor, close = s.t > 1.2 ? smooth(3.4, 0.3, gap) : 0, high = smooth(80, 150, at.y);
+        if (wet && gap < 1.6 && !dodge && !x_) { // over deep water she skims along on her heels, towards the nearest bank
+          let best = null; for (let d = 3; d < 34 && !best; d += 3) for (const o of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9, 2.6, -2.6]) if (heightAt(at.x + Math.sin(p.yaw + o) * d, at.z + Math.cos(p.yaw + o) * d) > -0.4) { best = o; break; }
+          if (best) dodge = clamp(best * 1.6, -1.1, 1.1);
+        }
         const lift = BLOOMS.some(b => at.y > b.y + 1 && at.y < b.y + COLUMN - 4 && Math.hypot(at.x - b.x, at.z - b.z) < 3.4) ? 8.5 : 0;
-        s.v += (mix(9 + (y_ > 0 ? 5 : 3.2) * y_, 4.6, close) - s.v) * (1 - Math.exp(-(s.v < 6 ? 2.2 : 1.1) * dt));
+        s.v += (mix(9 + (y_ > 0 ? 5 : 3.2) * y_, wet ? 6.4 : 4.6, close) - s.v) * (1 - Math.exp(-(s.v < 6 ? 2.2 : 1.1) * dt));
         const sink = mix(-1.75 - (y_ > 0 ? 4.6 : 0.85) * y_ - high * (y_ < 0 ? 3 : 8), -1.1, close) + lift + 0.3 * Math.sin(s.t * 0.9);
         s.vy += (sink - s.vy) * (1 - Math.exp(-(s.t < 1 ? 1.4 : 1.8) * dt));
         s.turn += ((dodge || -x_ * 1.25) + (dodge ? -x_ * 0.3 : 0) - s.turn) * (1 - Math.exp(-(dodge ? 6 : 3.2) * dt));
@@ -229,7 +234,7 @@ export function addGliding(scene, quality) {
         s.bank += (clamp(-s.turn * 0.42, -0.62, 0.62) - s.bank) * (1 - Math.exp(-4 * dt));
         s.pitch += (clamp(-s.vy * 0.055 - close * 0.35, -0.4, 0.5) - s.pitch) * (1 - Math.exp(-3 * dt));
         if (input.jump && s.t > 0.6) {
-          if (gap < 4) { ride.on = false; p.rise = Math.max(s.vy, -2); p.v.set(Math.sin(p.yaw) * s.v, 0, Math.cos(p.yaw) * s.v).multiplyScalar(0.6); letGo(p); return false; }
+          if (gap < 4 && !wet) { ride.on = false; p.rise = Math.max(s.vy, -2); p.v.set(Math.sin(p.yaw) * s.v, 0, Math.cos(p.yaw) * s.v).multiplyScalar(0.6); letGo(p); return false; }
           if (s.breath < 0) { s.vy = Math.max(s.vy, 0) + 3.4; s.breath = 2.4; s.flap = 1; sound?.open?.(); } // one beat of the wing
         }
         const go = (o, k) => { const d = s.v * k * dt, x = at.x + Math.sin(p.yaw + o) * d, z = at.z + Math.cos(p.yaw + o) * d; if (s.free <= 0 && bump(x, at.y + Math.max(0, s.vy * dt), z, barks, 0.7)) return false; at.x = x; at.z = z; return true; };
@@ -243,10 +248,15 @@ export function addGliding(scene, quality) {
         const under = deckAt(at.x, at.z, at.y + 0.15);
         if (s.t > 1.2 && at.y - under < 1.15 && deckAt(at.x, at.z, at.y + 0.15, RAIL + 0.15) < under - 0.5) s.vy = Math.max(s.vy, 1.6);
         at.y += s.vy * dt;
-        const ground = Math.max(footing(at.x, at.z, at.y).y, -1.2);
-        if (s.t > 0.9 && at.y <= ground + 0.03 && s.vy <= 0.05) { land(p, Math.max(ground, footing(at.x, at.z, at.y).y), sound); return false; }
+        const ground = wet ? 0.2 + 0.05 * Math.sin(s.t * 7) : Math.max(footing(at.x, at.z, at.y).y, -1.2);
+        if (wet && at.y <= ground + 0.25) { // spray, and a long wake
+          at.y = Math.max(at.y, ground); s.vy = Math.max(s.vy, 0); s.skim = 1;
+        } else s.skim = Math.max(0, (s.skim || 0) - dt * 2);
+        if (!wet && s.t > 0.9 && at.y <= ground + 0.03 && s.vy <= 0.05) { land(p, Math.max(ground, footing(at.x, at.z, at.y).y), sound); return false; }
         if (at.y < ground) at.y = ground;
       }
+      if (s.skim > 0) { wakes.value[12].set(at.x, at.z, Math.sin(p.yaw), Math.cos(p.yaw)); wakes.value[13].set(s.v * 0.4 * s.skim, 0, 1.9, 0); if (s.t % 0.28 < dt) sound?.skim?.(); } else if (s.wake) wakes.value[12].set(1e4, 1e4, 0, 1);
+      s.wake = s.skim > 0;
       p.v.set(Math.sin(p.yaw) * s.v, 0, Math.cos(p.yaw) * s.v); p.turn = s.turn; p.rise = s.vy; p.grounded = false;
       if (!taught && s.t > 2.2) { taught = true; say?.(input.touch ? 'Steer with your thumb. Forward dives, back floats.' : 'Steer with the keys. Forward dives, back floats.'); }
       // The eye follows from further off.
