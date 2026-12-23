@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Kit, vec } from './kit.js';
 import { byHour, patch } from './shading.js';
 import { HALF, PATHS, PLACES, SIZE, addSolid, clamp, fbm, heightAt, mix, pathAt, random, smooth } from './world.js';
-import { BRIDGES, TREES, rim } from './decks.js';
+import { BRIDGES, PATIO, TREES, rim } from './decks.js';
 import { ROCK } from './deep.js';
 import { MOTHER } from './old.js';
 
@@ -96,7 +96,7 @@ export function valleyMap(big = true) {
   for (const b of BRIDGES) { c.beginPath(); c.moveTo(...put(b.p.x, b.p.z)); c.lineTo(...put(b.q.x, b.q.z)); c.stroke(); }
   c.strokeStyle = '#6a2f12'; c.lineWidth = 2.5;
   for (const b of BRIDGES) { c.beginPath(); c.moveTo(...put(b.p.x, b.p.z)); c.lineTo(...put(b.q.x, b.q.z)); c.stroke(); }
-  for (const t of Object.values(TREES)) { c.beginPath(); c.arc(...put(t.x, t.z), rim(t) * K * 0.8, 0, TAU); c.fillStyle = '#d99a4a'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#4b200b'; c.stroke(); }
+  for (const t of Object.values(TREES)) { c.beginPath(); { const q = t === TREES.mosque ? PATIO : t; c.arc(...put(q.x, q.z), rim(q) * K * 0.8, 0, TAU); } c.fillStyle = '#d99a4a'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#4b200b'; c.stroke(); }
   { // the Skymother: her crown from above, her roots, and the bough
     const [a, b] = put(MOTHER.x, MOTHER.z), [e, f] = put(MOTHER.bough.tip.x, MOTHER.bough.tip.z), R = 27 * K;
     c.lineCap = 'round'; c.strokeStyle = '#4b200b';

@@ -62,6 +62,11 @@ export function bridgeHeight(b, s) {
 export const TERRACE = { rise: 3, back: 5, apothem: 11.8, half: 2.7, steps: 12, tread: 0.38, way: Math.atan2(-LAST.dx, -LAST.dz) };
 // Beside the terrace: the washing place, the walk that dries one's feet on the way to the steps, and the washroom. x and z as in the court, z towards the gate.
 export const WASH = { x: 14.6, z: 7.6, r: 3.3, sill: 0.1, walk: { x: 8.45, z: 9.76, long: 3.1, half: 0.78, rise: 0.05 }, turn: Math.atan2(-0.944, 0.331), room: { x: 17.8, z: -3.2, hx: 1.9, hz: 2.6, door: 0.95, wide: 1.2, high: 2.9 } };
+/** The patio reaches far out on both sides and behind the mosque; its front edge, where the bridge comes in, is where the tree's deck would end. `x` and `z` are its middle, `off` how far that lies behind the trunk. */
+export const PATIO = { r: 28.4, off: 6.2 };
+PATIO.x = TREES.mosque.x - Math.sin(TERRACE.way) * PATIO.off; PATIO.z = TREES.mosque.z - Math.cos(TERRACE.way) * PATIO.off; PATIO.y = TREES.mosque.y;
+/** The food stop on it, seen from the court: where its counter stands and which way that looks. */
+export const GRILL = { x: -20.4, z: 4.6, face: 1.22 };
 /** A place in the world, seen from the mosque's court. */
 export const inCourt = (x, z) => { const s = Math.sin(TERRACE.way), c = Math.cos(TERRACE.way), dx = x - TREES.mosque.x, dz = z - TREES.mosque.z; return { x: dx * c - dz * s, z: dx * s + dz * c }; };
 /** The same, seen from the middle of the washing place or the walk: x across, z along the walk. */
@@ -70,7 +75,7 @@ export const inWashroom = (x, z, y) => { const R = WASH.room; if (y < TREES.mosq
 /** The washroom's walls: a better spot for someone of a certain girth who was at `before`, or null if this one is fine. */
 export function keepWashroom(x, z, y, girth, before) {
   const R = WASH.room, m = TREES.mosque;
-  if (y < m.y - 0.5 || y > m.y + 2.9 || Math.hypot(x - m.x, z - m.z) > m.r) return null;
+  if (y < m.y - 0.5 || y > m.y + 2.9 || Math.hypot(x - PATIO.x, z - PATIO.z) > PATIO.r) return null;
   const q = inCourt(x, z), b = inCourt(before.x, before.z), lx = q.x - R.x, lz = q.z - R.z, most = girth + 0.18, inX = R.hx - most, inZ = R.hz - most, gap = R.wide / 2 - girth, ajar = Math.abs(lz - R.door) < gap + 0.12;
   if (Math.abs(lx) > R.hx + girth || Math.abs(lz) > R.hz + girth) return null;
   let nx = lx, nz = lz;
@@ -180,9 +185,14 @@ for (const f of FLOORS) {
   });
 }
 for (const h of HOUSES) surfaces.push({ x: h.x, z: h.z, r: h.in + 0.1, at: () => h.y + HOUSE.sill }); // its walls hold her, not a railing
-for (const t of Object.values(TREES)) if (!t.old) {
+for (const t of Object.values(TREES)) if (!t.old && t !== TREES.mosque) {
   surfaces.push({ x: t.x, z: t.z, r: rim(t), at: (dx, dz, inset) => Math.hypot(dx, dz) < rim(t) - 0.5 - inset ? t.y : null });
 }
+surfaces.push({ x: PATIO.x, z: PATIO.z, r: PATIO.r, at: (dx, dz, inset) => { // twelve-sided, right up to its railing
+  let out = 0;
+  for (let k = 0; k < 12; k++) out = Math.max(out, dx * Math.cos((k + 0.5) * TAU / 12) + dz * Math.sin((k + 0.5) * TAU / 12));
+  return out < PATIO.r * Math.cos(TAU / 24) - 0.12 - inset ? PATIO.y : null;
+} });
 for (const b of BRIDGES) {
   surfaces.push({
     x: (b.p.x + b.q.x) / 2, z: (b.p.z + b.q.z) / 2, r: b.length / 2, at(dx, dz, inset) {

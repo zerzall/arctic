@@ -167,7 +167,7 @@ export function patch(material, key, edit) {
     shader.uniforms.uLampPower = lampPower;
     shader.uniforms.uLitHall = litHall;
     shader.uniforms.uHallTurn = hallTurn;
-    shader.fragmentShader = LAMP_GLSL + shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(.55, .42, .34), indoors(cameraPosition - vViewPosition * mat3(viewMatrix)));\nreflectedLight.directDiffuse += lampLight(cameraPosition - vViewPosition * mat3(viewMatrix), normal * mat3(viewMatrix)) * material.diffuseColor * .3183;\n#ifndef OWN_LIGHT\nif (lampHue.r > .001 && roughnessFactor < .75) reflectedLight.directSpecular += lampGlint(normal * mat3(viewMatrix), normalize(vViewPosition) * mat3(viewMatrix), roughnessFactor);\n#endif');
+    shader.fragmentShader = LAMP_GLSL + shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nfloat roofed = indoors(cameraPosition - vViewPosition * mat3(viewMatrix));\nreflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(.55, .42, .34), roofed);\nreflectedLight.indirectSpecular *= mix(vec3(1.), vec3(.9, .56, .3), roofed);\nreflectedLight.directDiffuse += lampLight(cameraPosition - vViewPosition * mat3(viewMatrix), normal * mat3(viewMatrix)) * material.diffuseColor * (1. - .4 * metalnessFactor * (1. - roofed)) * .3183;\n#ifndef OWN_LIGHT\nif (lampHue.r > .001 && roughnessFactor < .75) reflectedLight.directSpecular += lampGlint(normal * mat3(viewMatrix), normalize(vViewPosition) * mat3(viewMatrix), roughnessFactor) * mix(vec3(1.), material.diffuseColor * 7., metalnessFactor);\n#endif');
   };
   material.customProgramCacheKey = () => key;
   return material;

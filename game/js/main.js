@@ -17,7 +17,7 @@ import { addPlaces, crossesRail, footing, humming, layDeck } from './places.js';
 import { addGliding } from './glide.js';
 import { addMysteries, inRuin } from './mysteries.js';
 import { RUIN, sunken } from './secrets.js';
-import { DECK, LIFT, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled, inWashroom, keepWashroom } from './decks.js';
+import { DECK, LIFT, PATIO, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled, inWashroom, keepWashroom } from './decks.js';
 import { boxed, inWood, keepHollow, keepOffBoxes } from './hollows.js';
 import { OLD, RISE, hollowGap, inMother } from './old.js';
 import { addAncients } from './ancients.js';
@@ -416,7 +416,7 @@ async function start() {
     if (++placed % 12 !== 1) return;
     const gap = o => Math.hypot(at.x - o.x, at.z - o.z), old = OLD.library;
     cover = roofOver(at.x, at.z) > at.y + 2.2 ? 1 : 0;
-    place = mountain.inside(at) ? 'cave' : mysteries.inMoon(at) ? 'moon' : sunken(at.x, at.z, at.y) && at.y < -0.5 ? 'ruin' : inMother(at) ? 'mother' : gap(old) < 17 && at.y > 25 && at.y < 70 ? 'library' : at.y > 340 && gap(TREES.mosque) < 24 ? 'mosque' : at.y > 170 ? 'high'
+    place = mountain.inside(at) ? 'cave' : mysteries.inMoon(at) ? 'moon' : sunken(at.x, at.z, at.y) && at.y < -0.5 ? 'ruin' : inMother(at) ? 'mother' : gap(old) < 17 && at.y > 25 && at.y < 70 ? 'library' : at.y > 340 && gap(PATIO) < PATIO.r + 1 ? 'mosque' : at.y > 170 ? 'high'
       : at.y > 24 && at.y < 90 && gap(TREES.hall) < 85 ? 'town' : at.y < 20 && gap(PLACES.gloam) < 17 ? 'gloam' : at.y < 20 && gap(PLACES.wishes) < 16 ? 'wishes' : at.y < 20 && gap(PLACES.stones) < 16 ? 'stones' : 'wood';
   }
 
@@ -597,11 +597,12 @@ async function start() {
     eye.value.set(player.at.x, player.at.z);
     followSun();
     turnMirrors(dt, player.at);
-    { const m = TREES.mosque, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); scarf.update(dt, player.at.y > m.y - 7 && d < (scarf.worn ? 46 : 42)); }
+    { const m = PATIO, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); scarf.update(dt, player.at.y > m.y - 7 && d < (scarf.worn ? 46 : 42)); }
     boating.update(dt, player);
     animals?.update(dt, player, camera, playing && !closeUp ? { say, call: audio.call } : {});
     town.lift.update(dt, camera.position);
     town.washing.update(dt, player, stepped, playing ? say : null);
+    town.patio.update(player.at);
     town.gates.update(dt, player.at, playing ? audio.creak : null);
     library.update(dt, player.at, playing ? audio.creak : null);
     ancients.update(dt, player.at);

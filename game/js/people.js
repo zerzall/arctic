@@ -91,7 +91,7 @@ const readers = () => [['Yusuf', 'osk', 'yusuf'], ['Karim', 'dorrin', 'karim', [
   .map(([name, body, look, lines = []], i) => { const [x, z, face] = READERS[i]; return { name, body, look, lines, does: 'read', ...inHall(x, z), yaw: face + TERRACE.way, cover: body === 'maren' ? 'scarf' : 'cap' }; });
 
 /** A cap, or a scarf over head and shoulders, cut to the head it is for and carried by it. */
-function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit = () => {}, cut = null, band = null } = {}) {
+function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit = () => {}, cut = null, band = null, ease = 0 } = {}) {
   model.updateMatrixWorld(true);
   const p = new THREE.Vector3(), points = [];
   let head = null, hair = null, shoulders = null;
@@ -99,7 +99,7 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
   model.traverse(o => {
     if (o.isBone && o.name === 'head') head = o;
     if (o.isBone && o.name === 'upperChest') shoulders = o;
-    if (cut && o.isSkinnedMesh && ['tee', 'skin'].includes(o.material.name)) { const at = o.geometry.attributes.position; for (let i = 0; i < at.count; i++) if (Math.abs(at.getX(i)) < 0.192 && at.getY(i) > 1.1) body.push(p.fromBufferAttribute(at, i).clone()); }
+    if (cut && o.isSkinnedMesh && !/^(hair|face|eye|brow|lash|teeth)/.test(o.material.name)) { const at = o.geometry.attributes.position; for (let i = 0; i < at.count; i++) if (Math.abs(at.getX(i)) < 0.192 && at.getY(i) > 1.1) body.push(p.fromBufferAttribute(at, i).clone()); }
     if (!o.isSkinnedMesh || !['hair', 'face', 'skin'].includes(o.material.name)) return;
     if (o.material.name === 'hair') { hair = o; if (kind === 'scarf') return; } // it goes under the scarf
     const at = o.geometry.attributes.position;
@@ -120,35 +120,35 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
     const row = v => { const f = v * (rows.length - 1), k = Math.min(rows.length - 2, Math.floor(f)), q = f - k, [a, b, c, d] = [-1, 0, 1, 2].map(n => rows[clamp(k + n, 0, rows.length - 1)]);
       return b.map((y, n) => y + 0.5 * q * (c[n] - a[n] + q * (2 * a[n] - 5 * y + 4 * c[n] - d[n] + q * (3 * (y - c[n]) + d[n] - a[n])))); };
     // Cut to someone's own shoulders: how far out they reach on every side, never less than what lies above.
-    const ways = 48, levels = 26, from = -0.222, long = 0.24, reach = [];
-    if (cut) for (let j = 0; j < levels; j++) reach.push(Array.from({ length: ways }, (_, i) => {
-      const a = i / ways * turn, y = top + from - j / (levels - 1) * long;
-      let r = j ? reach[j - 1][i] : 0;
-      for (const q of body) { const dx = q.x - cx, dz = q.z - cz; if (Math.abs(q.y - y) < 0.012 && Math.cos(Math.atan2(dx, dz) - a) > 0.985) r = Math.max(r, Math.hypot(dx, dz)); }
-      return r;
-    }));
+    const ways = 48, levels = 26, from = -0.222, long = 0.24, reach = Array.from({ length: levels }, () => new Float32Array(ways));
+    for (const q of body) {
+      const dx = q.x - cx, dz = q.z - cz, i = Math.atan2(dx, dz) / turn * ways, j = (top + from - q.y) / long * (levels - 1), r = Math.hypot(dx, dz);
+      for (let m = Math.max(0, Math.ceil(j - 1.25)); m <= Math.min(levels - 1, j + 1.25); m++) for (let n = Math.ceil(i - 1.32); n <= i + 1.32; n++) { const w = (n % ways + ways) % ways; if (r > reach[m][w]) reach[m][w] = r; }
+    }
+    for (let j = 1; j < levels; j++) for (let i = 0; i < ways; i++) reach[j][i] = Math.max(reach[j][i], reach[j - 1][i]);
     const lies = (a, h) => {
       const j = clamp((from - h) / long) * (levels - 1), k = Math.min(levels - 2, Math.floor(j)), f = (a / turn % 1 + 1) % 1 * ways;
-      let sum = 0;
-      for (let d = -3; d <= 3; d++) { const i = Math.floor(f) + d, t = f - Math.floor(f), g = n => mix(reach[k][(n + ways) % ways], reach[k + 1][(n + ways) % ways], j - k); sum += mix(g(i), g(i + 1), t); }
-      return sum / 7;
+      let sum = 0, most = 0;
+      for (let d = -3; d <= 3; d++) { const i = Math.floor(f) + d, t = f - Math.floor(f), g = n => mix(reach[k][(n + ways) % ways], reach[k + 1][(n + ways) % ways], j - k); const r = mix(g(i), g(i + 1), t); sum += r; most = Math.max(most, r); }
+      return ease ? mix(sum / 7, most, 0.6) + ease : sum / 7;
     };
     if (band) kit.sheet((u, v) => { // the close cap under it, which keeps every hair in
       const a = (u - 0.5) * 3.7, h = mix(-0.012, -0.063, v), k = mix(0.9, 1.045, smooth(0, 0.6, v));
       return new THREE.Vector3(cx + Math.sin(a) * rx * k, top + h - 0.012 * v * Math.abs(Math.sin(a)) ** 2, cz - 0.002 + Math.cos(a) * rz * k);
     }, 40, 8, band);
     kit.sheet((u, v) => {
-      const [h, wide, deep, given] = row(v), open = cut ? 0.66 * clamp(1 - Math.abs((h + 0.126) / 0.083) ** 2.4) ** 0.5 : given, o = Math.max(open, 0), half_ = Math.min(u, 1 - u) * turn, drawn = half_ + o * (1 - half_ / (turn / 2)) * (cut ? Math.exp(-half_ / (o + 0.55)) : 1), a = u < 0.5 ? drawn : turn - drawn, low = smooth(-0.236, -0.27, h), side = Math.min(u, 1 - u) * 2;
+      const [h, wide, deep, given] = row(v), open = cut ? 0.66 * clamp(1 - Math.abs((h + 0.126) / 0.083) ** 2.4) ** 0.5 : given, o = Math.max(open, 0), half_ = Math.min(u, 1 - u) * turn, drawn = half_ + o * (1 - half_ / (turn / 2)) * (cut ? Math.exp(-half_ / (o + 0.55)) : 1), a = u < 0.5 ? drawn : turn - drawn, low = ease ? smooth(-0.226, -0.246, h) : smooth(-0.236, -0.27, h), side = Math.min(u, 1 - u) * 2;
       // Folds: fine ones that run from the chin up behind the ear, broad ones where it lies over the shoulders.
       const up = h * 34 + side * 9, tuck = Math.sin(up) * 0.5 + Math.sin(up * 1.9 + 2) * 0.3 + noise(side * 7, h * 40 + 3) - 0.5;
       const fold = 1 + tuck * 0.05 * smooth(0.0, -0.08, h) * smooth(0, 0.1, side) * (1 - low) + low * (0.055 * Math.sin(a * 6 + h * 26 + 1) + 0.03 * Math.sin(a * 13 - h * 40));
       const hem = side < 0.03 && open > 0.1 ? 1.03 : 1; // the edge round the face is folded over
       if (cut && low > 0) {
-        const r = Math.max(Math.hypot(Math.sin(a) * rx * wide, Math.cos(a) * rz * deep), lies(a, h) + 0.009) * (1 + 0.4 * Math.max(0, fold - 1)) + 0.012 * smooth(-0.22, -0.3, h) * Math.cos(Math.atan2(Math.sin(a), Math.cos(a)) * 0.5) ** 6 * Math.abs(Math.sin((h * 30 + Math.sin(a) * 1.9) * 1.6)) + 0.003 * low * (1 + Math.sin(a * 9 + h * 60));
+        const r = Math.max(Math.hypot(Math.sin(a) * rx * wide, Math.cos(a) * rz * deep), lies(a, h) + 0.009 + ease * 1.5 * Math.exp(-(((h + 0.256) / 0.024) ** 2))) * (1 + 0.4 * Math.max(0, fold - 1)) + 0.012 * smooth(-0.22, -0.3, h) * Math.cos(Math.atan2(Math.sin(a), Math.cos(a)) * 0.5) ** 6 * Math.abs(Math.sin((h * 30 + Math.sin(a) * 1.9) * 1.6)) + 0.003 * low * (1 + Math.sin(a * 9 + h * 60));
         const x = Math.sin(a) * rx * wide * fold, z = Math.cos(a) * rz * deep * fold;
         return new THREE.Vector3(cx + mix(x, Math.sin(a) * r, low), top + h - low * 0.05 * Math.max(Math.cos(a), 0) ** 2, cz - 0.004 + mix(z, Math.cos(a) * r, low));
       }
-      return new THREE.Vector3(cx + Math.sin(a) * rx * wide * fold * hem, top + h - low * 0.04 * Math.max(Math.cos(a), 0) ** 2, cz - 0.004 - low * 0.012 + Math.cos(a) * rz * deep * fold * hem);
+      const x = Math.sin(a) * rx * wide * fold * hem, z = Math.cos(a) * rz * deep * fold * hem - low * 0.012;
+      return new THREE.Vector3(cx + x, top + h - low * 0.04 * Math.max(Math.cos(a), 0) ** 2, cz - 0.004 + z);
     }, across, down, colour);
   }
   const g = kit.geometry();
@@ -181,13 +181,30 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
   return { mesh, top };
 }
 
-/** Tamsin's own scarf, for the mosque: it comes down over her hair as she draws near and lifts off when she has gone. */
-export function addScarf(her) {
+/** At the kitchen on the mosque's patio: who cooks, who waits, and who has sat down. */
+const patioFolk = () => [
+  { name: 'Nadim', body: 'osk', look: 'karim', cover: 'cap', ...posts['Cloudside Kitchen'], does: 'serve', lines: [
+    'Shawarma? It has been turning since morning. Say when.',
+    'The garlic sauce is free. Everybody asks, so now I say it first.',
+    'Coffee cooks in hot sand here. Slowly. That is the whole secret.'] },
+  { name: 'Samira', body: 'maren', look: 'mira', cover: 'scarf', ...posts.patio0, does: 'sit', lines: [
+    'I came up for the view. I stay for the bread.',
+    'Go right to the end of the terrace. There is a house there with nothing behind it but sky.'] },
+  { name: 'Farid', body: 'dorrin', look: 'juno', ...posts.patio2, does: 'sit', lines: [
+    'Two wraps and a mint tea. That is not lunch, that is a plan.',
+    'Sit wherever you like. Nobody here is in a hurry.'] },
+  { name: 'Leena', body: 'sefa', look: 'amina', cover: 'scarf', ...posts.patio4, does: 'sit', lines: [
+    'Dip it in the red one. No, the other red one.'] },
+  { name: 'Ziad', body: 'teo', look: 'rill', ...posts['Kitchen queue'], does: 'stand', lines: [
+    'I only came to look at the clouds. Then the wind turned.'] },
+];
 
-  const { mesh, top } = cover(her.group, 'scarf', [0.5, 0.235, 0.25], { across: 128, each: 7, key: 'hijab', band: [0.36, 0.16, 0.18],
+/** A scarf cut to someone's own head and shoulders. `veil_` is how far down it has come so far. */
+function scarf(group, colour, band, veil_, { across = 128, each = 7, ease = 0 } = {}) {
+  const { mesh, top } = cover(group, 'scarf', colour, { across, each, ease, key: 'hijab', band,
     cut: [[0.03, 0.001, 0.001, 0], [0.025, 0.4, 0.4, 0], [0.011, 0.72, 0.72, 0], [-0.013, 0.97, 0.97, 0], [-0.05, 1.115, 1.1, 0], [-0.092, 1.17, 1.13, 0], [-0.135, 1.14, 1.11, 0], [-0.175, 1.06, 1.06, 0], [-0.2, 0.98, 1.05, 0], [-0.215, 0.95, 1.03, 0],
       [-0.228, 1.0, 1.0, 0], [-0.245, 1.35, 1.12, 0], [-0.27, 1.7, 1.25, 0], [-0.31, 2.0, 1.35, 0], [-0.36, 2.15, 1.42, 0], [-0.42, 2.2, 1.46, 0]], edit: shader => {
-    shader.uniforms.uVeil = veil;
+    shader.uniforms.uVeil = veil_; shader.uniforms.uTop = { value: top }; shader.uniforms.uDeep = { value: ease ? 0.7 : 1 };
     trueColour(shader, 0.4, '1., 1., .99');
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; uniform float uVeil, uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -195,24 +212,24 @@ export function addScarf(her) {
         transformed += normalize(position - vec3(0., position.y - .02, .03)) * .02 * exp(-max(position.y - uVeil, 0.) / .035); // its edge stands off while it settles
         transformed += normal * sin(uTime * 1.6 + position.x * 19. + position.y * 23.) * .0016 * smoothstep(1.36, 1.24, position.y);`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vCut; uniform float uVeil; ${NOISE_GLSL}
+        varying vec3 vCut; uniform float uVeil, uTop, uDeep; ${NOISE_GLSL}
         float crease(float at, float sharp){ float w = .5 + .5 * cos(at * 6.28318); return 1. - pow(w, sharp * 1.5); }
         /** How the cloth lies: gathers that sweep from the crown past the temple to under the chin, and soft hangs over the shoulders. */
         float laid(vec3 q){
-          float y = q.y - TOP, side = atan(q.x, q.z), round_ = sqrt(side * side + .03), other = .5 + .5 * sin(side), behind = smoothstep(.1, -.75, cos(side)), low = smoothstep(-.2, -.26, y);
+          float y = q.y - uTop, side = atan(q.x, q.z), round_ = sqrt(side * side + .03), other = .5 + .5 * sin(side), behind = smoothstep(.1, -.75, cos(side)), low = smoothstep(-.2, -.26, y);
           float bend = vnoise(vec2(sin(side), cos(side)) * 2.1 + vec2(14., y * 9. + 5.)), sweep = y * 21. + round_ * 1.5 * smoothstep(.0, -.2, y) + (bend - .5) * mix(1.5, .6, behind) + other * .5;
           float gather = smoothstep(.35, .95, round_) * smoothstep(-.02, -.1, y) * (1. - .72 * behind);
           float head = (crease(sweep, 1.7) * .6 + crease(sweep * 1.9 + bend * 2., 1.5) * .25) * mix(.16, 1., gather);
           float neck = smoothstep(-.17, -.215, y) * (crease(y * 62. + cos(side) * 1.1 + bend, 1.6) * .75);
           float hang = crease(side * 2.5465 + y * 9. * (other * 2. - 1.) + bend * 1.3, 2.4) * .5 + crease(side * 4.456 - y * 14. * (other * 2. - 1.) + bend * 2., 2.2) * .28;
           return mix(max(head, neck), hang, low);
-        }`.replace('TOP', top.toFixed(4)))
+        }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float below = vCut.y - uVeil - .012 * sin(atan(vCut.x, vCut.z) * 5. + vCut.y * 30.);
         if (below < 0.) discard;
         diffuseColor.rgb *= gl_FrontFacing ? 1. : .55;
         { float near_ = smoothstep(1.6, .5, length(vViewPosition)), fine = max(fwidth(vCut.y), fwidth(vCut.x)) * 2100.; diffuseColor.rgb *= 1. + .1 * near_ * (1. - smoothstep(1., 2.6, fine)) * sin(vCut.y * 2100.) * sin(atan(vCut.x, vCut.z) * 190.); } // the weave
-        float lie = laid(vCut); diffuseColor.rgb *= mix(vec3(.62, .55, .57), vec3(1.05), smoothstep(.0, .55, lie)); // deeper in the folds`)
+        float lie = laid(vCut); diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.62, .55, .57), vec3(1.05), smoothstep(.0, .55, lie)), uDeep); // deeper in the folds`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), ax = cross(dy, normal), ay = cross(normal, dx);
           float det = dot(dx, ax), deep = .0042; vec2 d = vec2(dFdx(lie), dFdy(lie)) * deep;
@@ -221,6 +238,12 @@ export function addScarf(her) {
       .replace('#include <emissivemap_fragment>', `
         { float edge = 1. - max(dot(normalize(vNormal) * faceDirection, normalize(vViewPosition)), 0.); totalEmissiveRadiance += diffuseColor.rgb * edge * edge * .3; } // the bloom of soft cloth`);
   } });
+  return { mesh, top };
+}
+
+/** Tamsin's own scarf, for the mosque: it comes down over her hair as she draws near and lifts off when she has gone. */
+export function addScarf(her) {
+  const { mesh, top } = scarf(her.group, [0.5, 0.235, 0.25], [0.36, 0.16, 0.18], veil);
   const hair = [];
   her.group.traverse(o => { if (o.isMesh && o.material.name.startsWith('hair')) hair.push(o); });
   mesh.visible = false;
@@ -541,10 +564,13 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
 // How each of them walks: how wide the steps are, and how much the hips and arms move.
 const MANNER = { maren: { width: 0.7, hips: 0.9 }, osk: { width: 0.95, hips: 0.55 }, ilva: { width: 0.6 }, dorrin: { width: 1, hips: 0.6, arms: 0.85 }, sefa: { width: 0.7, hips: 0.95 }, teo: { width: 0.9, hips: 0.6, arms: 0.9 } };
 
+const SCARVES = [[0.1, 0.22, 0.27], [0.34, 0.12, 0.2], [0.13, 0.2, 0.13], [0.42, 0.36, 0.42]], DOWN = { value: -9 };
+let scarves = 0;
+
 /** Nobody is there at first; `join` brings in everyone who shares a body, once that has been fetched. */
 export function addPeople(scene, tex, quality) {
   const people = [], v = new THREE.Vector3(), still = new THREE.Vector3();
-  const all = [...cast().slice(0, quality.people), ...deepFolk.slice(0, quality.deep), ...motherFolk.slice(0, quality.town < 1 ? 2 : 4), ...readers()].map((who, i) => ({ ...who, i }));
+  const all = [...cast().slice(0, quality.people), ...deepFolk.slice(0, quality.deep), ...motherFolk.slice(0, quality.town < 1 ? 2 : 4), ...readers(), ...patioFolk().slice(0, quality.town < 1 ? 2 : 5)].map((who, i) => ({ ...who, i }));
   const join = async (name, body, prepare) => {
    const come = [];
    const here = all.filter(who => who.body === name), models = here.map(() => SkeletonUtils.clone(body.scene)); // all copied before any is dressed
@@ -552,7 +578,8 @@ export function addPeople(scene, tex, quality) {
     const model = models[k], i = who.i;
     const height = { maren: 1.58, osk: 1.76, ilva: 1.81, dorrin: 1.69, sefa: 1.6, teo: 1.86 }[who.body];
     const puppet = createHeroine({ scene: model }, { dress: (root, sway, stride) => outfit(root, CLOTHES[who.look || who.body], TONE[who.body], tex, CUT[who.body], sway, stride), style: { ...MANNER[who.body], step: who.path ? 0.76 : 1 }, seed: i * 7.3 + 2 });
-    if (who.cover) cover(model, who.cover, who.cover === 'scarf' ? [0.34, 0.46, 0.46] : [0.62, 0.59, 0.53]);
+    if (who.cover === 'scarf') { const hue = SCARVES[scarves++ % SCARVES.length]; scarf(model, hue, hue.map(q => q * 0.6), DOWN, { across: 72, each: 4, ease: 0.013 }); }
+    else if (who.cover) cover(model, who.cover, [0.62, 0.59, 0.53]);
     const p = { ...who, puppet, height, i, at: new THREE.Vector3(who.x, who.y, who.z), v: new THREE.Vector3(), yaw: who.yaw || 0, home: who.yaw || 0, r: 0.3,
       line: 0, near: false, hello: 0, talk: 0, beat: i, leg: 1, step: 1, wait: 1 + i, speed: 0, act: { L: [0, 0, 0, 0], R: [0, 0, 0, 0], sit: 0, bow: 0 }, owed: 0, look: [0, 0, 0, 0], words: 0 };
     if (p.path) { p.at.set(p.path[0].x, 0, p.path[0].z); p.at.y = deckAt(p.at.x, p.at.z, 43); /* a main deck, not a floor above */ p.yaw = facing(p.path[0], p.path[1]); }

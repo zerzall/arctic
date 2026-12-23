@@ -2,7 +2,7 @@
 // the wood. Down on the ground wind blooms breathe out, now and then, hard enough to carry a leaf back up.
 import * as THREE from 'three';
 import { clamp, heightAt, mix, random, smooth, solidsNear } from './world.js';
-import { HOUSES, LIFT, RAIL, TREES, deckAt, rim } from './decks.js';
+import { HOUSES, LIFT, PATIO, RAIL, TREES, deckAt, rim } from './decks.js';
 import { footing } from './places.js';
 import { barkNear, inBark } from './forest.js';
 import { atRock, inRock } from './deep.js';
@@ -17,7 +17,7 @@ const TAU = Math.PI * 2, near = a => Math.atan2(Math.sin(a), Math.cos(a)), HOLD 
 const WAITING = [['pad', 3.17], ['garden', 5.76], ['loft', 3.66], ['stair', 6.13], ['hearth', 3.1], ['hall', 2.25], ['mosque', 1.62], ['nest', 2.4], ['mother', 0.5]];
 /** Where wind blooms grow. */
 export const BLOOMS = [[55.5, -57], [-111, -40.5], [18, 42], [76.5, 10.5], [-111, 24], [-121.5, -85.5]].map(([x, z]) => ({ x, z }));
-export const PERCHES = WAITING.map(([tree, a]) => { const t = tree === 'nest' ? { x: RISE.x, z: RISE.z, y: RISE.top, r: RISE.nest - 0.35 } : tree === 'mother' ? { ...MOTHER.bough.tip, r: MOTHER.bough.nest } : TREES[tree], r = rim(t) - 0.95; return { tree, a, x: t.x + Math.cos(a) * r, z: t.z + Math.sin(a) * r, y: t.y, yaw: Math.atan2(Math.cos(a), Math.sin(a)) }; });
+export const PERCHES = WAITING.map(([tree, a]) => { const t = tree === 'nest' ? { x: RISE.x, z: RISE.z, y: RISE.top, r: RISE.nest - 0.35 } : tree === 'mother' ? { ...MOTHER.bough.tip, r: MOTHER.bough.nest } : tree === 'mosque' ? PATIO : TREES[tree], r = rim(t) - 0.95 - (tree === 'mosque' ? 0.9 : 0); return { tree, a, x: t.x + Math.cos(a) * r, z: t.z + Math.sin(a) * r, y: t.y, yaw: Math.atan2(Math.cos(a), Math.sin(a)) }; });
 const COLUMN = 46; // how far up a bloom's breath reaches
 
 /** True where someone hanging from a leaf, feet at y, would strike something. */
@@ -30,7 +30,7 @@ export function bump(x, y, z, barks, wide = 1.15) {
   if (y > 25 && y < 70 && HOUSES.some(h => y > h.y - 2.6 && y < h.y + 5.4 && Math.hypot(x - h.x, z - h.z) < h.out + wide)) return true;
   const { hall, mosque } = TREES;
   if (y > hall.y - 2.6 && y < hall.y + 17 && Math.hypot(x - hall.x, z - hall.z) < 8.4 + wide * 0.5) return true;
-  if (y > mosque.y - 14 && y < mosque.y + 48 && Math.hypot(x - mosque.x, z - mosque.z) < (y > mosque.y - 0.5 ? 15 : 21)) return true;
+  if (y > mosque.y - 14 && y < mosque.y + 48 && (y > mosque.y - 0.5 ? Math.hypot(x - mosque.x, z - mosque.z) < 15 : Math.hypot(x - PATIO.x, z - PATIO.z) < 27.5 - Math.max(0, mosque.y - 3 - y) * 1.2)) return true;
   if (y > LIFT.low - 2 && y < LIFT.top + 4 && Math.hypot(x - LIFT.x, z - LIFT.z) < 2.6 + wide) return true;
   if (y > RISE.tip - 6 && y < RISE.top - 0.6 && Math.hypot(x - RISE.x, z - RISE.z) < RISE.nest + 1) return true;
   if (inRock(x, y + 1, z) || atRock(x, y, z) || Math.hypot(x - MOON.x, y + 1 - MOON.level - MOON.c, z - MOON.z) < MOON.r + 0.9) return true;

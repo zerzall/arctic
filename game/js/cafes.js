@@ -30,7 +30,7 @@ export function cup(yard, at, size = 1, colour = CUP, full = true) {
 }
 
 /** The brass machine: two domes, an eagle's perch of pipes, taps and levers. */
-function machine(yard, at) {
+export function machine(yard, at) {
   const m = metalOf(yard), p = (x, y, z) => at.clone().add(vec(x, y, z));
   m.beam(p(-0.34, 0.06, 0), p(0.34, 0.06, 0), 0.34, 0.11, dim(BRASS, 0.7));
   for (const [x, s, c] of [[-0.17, 1, COPPER], [0.18, 0.84, BRASS]]) {
@@ -119,12 +119,14 @@ export function cafe(yard, { name, stripe = [0.62, 0.2, 0.09], wide = 2.9, angle
 }
 const mix2 = (a, b, t) => a + (b - a) * t;
 
+/** How high such a table is. */
+export const TABLE = 0.804;
 /** A table with cups on it and stools round it; back come the seats: where in the world, and which way they face. */
 export function cafeTable(yard, at, seats, { angle = 0, sweet = true, candle = true, shade } = {}) {
   const { timber } = yard, c = timber.world(at);
-  yard.prop('round_wooden_table_01', c, 1);
-  addSolid(c.x, c.z, 0.62, c.y - 0.5, c.y + 1);
-  const top = at.clone().add(vec(0, 0.757, 0));
+  yard.prop('round_wooden_table_01', c, 0.8);
+  addSolid(c.x, c.z, 0.55, c.y - 0.5, c.y + 1);
+  const top = at.clone().add(vec(0, TABLE, 0));
   if (candle) { turn(yard.stone, top, [[0.05, 0], [0.055, 0.02], [0.03, 0.03], [0.03, 0.05]], 10, CLAY); turn(yard.stone, top.clone().add(vec(0, 0.045, 0)), [[0.018, 0], [0.018, 0.07], [0.002, 0.075]], 8, CREAM); if (yard.flame) yard.flame(top.clone().add(vec(0, 0.14, 0))); }
   if (sweet) yard.prop('croissant', timber.world(top.clone().add(vec(-0.2, 0, -0.12))), 1, 1.2);
   if (shade) {

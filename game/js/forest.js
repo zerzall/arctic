@@ -5,7 +5,7 @@ import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, heightWas, mix, no
 import { LIBRARY, LOG, MOTHER, OLD, RISE } from './old.js';
 import { MOON, RUIN } from './secrets.js';
 import { LEDGE, ROCK } from './deep.js';
-import { HOUSES, LIFT, MAST, TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
+import { HOUSES, LIFT, MAST, PATIO, TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
 import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, byHour, patch, time } from './shading.js';
 import { barkShade, leafShade } from './light.js';
 import { addIvy } from './ivy.js';
@@ -416,10 +416,10 @@ const HIGH_GLSL = (() => {
   const m = TREES.mosque, f = v => v.toFixed(2);
   return /* glsl */`
 bool overMosque(vec3 p, float trunk){
-  vec2 m = p.xz - vec2(${f(m.x)}, ${f(m.z)}), l = p.xz - vec2(${f(LIFT.x)}, ${f(LIFT.z)}), way = vec2(${f(LIFT.x - m.x)}, ${f(LIFT.z - m.z)});
+  vec2 m = p.xz - vec2(${f(m.x)}, ${f(m.z)}), patio = p.xz - vec2(${f(PATIO.x)}, ${f(PATIO.z)}), l = p.xz - vec2(${f(LIFT.x)}, ${f(LIFT.z)}), way = vec2(${f(LIFT.x - m.x)}, ${f(LIFT.z - m.z)});
   float r = length(m), wave = sin(p.y * .7 + atan(m.y, m.x) * 9.) * 1.2, near_ = length(m - way * clamp(dot(m, way) / dot(way, way), 0., 1.));
   if (r < trunk) return false;
-  return (p.y > ${f(m.y - 13)} && (r < 28. + wave || near_ < 9. + wave)) || (p.y > ${f(LIFT.low + 4)} && length(l) < 5.2 + wave * .4); }`;
+  return (p.y > ${f(m.y - 16)} && (length(patio) < ${f(PATIO.r + 5.5)} + wave || near_ < 9. + wave)) || (p.y > ${f(LIFT.low + 4)} && length(l) < 5.2 + wave * .4); }`;
 })();
 
 /** `side` keeps only what is nearer (1) or further (-1) than `near` metres from the eye: a bush has a fine shape and a plain one. */

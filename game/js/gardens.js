@@ -122,7 +122,7 @@ export function addGarden(scene, yard, court, at, quality) {
   yard.place(court);
 
   // Orange trees in tubs by the steps and round the outer walk.
-  for (const [x, z, fruit] of [[4.1, 10.3, 1], [-4.1, 10.3, 1], [-15.5, 6.2, 1], [-17.3, -3, 0], [14.4, -10.6, 1], [-14.4, -10.6, 1]]) {
+  for (const [x, z, fruit] of [[4.1, 10.3, 1], [-4.1, 10.3, 1], [-20.8, -10.2, 1], [-16.2, -8.2, 0], [15.4, -13.6, 1], [-16.2, -13.4, 1], [25.6, -1.2, 1], [25.4, -11.4, 0]]) {
     const { timber, stone } = yard, o = vec(x, 0, z);
     for (let k = 0; k < 14; k++) { const a = (k + 0.5) / 14 * TAU, c = vec(x + Math.cos(a) * 0.4, 0.03, z + Math.sin(a) * 0.4), d = vec(x + Math.cos(a) * 0.5, 0.62, z + Math.sin(a) * 0.5), w = 0.21, t = vec(-Math.sin(a), 0, Math.cos(a)), out = shade(OAK, 0.8 + rnd() * 0.35); timber.quad(c.clone().addScaledVector(t, w * 0.44), c.clone().addScaledVector(t, -w * 0.44), d.clone().addScaledVector(t, -w * 0.52), d.clone().addScaledVector(t, w * 0.52), [0, 0, 0.2, 0.6], out, [0.6, 0.6, 1, 1]); }
     for (const [h, r] of [[0.12, 0.425], [0.5, 0.488]]) turned(yard.gold, o.clone().setY(h), [[r, -0.025], [r + 0.012, 0], [r, 0.025]], 20, [0.55, 0.4, 0.2]);
