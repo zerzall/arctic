@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+from arms import Arms
 from glbwrite import Glb
 from hair import make_hair
 from meshops import catmull_clark, hull, icosphere, nearest, ray_to_hull, ribbon, split_by_uv, tube, vertex_normals
@@ -234,7 +235,7 @@ class Heroine:
     def texture(self, image, fmt="JPEG", name="t"):
         out = io.BytesIO()
         if fmt == "JPEG":
-            image.convert("RGB").save(out, "JPEG", quality=91, optimize=True, subsampling=0 if name == "face" else -1)
+            image.convert("RGB").save(out, "JPEG", quality=91, optimize=True, subsampling=0 if name in ("face", "arm") else -1)
         else:
             image.save(out, "PNG", optimize=True)
         return self.glb.texture(out.getvalue(), f"image/{fmt.lower()}", name)
@@ -1311,10 +1312,14 @@ def build(assets, out, outfit="sport"):
     on_head &= (y[b.faces[keep]] > joint["neck"][1] - 0.03).all(axis=1)
     # Behind the lips: a part of its own, so that only the head needs moving shapes.
     in_mouth = ~on_head & (b.share("head")[b.faces[keep]] > 0.9).all(axis=1) & (np.abs(b.moves["open"][b.faces[keep]]).max(axis=(1, 2)) > 1e-6)
-    plain = hero.texture(complexion(hero), name="body")
+    arms = Arms(b, keep[~on_head & ~in_mouth])
+    vertex, coords, tris, extra = arms.corners()
+    hero.add("arms", b.pos[vertex], b.normals[vertex], coords, b.weights[vertex], tris,
+             glb.material("arm", hero.texture(arms.picture(), name="arm"), roughness=0.5), along=extra)
+    plain = hero.texture(complexion(hero).resize((1024, 1024), Image.LANCZOS), name="body")
     looks = {"body": glb.material("skin", plain, roughness=0.5), "mouth": glb.material("mouth", plain, roughness=0.5),
              "face": glb.material("face", hero.texture(face_skin(hero), name="face"), roughness=0.5)}
-    for name, part in (("body", keep[~on_head & ~in_mouth]), ("mouth", keep[in_mouth]), ("face", keep[on_head])):
+    for name, part in (("body", arms.rest), ("mouth", keep[in_mouth]), ("face", keep[on_head])):
         vertex, coords, tris = split_by_uv(b.faces[part], b.face_uvs[part], b.uvs)
         if name == "face":
             coords = np.stack([(coords[:, 0] - left) / (right - left),

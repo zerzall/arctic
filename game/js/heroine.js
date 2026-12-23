@@ -119,7 +119,7 @@ function dressUp(root, sway, stride) {
             float lit = smoothstep(-.25, .55, dot(n, from)), glint = pow(max(1. - a1 * a1, 0.), 42.), warm = pow(max(1. - a2 * a2, 0.), 14.);
             totalEmissiveRadiance += (${rgb(HAIR.glint)} * glint * lum * .4 + ${rgb(HAIR.glow)} * warm * (.1 + .5 * lum)) * lit * uSheen;`);
       });
-    } else if (m.name === 'skin' || m.name === 'face') {
+    } else if (m.name === 'skin' || m.name === 'arm' || m.name === 'face') {
       m.envMapIntensity = 1.7;
       slack(m, 0.03);
       patch(m, m.name, shader => {
@@ -142,14 +142,15 @@ function dressUp(root, sway, stride) {
             totalEmissiveRadiance += diffuseColor.rgb * (vec3(.15, .11, .092) + mix(vec3(.2, .085, .05), vec3(.15, .085, .062), clamp(uSheen * 2. - 1., 0., 1.)) * rim);`)
           // In a portrait the lamp behind her must not get through between her hair and her ear.
           .replace('#include <aomap_fragment>', `{ float shut_ = vHid * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directDiffuse *= 1. - .8 * shut_; reflectedLight.directSpecular *= 1. - .95 * shut_; reflectedLight.indirectSpecular *= 1. - .6 * shut_; }\n#include <aomap_fragment>`)
+          .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${m.name === 'arm' ? 'roughnessFactor = mix(roughnessFactor, .2, clamp(vNail, 0., 1.)); // her nails shine' : ''}`)
           // Pores, seen only from close by.
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
             { vec2 at = vPore * ${m.name === 'face' ? '900.' : '1300.'}; float fine = max(fwidth(at.x), fwidth(at.y)), seen_ = smoothstep(1.1, .3, fine);
               if (seen_ > 0.) { float e = .35, h = pore(at), hx = pore(at + vec2(e, 0.)), hy = pore(at + vec2(0., e)); vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); vec2 du = dFdx(vPore), dv = dFdy(vPore);
                 float det = du.x * dv.y - du.y * dv.x; if (abs(det) > 1e-14) { vec3 T = normalize((dx * dv.y - dy * du.y) / det), B = normalize((dy * du.x - dx * dv.x) / det); normal = normalize(normal + (T * (h - hx) + B * (h - hy)) * ${m.name === 'face' ? '.34' : '.2'} * seen_ * smoothstep(.12, .5, dot(normal, normalize(vViewPosition)))); } } }`)
-          .replace('#include <common>', `#include <common>\nvarying vec2 vPore; varying float vHid; ${NOISE_GLSL}
+          .replace('#include <common>', `#include <common>\nvarying vec2 vPore; varying float vHid, vNail; ${NOISE_GLSL}
             float pore(vec2 p){ return vnoise(p) * .6 + vnoise(p * 2.3 + 7.) * .4; }`);
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPore; varying float vHid; attribute vec3 _along;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHid = smoothstep(.085, .055, position.z) * smoothstep(.04, .055, abs(position.x)) * smoothstep(1.4, 1.44, position.y);\nvPore = ' + (m.name === 'face' ? '_along.xy' : 'abs(position.x) < .2 ? vec2(atan(position.x, position.z + .02) * .09, position.y) : vec2(atan(position.z - .025, abs(position.x) * .69 + position.y * .72 - 1.016) * .04, abs(position.x) * .72 - position.y * .69)') + ';');
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPore; varying float vHid, vNail; attribute vec3 _along;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNail = ' + (m.name === 'arm' ? '_along.z' : '0.') + ';\nvHid = smoothstep(.085, .055, position.z) * smoothstep(.04, .055, abs(position.x)) * smoothstep(1.4, 1.44, position.y);\nvPore = ' + (m.name !== 'skin' ? '_along.xy' : 'abs(position.x) < .2 ? vec2(atan(position.x, position.z + .02) * .09, position.y) : vec2(atan(position.z - .025, abs(position.x) * .69 + position.y * .72 - 1.016) * .04, abs(position.x) * .72 - position.y * .69)') + ';');
       });
     } else if (m.name === 'tee' || m.name === 'leggings') {
       const tee = m.name === 'tee';
