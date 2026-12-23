@@ -349,22 +349,35 @@ export function addTownHall(scene, yard, tex, quality) {
       for (const s of [-1, 1]) { nook.timber.pole([vec(x + s * 0.33, y, z + 0.22), vec(x + s * 0.33, y + tall, z + 0.3)], [0.045, 0.035], 7, DARK); nook.timber.pole([vec(x + s * 0.33, y, z - 0.28), vec(x + s * 0.33, y + 0.7, z - 0.28)], 0.04, 7, DARK); nook.timber.beam(vec(x + s * 0.33, y + 0.7, z - 0.34), vec(x + s * 0.33, y + 0.72, z + 0.26), 0.08, 0.05, OAK); turned(nook.brass, vec(x + s * 0.33, y + tall, z + 0.3), [[0.03, 0], [0.055, 0.05], [0.002, 0.12]], 8, [0.95, 0.62, 0.26]); }
       nook.timber.add(slab([...arch(0.62, 0.45, tall - 0.55, 6)], [], 0.05), new THREE.Matrix4().makeTranslation(x, y, z + 0.24), OAK, 1);
       nook.timber.beam(vec(x - 0.33, y + 0.42, z - 0.02), vec(x + 0.33, y + 0.42, z - 0.02), 0.56, 0.06, OAK);
-      nook.cloth.add(new THREE.BoxGeometry(0.54, 0.1, 0.46, 3, 1, 3), new THREE.Matrix4().makeTranslation(x, y + 0.49, z - 0.04), x ? RUST : TEAL, 0.5);
-      nook.cloth.add(new THREE.BoxGeometry(0.44, 0.78, 0.05), new THREE.Matrix4().makeTranslation(x, y + 0.98, z + 0.2), x ? RUST : TEAL, 0.5);
+      nook.cloth.cushion(0.56, 0.11, 0.48, new THREE.Matrix4().makeTranslation(x, y + 0.49, z - 0.04), x ? RUST : TEAL, { round: 0.045, puff: 0.025, shade: (a, b) => 0.8 + 0.2 * b });
+      nook.cloth.cushion(0.44, 0.09, 0.78, new THREE.Matrix4().makeRotationX(Math.PI / 2 - 0.08).setPosition(x, y + 0.98, z + 0.2), x ? RUST : TEAL, { round: 0.04, puff: 0.022 });
+      for (const [a, b] of [[-0.1, -0.2], [0.1, -0.2], [0, 0], [-0.1, 0.2], [0.1, 0.2]]) nook.brass.pole([vec(x + a, y + 0.98 + b, z + 0.13), vec(x + a, y + 0.98 + b, z + 0.122), vec(x + a, y + 0.98 + b, z + 0.119)], [0.014, 0.01, 0.002], 8, [0.8, 0.52, 0.2]);
       const c = vec(x, 0, z).applyMatrix4(west); addSolid(c.x, c.z, 0.42, t.y - 0.5, t.y + 1.8);
     }
     face.quad(vec(1.3, 2.35, inside - 0.06), vec(-1.3, 2.35, inside - 0.06), vec(-1.3, 4.3, inside - 0.06), vec(1.3, 4.3, inside - 0.06), [u0, v0 + 0.06, u1, v1 - 0.06], [0.95, 0.95, 0.95]);
     nook.place(east); put([face], east);
     for (const y of [0.5, 0.95, 1.4, 1.85, 2.3]) nook.timber.plank(vec(-1.9, sill + y, inside - 0.05), vec(1.9, sill + y, inside - 0.05), vec(1.9, sill + y, inside - 0.42), vec(-1.9, sill + y, inside - 0.42), 0.04, OAK);
-    for (const x of [-1.9, -0.63, 0.63, 1.9]) nook.timber.beam(vec(x, sill, inside - 0.24), vec(x, sill + 2.45, inside - 0.24), 0.06, 0.38, DARK);
-    for (const y of [0.5, 0.95, 1.4, 1.85]) for (let x = -1.8; x < 1.8; x += 0.05 + rnd() * 0.035) { // ledgers and rolls
-      if (Math.min(Math.abs(x + 0.63), Math.abs(x - 0.63)) < 0.07 || rnd() < 0.12) continue;
-      const h = 0.24 + rnd() * 0.12, c = [RUST, TEAL, OCHRE, [0.3, 0.16, 0.08], CREAM, [0.16, 0.24, 0.12]][Math.floor(rnd() * 6)];
-      if (rnd() < 0.82) nook.cloth.beam(vec(x, sill + y, inside - 0.27), vec(x + (rnd() - 0.5) * 0.03, sill + y + h, inside - 0.27), 0.045, 0.22, nook.tone(dim(c, 0.8), 0.3)); else nook.cloth.pole([vec(x, sill + y + 0.04, inside - 0.4), vec(x, sill + y + 0.04, inside - 0.12)], 0.034, 7, CREAM);
+    for (const x of [-1.9, -0.63, 0.63, 1.9]) nook.timber.beam(vec(x, sill, inside - 0.24), vec(x, sill + 2.45, inside - 0.24), 0.38, 0.06, DARK);
+    // Ledgers with ribbed spines, some leaning; here and there a stack of rolled deeds.
+    const LEATHER = [RUST, TEAL, OCHRE, [0.3, 0.16, 0.08], CREAM, [0.16, 0.24, 0.12], [0.36, 0.2, 0.1], [0.22, 0.08, 0.12]], front = inside - 0.385;
+    for (const y of [0.5, 0.95, 1.4, 1.85]) for (const [x0, x1] of [[-1.86, -0.67], [-0.59, 0.59], [0.67, 1.86]]) {
+      let hue = Math.floor(rnd() * 8), run = 0, tall = 0.3, lean = 0;
+      for (let x = x0 + 0.01; x < x1 - 0.05;) {
+        if (rnd() < 0.055 && x < x1 - 0.3) { // deeds
+          for (const [i, up] of [[0, 0], [1, 0], [2, 0], [0.5, 1], [1.5, 1], [1, 2]]) if (up < 2 || rnd() < 0.6) { const q = 0.036, cx = x + q + 0.01 + i * q * 2.05, cy = sill + y + q + up * q * 1.76, z = front + 0.02 + rnd() * 0.03, c = nook.tone([0.86, 0.74, 0.54], 0.25); nook.cloth.pole([vec(cx, cy, inside - 0.1), vec(cx, cy, z), vec(cx, cy, z)], [q, q, q * 0.72], 10, c); nook.cloth.pole([vec(cx, cy, z), vec(cx, cy, z - 0.001), vec(cx, cy, z - 0.0015)], [q * 0.74, q * 0.5, q * 0.3], 10, c.map(v => v * 0.85)); nook.cloth.pole([vec(cx, cy, z - 0.0015), vec(cx, cy, z - 0.001)], [q * 0.31, 0.002], 8, c.map(v => v * 0.2)); if (i % 1 === 0) nook.cloth.pole([vec(cx, cy, z + 0.1), vec(cx, cy, z + 0.118)], q + 0.002, 10, RUST); }
+          x += 0.25; run = 0; continue;
+        }
+        if (rnd() < 0.06) { x += 0.05 + rnd() * 0.08; lean = 0.16; continue; }
+        if (--run < 0) { hue = Math.floor(rnd() * 8); run = Math.floor(rnd() * 6); tall = 0.25 + rnd() * 0.12; }
+        const wide = Math.min(x1 - x, 0.032 + rnd() * 0.035), h = tall + (rnd() - 0.5) * 0.014, c = nook.tone(dim(LEATHER[hue], 0.8), 0.22), cx = x + wide / 2 + lean * h * 0.5, on = new THREE.Matrix4().makeRotationZ(lean).setPosition(cx, sill + y + h / 2 * Math.cos(lean) + 0.001, front + 0.115 + rnd() * 0.012);
+        nook.cloth.cushion(wide - 0.003, h, 0.23, on, c, { round: Math.min(0.011, wide * 0.3), cuts: 2, shade: (a, b) => 0.8 + 0.2 * b });
+        for (const [k, t] of [[-0.36, 0.007], [-0.2, 0.004], [0.22, 0.004], [0.36, 0.007]]) if (rnd() < 0.7) nook.cloth.cushion(wide + 0.001, t * 1.6, 0.012, new THREE.Matrix4().makeTranslation(0, k * h, -0.112).premultiply(on), hue === 4 ? RUST : [0.72, 0.48, 0.2], { round: 0.002, cuts: 1 });
+        x += wide + lean * h * 0.35; if (lean) lean = 0;
+      }
     }
     box(east, 0, inside - 0.24, 1.95, 0.22, -0.5, 3, 2 / 8 * TAU);
     nook.timber.plank(vec(-1.3, sill + 0.46, 4.42), vec(1.3, sill + 0.46, 4.42), vec(1.3, sill + 0.46, 4.05), vec(-1.3, sill + 0.46, 4.05), 0.06, PALE);
-    for (const x of [-1.1, 1.1]) nook.timber.beam(vec(x, sill, 4.24), vec(x, sill + 0.4, 4.24), 0.07, 0.32, DARK);
+    for (const x of [-1.1, 1.1]) nook.timber.beam(vec(x, sill, 4.24), vec(x, sill + 0.4, 4.24), 0.32, 0.08, DARK);
     for (const x of [-0.8, 0, 0.8]) { const c = vec(x, 0, 4.24).applyMatrix4(east); addSolid(c.x, c.z, 0.24, t.y - 0.5, t.y + 0.9); }
     nook.place(keep); put([face], base);
     write('Every voice, one branch', vec(-inside + 0.12, sill + 1.42, 0).applyMatrix4(base), vec(0, 0, -1), 0.17, { fancy: true });

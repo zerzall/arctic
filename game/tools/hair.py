@@ -181,10 +181,10 @@ def make_hair(hero):
     for side in (-1, 1):
         mirror, pos, nrm, uv, tint, along, tris = np.array([side, 1, 1]), [], [], [], [], [], []
         for c, f in enumerate(np.linspace(0.015, 1.06, columns)):
-            path = settle(strand(f, s * 0.955), -0.025)
+            path = settle(strand(f, s * 0.955), -0.045)
             out = outward(path)
-            path = path - out * (0.04 * smooth(s, 0.35, 0.8))[:, None]
-            shade = roots(path, f) * (0.86 - 0.22 * smooth(s, 0.12, 0.4))[:, None] * broad(f, side)
+            path = path - out * (0.05 * smooth(s, 0.1, 0.4))[:, None]
+            shade = roots(path, f) * (0.86 - 0.14 * smooth(s, 0.12, 0.4))[:, None] * broad(f, side)
             pos.append(path * mirror), nrm.append(out * mirror), tint.append(np.column_stack([shade, np.ones(row)])), along.append(np.gradient(path, axis=0) * mirror)
             uv.append(np.column_stack([np.full(row, c / (columns - 1)), s]))
         for c in range(columns - 1):
@@ -210,7 +210,7 @@ def make_hair(hero):
         out, down = outward(path), np.gradient(path, axis=0)
         across = np.cross(down, out)
         across /= np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-9)
-        phase, loose = 9 * f + 1.3 * side + RNG.normal(0, 0.1), smooth(s, 0.3, 0.9)  # neighbours wave together
+        phase, loose = 9 * f + 1.3 * side + RNG.normal(0, 0.06), smooth(s, 0.3, 0.9)  # neighbours wave together
         off = lift * smooth(s, 0.3, 0.6) + 0.05 * wave * loose * np.sin(s * 6.5 + phase) + 0.03 * loose - 0.085 * smooth(s, 0.82, 1.0)
         path = path + out * off[:, None] + across * ((0.085 * np.sin(s * 6 + phase * 1.7) + turn) * wave * loose)[:, None]
         half = width * (0.9 + 0.1 * smooth(s, 0, 0.25)) * (1 - 0.3 * smooth(s, 0.75, 1.0))
@@ -231,21 +231,21 @@ def make_hair(hero):
     def tone(level):
         return level * (1 + RNG.normal(0, 0.03)) * (1 + np.array([0.01, 0, -0.022]) * RNG.normal(0, 1))
 
-    for count, lift, level, wide in ((34, 0.0, 0.84, 0.105), (44, 0.016, 0.93, 0.085), (52, 0.032, 1.0, 0.068)):
+    for count, lift, level, wide, last in ((34, 0.0, 0.88, 0.105, 0.985), (44, 0.022, 0.95, 0.085, 1.005), (56, 0.044, 1.0, 0.07, 1.03)):  # the lower ones stop short of the middle of the back, or they would come out on top there
         for side in (-1, 1):
             for i in range(count):
-                f = 0.01 + (i + RNG.uniform(0, 1)) / count * 1.03
-                lock(side, f, lift + 0.014 * (i * 0.382 % 1), wide * RNG.uniform(0.8, 1.25), RNG.integers(0, 5),
-                     tone(level), RNG.normal(-0.002, 0.012), RNG.uniform(0.85, 1.1))
+                f = 0.01 + (i + RNG.uniform(0, 1)) / count * last
+                lock(side, f, lift + 0.012 * (i * 0.382 % 1), wide * RNG.uniform(0.8, 1.25), RNG.integers(0, 5),
+                     tone(level), RNG.normal(-0.002, 0.012), RNG.uniform(0.94, 1.06))
     for side in (-1, 1):
         for i in range(10):  # brighter pieces that frame the face
-            lock(side, -0.012 + 0.07 * (i * 0.618 % 1), 0.034 + 0.003 * i, RNG.uniform(0.045, 0.07),
+            lock(side, -0.012 + 0.07 * (i * 0.618 % 1), 0.046 + 0.003 * i, RNG.uniform(0.045, 0.07),
                  RNG.integers(0, 6), tone(1.08), RNG.normal(-0.006, 0.012), 0.9)
         for i in range(34):  # thin pieces over the rest
-            lock(side, RNG.uniform(-0.01, 1.0), 0.05 + 0.0008 * i, RNG.uniform(0.04, 0.075), RNG.integers(5, 7), tone(1.04),
+            lock(side, RNG.uniform(-0.01, 1.0), 0.06 + 0.0008 * i, RNG.uniform(0.04, 0.075), RNG.integers(5, 7), tone(1.04),
                  RNG.normal(0.0, 0.016), RNG.uniform(1.0, 1.7), RNG.normal(0, 0.02))
         for i in range(22):  # and single hairs that stand off
-            lock(side, RNG.uniform(-0.02, 1.0), 0.06 + 0.0022 * i, RNG.uniform(0.05, 0.1), 7, tone(1.08),
+            lock(side, RNG.uniform(-0.02, 1.0), 0.068 + 0.0022 * i, RNG.uniform(0.05, 0.1), 7, tone(1.08),
                  RNG.normal(0.004, 0.02), RNG.uniform(1.3, 2.4), RNG.normal(0, 0.03), 0.3)
     locks.onto(hero, "hair", weights, hero.glb.material("hair", hero.texture(strand_picture(), "PNG", "hair"),
                                                         alpha="MASK", cutoff=0.5, roughness=0.6, double=True))
