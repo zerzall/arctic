@@ -60,6 +60,19 @@ export function limb(points, radii, sides) {
 const barks = [];
 const barkOf = (tree, at, r, top = Infinity) => barks.push({ x: at.x, z: at.z, r, top, skin: (a, y) => { const p = tree.on(a + at.ry, Math.max(0, (y - at.y) / (at.sy || at.s))); return Math.hypot(p.x, p.z) * at.s; } });
 export const allBarks = () => barks;
+/** How far out the bark of a tree at `at` is really seen: its foot follows the ground, as in barkMaterial, and is drawn in where that falls away. */
+const settled = (tree, at) => {
+  const here = heightAt(at.x, at.z), c = Math.cos, d = Math.sin;
+  return (a, y) => {
+    let own = y - at.y, q = tree.drawn(a, Math.max(0, own));
+    if (own > 9 || Math.abs(at.y - here) >= 3) return q;
+    for (let i = 0; i < 2; i++) {
+      const hug = 1 - smooth(0, 7, own), drop = Math.max(here - heightAt(at.x + c(a) * q, at.z + d(a) * q) - 0.8, 0), out = tree.drawn(a, Math.max(0, own)) * (1 - 0.62 * hug * drop / (drop + 3));
+      own = y - at.y - Math.min(2.5, Math.max(-9, heightAt(at.x + c(a) * out, at.z + d(a) * out) - here)) * hug; q = out;
+    }
+    return q;
+  };
+};
 /** How far out the bark of tree `t` stands there, or `r` if nobody knows. */
 export const barkAt = (t, a, y, r) => barks.find(q => Math.hypot(q.x - t.x, q.z - t.z) < 1)?.skin(a, y) ?? r;
 /** How far from the middle of tree `t` a timber must start to stand in the wood: never further than `r`, and inside every hollow of the bark. */
@@ -182,7 +195,14 @@ function growTree(seed, { r, height, sides, rings, boughs, crown, flare, reach: 
     clumps.push({ at: points[n], size: reach * (0.17 + rnd() * 0.05), dir: end });
   }
   if (cut === 1) for (let k = 0; k < 5; k++) { const a = k * 2.4; clumps.push({ at: spine(0.98).add(vec(Math.cos(a) * height * 0.035, height * (0.02 * (k % 2) - 0.02), Math.sin(a) * height * 0.035)), size: height * 0.052, dir: vec(Math.cos(a), 0, Math.sin(a)) }); }
-  return { trunk: mergeGeometries(parts), clumps, drapes, climbers, on, top: height, middle: spine((crown + 1) / 2) };
+  /** The same, but as the trunk is really drawn, from corner to corner: what must sit close on the bark goes by this. */
+  const drawn = (a, y) => {
+    const f = Math.min(rings - 1e-4, Math.sqrt(Math.max(0, y) / (cut * height)) * rings), i = Math.floor(f), v = (y - (i / rings) ** 2 * cut * height) / ((((i + 1) / rings) ** 2 - (i / rings) ** 2) * cut * height);
+    const c = Math.cos(a), d = Math.sin(a), q = ((a / TAU * sides) % sides + sides) % sides, k = Math.min(sides - 1, Math.floor(q)), corner = (j, axis) => mix(position[(i * (sides + 1) + j) * 3 + axis], position[((i + 1) * (sides + 1) + j) * 3 + axis], v);
+    const x0 = corner(k, 0), z0 = corner(k, 2), x1 = corner(k + 1, 0), z1 = corner(k + 1, 2), e0 = c * z0 - d * x0, e1 = c * z1 - d * x1, s = clamp(Math.abs(e0 - e1) > 1e-9 ? e0 / (e0 - e1) : 0.5);
+    return Math.hypot(mix(x0, x1, s), mix(z0, z1, s));
+  };
+  return { trunk: mergeGeometries(parts), clumps, drapes, climbers, on, drawn, top: height, middle: spine((crown + 1) / 2) };
 }
 
 /** Collects leaf cards. kind: 0 broad leaves, 1 fronds, 2 a whole branch, 3 hanging or climbing vines. */
@@ -315,7 +335,7 @@ export function cutting(cuts, cores, bark) {
     uniforms: { uCutA: { value: cuts.map(o => new THREE.Vector4(Math.cos(o.a), Math.sin(o.a), o.half, o.spring)) }, uCutB: { value: cuts.map(o => new THREE.Vector4(o.foot, o.tall, ...(bark && o.rim || [-1, -1]))) }, uCutAt: { value: new THREE.Vector2(cuts[0].x, cuts[0].z) } },
     glsl: `uniform vec4 uCutA[${n}]; uniform vec4 uCutB[${n}]; uniform vec2 uCutAt;
       bool cutAway(vec3 at){ vec2 p = at.xz - uCutAt;${(cores || []).map(([r, low, high]) => ` if (at.y > ${low.toFixed(1)} && at.y < ${high.toFixed(1)} && dot(p, p) < ${(r * r).toFixed(2)}) return true;`).join('')}
-        for (int i = 0; i < ${n}; i++) { vec4 o = uCutA[i]; float on = dot(p, o.xy), off = p.y * o.x - p.x * o.y, more = on < (off < 0. ? uCutB[i].z : uCutB[i].w) ? .55 : 0., side = abs(off) / (o.z + more), up = at.y - uCutB[i].x; // folds of the bark must not stand in the passage behind the opening
+        for (int i = 0; i < ${n}; i++) { vec4 o = uCutA[i]; float on = dot(p, o.xy), off = p.y * o.x - p.x * o.y, more = on < (off < 0. ? uCutB[i].z : uCutB[i].w) ? .24 : 0., side = abs(off) / (o.z + more), up = at.y - uCutB[i].x; // folds of the bark must not stand in the passage behind the opening
           if (on > 0. && side < 1. && up > -3. && up < o.w + sqrt(1. - side * side) * (uCutB[i].y - o.w + more) && (up > -.02 || uCutB[i].x < 8.)) return true; }
         return false; }`,
   };
@@ -605,7 +625,7 @@ export function addForest(scene, tex, quality) {
   });
   { // the one with the way up inside: the same tree, with an opening, a hollow heart, and no leaves across it or in the nest on top
     const at = riser, tree = homes[0], { mid, top, foot, hole, nest } = RISE, c = Math.cos(at.ry), s = Math.sin(at.ry);
-    RISE.tree.skin = (a, y) => { const p = tree.on(a + at.ry, Math.max(0, y - at.y)); return Math.hypot(p.x, p.z); };
+    RISE.tree.skin = (a, y) => tree.drawn(a + at.ry, Math.max(0, y - at.y));
     const material = barkMaterial(tex, sides > 40, cutsOf(RISE.tree), [[2.75, foot + 5, mid + 5], [RISE.den - 0.1, mid - 0.1, mid + 3.4], [2.35, mid + 5, top], [RISE.room - 0.1, foot - 0.3, foot + 4]]);
     scatter(scene, tree.trunk, material, bare([at]), dark);
     scatter(scene, crownOf(tree, Math.ceil(cards * 1.25), 81, { clear: p => { const y = p.y + at.y, d = Math.hypot(p.x, p.z); return (y > 60 && d < hole + 1.4) || (Math.abs(y - mid - 4) < 9 && d < 6.2) || (y > top - 9 && d < nest + 3) || (y > top - 3 && d < 26 && p.z * c - p.x * s < 2); } }), leaves, [at], { ...big, shade });
@@ -619,7 +639,7 @@ export function addForest(scene, tex, quality) {
     const fat = t === OLD.library, tree = growTree(t.seed, { r: t.r, height: t.height, sides: Math.round(sides * (fat ? 2.2 : 1.7)), rings: rings + 14, boughs: fineness > 1 ? 16 : 12, crown: fat ? 0.24 : 0.2, reach: fat ? 0.42 : 0.52, straight: true, flare: fat ? 0.1 : 0.32, roots: fat ? 0.42 : 1.1, ivy: 0, detail: fineness });
     const at = { x: t.x, y: t.level - 0.15, z: t.z, ry: 0, s: 1 };
     tree.drapes = tree.drapes.filter(d => d.at.y - d.long > 62);
-    t.skin = (a, y) => { const p = tree.on(a, Math.max(0, y - at.y)); return Math.hypot(p.x, p.z); };
+    t.skin = settled(tree, at);
     placed.push({ x: t.x, z: t.z, gap: t.r + 8 });
     scatter(scene, tree.trunk, barkMaterial(tex, sides > 40, cutsOf(t)), [at], dark);
     scatter(scene, crownOf(tree, Math.ceil(cards * 1.2), t.seed + 40), leaves, [{ ...at, colour: tint() }], { ...big, shade });
@@ -629,7 +649,7 @@ export function addForest(scene, tex, quality) {
     const t = MOTHER, tree = growTree(t.seed, { r: t.r, height: t.height, sides: Math.round(sides * 2.8), rings: rings + 30, boughs: fineness > 1 ? 24 : 17, crown: 0.175, reach: 0.6, straight: true, flare: 0.45, roots: 1, ivy: 0, detail: fineness });
     const at = { x: t.x, y: t.level - 0.15, z: t.z, ry: 0, s: 1 };
     tree.drapes = tree.drapes.filter(d => d.at.y - d.long > 60);
-    t.skin = (a, y) => { const p = tree.on(a, Math.max(0, y - at.y)); return Math.hypot(p.x, p.z); };
+    t.skin = settled(tree, at);
     t.tree = [tree, at, t.doors];
     scatter(scene, tree.trunk, barkMaterial(tex, sides > 40, cutsOf(t)), [at], dark);
     scatter(scene, crownOf(tree, Math.ceil(cards * 1.3), t.seed + 40), leaves, [{ ...at, colour: new THREE.Color().setHSL(0.21, 0.4, 0.82) }], { ...big, shade });
@@ -751,7 +771,7 @@ function addRoots(scene, bark, fine) {
         a += Math.sin(bend + s * 8) * 0.3;
         x += Math.cos(a) * long / steps; z += Math.sin(a) * long / steps;
       }
-      cells.get(key).push(limb(points, radii, fine ? 8 : 5));
+      cells.get(key).push(limb(points, radii, fine ? (girth > 0.8 ? 12 : 8) : girth > 0.6 ? 8 : 5));
     }
   }
   for (const list of cells.values()) {

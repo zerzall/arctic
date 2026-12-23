@@ -274,7 +274,7 @@ export function passage(nook, t, o, from, { warm = [1.15, 0.86, 0.62], rough = 1
   if (sill) nook.timber.quad(put(from - 0.1, -o.half, 0), put(from - 0.1, o.half, 0), put(outer(0, 0, -0.1), o.half, 0), put(outer(0, 0, -0.1), -o.half, 0), [0, 0, o.half * 2, long], [1.1, 0.88, 0.66]);
   // The lips: outside thick and uneven, inside a rounded edge.
   if (bark) {
-    const wide = arch(o, 18, lip * 0.35), pts = wide.map(([s, h]) => put(outer(s, h, 0.02), s, h)), size = wide.map(([, h], i) => lip * (0.8 + 0.5 * noise(i * 0.7 + o.a * 5, 3) + (o.pane ? 0 : 0.7 * smooth(1.2, -0.3, h))));
+    const wide = arch(o, 18, lip * 0.35), far = wide.map(([s, h]) => outer(s, h, 0.02)), pts = wide.map(([s, h], i) => put((2 * far[i] + far[Math.max(0, i - 1)] + far[Math.min(far.length - 1, i + 1)]) / 4, s, h)), size = wide.map(([, h], i) => lip * (0.8 + 0.5 * noise(i * 0.7 + o.a * 5, 3) + (o.pane ? 0 : 0.7 * smooth(1.2, -0.3, h))));
     if (o.pane) bark.pole(pts, size, 7, [1, 1, 1], { closed: true, grain: 0.32 }); else bark.pole(pts, size, 9, [1, 1, 1], { grain: 0.32 });
   }
   const inside = arch(o, 14, 0.04).map(([s, h]) => put(Math.sqrt(from * from - s * s) - 0.02, s, h));

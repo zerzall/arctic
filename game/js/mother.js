@@ -2,7 +2,7 @@
 // the falls, and the bough that reaches out across the river to a nest. Where one can stand is in decks.js; her trunk grows in forest.js.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { addSolid, heightAt, mix, noise, random, smooth } from './world.js';
+import { addSolid, heightAt, mix, noise, pathAt, random, smooth } from './world.js';
 import { byHour, time } from './shading.js';
 import { MOTHER } from './hollows.js';
 import { crownOf, cutsOf, glowTexture, lamps, limb } from './forest.js';
@@ -265,11 +265,26 @@ function arches(wild, full, glade) {
         addSolid(e.x, e.z, r * 0.8, -Infinity, l + 2);
       }
     }
+    { // where it comes down it does not end: it runs on along the ground, slimmer and slimmer, with its toes spread, and goes under
+      const own = random(Math.round(far * 100 + h0)), lie = (from, heading, g, long, steps, more) => {
+        const [path, size] = more || [[], []]; let { x, z } = from, h = heading, turn = own() * TAU;
+        for (let k = 1; k <= steps; k++) {
+          const s = k / steps, r = g * (1 - 0.86 * s ** 0.8); h += Math.sin(turn + s * 5) * 0.16; x += Math.cos(h) * long / steps; z += Math.sin(h) * long / steps;
+          const low = heightAt(x, z); path.push(vec(x, Math.max(-1.6, low) + r * (0.42 - 1.75 * s ** 3) - smooth(3, 1.6, pathAt(x, z)) * (0.5 + 1.6 * r) - smooth(0.5, -0.3, low) * 0.6, z)); size.push(r);
+          if (r > 0.38 && low > 0.2 && pathAt(x, z) > 3) addSolid(x, z, r * 0.7, -Infinity, low + 1.2);
+        }
+        return [path, size];
+      };
+      const at = n - 1, g = radii[at], foot_ = points[at], back = points[at - 2], heading = Math.atan2(foot_.z - back.z, foot_.x - back.x), ground = Math.max(-1.4, heightAt(foot_.x, foot_.z));
+      foot_.y = Math.max(foot_.y, ground + g * 0.45); points.length = radii.length = n;
+      for (let k = 0; k < (full ? 5 : 3); k++) { const q = (k - (full ? 2 : 1)) * (full ? 0.55 : 0.8) + (own() - 0.5) * 0.3, r = g * (0.34 + own() * 0.2); wildLimb(wild, ...lie(foot_, heading + q, r, g * (3.4 + own() * 2.6), full ? 7 : 5, [[foot_.clone().add(vec(-Math.cos(heading) * g * 0.6, g * 0.1, -Math.sin(heading) * g * 0.6))], [r * 1.5]])); }
+      lie(foot_, heading, g * 0.95, g * 7, 6, [points, radii]);
+    }
     wildLimb(wild, points, radii);
   }
   glade.push(crownOf({ clumps: [], drapes, climbers: [] }, 1, 991, {}));
   /** Limbs carry their own bark; they are gathered in one mesh. */
-  function wildLimb(kit, points, radii) { kit.limbs.push(limb(new THREE.CatmullRomCurve3(points).getPoints(points.length * 2), Array.from({ length: points.length * 2 + 1 }, (_, i) => { const f = i / 2 / points.length * (points.length - 1), k = Math.min(points.length - 2, Math.floor(f)); return mix(radii[k], radii[k + 1], f - k); }), full ? 14 : 8)); }
+  function wildLimb(kit, points, radii) { kit.limbs.push(limb(new THREE.CatmullRomCurve3(points).getPoints(points.length * 2), Array.from({ length: points.length * 2 + 1 }, (_, i) => { const f = i / 2 / points.length * (points.length - 1), k = Math.min(points.length - 2, Math.floor(f)); return mix(radii[k], radii[k + 1], f - k); }), radii[0] > 0.9 ? (full ? 18 : 12) : full ? 12 : 7)); }
 }
 
 /** A rope of many strands laid round her, with ribbons and bells: every traveller who passes ties one on. */
