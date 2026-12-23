@@ -399,7 +399,7 @@ function billows(N, wide, tall) {
 
 /** Clouds that fill the valley up to the crowns, seen only from above: a sea of billows with the sun on them, higher the further off, and two thin veils drifting over it. */
 function cloudSea(scene, quality) {
-  const WIDE = 230, TALL = 52, fine = quality.sides > 40, high = { value: 0 }, layers = [], uniforms = { uTime: time, uHour: hour, uLight: cloudLight, uShade: cloudShade, uFire: cloudFire, uHigh: high, uPuffs: { value: billows(fine ? 512 : 256, WIDE, TALL) } };
+  const WIDE = 230, TALL = 52, fine = quality.sides > 40, high = { value: 0 }, layers = [], uniforms = { uTime: time, uHour: hour, uLight: cloudLight, uShade: cloudShade, uFire: cloudFire, uHigh: high, uLift: { value: 0 }, uPuffs: { value: billows(fine ? 512 : 256, WIDE, TALL) } };
   const f = v => v.toFixed(3), SWELL = `
     float swell(vec2 at){ vec2 q = at * .0056 + vec2(uTime * .0035, uTime * .002); q += .35 * vnoise(q * 1.3 + 5.); float off = distance(at, vec2(${f(X)}, ${f(Z)}));
       return 320. + (vnoise(q) * .7 + vnoise(q * 2.3 + 7.) * .3) * mix(10., 22., smoothstep(90., 480., off)); }
@@ -412,10 +412,10 @@ function cloudSea(scene, quality) {
   g.setIndex(index);
   const sea = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, fog: false, toneMapped: false,
-    vertexShader: `uniform float uTime; uniform sampler2D uPuffs; varying vec3 vAt; varying vec2 vSlope;\n${NOISE_GLSL}\n${SWELL}
+    vertexShader: `uniform float uTime, uLift; uniform sampler2D uPuffs; varying vec3 vAt; varying vec2 vSlope;\n${NOISE_GLSL}\n${SWELL}
       void main(){ vAt = (modelMatrix * vec4(position, 1.)).xyz; float h = swell(vAt.xz); vSlope = vec2(swell(vAt.xz + vec2(6., 0.)) - h, swell(vAt.xz + vec2(0., 6.)) - h) / 6.;
-        vAt.y = h + ${f(TALL)} * textureLod(uPuffs, onPuff(vAt.xz), ${fine ? '3.' : '2.'} + clamp(length(position.xz) / 170., 0., 2.4)).r; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }`,
-    fragmentShader: `uniform float uTime, uHigh; uniform sampler2D uPuffs; uniform vec3 uHour, uLight, uShade, uFire; varying vec3 vAt; varying vec2 vSlope;\n${NOISE_GLSL}\n${HAZE_GLSL}\n${SWELL}
+        vAt.y = h + ${f(TALL)} * textureLod(uPuffs, onPuff(vAt.xz), ${fine ? '3.' : '2.'} + clamp(length(position.xz) / 170., 0., 2.4)).r + uLift; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }`,
+    fragmentShader: `uniform float uTime, uHigh, uLift; uniform sampler2D uPuffs; uniform vec3 uHour, uLight, uShade, uFire; varying vec3 vAt; varying vec2 vSlope;\n${NOISE_GLSL}\n${HAZE_GLSL}\n${SWELL}
       const mat2 TURNED = mat2(.8, .6, -.6, .8);
       void main(){ vec3 way = vAt - cameraPosition; float dist = length(way); vec3 dir = way / dist;
         vec4 big = texture2D(uPuffs, onPuff(vAt.xz)), small = texture2D(uPuffs, TURNED * vAt.xz / 71. + vec2(uTime * .002, -uTime * .0016)); float near_ = smoothstep(420., 60., dist);
@@ -424,16 +424,23 @@ function cloudSea(scene, quality) {
         float toSun = max(dot(normalize(dir.xz), normalize(sun.xz)), 0.), fold = smoothstep(.14, .56, h), open_ = mix(1., big.a, .8) * mix(1., small.a, .3 * near_);
         float lit = smoothstep(mix(.05, -.2, uHour.x), 1.05, dot(n, sun)) * mix(1., open_, .9) * (.3 + .7 * fold), edge = pow(1. - max(dot(n, -dir), 0.), 3.);
         vec3 own = mix(uShade * mix(vec3(.5, .56, .66), vec3(1.), fold) * mix(.72, 1., uHour.x), uLight * mix(.86, 1.04, uHour.x), lit);
+        own *= mix(mix(vec3(.6,.72,.86), vec3(1.), uHour.x), vec3(1.), smoothstep(.12, .5, h)); // the hollows lie deep and blue
         own += uFire * (edge * toSun * .7 * (.3 + .7 * open_) + pow(toSun, 5.5) * .28 * mix(1., lit, uHour.x)); // the sun behind them lights their rims
         own += vec3(.05,.42,.46) * uHour.y * (1. - fold) * smoothstep(.55, .8, vnoise(vAt.xz * .012 + uTime * .02)) * .5; // at night the wood's own light comes up through them
         vec3 far_ = hazeColour(vec3(dir.x, min(dir.y, 0.), dir.z), uHour) * 1.02; float gone = smoothstep(80., 520., dist);
         vec3 col = mix(own, far_, max(gone, smoothstep(.16, -.02, dot(n, -dir)) * .3 * smoothstep(60., 220., dist)));
-        col = mix(col, mix(far_, uLight, .62), smoothstep(.34, -.05, dot(n, -dir)) * .6 * (1. - gone * .7)); // their edges are thin, and the light comes through
-        gl_FragColor = vec4(col, uHigh * smoothstep(1., 26., dist)); }` }));
+        col = mix(col, mix(far_, uLight, .62), smoothstep(.34, -.05, dot(n, -dir)) * .6 * (1. - gone)); // their edges are thin, and the light comes through
+        float a = uHigh * smoothstep(1., 26., dist);
+        if (uLift > 0.) { float wisp = texture2D(uPuffs, TURNED * TURNED * vAt.xz / 118. - vec2(uTime * .0011, uTime * .0021)).r * .6 + small.r * .5; a *= smoothstep(.2, .62, wisp - uLift * .015) * mix(.3, 1., smoothstep(.52, .2, big.r)) * smoothstep(.02, .4, dot(n, -dir)) * smoothstep(8., 60., dist) * smoothstep(420., 260., dist) * .75; }
+        gl_FragColor = vec4(col, a); }` }));
   sea.position.set(X, 0, Z);
   sea.renderOrder = 2;
   sea.frustumCulled = false;
   layers.push(sea);
+  for (const lift of fine ? [2.2, 4.6, 7.5] : [2.8, 6]) { // thin wisps lie over it, so that whatever stands in it sinks away softly
+    const m = sea.material.clone(); m.uniforms = { ...uniforms, uLift: { value: lift } };
+    const wisps = new THREE.Mesh(g, m); wisps.position.copy(sea.position); wisps.renderOrder = 2 + lift * 0.005; wisps.frustumCulled = false; layers.push(wisps);
+  }
   for (let k = 0; k < 2; k++) {
     const mesh = new THREE.Mesh(new THREE.CircleGeometry(420, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       uniforms: { ...uniforms, uLayer: { value: k } }, transparent: true, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide,

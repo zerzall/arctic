@@ -160,7 +160,7 @@ async function start() {
   const sun = new THREE.DirectionalLight(new THREE.Color(1, 0.82, 0.58), 5.6);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(QUALITY.shadow);
-  sun.shadow.bias = -0.0009;
+  sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.05;
   sun.shadow.radius = 2.2;
   Object.assign(sun.shadow.camera, { left: -QUALITY.spread, right: QUALITY.spread, top: QUALITY.spread, bottom: -QUALITY.spread, near: 1, far: 150 });

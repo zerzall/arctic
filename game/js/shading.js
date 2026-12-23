@@ -74,6 +74,8 @@ vec3 hazeColour(vec3 dir, vec3 hour){
   float dusk = hour.x, night = hour.y, low1 = max(hour.z, 0.), low2 = max(-hour.z, 0.);
   float s = max(dot(dir, ${d}), 0.), flat2 = max(dot(normalize(dir.xz + 1e-5), vec2(${(SUN.x / Math.hypot(SUN.x, SUN.z)).toFixed(4)}, ${(SUN.z / Math.hypot(SUN.x, SUN.z)).toFixed(4)})), 0.);
   vec3 day = ${v(HAZE)} * (.5 + .46 * smoothstep(-.35, .6, dir.y)) + ${v(GLOW)} * (pow(flat2, 3.) * .1 * smoothstep(-.7, .1, dir.y) + pow(s, 4.) * .14 + pow(s, 24.) * .4);
+  float above = smoothstep(296., 340., cameraPosition.y); // over the clouds the air is thin and full of light
+  if (above > 0.) day = mix(day, mix(vec3(.4,.55,.68), vec3(.24,.42,.6), smoothstep(.0, .4, dir.y)) + vec3(1.,.72,.45) * (pow(flat2, 5.) * .13 + pow(s, 8.) * .2), above);
   if (dusk <= 0. && low2 <= 0.) return day;
   float low = smoothstep(-.6, .04, dir.y) * smoothstep(.75, .05, dir.y);
   vec3 evening = vec3(.055,.105,.17) * (.7 + .5 * smoothstep(-.35, .6, dir.y)) + vec3(.08,.055,.058) * low * (.3 + .7 * flat2) + vec3(1.,.45,.13) * low * (pow(flat2, 3.) * .2 + pow(flat2, 14.) * .45);
