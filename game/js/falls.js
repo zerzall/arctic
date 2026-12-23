@@ -9,7 +9,7 @@ const FAST = 17, HEAD = 0.5, G = 9.8; // HEAD: as if it had already come down th
 const FELL = /* glsl */`float fell(float d, float fast){ float x = d * ${G} / (fast * fast); return fast / ${G} * (x + log(1. + sqrt(max(1. - exp(-2. * x), 0.)))); }`;
 /** Rocks that stand in the way: those at the brink and those hidden in the wall behind: how far across (metres from the middle), how far down, half their width, and how long the gap below them is. */
 const BREAKS = [
-  [[1.9, 0.2, 0.75, 9], [-4.6, 0.2, 0.6, 6], [-3.6, 14, 1, 11], [3.4, 21, 0.8, 9]],
+  [[1.9, 0.3, 1.05, 9], [-4.6, 0.3, 0.85, 6], [-3.6, 14, 1, 11], [3.4, 21, 0.8, 9]],
   [[0.6, 0.2, 0.55, 6], [-1.2, 13, 0.7, 9]],
 ];
 /** GLSL: the colours of water full of air, from its hollows to what stands in the light. */
@@ -32,7 +32,7 @@ function sheet(fall, columns, spread, push, seed) {
       brink[c].top = (brink[c - 1].top + 2 * brink[c].top + brink[c + 1].top) / 4;
     }
   }
-  brink.forEach((b, c) => { b.lip += (noise(c * 0.7 + seed * 5, 8) - 0.5) * 0.9; b.top += (noise(c * 0.55 + seed * 3, 5) - 0.5) * 0.34; }); // but no ruler has drawn it
+  brink.forEach((b, c) => { b.lip += (noise(c * 0.7 + seed * 5, 8) - 0.5) * 0.9; b.top += (noise(c * 0.55 + seed * 3, 5) - 0.5) * 0.24; }); // but no ruler has drawn it
   // How far out the water hangs at each height: its own curve, or just clear of the rock where that juts out further.
   const front = rows - 8, reach = brink.map(({ lip, top }, c) => {
     const u = c / columns, o = (u - 0.5) * fall.width * spread, wander = (noise(u * 6 + seed, 2) - 0.5) * 1.6;
@@ -112,13 +112,13 @@ function curtain(k, seed, wide, high, front, strength, maps) {
         light_ = (light_ - .12) * mix(.55, 1.34, bulk) * mix(1., .8, rim); light_ = mix(light_, .5 + .42 * light_, smoothstep(.5, 1., deep) * .55); light_ += .16 * smoothstep(35., 110., length(vViewPosition));
         vec3 foam_ = whitewater(light_); float thread = smoothstep(.45, .9, D * .6 + a.g * .5);
         diffuseColor.rgb = mix(foam_, mix(vec3(.05,.095,.085), foam_, thread * .85), glass);
-        diffuseColor.rgb *= mix(.4, 1., smoothstep(0., .5, vFall.y - 9.)); cover = mix(cover, max(cover, .8), glass); cover *= 1. - gap * .96;
+        diffuseColor.rgb *= mix(.2, 1., smoothstep(-.2, 1.5, vFall.y - 9.2 + (D - .5) * .8)); cover = mix(cover, max(cover, .8), glass); cover *= 1. - gap * .96;
         diffuseColor.rgb += a.b * (1. - glass) * .1 * smoothstep(.05, .3, deep);
         cover = max(cover, a.b * .55 * smoothstep(.95, .6, side) * (1. - gap));
-        diffuseColor.a = cover * ${n(strength)} * smoothstep(8.2, 9.4, vFall.y + (D - .5) * 1.1) * mix(1., .6, smoothstep(.9, 1., deep + (much - .5) * .1));`)
+        diffuseColor.a = cover * ${n(strength)} * smoothstep(8.7, 9.5, vFall.y + (D - .5) * 1.1) * mix(1., .6, smoothstep(.9, 1., deep + (much - .5) * .1));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .12, glass);')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= .22; reflectedLight.directSpecular *= .4; // it hangs in the shade of its own cliff')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (.35 + .65 * light_) * mix(vec3(.2,.205,.2), mix(vec3(.075,.075,.11), vec3(.05,.085,.11), uNight), uDusk);');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= mix(.22, .03, glass); reflectedLight.directSpecular *= .02; reflectedLight.indirectSpecular *= .3; // it hangs in the shade of its own cliff')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (.35 + .65 * light_) * (1. - .7 * glass) * mix(vec3(.2,.205,.2), mix(vec3(.075,.075,.11), vec3(.05,.085,.11), uNight), uDusk);');
   });
 }
 
