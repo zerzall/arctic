@@ -167,7 +167,7 @@ def build(assets, out):
     # Skin, leaving out what the gown hides for good: her feet show now and then.
     front = np.cos(np.arctan2(b.pos[:, 0], b.pos[:, 2] - joint["chest"][2]))
     torso = b.share("hips", "spine", "chest", "upperChest", "thigh", "shin") > 0.7
-    hidden = torso & (y < neckline(b.pos[:, 0], front, shoulder) - 0.045 - 0.05 * h.smooth(-front, 0.0, 0.5)) & (y > 0.2)
+    hidden = torso & (y < neckline(b.pos[:, 0], front, shoulder) - 0.045 - 0.095 * h.smooth(-front, -0.35, 0.1)) & (y > 0.2)  # behind and at her sides the gown's edge dips lower than it is told here
     keep = np.flatnonzero(~hidden[b.faces].any(axis=1))
     left, right, top_v, bottom_v = h.FACE_UV
     corner = b.uvs[b.face_uvs[keep]]
