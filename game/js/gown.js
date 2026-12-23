@@ -116,7 +116,7 @@ export function createGown(root) {
               normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * ${loose ? '.001' : '.0006'} * seen_ * (hx * r1 + hy * r2)); } } }`)
         .replace('#include <aomap_fragment>', `
           { float turn_ = 1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), open_ = smoothstep(.66, 1., deep_);
-            reflectedLight.indirectDiffuse *= (.78 + .3 * open_) * (1. + .55 * turn_ * turn_); reflectedLight.directDiffuse *= .86 + .18 * open_; // light finds its way through thin cloth, most where one looks along it
+            reflectedLight.indirectDiffuse *= (.6 + .44 * open_) * (1. + .55 * turn_ * turn_); reflectedLight.directDiffuse *= .5 + .24 * open_; // light finds its way through thin cloth, most where one looks along it
             reflectedLight.directSpecular *= .5; reflectedLight.indirectSpecular *= .6; }
           #include <aomap_fragment>`)
         .replace('#include <emissivemap_fragment>', `

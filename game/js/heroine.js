@@ -31,7 +31,7 @@ const TEE = { hip: 1.04, hem: 0.945, waist: 1.03, chest: 1.17, deep: 0.007, calm
 const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
 
 // Her hair is woven of pale thread and takes its colour here: `far` out of doors, `near` in a portrait; `curve` holds the threads apart;
-// `shine` is how bright the light on it is, of its own and by how pale a thread is; `glint` and `glow` colour the narrow and the wide shine.
+// `shine` is how bright the light on it is, of its own and by how pale a thread is; `glint` and `glow` colour the narrow and the wide shine; `gloss` is how much sky it mirrors out of doors.
 const BLACK = { curve: 2.1, far: [0.026, 0.024, 0.026], near: [0.034, 0.032, 0.036], shine: [0.12, 0.75], glint: [0.86, 0.94, 1.08], glow: [0.1, 0.082, 0.078], inside: [0.42, 0.41, 0.43], rim: [0.4, 0.46, 0.56], lit: [1.3, 1.43] };
 const rgb = list => `vec3(${list.map(v => v.toFixed(3)).join(', ')})`;
 
@@ -159,7 +159,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             if (open_ > 0.) { vec3 sky_ = normalize(vec3(.1, .85, .55)); float bend_ = .2 + (vnoise(vec2(vFall * 7., vLock.y * 9. + vFall * 3.)) - .5) * .85 + (vnoise(vec2(vFall * 31., vLock.y * 5.)) - .5) * .32 + own * .5;
               float a3 = dot(normalize(thread + n * bend_), normalize(toEye + sky_)), band_ = pow(max(1. - a3 * a3, 0.), 22.) * smoothstep(-.1, .6, dot(n, sky_)) * (.3 + 1.1 * smoothstep(.3, .75, streak_)) * smoothstep(.02, .25, thread_) * (.35 + .65 * part_);
               float falls2_ = dot((reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * .5) / max(diffuseColor.rgb, vec3(.02)), vec3(.3, .59, .11));
-              reflectedLight.indirectSpecular += ${rgb(HAIR.glint)} * band_ * open_ * (.01 + .21 * falls2_)${m.name === 'hair' ? '' : ' * .5'}; }
+              reflectedLight.indirectSpecular += ${rgb(HAIR.glint)} * band_ * open_ * ${(HAIR.gloss ?? 1).toFixed(2)} * (.01 + .21 * falls2_)${m.name === 'hair' ? '' : ' * .5'}; }
               { float high = dot(normalize(vNormal), normalize((viewMatrix * vec4(${sun}, 0.)).xyz)); // in a portrait the lamp behind her only rims the crown
                 reflectedLight.directDiffuse *= 1. - (uSheen - .5) * 2. * mix(.45, .95, smoothstep(-.1, .4, high)); } // dark roots do not glare`)
           .replace('#include <emissivemap_fragment>', `

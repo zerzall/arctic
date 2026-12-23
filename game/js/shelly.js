@@ -7,7 +7,7 @@ import { time } from './shading.js';
 import { clamp, smooth } from './world.js';
 
 export const TALL = 1.78 / 1.61; // she is modelled in Tamsin's measure
-const BROWN = { curve: 1.9, far: [0.092, 0.057, 0.039], near: [0.094, 0.059, 0.041], shine: [0.12, 0.72], glint: [1.08, 0.94, 0.8], glow: [0.155, 0.1, 0.068], inside: [0.42, 0.4, 0.4], rim: [0.62, 0.5, 0.4], lit: [0.98, 1.2], long: 1.3 };
+const BROWN = { curve: 1.9, far: [0.092, 0.057, 0.039], near: [0.094, 0.059, 0.041], shine: [0.12, 0.72], glint: [1.08, 0.94, 0.8], glow: [0.155, 0.1, 0.068], inside: [0.42, 0.4, 0.4], rim: [0.62, 0.5, 0.4], lit: [0.98, 1.2], gloss: 0.42, long: 1.3 };
 const near = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Walks, turns and looks by herself. `path`: where she goes, there and back, and `from` which point of it; `ground(x, z)`: how high the floor is. */
