@@ -447,6 +447,17 @@ def complexion(hero):
     return Image.fromarray(np.clip(skin, 0, 255).astype("u1"))
 
 
+def on_ears(b):
+    """1 on her ears and in their hollows, 0 beside them: all that lies within their outline as seen from the side."""
+    wide, side, head = np.abs(b.pos[:, 0]), b.pos[:, 1:], b.used & (b.share("head") > 0.5)
+    rim = head & (wide > 0.93 * wide[head].max())
+    rim &= side[:, 0] < side[rim, 0].min() + 0.054
+    around = np.radians(np.arange(0, 360, 6))
+    ways = np.stack([np.sin(around), np.cos(around)])
+    beyond = (side @ ways - (side[rim] @ ways).max(axis=0)).max(axis=1)
+    return (1 - smooth(beyond, 0.0, 0.002)) * head * smooth(wide, 0.04, 0.05)
+
+
 def ear_light(b):
     """How much light finds its way into the folds of her ears, as a colour for each point of her; what does arrive there has gone through skin and is red."""
     at = b.pos - b.to_metres(np.zeros((1, 3)))
@@ -578,21 +589,27 @@ def draw_brows(skin, thick, rng, look=MAKEUP):
     middle = (much * columns).sum(axis=1) / total
     reach = np.sqrt((much * (columns - middle[:, None]) ** 2).sum(axis=1) / total) * 1.7 + 1
     rows = (np.arange(across) + v0) / size
+    sure = np.repeat(np.maximum(total - 1, 0)[:, None], 3, axis=1).astype(np.float32)
+    line = (soften(middle[:, None] * sure, size / 200) / np.maximum(soften(sure, size / 200), 1e-3))[:, 1]
+    slope = np.clip(np.degrees(np.arctan(np.gradient(line))), -32, 32)  # how the brow itself runs, rising or falling outwards
     for side in (-1, 1):
-        weight = (much ** 1.15 * ((rows - 0.5) * side > 0)[:, None]).ravel()
-        for spot in rng.choice(weight.size, 760, p=weight / weight.sum()):
+        low = np.clip((columns - middle[:, None]) / reach[:, None], 0, 1)
+        weight = (np.clip(much - 0.2 * low, 0, 1) ** 1.1 * ((rows - 0.5) * side > 0)[:, None]).ravel()
+        for spot in rng.choice(weight.size, 1150, p=weight / weight.sum()):
             y, x = divmod(int(spot), high)
             along = np.clip((abs(rows[y] - 0.5) - 0.014) / 0.085, 0, 1)  # 0 beside the nose, 1 at the tail
             above = np.clip((middle[y] - x) / reach[y], -1, 1)
-            turn = np.interp(along, [0, 0.15, 0.4, 1], [4, 26, 62, 100]) + 24 * above + rng.normal(0, 7)
-            long = unit * np.interp(along, [0, 0.3, 1], [32, 54, 42]) * rng.uniform(0.6, 1.15)
-            bend, wide_, dark = rng.uniform(8, 34), rng.uniform(0.9, 1.7) * unit, int(rng.uniform(*look["ink"]))
-            back = long * (0.12 + 0.2 * along)
+            # They stand up beside the nose; further out the lower ones climb a little and the upper ones bow down to meet them.
+            lies = 90 + side * slope[y] + np.interp(along, [0.1, 0.45, 1], [-30, -20, -8]) + (above + 0.35) * np.interp(along, [0.1, 0.5, 1], [16, 22, 12])
+            turn = np.interp(along, [0, 0.07, 0.3], [10 + 14 * above, 30 + 14 * above, lies]) + rng.normal(0, 5)
+            long = unit * np.interp(along, [0, 0.25, 1], [30, 46, 38]) * rng.uniform(0.55, 1.15) * (1 - 0.25 * max(above, 0))
+            bend, wide_, dark = rng.uniform(2, 18), rng.uniform(0.75, 1.45) * unit, int(rng.uniform(*look["ink"]))
+            back = long * 0.3 * smooth(above, -0.5, 0.4)  # along the lower edge every root stands in line
             px, py = x + rng.random() + back * np.cos(np.radians(turn)), y + rng.random() - side * back * np.sin(np.radians(turn))
             for k in range(9):
                 a = np.radians(turn + bend * k / 9)
                 qx, qy = px - np.cos(a) * long / 9, py + side * np.sin(a) * long / 9
-                draw.line([(px * fine, py * fine), (qx * fine, qy * fine)], fill=dark, width=max(1, round(wide_ * fine * (1 - 0.75 * (k / 9) ** 1.5))))
+                draw.line([(px * fine, py * fine), (qx * fine, qy * fine)], fill=int(dark * (0.6 if k == 0 else 1)), width=max(1, round(wide_ * fine * (1 - 0.75 * (k / 9) ** 1.5))))
                 px, py = qx, qy
     ink = np.asarray(ink.resize((high, across), Image.LANCZOS), dtype=np.float32)[..., None] / 255
     under = np.clip(soften(much, size / 500), 0, 1)[..., None] * 0.3  # the skin beneath, a little darker for all the roots in it
@@ -657,7 +674,7 @@ def face_skin(hero, look=MAKEUP):
         k = np.asarray(Image.fromarray(soften(k, 14), "F").resize((4096, 4096), Image.BICUBIC), dtype=np.float32)[..., None] * look["blush"]
         skin = skin * (1 - k * np.array([0.05, 0.34, 0.32], dtype=np.float32))
     scalp = smooth(p[:, 1] - hairline(np.arctan2(p[:, 0], p[:, 2])), -0.002, 0.007) * (b.share("head") > 0.5) * b.used
-    scalp = paint_mask(b, scalp * (np.abs(p[:, 0]) < 0.075), skin.shape[0], FACE_UV) * 0.9
+    scalp = paint_mask(b, scalp * (np.abs(p[:, 0]) < 0.075) * (1 - on_ears(b)), skin.shape[0], FACE_UV) * 0.9
     part = paint_mask(b, smooth(-np.abs(p[:, 0]), -0.006, -0.001) * smooth(p[:, 1], 0.04, 0.08), skin.shape[0], FACE_UV)
     above = p[:, 1] - hairline(np.arctan2(p[:, 0], p[:, 2]))
     temple = paint_mask(b, (1 - smooth(above, 0.012, 0.034)) * (b.share("head") > 0.5), skin.shape[0], FACE_UV)  # finer hairs along the hairline

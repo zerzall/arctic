@@ -134,17 +134,17 @@ def cords(points, normals, uv):
     front = np.flatnonzero((np.abs(points[:, 0]) < 0.05) & (points[:, 2] > 0.05) & (points[:, 1] > 0.78))
     p, n = points[front], normals[front]
     for side, long, sway in ((1, 0.112, 0.004), (-1, 0.096, 0.007)):
-        t = np.linspace(0, 1, 26)
+        t = np.concatenate([np.linspace(0, 0.84, 22), np.linspace(0.86, 1, 17)])
         x = side * (0.0135 + sway * np.sin(t * 2.6) + 0.004 * t)
         y = BAND + 0.011 - long * t
         k = np.exp(-((p[None, :, 0] - x[:, None]) ** 2 + (p[None, :, 1] - y[:, None]) ** 2) / 0.006 ** 2)
         k /= k.sum(axis=1, keepdims=True)
         line = np.column_stack([x, y, k @ p[:, 2]]) + k @ n * (0.0026 + 0.0012 * np.sin(np.pi * t))[:, None]
         line[0] -= [0, 0, 0.004]  # out of the eyelet
-        knot = 1 + 0.95 * np.exp(-((t - 0.93) / 0.03) ** 2)
-        pos, nrm, tris, src = tube(line, 1.0, 7)
+        knot = (1 + 0.85 * np.exp(-(((t - 0.925) / 0.026) ** 4)) + 0.12 * smooth(t, 0.95, 1)) * np.sqrt(np.clip((1 - t) / 0.012, 0, 1))
+        pos, nrm, tris, src = tube(line, 1.0, 11)
         pos = line[src] + nrm * (0.0023 * knot)[src, None]
-        out.append((pos, nrm, np.column_stack([np.tile(np.arange(7), len(t)) / 7, 5 + t[src] * long]), tris))
+        out.append((pos, vertex_normals(pos, tris), np.column_stack([np.tile(np.arange(11), len(t)) / 11, 5 + t[src] * long]), tris, line, src))
     return out
 
 
@@ -289,8 +289,10 @@ def make_sweats(hero, material):
     everything, normals, weights, shade = everything[old], normals[old], weights[old], shade[old]
     keep, tris = np.unique(tris, return_inverse=True)
     parts = [[everything[keep], normals[keep], uv[keep], weights[keep], shade[keep], tris.reshape(-1, 3)]]
-    for pos, nrm, coords, more in cords(everything[keep], normals[keep], uv[keep]):
-        parts.append([pos, nrm, coords, parts[0][3][nearest(pos, parts[0][0])], np.ones(len(pos)), more])
+    for pos, nrm, coords, more, line, src in cords(everything[keep], normals[keep], uv[keep]):
+        hold = parts[0][3][nearest(line, parts[0][0])]  # every ring of the cord moves as one, and like the rings beside it
+        near = np.exp(-((np.arange(len(line))[:, None] - np.arange(len(line))[None]) / 3) ** 2)
+        parts.append([pos, nrm, coords, (near @ hold / near.sum(axis=1, keepdims=True))[src], np.ones(len(pos)), more])
     first = np.cumsum([0] + [len(p[0]) for p in parts])
     pos, normals, uv, weights, shade = (np.concatenate([p[k] for p in parts]) for k in range(5))
     tris = np.concatenate([p[5] + n for p, n in zip(parts, first)])
