@@ -86,12 +86,78 @@ function route(...stops) {
 
 const REST = { stand: {}, sit: { sit: 1, L: [30, 9, 46, 1], R: [26, 11, 50, 1] }, rail: { bow: 17, L: [56, 14, 34, 1], R: [52, 16, 40, 1] }, tend: { bow: 25 }, read: { sit: 1, floor: 1, bow: 13, L: [27, 5, 52, 1], R: [27, 5, 52, 1] }, watch: { sit: 1, L: [26, 7, 44, 1], R: [24, 9, 46, 1] }, harp: { sit: 1, L: [62, 6, 40, 1], R: [58, -14, 52, 1] }, drums: { sit: 1, bow: 6, L: [34, 12, 62, 1], R: [34, 12, 62, 1] }, lute: { sit: 1, L: [70, 26, 66, 1], R: [10, 18, 98, 1] }, sing: { L: [20, 14, 50, 1], R: [24, 14, 60, 1] }, serve: { L: [22, 10, 62, 1], R: [20, 12, 66, 1] } };
 
+/** A close round prayer cap, sewn to someone's own head: the hair under it is pressed flat, and what sticks out below stays as it was. */
+function cap(model, [cloth, thread]) {
+  model.updateMatrixWorld(true);
+  let head = null, hair = null;
+  const p = new THREE.Vector3(), back = new THREE.Matrix4(), skull = [];
+  model.traverse(o => {
+    if (o.isBone && o.name === 'head') head = o;
+    if (!o.isSkinnedMesh) return;
+    if (o.material.name === 'hair') hair = o;
+    else if (o.material.name === 'face' || o.material.name === 'skin') { const at = o.geometry.attributes.position; for (let i = 0; i < at.count; i++) skull.push(p.fromBufferAttribute(at, i).clone().applyMatrix4(o.matrixWorld)); }
+  });
+  const top = Math.max(...skull.map(q => q.y)), levels = 14, tall = 0.104, half = Array.from({ length: levels }, () => [0, 0, 0]);
+  const wide = skull.filter(q => Math.abs(top - q.y - 0.075) < 0.006), cx = 0, cz = (Math.max(...wide.map(q => q.z)) + Math.min(...wide.map(q => q.z))) / 2;
+  for (const q of skull) { // how far the head reaches to the side, forward and back, all the way down
+    const l = (top - q.y) / tall * (levels - 1);
+    for (let k = Math.max(0, Math.ceil(l - 0.7)); k <= Math.min(levels - 1, l + 0.7); k++) { half[k][0] = Math.max(half[k][0], Math.abs(q.x - cx)); half[k][q.z > cz ? 1 : 2] = Math.max(half[k][q.z > cz ? 1 : 2], Math.abs(q.z - cz)); }
+  }
+  for (let k = 1; k < levels; k++) for (let n = 0; n < 3; n++) half[k][n] = Math.max(half[k][n], half[k - 1][n]);
+  const round = (a, h) => { const f = clamp(-h / tall) * (levels - 1), k = Math.min(levels - 2, Math.floor(f)), g = n => mix(half[k][n], half[k + 1][n], f - k), x = Math.sin(a) / g(0), z = Math.cos(a) / g(Math.cos(a) > 0 ? 1 : 2); return 1 / Math.hypot(x, z); };
+  const rim = a => -0.056 - 0.011 * (1 - Math.cos(a)), brow = -0.014, crown = 0.013; // it sits level above the brow and comes down a little further behind
+  // From inside the edge, round its fold, up the band and over the crown.
+  const profile = (a, v) => {
+    const low = rim(a), r = round(a, low), up = clamp((v - 0.12) / 0.5), over = clamp((v - 0.62) / 0.38) * Math.PI / 2;
+    if (v < 0.12) { const t = v / 0.12 * Math.PI; return [r + 0.0075 - 0.004 * Math.cos(t), low + 0.004 - 0.0035 * Math.sin(t)]; }
+    const wall = r + 0.0115 - 0.0075 * up ** 2; // nearly upright, as felt stands
+    return over ? [wall * Math.cos(over) ** 0.7, brow + (crown - brow) * Math.sin(over) ** 0.9] : [wall, mix(low + 0.004, brow, up)];
+  };
+  const kit = new Kit(), across = 96, down = 34;
+  kit.sheet((u, v) => { const a = u * Math.PI * 2, [r, h] = profile(a, 1 - v); return new THREE.Vector3(cx + Math.sin(a) * r, top + h, cz + Math.cos(a) * r); }, across, down, cloth, {
+    pattern: (u, v) => { // two sewn lines, small diamonds between them, and eight seams that meet at the top
+      const j = down - 1 - Math.floor(v * down), i = Math.floor(u * across), k = Math.abs(i % 8 - 3.5) - 0.5;
+      return j === 6 || j === 16 || j > 6 && j < 16 && Math.abs(j - 11) + k < 3.4 && Math.abs(j - 11) + k > 1.4 ? thread : null; } });
+  const g = kit.geometry();
+  g.computeVertexNormals();
+  joined(g);
+  const wool = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, defines: { STANDARD: '', OWN_LIGHT: '' } }), 'cover', () => {});
+  slack(wool, 0.2);
+  const mesh = new THREE.Mesh(g, wool);
+  model.add(mesh);
+  mesh.updateMatrixWorld();
+  head.attach(mesh);
+  mesh.castShadow = mesh.receiveShadow = true;
+  if (!hair) return;
+  const old = hair.geometry, flat = new THREE.BufferGeometry(), put = new Float32Array(old.attributes.position.count * 3), under = new Uint8Array(old.attributes.position.count);
+  back.copy(hair.matrixWorld).invert();
+  for (let i = 0; i < under.length; i++) {
+    p.fromBufferAttribute(old.attributes.position, i).applyMatrix4(hair.matrixWorld);
+    const dx = p.x - cx, dz = p.z - cz, a = Math.atan2(dx, dz), h = p.y - top, r = Math.hypot(dx, dz), k = smooth(rim(a) - 0.012, rim(a) + 0.003, h);
+    if (k > 0) { const most = mix(9, round(a, Math.min(h, 0)) + 0.0035, k), least = Math.min(r, k < 1 ? mix(r, Math.min(r, most), k) : most); p.x = cx + dx / r * least; p.z = cz + dz / r * least; if (h > -0.012) { p.y = top - 0.012; } }
+    under[i] = h > rim(a) + 0.012 ? 1 : 0;
+    p.applyMatrix4(back).toArray(put, i * 3);
+  }
+  for (const n in old.attributes) flat.setAttribute(n, n === 'position' ? new THREE.BufferAttribute(put, 3) : old.attributes[n]);
+  const keep = [];
+  for (let i = 0; i < old.index.count; i += 3) { const [x, y, z] = [0, 1, 2].map(k => old.index.getX(i + k)); if (!(under[x] && under[y] && under[z])) keep.push(x, y, z); } // nobody sees what lies well inside
+  flat.setIndex(keep);
+  hair.geometry = flat;
+}
+
 /** Those who sit and read in the mosque. Only one looks up to greet whoever comes in. */
 const readers = () => [['Yusuf', 'osk', 'yusuf'], ['Karim', 'dorrin', 'karim', ['Peace be upon you. Come in, there is always room.', 'Listen a while, if you like. The words carry well under the dome.', 'The Lantern Gate is never shut. That was the first thing we agreed on.']], ['Idris', 'teo', 'idris'], ['Amina', 'maren', 'amina']]
   .map(([name, body, look, lines = []], i) => { const [x, z, face] = READERS[i]; return { name, body, look, lines, does: 'read', ...inHall(x, z), yaw: face + TERRACE.way, cover: body === 'maren' ? 'scarf' : 'cap' }; });
 
-/** A cap, or a scarf over head and shoulders, cut to the head it is for and carried by it. */
-function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit = () => {}, cut = null, band = null, ease = 0 } = {}) {
+/** Points of a sheet that lie in one place, as where its edges meet, are lit as one. */
+function joined(g) {
+  const at = g.attributes.position, n = g.attributes.normal, seen = new Map(), p = new THREE.Vector3();
+  for (let i = 0; i < at.count; i++) { const k = [at.getX(i), at.getY(i), at.getZ(i)].map(q => Math.round(q * 2e4)).join(); (seen.get(k) || seen.set(k, []).get(k)).push(i); }
+  for (const l of seen.values()) if (l.length > 1) { p.set(0, 0, 0); for (const i of l) { p.x += n.getX(i); p.y += n.getY(i); p.z += n.getZ(i); } p.normalize(); for (const i of l) n.setXYZ(i, p.x, p.y, p.z); }
+}
+
+/** A scarf over head and shoulders, cut to the head it is for and carried by it. */
+function cover(model, colour, { across = 72, each = 3, key = 'cover', edit = () => {}, cut = null, band = null, ease = 0 } = {}) {
   model.updateMatrixWorld(true);
   const p = new THREE.Vector3(), points = [];
   let head = null, hair = null, shoulders = null;
@@ -101,24 +167,25 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
     if (o.isBone && o.name === 'upperChest') shoulders = o;
     if (cut && o.isSkinnedMesh && !/^(hair|face|eye|brow|lash|teeth)/.test(o.material.name)) { const at = o.geometry.attributes.position; for (let i = 0; i < at.count; i++) if (Math.abs(at.getX(i)) < (ease ? 0.112 : 0.192) && at.getY(i) > 1.1) body.push(p.fromBufferAttribute(at, i).clone()); }
     if (!o.isSkinnedMesh || !['hair', 'face', 'skin'].includes(o.material.name)) return;
-    if (o.material.name === 'hair') { hair = o; if (kind === 'scarf') return; } // it goes under the scarf
+    if (o.material.name === 'hair') { hair = o; return; } // it goes under the scarf
     const at = o.geometry.attributes.position;
     for (let i = 0; i < at.count; i += 3) points.push(p.fromBufferAttribute(at, i).clone().applyMatrix4(o.matrixWorld));
   });
   const top = Math.max(...points.map(q => q.y)), near = points.filter(q => q.y > top - 0.13 && Math.abs(q.x) < 0.2), span = k => { const l = near.map(q => q[k]); return [(Math.min(...l) + Math.max(...l)) / 2, (Math.max(...l) - Math.min(...l)) / 2]; };
   const [cx, rx] = span('x'), [cz, rz] = span('z'), kit = new Kit();
-  if (kind === 'cap') {
-    const ring = (h, k) => a => new THREE.Vector3(cx + Math.sin(a) * rx * k, top + h - Math.cos(a) * 0.012 * k, cz - 0.004 + Math.cos(a) * rz * k), rows = [[-0.064, 1.035], [-0.063, 1.062], [-0.056, 1.068], [-0.034, 1.066], [-0.031, 1.054], [-0.012, 1.042], [0.003, 1.012], [0.012, 0.965], [0.018, 0.88], [0.0215, 0.7], [0.0235, 0.4], [0.024, 0.001]].reverse();
-    kit.sheet((u, v) => { const j = Math.min(rows.length - 1, Math.round(v * (rows.length - 1))); return ring(...rows[j])(u * Math.PI * 2); }, 48, rows.length - 1, colour, { pattern: (u, v) => { const j = Math.floor(v * (rows.length - 1)); return j === 7 && Math.floor(u * 48) % 3 ? [0.3, 0.2, 0.09] : null; } }); // a stitched band round it
-  } else {
+  {
     if (hair) hair.visible = false;
     // From the crown over the brow, close along the cheeks, together under the chin, then out over the shoulders.
     // Each row: how far below the crown, how wide and how deep beside the head, how far open for the face.
     const rows = cut || [[0.022, 0.001, 0.001, 0], [0.018, 0.45, 0.45, 0], [0.002, 0.82, 0.82, 0], [-0.026, 1.03, 1.04, 0], [-0.046, 1.09, 1.1, 0.5], [-0.09, 1.13, 1.13, 0.9], [-0.14, 1.11, 1.12, 0.97], [-0.19, 1.05, 1.06, 0.84], [-0.225, 1.0, 1.02, 0.4], [-0.234, 1.14, 1.24, 0],
       [-0.237, 1.68, 1.66, 0], [-0.244, 2.2, 1.86, 0], [-0.264, 2.66, 1.95, 0], [-0.302, 2.98, 1.98, 0], [-0.355, 3.14, 1.98, 0], [-0.41, 3.2, 2.04, 0]];
     const down = (rows.length - 1) * each, turn = Math.PI * 2;
-    const row = v => { const f = v * (rows.length - 1), k = Math.min(rows.length - 2, Math.floor(f)), q = f - k, [a, b, c, d] = [-1, 0, 1, 2].map(n => rows[clamp(k + n, 0, rows.length - 1)]);
+    const lay = f => { const k = Math.min(rows.length - 2, Math.floor(f)), q = f - k, [a, b, c, d] = [-1, 0, 1, 2].map(n => rows[clamp(k + n, 0, rows.length - 1)]);
       return b.map((y, n) => y + 0.5 * q * (c[n] - a[n] + q * (2 * a[n] - 5 * y + 4 * c[n] - d[n] + q * (3 * (y - c[n]) + d[n] - a[n])))); };
+    // Three rows of the cloth lie just where it opens for the face, so that the opening is round at the top and not a point.
+    let brow = 0;
+    while (cut && lay(brow)[0] > -0.0428) brow += 0.002;
+    const first = Math.round(brow * each), row = v => { const j = Math.round(v * down); return lay(brow && j >= first && j < first + 3 ? brow + [0, 0.3, 1.1][j - first] / each : j / each); };
     // Cut to someone's own shoulders: how far out they reach on every side, never less than what lies above.
     const ways = 48, levels = 26, from = -0.222, long = 0.24, reach = Array.from({ length: levels }, () => new Float32Array(ways));
     for (const q of body) {
@@ -166,30 +233,19 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
   }
   const g = kit.geometry();
   g.computeVertexNormals();
-  { // no seam down the front where the two edges of the sheet meet
-    const at = g.attributes.position, n = g.attributes.normal, seen = new Map();
-    for (let i = 0; i < at.count; i++) { const k = [at.getX(i), at.getY(i), at.getZ(i)].map(q => Math.round(q * 2e4)).join(); (seen.get(k) || seen.set(k, []).get(k)).push(i); }
-    for (const l of seen.values()) if (l.length > 1) { p.set(0, 0, 0); for (const i of l) { p.x += n.getX(i); p.y += n.getY(i); p.z += n.getZ(i); } p.normalize(); for (const i of l) n.setXYZ(i, p.x, p.y, p.z); }
-  }
+  joined(g); // no seam down the front where the two edges of the sheet meet
   const cloth = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, defines: { STANDARD: '', OWN_LIGHT: '' } }), key, edit);
   slack(cloth, 0.2);
-  let mesh;
-  if (kind === 'scarf') { // the upper part goes with the head, what lies on the shoulders stays with them
-    const at = g.attributes.position, bones = [], weights = [];
-    for (let i = 0; i < at.count; i++) { const w = smooth(-0.275, -0.2, at.getY(i) - top); bones.push(0, 1, 0, 0); weights.push(w, 1 - w, 0, 0); }
-    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bones, 4));
-    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
-    mesh = new THREE.SkinnedMesh(g, cloth);
-    mesh.frustumCulled = false;
-    model.add(mesh);
-    mesh.updateMatrixWorld();
-    mesh.bind(new THREE.Skeleton([head, shoulders]));
-  } else {
-    mesh = new THREE.Mesh(g, cloth);
-    model.add(mesh);
-    mesh.updateMatrixWorld();
-    head.attach(mesh);
-  }
+  // The upper part goes with the head, what lies on the shoulders stays with them.
+  const at = g.attributes.position, bones = [], weights = [];
+  for (let i = 0; i < at.count; i++) { const w = smooth(-0.275, -0.2, at.getY(i) - top); bones.push(0, 1, 0, 0); weights.push(w, 1 - w, 0, 0); }
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bones, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+  const mesh = new THREE.SkinnedMesh(g, cloth);
+  mesh.frustumCulled = false;
+  model.add(mesh);
+  mesh.updateMatrixWorld();
+  mesh.bind(new THREE.Skeleton([head, shoulders]));
   mesh.castShadow = mesh.receiveShadow = true;
   return { mesh, top };
 }
@@ -214,7 +270,7 @@ const patioFolk = () => [
 
 /** A scarf cut to someone's own head and shoulders; with `ease` it is the townspeople's, tucked into the coat at the shoulders and left loose in front and behind. `veil_` is how far down it has come so far. */
 function scarf(group, colour, band, veil_, { across = 128, each = 7, ease = 0 } = {}) {
-  const { mesh, top } = cover(group, 'scarf', colour, { across, each, ease, key: 'hijab', band,
+  const { mesh, top } = cover(group, colour, { across, each, ease, key: 'hijab', band,
     cut: [[0.03, 0.001, 0.001, 0], [0.025, 0.4, 0.4, 0], [0.011, 0.72, 0.72, 0], [-0.013, 0.97, 0.97, 0], [-0.05, 1.115, 1.1, 0], [-0.092, 1.17, 1.13, 0], [-0.135, 1.14, 1.11, 0], [-0.175, 1.06, 1.06, 0], [-0.2, 0.98, 1.05, 0], [-0.215, 0.95, 1.03, 0],
       [-0.228, 1.0, 1.0, 0], [-0.245, 1.35, 1.12, 0], [-0.27, 1.7, 1.25, 0], [-0.31, 2.0, 1.35, 0], [-0.36, 2.15, 1.42, 0], [-0.42, 2.2, 1.46, 0]], edit: shader => {
     shader.uniforms.uVeil = veil_; shader.uniforms.uTop = { value: top }; shader.uniforms.uDeep = { value: ease ? 0.7 : 1 };
@@ -482,21 +538,21 @@ function combed(m) {
       .replace('#include <common>', '#include <common>\nattribute vec3 _along; varying vec3 vAlong;')
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvAlong = normalMatrix * (skinMatrix * vec4(_along, 0.)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vAlong; float thread_ = .7;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vAlong; float thread_ = .7, grey_ = 0.;')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;') // whichever side of a lock is seen, it is lit as the outside of the head
       .replace('#include <map_fragment>', `#include <map_fragment>
         { thread_ = clamp((texture2D(map, vMapUv).g - .3) / .44, 0., 1.); // how light a thread is, and how far it lies apart from the next
-          vec3 own = diffuse; float pale = dot(own, vec3(.33)); diffuseColor.rgb = own * mix(.38, 1.24, thread_) * (1. - .3 * smoothstep(.2, .6, pale)) * mix(vec3(1.), vec3(1.05, .99, .93), thread_ * (1. - smoothstep(.2, .6, pale))); }`)
+          vec3 own = diffuse; float pale = grey_ = smoothstep(.2, .6, dot(own, vec3(.33))); diffuseColor.rgb = own * mix(mix(.38, .5, pale), mix(1.24, .8, pale), thread_) * mix(vec3(1.), vec3(1.05, .99, .93), thread_ * (1. - pale)); }`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { float much = dot(reflectedLight.directDiffuse, vec3(.333)); reflectedLight.directDiffuse *= (1. - .3 * smoothstep(.1, .6, dot(diffuse, vec3(.33)))) / (1. + 1.2 * much); // full sun does not bleach it
-          reflectedLight.directSpecular *= .22 * thread_; reflectedLight.indirectSpecular *= thread_; }`)
+          reflectedLight.directSpecular *= .22 * thread_ * (1. - .8 * grey_); reflectedLight.indirectSpecular *= thread_ * (1. - .6 * grey_); }`)
       .replace('#include <emissivemap_fragment>', `
         vec3 toEye = normalize(vViewPosition), n = normalize(vNormal), up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), sunDir = normalize((viewMatrix * vec4(${sunward}, 0.)).xyz);
         vec3 run = normalize(vAlong + vec3(0., 1e-4, 0.)), half_ = normalize(toEye + up * .9);
         float a = dot(normalize(run + n * (thread_ * .3 - .2)), half_), b = dot(normalize(run + n * (thread_ * .3 + .1)), half_), lit = smoothstep(-.2, .6, dot(n, up)) * smoothstep(-.1, .3, dot(n, toEye)), rim = pow(1. - abs(dot(n, toEye)), 2.5);
-        totalEmissiveRadiance += ((diffuseColor.rgb * .35 + vec3(.035, .038, .04)) * pow(max(1. - a * a, 0.), 26.) + diffuseColor.rgb * vec3(.5, .42, .34) * pow(max(1. - b * b, 0.), 9.)) * lit * thread_ * vColor.g;
+        totalEmissiveRadiance += ((diffuseColor.rgb * .35 + vec3(.035, .038, .04)) * pow(max(1. - a * a, 0.), 26.) + diffuseColor.rgb * vec3(.5, .42, .34) * pow(max(1. - b * b, 0.), 9.)) * lit * thread_ * vColor.g * (1. - .7 * grey_);
         totalEmissiveRadiance += diffuseColor.rgb * .07;
-        totalEmissiveRadiance += (diffuseColor.rgb * 1.1 + .02) * vec3(1.2, .92, .64) * rim * (.1 + .8 * max(dot(-toEye, sunDir), 0.)) * thread_;`);
+        totalEmissiveRadiance += (diffuseColor.rgb * 1.1 + .02) * vec3(1.2, .92, .64) * rim * (.1 + .8 * max(dot(-toEye, sunDir), 0.)) * thread_ * (1. - .7 * grey_);`);
   });
 }
 
@@ -660,7 +716,9 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
 const MANNER = { maren: { width: 0.7, hips: 0.9 }, osk: { width: 0.95, hips: 0.55 }, ilva: { width: 0.6 }, dorrin: { width: 1, hips: 0.6, arms: 0.85 }, sefa: { width: 0.7, hips: 0.95 }, teo: { width: 0.9, hips: 0.6, arms: 0.9 } };
 
 const SCARVES = [[0.1, 0.22, 0.27], [0.34, 0.12, 0.2], [0.13, 0.2, 0.13], [0.42, 0.36, 0.42]], DOWN = { value: -9 };
-let scarves = 0;
+let scarves = 0, caps = 0;
+// The cloth of a cap, and the thread it is sewn with.
+const CAPS = [[[0.62, 0.59, 0.53], [0.32, 0.2, 0.08]], [[0.1, 0.15, 0.13], [0.5, 0.42, 0.26]], [[0.5, 0.52, 0.52], [0.07, 0.17, 0.26]], [[0.2, 0.075, 0.05], [0.58, 0.45, 0.26]]];
 
 /** Nobody is there at first; `join` brings in everyone who shares a body, once that has been fetched. */
 export function addPeople(scene, tex, quality) {
@@ -673,8 +731,8 @@ export function addPeople(scene, tex, quality) {
     const model = models[k], i = who.i;
     const height = { maren: 1.58, osk: 1.76, ilva: 1.81, dorrin: 1.69, sefa: 1.6, teo: 1.86 }[who.body];
     const puppet = createHeroine({ scene: model }, { dress: (root, sway, stride) => outfit(root, CLOTHES[who.look || who.body], TONE[who.body], tex, CUT[who.body], sway, stride), style: { ...MANNER[who.body], step: who.path ? 0.76 : 1 }, seed: i * 7.3 + 2 });
-    if (who.cover === 'scarf') { const hue = SCARVES[scarves++ % SCARVES.length]; scarf(model, hue, hue.map(q => q * 0.6), DOWN, { across: 72, each: 4, ease: 0.013 }); }
-    else if (who.cover) cover(model, who.cover, [0.62, 0.59, 0.53]);
+    if (who.cover === 'scarf') { const hue = SCARVES[scarves++ % SCARVES.length]; scarf(model, hue, hue.map(q => q * 0.6), DOWN, { across: 72, each: 5, ease: 0.013 }); }
+    else if (who.cover) cap(model, CAPS[caps++ % CAPS.length]);
     const p = { ...who, puppet, height, i, at: new THREE.Vector3(who.x, who.y, who.z), v: new THREE.Vector3(), yaw: who.yaw || 0, home: who.yaw || 0, r: 0.3,
       line: 0, near: false, hello: 0, talk: 0, beat: i, leg: 1, step: 1, wait: 1 + i, speed: 0, act: { L: [0, 0, 0, 0], R: [0, 0, 0, 0], sit: 0, bow: 0 }, owed: 0, look: [0, 0, 0, 0], words: 0 };
     if (p.path) { p.at.set(p.path[0].x, 0, p.path[0].z); p.at.y = deckAt(p.at.x, p.at.z, 43); /* a main deck, not a floor above */ p.yaw = facing(p.path[0], p.path[1]); }

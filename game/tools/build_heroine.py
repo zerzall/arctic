@@ -1061,6 +1061,21 @@ def round_neck(pos, joint):
     return np.sqrt(pos[:, 0] ** 2 + (pos[:, 2] - base[2]) ** 2 + np.minimum(pos[:, 1] - base[1], 0) ** 2) - 0.079
 
 
+def settle_neck(b, joint):
+    """Round the neck of the shirt skin and cloth move as one, and evenly, or the collar would show kinks and her skin come through.
+    A point can follow four bones: there it is these four, for the line would jump where a fifth had to be left out."""
+    neck = round_neck(b.pos, joint)
+    few = b.weights.copy()
+    for i, name in enumerate(b.names):
+        part, _, side = name.partition(".")
+        into = f"clavicle.{side}" if part in ("upperArm", "foreArm") else {"head": "neck", "chest": "upperChest", "spine": "upperChest", "hips": "upperChest"}.get(part)
+        if into:
+            few[:, b.names.index(into)] += few[:, i]
+            few[:, i] = 0
+    k = ((1 - smooth(neck, 0.03, 0.07)) * smooth(neck, -0.022, -0.003) * (1 - smooth(b.share("head"), 0.05, 0.3)))[:, None]  # her chin and ears stay with her head
+    return b.weights * (1 - k) + relax(few, b.faces, 12, 0.5) * k
+
+
 def leg_edges(b, joint):
     """How far inside the sweatpants: from the ankle, and from the waist."""
     return b.pos[:, 1] - END, TOP - b.pos[:, 1]
@@ -1144,9 +1159,6 @@ def sew(hero, name, points, quads, fields, uv, material, collar=None):
     tris = np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]])
     normals = vertex_normals(points, tris)
     weights = b.weights
-    if collar:  # round the neck the cloth bends more evenly than the skin under it
-        k = (1 - smooth(fields[1], 0.03, 0.07))[:, None] * (fields[1] < 0.07)[:, None]
-        weights = weights * (1 - k) + relax(weights.copy(), quads, 8, 0.5) * k
     data = np.hstack([points, normals, uv, weights, np.stack(fields, axis=1)])
     polygons = [list(q) for q in quads]
     if collar:
@@ -1157,11 +1169,14 @@ def sew(hero, name, points, quads, fields, uv, material, collar=None):
         pairs = np.unique(np.sort(pairs, axis=1), axis=0)
         touch = np.maximum(np.bincount(pairs.ravel(), minlength=len(data)), 1)[:, None]
         free = 0.5 * (1 - smooth(np.abs(collar(data[:, :3])), 0.014, 0.027))[:, None]
+        # What each point follows is evened out as well, or the line would break when she turns her head or lifts an arm.
+        even = np.r_[0:6, 8:8 + len(b.names)]
         for _ in range(36):
-            total = np.zeros((len(data), 6))
-            np.add.at(total, pairs[:, 0], data[pairs[:, 1], :6])
-            np.add.at(total, pairs[:, 1], data[pairs[:, 0], :6])
-            data[:, :6] += (total / touch - data[:, :6]) * free
+            flow = data[:, even]
+            total = np.zeros_like(flow)
+            np.add.at(total, pairs[:, 0], flow[pairs[:, 1]])
+            np.add.at(total, pairs[:, 1], flow[pairs[:, 0]])
+            data[:, even] = flow + (total / touch - flow) * free
         data[:, 7] = data[:, -1] = collar(data[:, :3])
     for k in range(len(fields)):
         polygons, data = cut(polygons, data, data[:, data.shape[1] - len(fields) + k])
@@ -1351,8 +1366,9 @@ def build(assets, out, outfit="sport"):
     # Behind the lips: a part of its own, so that only the head needs moving shapes.
     in_mouth = ~on_head & (b.share("head")[b.faces[keep]] > 0.9).all(axis=1) & (np.abs(b.moves["open"][b.faces[keep]]).max(axis=(1, 2)) > 1e-6)
     arms = Arms(b, keep[~on_head & ~in_mouth])
+    follows = settle_neck(b, joint) if sport else b.weights
     vertex, coords, tris, extra = arms.corners()
-    hero.add("arms", b.pos[vertex], b.normals[vertex], coords, b.weights[vertex], tris,
+    hero.add("arms", b.pos[vertex], b.normals[vertex], coords, follows[vertex], tris,
              glb.material("arm", hero.texture(arms.picture(), name="arm"), roughness=0.5), along=extra)
     body_picture, face_picture = complexion(hero).resize((1024, 1024), Image.LANCZOS), face_skin(hero)
     plain = hero.texture(body_picture, name="body")
@@ -1365,10 +1381,11 @@ def build(assets, out, outfit="sport"):
         vertex, coords, tris = split_by_uv(b.faces[part], b.face_uvs[part], b.uvs)
         if name == "face":
             coords = in_face(coords) * [1, -1] + [0, 1]
-        hero.add(name, b.pos[vertex], b.normals[vertex], coords, b.weights[vertex], tris, looks[name],
+        hero.add(name, b.pos[vertex], b.normals[vertex], coords, follows[vertex], tris, looks[name],
                  np.column_stack([tints[name][vertex], np.ones(len(vertex))]) if name in tints else None,
                  moves={face: m[vertex] for face, m in b.moves.items()} if name != "body" else None)
 
+    b.weights = follows
     if sport:
         make_tee(hero, glb.material("tee", color=(0.74, 0.755, 0.78, 1), roughness=0.8, double=True))
         make_sweats(hero, glb.material("sweats", color=(0.31, 0.316, 0.33, 1), roughness=0.92, double=True))
