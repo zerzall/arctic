@@ -104,7 +104,7 @@ export function addPatio(scene, yard, court, pool, quality) {
     cedar.add(new THREE.CircleGeometry(r * 0.93, 40), flat(0.028), shade(HONEY, 0.72));
     cedar.add(ring(r * 0.86, r * 0.885), flat(0.032), WALNUT);
     cedar.add(plain(star(r * 0.84)), flat(0.034), WALNUT);
-    tile.add(plain(star(r * 0.78)), flat(0.037), WHITE, 0.8);
+    tile.add(plain(star(r * 0.78)), flat(0.037), [0.5, 0.48, 0.46], 0.8); // flat in the sun: half as pale as on a wall
     cedar.add(plain(star(r * 0.36)), flat(0.04), WALNUT);
     cedar.add(plain(star(r * 0.31)), flat(0.043), HONEY);
   };
@@ -318,7 +318,7 @@ export function addPatio(scene, yard, court, pool, quality) {
     seats.push(...cafeTable(yard, vec(x, 0, z), at, { shade: cover_, sweet: false }));
     for (const a of at.slice(0, 2)) { // a plate each
       const p = vec(x + Math.sin(a + 0.55) * 0.34, TABLE, z + Math.cos(a + 0.5) * 0.33);
-      turned(stone, p, [[0.06, 0], [0.1, 0.012], [0.105, 0.016], [0.07, 0.01], [0.002, 0.008]], 18, MILK);
+      turned(stone, p, [[0.06, 0], [0.1, 0.012], [0.105, 0.016], [0.07, 0.01], [0.002, 0.008]], 18, [0.42, 0.4, 0.36]);
       place(shift(p.x, p.y + 0.045, p.z).multiply(turn(a)).multiply(new THREE.Matrix4().makeRotationZ(1.5)));
       stone.lathe([[0.004, -0.09], [0.03, -0.08], [0.036, 0.04], [0.034, 0.08], [0.026, 0.085]], 12, BREAD, { shade: (y, t) => 0.85 + 0.2 * Math.sin(t * 3 + y * 50) });
       place();

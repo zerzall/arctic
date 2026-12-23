@@ -99,7 +99,7 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
   model.traverse(o => {
     if (o.isBone && o.name === 'head') head = o;
     if (o.isBone && o.name === 'upperChest') shoulders = o;
-    if (cut && o.isSkinnedMesh && !/^(hair|face|eye|brow|lash|teeth)/.test(o.material.name)) { const at = o.geometry.attributes.position; for (let i = 0; i < at.count; i++) if (Math.abs(at.getX(i)) < 0.192 && at.getY(i) > 1.1) body.push(p.fromBufferAttribute(at, i).clone()); }
+    if (cut && o.isSkinnedMesh && !/^(hair|face|eye|brow|lash|teeth)/.test(o.material.name)) { const at = o.geometry.attributes.position; for (let i = 0; i < at.count; i++) if (Math.abs(at.getX(i)) < (ease ? 0.112 : 0.192) && at.getY(i) > 1.1) body.push(p.fromBufferAttribute(at, i).clone()); }
     if (!o.isSkinnedMesh || !['hair', 'face', 'skin'].includes(o.material.name)) return;
     if (o.material.name === 'hair') { hair = o; if (kind === 'scarf') return; } // it goes under the scarf
     const at = o.geometry.attributes.position;
@@ -137,13 +137,13 @@ function cover(model, kind, colour, { across = 72, each = 3, key = 'cover', edit
       return new THREE.Vector3(cx + Math.sin(a) * rx * k, top + h - 0.012 * v * Math.abs(Math.sin(a)) ** 2, cz - 0.002 + Math.cos(a) * rz * k);
     }, 40, 8, band);
     kit.sheet((u, v) => {
-      const [h, wide, deep, given] = row(v), open = cut ? 0.66 * clamp(1 - Math.abs((h + 0.126) / 0.083) ** 2.4) ** 0.5 : given, o = Math.max(open, 0), half_ = Math.min(u, 1 - u) * turn, drawn = half_ + o * (1 - half_ / (turn / 2)) * (cut ? Math.exp(-half_ / (o + 0.55)) : 1), a = u < 0.5 ? drawn : turn - drawn, low = ease ? smooth(-0.226, -0.246, h) : smooth(-0.236, -0.27, h), side = Math.min(u, 1 - u) * 2;
+      const [h, wide, deep, given] = row(v), open = cut ? 0.66 * clamp(1 - Math.abs((h + 0.126) / 0.083) ** 2.4) ** 0.5 : given, o = Math.max(open, 0), half_ = Math.min(u, 1 - u) * turn, drawn = half_ + o * (1 - half_ / (turn / 2)) * (cut ? Math.exp(-half_ / (o + 0.55)) : 1), a = u < 0.5 ? drawn : turn - drawn, low = ease ? smooth(-0.212, -0.236, h) : smooth(-0.236, -0.27, h), side = Math.min(u, 1 - u) * 2;
       // Folds: fine ones that run from the chin up behind the ear, broad ones where it lies over the shoulders.
       const up = h * 34 + side * 9, tuck = Math.sin(up) * 0.5 + Math.sin(up * 1.9 + 2) * 0.3 + noise(side * 7, h * 40 + 3) - 0.5;
       const fold = 1 + tuck * 0.05 * smooth(0.0, -0.08, h) * smooth(0, 0.1, side) * (1 - low) + low * (0.055 * Math.sin(a * 6 + h * 26 + 1) + 0.03 * Math.sin(a * 13 - h * 40));
       const hem = side < 0.03 && open > 0.1 ? 1.03 : 1; // the edge round the face is folded over
       if (cut && low > 0) {
-        const r = Math.max(Math.hypot(Math.sin(a) * rx * wide, Math.cos(a) * rz * deep), lies(a, h) + 0.009 + ease * 1.5 * Math.exp(-(((h + 0.256) / 0.024) ** 2))) * (1 + 0.4 * Math.max(0, fold - 1)) + 0.012 * smooth(-0.22, -0.3, h) * Math.cos(Math.atan2(Math.sin(a), Math.cos(a)) * 0.5) ** 6 * Math.abs(Math.sin((h * 30 + Math.sin(a) * 1.9) * 1.6)) + 0.003 * low * (1 + Math.sin(a * 9 + h * 60));
+        const r = Math.max(Math.hypot(Math.sin(a) * rx * wide, Math.cos(a) * rz * deep), lies(a, h) + 0.009 + ease * 1.6 * Math.exp(-(((h + 0.25) / 0.03) ** 2))) * (1 + 0.4 * Math.max(0, fold - 1)) + 0.012 * smooth(-0.22, -0.3, h) * Math.cos(Math.atan2(Math.sin(a), Math.cos(a)) * 0.5) ** 6 * Math.abs(Math.sin((h * 30 + Math.sin(a) * 1.9) * 1.6)) + 0.003 * low * (1 + Math.sin(a * 9 + h * 60));
         const x = Math.sin(a) * rx * wide * fold, z = Math.cos(a) * rz * deep * fold;
         return new THREE.Vector3(cx + mix(x, Math.sin(a) * r, low), top + h - low * 0.05 * Math.max(Math.cos(a), 0) ** 2, cz - 0.004 + mix(z, Math.cos(a) * r, low));
       }
@@ -199,7 +199,7 @@ const patioFolk = () => [
     'I only came to look at the clouds. Then the wind turned.'] },
 ];
 
-/** A scarf cut to someone's own head and shoulders. `veil_` is how far down it has come so far. */
+/** A scarf cut to someone's own head and shoulders; with `ease` it is the townspeople's, tucked into the coat at the shoulders and left loose in front and behind. `veil_` is how far down it has come so far. */
 function scarf(group, colour, band, veil_, { across = 128, each = 7, ease = 0 } = {}) {
   const { mesh, top } = cover(group, 'scarf', colour, { across, each, ease, key: 'hijab', band,
     cut: [[0.03, 0.001, 0.001, 0], [0.025, 0.4, 0.4, 0], [0.011, 0.72, 0.72, 0], [-0.013, 0.97, 0.97, 0], [-0.05, 1.115, 1.1, 0], [-0.092, 1.17, 1.13, 0], [-0.135, 1.14, 1.11, 0], [-0.175, 1.06, 1.06, 0], [-0.2, 0.98, 1.05, 0], [-0.215, 0.95, 1.03, 0],

@@ -146,17 +146,18 @@ function materials(tex) {
     if (key === 'timber') wetted(shader);
   });
   const cloth = patch(new THREE.MeshStandardMaterial({ map: tex.cloth, normalMap: tex.cloth_n, vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), 'cloth', shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${SWAY_GLSL}`)
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nvarying float vHigh;\n${SWAY_GLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vHigh = position.y;
         { float hang = fract(uv.y * .0) + min(uv.y * .5, 1.); transformed.xz += sway(position.xz * 2.3, .1 * hang); }`);
     // Thin cloth glows a little when the sun is behind it.
-    shader.fragmentShader = shader.fragmentShader
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHigh;')
       .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.4,.4,.2))) * 1.9;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = max(diffuseColor.rgb, vec3(0.));')
-      // Washing and awnings right before the lens thin away, so that they never hide her.
+      // Washing and awnings right before the lens thin away, so that they never hide her; a roof over the lens hides nothing.
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         float before = length(vViewPosition);
-        if (before < 3.6 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(2.1, 3.6, before)) discard;`)
+        if (before < 3.6 && vHigh < cameraPosition.y + .3 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(2.1, 3.6, before)) discard;`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * .16;');
   });
   const glow = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x0c0603, emissive: 0xffffff, emissiveMap: glowPicture(), emissiveIntensity: 1.9, roughness: 0.35 });
@@ -558,7 +559,12 @@ function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stou
       timber.pole([at(mix(root, R, 0.2), -0.3), at(mix(root, R, 0.4), -drop * 0.65)], 0.08 * stout, 5, yard.tone(POST));
     }
   }
-  if (framed) framing(yard, t, y, { R, girth, sides, trunk: at_ });
+  if (framed) {
+    framing(yard, t, y, { R, girth, sides, trunk: at_ });
+    // A second, dark layer of boards: no bright cloud shows between those one walks on.
+    const at = (r, a) => vec(t.x + Math.cos(a) * r, y - 0.082, t.z + Math.sin(a) * r);
+    for (let k = 0; k < sides; k++) { const a = k / sides * TAU, b = (k + 1) / sides * TAU; timber.plank(at(R - 0.1, b), at(inner, b), at(inner, a), at(R - 0.1, a), 0.01, [0.1, 0.08, 0.07]); }
+  }
   // Rings of heavy timber carry the boards between the spokes, and lanterns hang below them for the people in the valley.
   const trunk = girth(y - 0.5);
   if (!framed) for (const [k, wide, deep] of [[0.36, 0.2, 0.3], [0.7, 0.18, 0.26]]) {

@@ -174,7 +174,8 @@ export function mosqueMaterials() {
   const standard = extra => new THREE.MeshStandardMaterial({ vertexColors: true, ...extra });
   const [stars_, starsHigh] = starWood(), [vine, vineHigh] = vineWood(), [plain, plainHigh] = plainWood();
   const warm = shader => { // the green light by day would take the red out of the wood
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDusk;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.5, 1.04, .84), vec3(1.), uDusk);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDusk;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.5, 1.04, .84), vec3(1.), uDusk);')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1. - .82 * smoothstep(.85, .97, (vec4(normalize(vNormal), 0.) * viewMatrix).y * faceDirection); // wood laid in a floor is walked dull');
   };
   const mats = {
     stone: patch(standard({ roughness: 0.82 }), 'plaster', shader => {
