@@ -70,16 +70,39 @@ export const barkShade = () => shadeOf({}, 'bark-shade', 'vSpot.z > 46. && textu
 export const slack = (material, metres) => { material.defines = { ...material.defines, SHADE_SLACK: (metres / 149).toFixed(6) }; };
 
 /** Teach the lighting code to take both shadow pictures for the one sun. */
-export function installSun() {
+const DISC = Array.from({ length: 12 }, (_, i) => { const r = Math.sqrt((i + 0.5) / 12), a = i * 2.399963; return `vec2(${(Math.cos(a) * r).toFixed(4)}, ${(Math.sin(a) * r).toFixed(4)})`; }).join(', ');
+/** Shade as it falls in the open: crisp right under a thing, soft where leaves far above let the sun through. */
+const SOFT = /* glsl */`
+  const vec2 sunDisc[12] = vec2[12](${DISC});
+  float sunTaps(sampler2DShadow map, vec3 at, vec2 wide){ float sum = 0.; for (int i = 0; i < 9; i++) sum += texture(map, vec3(at.xy + sunDisc[i] * wide, at.z)); return sum / 9.; }
+  float softShade(sampler2DShadow map, vec2 size, float bias, vec4 at){
+    vec3 p = at.xyz / at.w; p.z += bias; vec2 texel = 1. / size;
+    float all = sunTaps(map, p, texel * 1.7);
+    vec3 above = p; above.z -= ${(3.2 / 149).toFixed(5)}; // what is more than three metres nearer to the sun
+    float turn = (interleavedGradientNoise(gl_FragCoord.xy) - .5) * .5, c = cos(turn), s = sin(turn), wide = 0.; mat2 spin = mat2(c, s, -s, c);
+    for (int i = 0; i < 12; i++) wide += texture(map, vec3(above.xy + spin * sunDisc[i] * texel * 4.6, above.z)); wide /= 12.;
+    return min(wide, 1. - max(sunTaps(map, above, texel * 1.7) - all, 0.));
+  }`;
+export function installSun(fine) {
   const C = THREE.ShaderChunk, at = C.lights_fragment_begin.indexOf('#if ( NUM_DIR_LIGHTS > 0 )');
   let head = C.lights_fragment_begin.slice(0, at), body = C.lights_fragment_begin.slice(at);
+  if (fine) C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace('float getShadow( sampler2DShadow', SOFT.replace(/\n/g, '\n\t\t') + '\n\t\tfloat getShadow( sampler2DShadow');
   const call = k => `getShadow( directionalShadowMap[ ${k} ], directionalLightShadows[ ${k} ].shadowMapSize, directionalLightShadows[ ${k} ].shadowIntensity, directionalLightShadows[ ${k} ].shadowBias, directionalLightShadows[ ${k} ].shadowRadius, vDirectionalShadowCoord[ ${k} ] )`;
   body = body.replace('#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )', `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 0
       if ( receiveShadow ) {
         vec2 rim = abs( vDirectionalShadowCoord[ 0 ].xy - .5 ) * 2.;
         float past = smoothstep( .82, .98, max( rim.x, rim.y ) );
+        #if ${fine ? 1 : 0} && defined( SHADOWMAP_TYPE_PCF )
+          float lit = 1.; { vec3 far = vDirectionalShadowCoord[ 1 ].xyz / vDirectionalShadowCoord[ 1 ].w; far.z += directionalLightShadows[ 1 ].shadowBias;
+            if ( all( greaterThan( far.xy, vec2( 0. ) ) ) && all( lessThan( far, vec3( 1. ) ) ) ) lit = mix( 1., sunTaps( directionalShadowMap[ 1 ], far, 1.6 / directionalLightShadows[ 1 ].shadowMapSize ), directionalLightShadows[ 1 ].shadowIntensity ); }
+        #else
         float lit = ${call(1)};
+        #endif
+        #if ${fine ? 1 : 0} && ! defined( DOUBLE_SIDED ) && defined( SHADOWMAP_TYPE_PCF )
+          if ( past < 1. ) lit = min( lit, mix( 1., softShade( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ].shadowMapSize, directionalLightShadows[ 0 ].shadowBias - SHADE_SLACK, vDirectionalShadowCoord[ 0 ] ), directionalLightShadows[ 0 ].shadowIntensity * ( 1. - past ) ) );
+        #else
         if ( past < 1. ) lit = min( lit, mix( ${call(0).replace('directionalLightShadows[ 0 ].shadowBias', 'directionalLightShadows[ 0 ].shadowBias - SHADE_SLACK')}, 1., past ) );
+        #endif
         directLight.color *= lit;
       }
     #elif defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS < 2 && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )`)

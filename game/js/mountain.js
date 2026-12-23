@@ -148,7 +148,7 @@ function flagstone(kit, corners, h, tone, rnd) {
   for (let i = 0; i < m; i++) { const j = (i + 1) % m; kit.index.push(base, base + 1 + i, base + 1 + j); for (const r of [0, 1]) { const a = base + 1 + r * m; kit.index.push(a + i, a + m + i, a + j, a + j, a + m + i, a + m + j); } }
 }
 /** Stone laid by hand and walked on for a long time: sandy and grey, in thin beds, with chips, lichen, and damp along its edges. */
-const flagMaterial = () => patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), 'flagstone', shader => {
+const flagMaterial = () => patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'flagstone', shader => {
   shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSlab; varying float vRim;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSlab = position; vRim = uv.x;');
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSlab; varying float vRim; vec2 lean = vec2(0.);\n${NOISE_GLSL}\n${CLOSE_GLSL}`)
     .replace('#include <color_pars_fragment>', `#include <color_pars_fragment>

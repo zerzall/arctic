@@ -112,7 +112,7 @@ async function start() {
   const stage = async (label, width) => { $('status').textContent = label; $('bar').style.width = `${width}%`; await breathe(); };
 
   installHaze();
-  installSun();
+  installSun(!phone);
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xffffff, 0, 0); // switches on the shared haze; its two numbers carry mist and rain
   await stage('Raising the valley', 88);
