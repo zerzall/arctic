@@ -6,6 +6,7 @@ import { LIBRARY, LOG, MOTHER, OLD, RISE } from './old.js';
 import { MOON, RUIN } from './secrets.js';
 import { LEDGE, ROCK } from './deep.js';
 import { HOUSES, LIFT, MAST, PATIO, TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
+import { plate, plateSkin } from './shelves.js';
 import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, byHour, patch, time } from './shading.js';
 import { barkShade, leafShade } from './light.js';
 import { addIvy } from './ivy.js';
@@ -794,18 +795,7 @@ function addRoots(scene, bark, fine) {
 
 /** Shelf fungi: cream and amber half-moons stepping up the trunks near the paths. */
 function addShelves(scene, rnd, trees, fine) {
-  // A half-moon grown from its middle outwards: ripples on top, a rolled lip at a wavy rim, and a hollow underneath.
-  const na = fine ? 40 : 16, outline = [[0, 0.3], [0.25, 0.27], [0.45, 0.205], [0.62, 0.15], [0.8, 0.085], [0.93, 0.045], [0.99, 0.015], [1, -0.02], [0.97, -0.045], [0.86, -0.045], [0.5, -0.12], [0, -0.26]].filter((_, k) => fine || ![1, 3, 5, 8].includes(k)), nr = outline.length, place = [], index = [];
-  for (let i = 0; i <= na; i++) {
-    const a = (i / na - 0.5) * 3.7, wave = Math.sin(a * 4.3 + 0.7) * 0.6 + Math.sin(a * 9.1) * 0.4;
-    for (const [r, h] of outline) {
-      const rim = 0.93 + 0.075 * wave * r, ripple = h > 0.02 ? Math.sin(r * 21) * 0.012 : 0;
-      place.push(Math.sin(a) * r * rim * 1.08, h + ripple + (wave * 0.045 - 0.06) * r * r, Math.cos(a) * r * rim);
-    }
-  }
-  for (let i = 0; i < na; i++) for (let k = 0; k < nr - 1; k++) { const a = i * nr + k, b = a + nr; index.push(a, a + 1, b, b, a + 1, b + 1); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(place, 3)); g.setIndex(index); g.computeVertexNormals();
+  const g = plate(fine ? 48 : 28, fine);
   const spots = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = vec(0, 1, 0), at = vec();
   for (const [tree, t] of trees) {
     m.compose(vec(t.x, t.y, t.z), q.setFromAxisAngle(up, t.ry), vec(t.s, t.sy || t.s, t.s));
@@ -823,18 +813,7 @@ function addShelves(scene, rnd, trees, fine) {
       }
     }
   }
-  const material = patch(new THREE.MeshStandardMaterial({ roughness: 0.7 }), 'shelf', shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        float r = length(vP.xz), t = atan(vP.x, vP.z), grown = r + .02 * sin(t * 7.) + .012 * sin(t * 17. + 2.), below = normalize(vNormal * mat3(viewMatrix)).y;
-        float band = .5 + .5 * sin(grown * 24. + 2. * sin(grown * 9.));
-        vec3 top = mix(diffuseColor.rgb * vec3(.62, .5, .42), diffuseColor.rgb * 1.25, band * .75 + .1);
-        top = mix(top * mix(.55, 1., smoothstep(.1, .5, r)), vec3(.62, .5, .34), smoothstep(.84, .95, grown)); // pale where it still grows
-        float pores = .5 + .5 * sin(t * 140.) * sin(r * 90.);
-        vec3 under = vec3(.42, .34, .235) * mix(1., .72 + .28 * pores, 1. - smoothstep(.3, 1.2, fwidth(r) * 90.));
-        diffuseColor.rgb = mix(under, top, smoothstep(-.35, .15, below));`);
-  });
+  const material = plateSkin('shelf');
   scatter(scene, g, material, spots, { far: 60, cast: true, cell: 60 });
 }
 
