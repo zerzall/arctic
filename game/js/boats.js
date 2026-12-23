@@ -261,6 +261,7 @@ export function addBoats(scene, tex, quality) {
       }
       const b = mine;
       ride.stride = 0;
+      if (Math.hypot(P.x - b.x, P.z - b.z) > 9 || P.y > 6) { b.aisle = land = mine = null; spent = false; return false; } // taken elsewhere
       player.v.set(0, 0, 0); player.rise = 0;
       if (land) { // a small leap to the bank
         land.k = Math.min(1, land.k + dt / 0.62);
