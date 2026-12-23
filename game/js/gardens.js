@@ -21,12 +21,15 @@ function bed(yard, corners, high, rnd) {
   stone.vertex(vec(mid[0], h + 0.03, mid[1]), vec(0, 1, 0), 0, 0, SOIL);
   for (const c of corners) { const [x, z] = inset(c, 0.12); stone.vertex(vec(x, h, z), vec(0, 1, 0), x, z, shade(SOIL, 0.8)); }
   corners.forEach((c, k) => {
-    const d = corners[(k + 1) % n], long = Math.hypot(d[0] - c[0], d[1] - c[1]), q = Math.max(1, Math.round(long / 0.62));
+    const d = corners[(k + 1) % n], long = Math.hypot(d[0] - c[0], d[1] - c[1]), q = Math.max(1, Math.round(long / 0.62)), nx = -(d[1] - c[1]) / long, nz = (d[0] - c[0]) / long;
     stone.index.push(i, i + 1 + (k + 1) % n, i + 1 + k, i, i + 1 + k, i + 1 + (k + 1) % n);
     for (let s = 0; s < q; s++) { // the kerb, block by block
       const at = u => [c[0] + (d[0] - c[0]) * u, c[1] + (d[1] - c[1]) * u], a = at(s / q + 0.012 / long), b = at((s + 1) / q - 0.012 / long), tone = shade(STONE, 0.78 + rnd() * 0.34);
-      stone.quad(vec(a[0], 0, a[1]), vec(b[0], 0, b[1]), vec(b[0], high - 0.05, b[1]), vec(a[0], high - 0.05, a[1]), [0, 0, 0.62, 0.4], tone, [0.6, 0.6, 1, 1]);
+      const w = 0.014, up = high - 0.05, p = (k, y, o) => vec(a[0] + (b[0] - a[0]) * k + nx * o, y, a[1] + (b[1] - a[1]) * k + nz * o), e = w / Math.hypot(b[0] - a[0], b[1] - a[1]), out = [p(0, 0, -w), p(1, 0, -w), p(1, up, -w), p(0, up, -w)], face = [p(e, w, 0), p(1 - e, w, 0), p(1 - e, up - w, 0), p(e, up - w, 0)];
+      stone.quad(...face, [0, 0, 0.62, 0.4], tone, [0.6, 0.6, 1, 1]);
+      for (let m = 0; m < 4; m++) { const o = (m + 1) % 4; stone.quad(out[m], out[o], face[o], face[m], [0, 0, 0.6, 0.02], shade(tone, m === 0 ? 0.55 : 0.9)); } // its edges are taken off
     }
+    { const lies = -0.013, m = q => vec(q[0] + nx * lies, 0, q[1] + nz * lies), a = m(c), b = m(d); stone.quad(a, b, b.clone().setY(high - 0.04), a.clone().setY(high - 0.04), [0, 0, 1, 1], shade(STONE, 0.42)); } // mortar behind the joints
     const [a, b] = [inset(c, 0.06), inset(d, 0.06)];
     cedar.beam(vec(a[0], high - 0.01, a[1]), vec(b[0], high - 0.01, b[1]), 0.24, 0.08, shade(CEDAR, 0.85 + rnd() * 0.3));
   });

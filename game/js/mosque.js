@@ -189,7 +189,10 @@ export function mosqueMaterials() {
       // Lime laid on by hand: sweeps of the trowel, a grain of sand, a hair crack here and there, and years of weather.
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt; uniform float uDusk;\n${NOISE_GLSL}
           float sweeps(vec2 p){ vec2 q = p + (vec2(vnoise(p * .7 + 3.), vnoise(p * .7 + 17.)) - .5) * 2.4; q = mat2(.8, .6, -.6, .8) * q; return vnoise(vec2(q.x * 1.3, q.y * 6.5)) * .7 + vnoise(vec2(q.x * 3.7 + 5., q.y * 15.)) * .3; }
-          float lime(vec2 p, float sand){ return sweeps(p) * .0055 + (sand > 0. ? (vnoise(mat2(.8, .6, -.6, .8) * p * 71.) * .0011 + vnoise(p.yx * 163.) * .0005) * sand : 0.); }
+          // Sand: grains laid three ways over each other, so that no rows of them show.
+          float grit(vec2 p){ vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); vec4 q = vec4(i, i + 1.); vec3 a; float h[4]; for (int k = 0; k < 4; k++) { vec2 c = vec2((k & 1) == 0 ? q.x : q.z, k < 2 ? q.y : q.w); a = fract(vec3(c.xyx) * .1031); a += dot(a, a.yzx + 33.33); h[k] = fract((a.x + a.y) * a.z); } return mix(mix(h[0], h[1], f.x), mix(h[2], h[3], f.x), f.y); }
+          float sand(vec2 p){ return (grit(mat2(.8, .6, -.6, .8) * p * 83.) + grit(mat2(.28, .96, -.96, .28) * p * 107. + 31.) + grit(mat2(-.6, .8, -.8, -.6) * p * 149. + 57.)) / 3.; }
+          float lime(vec2 p, float near_){ return sweeps(p) * .0055 + (near_ > 0. ? sand(p) * .0021 * near_ : 0.); }
           vec2 onWall = vec2(0.); float sandy = 0., nearBy = 0.;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           diffuseColor.rgb *= mix(vec3(1.35, 1.07, 1.), vec3(1.), uDusk); // the light under the leaves is green: lime wash stays white in it
@@ -201,7 +204,7 @@ export function mosqueMaterials() {
           diffuseColor.rgb *= (.8 + .3 * worn + .07 * (sweep - .5)) * (1. - .16 * runs) * mix(vec3(1.), vec3(1.035, .995, .93), smoothstep(.35, .7, vnoise(lean * .45 + 21.)));
           float ridge = vnoise(lean * .9 + vec2(vnoise(lean * 5.), vnoise(lean * 5. + 40.)) * .5) - .5, vein = abs(ridge) / max(length(vec2(dFdx(ridge), dFdy(ridge))) / max(pixel, 1e-5), .35); // metres from a hair crack
           if (sandy > 0.) {
-            diffuseColor.rgb *= 1. + (vnoise(lean * 71.) * .6 + vnoise(onWall * 151.) * .4 - .5) * .16 * sandy;
+            diffuseColor.rgb *= 1. + (sand(onWall) - .5) * .3 * sandy;
             diffuseColor.rgb *= 1. - .42 * sandy * (1. - smoothstep(.0005, .0016 + pixel * .6, vein)) * smoothstep(.56, .68, vnoise(lean * .55 + 5.));
           }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
