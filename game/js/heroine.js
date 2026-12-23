@@ -98,7 +98,7 @@ function dressUp(root, sway, stride) {
             // The light lies on it in thin streaks, along threads and between locks, and hardly at all on the inside.
             float turned_ = atan(vLock.x, -vLock.z - .02), streak_ = vnoise(vec2(turned_ * 34. + vLock.y * 4., vLock.y * 3.)) * .55 + vnoise(vec2(turned_ * 90., vLock.y * 6.)) * .45;
             float pale_ = part_ * (.12 + 1.1 * smoothstep(.25, .8, thread_)) * (.25 + 1.2 * smoothstep(.3, .75, streak_)) * .42 * smoothstep(-.1, .35, dot(normalize(vNormal), normalize(vViewPosition)));
-            reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, vec3(.3333)) * vec3(1.02, 1., .98), .7) * pale_ * .8 * (1.5 - uSheen) * (1.7 - 1.4 * uSheen) * (1. + .5 * uSoak * clamp((1. - uSheen) * 2., 0., 1.)); reflectedLight.indirectSpecular = dot(reflectedLight.indirectSpecular, vec3(.33)) * vec3(.93, .99, 1.1) * pale_ * 2.2;
+            reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, vec3(.3333)) * vec3(1.02, 1., .98), .7) * pale_ * .8 * (1.5 - uSheen) * (1.7 - 1.4 * uSheen) * (1. + .5 * uSoak * clamp((1. - uSheen) * 2., 0., 1.)); reflectedLight.indirectSpecular = dot(reflectedLight.indirectSpecular, vec3(.33)) * vec3(.97, .99, 1.04) * pale_ * 2.2;
               { float high = dot(normalize(vNormal), normalize((viewMatrix * vec4(${sun}, 0.)).xyz)); // in a portrait the lamp behind her only rims the crown
                 reflectedLight.directDiffuse *= 1. - (uSheen - .5) * 2. * mix(.45, .95, smoothstep(-.1, .4, high)); } // dark roots do not glare`)
           .replace('#include <emissivemap_fragment>', `
