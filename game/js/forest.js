@@ -690,7 +690,7 @@ export function addForest(scene, tex, quality) {
   addIvy(scene, [...greats, ...stumps.map(t => [t.kind, t]), MOTHER.tree], sides > 40);
 
   // Undergrowth: leafy mounds that fill the ground between the trunks, some in autumn and plum colours.
-  const KIND = [0, 2, 0, 2]; // broad leaves, or a great many small ones
+  const KIND = [0, 1, 0, 1]; // broad leaves, or feathered ones
   const heaps = [3, 8, 15, 27].map((seed, k) => {
     const r = random(seed), clumps = [];
     for (let i = 0; i < 4 + k % 2; i++) { const a = i * 2.4 + r(), d = i ? 0.45 + r() * 0.4 : 0; clumps.push({ at: vec(Math.cos(a) * d, 0.2 + r() * 0.3 + (i ? 0 : 0.35), Math.sin(a) * d), size: 0.62 + r() * 0.35 }); }
