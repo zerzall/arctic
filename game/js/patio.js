@@ -3,25 +3,24 @@
 // house of carved wood that looks out over the clouds.
 import * as THREE from 'three';
 import { vec } from './kit.js';
-import { arch, slab, turned, voussoirs } from './mosque.js';
+import { arch, dome, slab, turned, voussoirs } from './mosque.js';
+import { layCourt, mason, palm, tub } from './courtyard.js';
 import { GLAZED, ware } from './ware.js';
 import { TABLE, cafeTable, cup, machine, posts } from './cafes.js';
-import { GRILL, PATIO, TERRACE, TREES } from './decks.js';
+import { GRILL, PATIO, TERRACE } from './decks.js';
 import { addBox } from './hollows.js';
 import { addSolid, mix, random, smooth } from './world.js';
-import { shopSign, signpost, write } from './signs.js';
+import { signpost, write } from './signs.js';
 import { NOISE_GLSL, patch, time } from './shading.js';
 
 const TAU = Math.PI * 2, C8 = Math.cos(Math.PI / 8);
 const HONEY = [1.3, 1.15, 0.95], WALNUT = [0.42, 0.33, 0.28], REDWOOD = [0.8, 0.5, 0.36], PALE = [0.88, 0.79, 0.65], GOLD = [1, 0.72, 0.3], COPPER = [0.78, 0.36, 0.18], WHITE = [1, 1, 1];
 const TEAL = [0.05, 0.27, 0.3], CREAM = [0.95, 0.86, 0.68], SAFFRON = [0.9, 0.5, 0.12], MADDER = [0.55, 0.11, 0.09], INDIGO = [0.06, 0.1, 0.3], SOIL = [0.1, 0.066, 0.042];
+const LIMESTONE = [0.82, 0.74, 0.6], TURQUOISE = [0.07, 0.72, 0.7];
 const COFFEE = [0.05, 0.022, 0.01], BREAD = [0.86, 0.66, 0.4], CHAR = [0.24, 0.12, 0.05], MILK = [0.95, 0.92, 0.84];
 const PETALS = [[1.35, 0.3, 0.5], [1.45, 1.38, 1.22], [0.72, 0.42, 1.35], [1.5, 1.05, 0.2], [1.45, 0.55, 0.1]];
-const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k], rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 const shift = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z), turn = a => new THREE.Matrix4().makeRotationY(a);
-
-/** Two squares, one turned upon the other: the outline of an eight-pointed star of radius r. */
-const star = r => Array.from({ length: 16 }, (_, k) => { const a = k / 16 * TAU, q = k % 2 ? r * 0.7654 / Math.cos(Math.PI / 8) * C8 : r; return [Math.sin(a) * q, Math.cos(a) * q]; });
 
 // -- meat and coals ---------------------------------------------------------------------------------------
 
@@ -83,7 +82,7 @@ const embers = () => patch(new THREE.MeshBasicMaterial({ toneMapped: true }), 'c
 // -- the patio ----------------------------------------------------------------------------------------------
 
 /** `court` stands where the way in meets the deck, z towards the gate; pool(at, power) sheds lamplight. */
-export function addPatio(scene, yard, court, pool, quality) {
+export function addPatio(scene, yard, court, tools, pool, quality) {
   const { stone, tile, glaze, carved, cedar, gold, timber, cloth, glow, carpet } = yard, fine = quality.town, rnd = random(6161), floor = PATIO.y, all = new THREE.Group();
   let base = court;
   const place = (m = new THREE.Matrix4()) => yard.place(base.clone().multiply(m)), world = (x, y, z, m = new THREE.Matrix4()) => vec(x, y, z).applyMatrix4(m).applyMatrix4(base);
@@ -98,19 +97,8 @@ export function addPatio(scene, yard, court, pool, quality) {
   };
   place();
 
-  // -- stars of joined wood let into the boards
-  const inlay = (x, z, r, a = 0) => {
-    const flat = y => shift(x, y, z).multiply(turn(a)).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2)), ring = (r0, r1) => { const s = new THREE.Shape().absarc(0, 0, r1, 0, TAU); s.holes.push(new THREE.Path().absarc(0, 0, r0, 0, TAU, true)); return new THREE.ShapeGeometry(s, 40); }, plain = points => new THREE.ShapeGeometry(new THREE.Shape(points.map(p => new THREE.Vector2(...p))));
-    cedar.add(ring(r * 0.93, r), flat(0.03), WALNUT);
-    cedar.add(new THREE.CircleGeometry(r * 0.93, 40), flat(0.028), shade(HONEY, 0.72));
-    cedar.add(ring(r * 0.86, r * 0.885), flat(0.032), WALNUT);
-    cedar.add(plain(star(r * 0.84)), flat(0.034), WALNUT);
-    tile.add(plain(star(r * 0.78)), flat(0.037), [0.5, 0.48, 0.46], 0.8); // flat in the sun: half as pale as on a wall
-    cedar.add(plain(star(r * 0.36)), flat(0.04), WALNUT);
-    cedar.add(plain(star(r * 0.31)), flat(0.043), HONEY);
-  };
-  inlay(-15.4, 4.6, 2.3, GRILL.face);
-  inlay(0, -21.2, 1.75);
+  const me = mason(yard, floor, { hang: tools.lamp, pool, quality });
+  layCourt(yard, me);
 
   // -- the kitchen
   base = court.clone().multiply(shift(GRILL.x, 0, GRILL.z)).multiply(turn(GRILL.face));
@@ -153,10 +141,8 @@ export function addPatio(scene, yard, court, pool, quality) {
     const faces = [[p(a[0], low, z[1]), p(a[1], low, z[1]), p(m[1], low + up, n[1]), p(m[0], low + up, n[1])], [p(a[1], low, z[1]), p(a[1], low, z[0]), p(m[1], low + up, n[0]), p(m[1], low + up, n[1])], [p(a[0], low, z[0]), p(a[0], low, z[1]), p(m[0], low + up, n[1]), p(m[0], low + up, n[0])], [p(a[1], low, z[0]), p(a[0], low, z[0]), p(m[0], low + up, n[0]), p(m[1], low + up, n[0])]];
     for (const [q, r, s, t] of faces) { gold.quad(q, r, s, t, [0, 0, 1, 1], COPPER); gold.quad(r, q, t, s, [0, 0, 1, 1], shade(COPPER, 0.4)); }
     for (const [q, r] of [[0, 1], [1, 2], [2, 3], [3, 0]]) { const c = [p(a[0], low, z[1]), p(a[1], low, z[1]), p(a[1], low, z[0]), p(a[0], low, z[0])]; gold.pole([c[q], c[r]], 0.022, 6, GOLD); }
-    turned(gold, vec(-1.6, low + up - 0.02, -0.51), [[0.2, 0], [0.14, 0.12], [0.13, 1.2]], 14, COPPER);
-    turned(gold, vec(-1.6, low + up + 1.26, -0.51), [[0.24, 0], [0.12, 0.12], [0.01, 0.17]], 14, COPPER);
+    turned(gold, vec(-1.6, low + up - 0.02, -0.51), [[0.2, 0], [0.14, 0.12], [0.13, 0.78]], 14, COPPER);
     for (const [x, q] of [[a[0], z[1]], [a[1], z[1]]]) gold.pole([vec(x, low, q), vec(x, 2.62, q)], 0.01, 5, GOLD);
-    yard.smokes.push([world(-1.6, low + up + 1.4, -0.51), 0.7]);
   }
   const fire = new THREE.Mesh(new THREE.PlaneGeometry(1.52, 0.98), embers()), flesh = meat(), turning = spits.map(({ x, high, wide }, i) => {
     const m = new THREE.Mesh(stack(rnd, high, wide, fine), flesh);
@@ -267,33 +253,41 @@ export function addPatio(scene, yard, court, pool, quality) {
   box(0, back + 0.05, W + 0.1, 0.24, 2.3);
   for (const s of [-1, 1]) box(s * (W + 0.02), -0.75, 0.12, 1.1, 1.5);
 
-  // Four turned posts, a frame of cedar, and over it striped cloth with a scalloped edge.
-  const high = 2.62, out = 1.42, P = [[-W - 0.16, 0.6], [W + 0.16, 0.6], [-W - 0.16, back], [W + 0.16, back]];
-  for (const [x, z] of P) {
-    turned(cedar, vec(x, 0, z), [[0.13, 0], [0.13, 0.14], [0.085, 0.22], [0.07, 0.34], [0.066, 1.95], [0.09, 2.02], [0.075, 2.08], [0.12, 2.22], [0.13, 2.26], [0.13, 2.3]], 12, HONEY);
-    cedar.beam(vec(x, 2.28, z), vec(x, high, z), 0.13, 0.13, HONEY);
-    turned(gold, vec(x, 0, z), [[0.07, 2.0], [0.095, 2.03], [0.07, 2.06]], 12, GOLD);
-    solid(x, z, 0.14, 2.4);
+  // Its house: three pointed arches in front, one at each end, a wall behind, a dome in the middle, and two towers that catch the wind.
+  {
+    const X = W + 0.31, F = 0.78, B = -2.3, high = 3.72, spring = 1.8, bay = 2 * X / 3, w = bay - 0.3, end = F - B, mid = (F + B) / 2;
+    me.at(base);
+    me.laid([[-X, 0], ...[-1, 0, 1].flatMap(i => arch(w, 0, spring, 8).map(([a, b]) => [a + i * bay, b])), [X, 0], [X, high], [-X, high]], [], 0.3, [0, 0, F - 0.3]);
+    for (const i of [-1, 0, 1]) { me.spandrel(i * bay, w, spring, bay / 2 - 0.03, high - 0.6, F); me.line(arch(w - 0.01, 0.2, spring, 8).map(([a, b]) => [a + i * bay, b]), 0.018, F - 0.31); me.lamp(vec(i * bay, 3.0, F - 0.15), 0.15, 0.42, i ? 0.4 : 0.6); }
+    me.starry(-X + 0.06, high - 0.53, -1.18, high - 0.07, F + 0.012); me.starry(1.18, high - 0.53, X - 0.06, high - 0.07, F + 0.012);
+    for (const i of [-1.5, -0.5, 0.5, 1.5]) { const x = i * bay, inward = Math.abs(i) > 1 ? -Math.sign(i) * 0.075 : 0; me.block(stone, x + inward - 0.2, 0, F - 0.33, x + inward + 0.2, 0.2, F + 0.03, 1, LIMESTONE); if (!inward) me.starry(x - 0.12, 0.4, x + 0.12, 1.6, F + 0.006, 0.24, 0.01); solid(x + inward, F - 0.15, 0.24, 3.4); }
+    me.crown(-X, X, high, F, { merlons: 0.44, tall: 0.32 });
+    for (const s of [-1, 1]) { // the ends
+      const m = shift(0, 0, mid).multiply(turn(s * Math.PI / 2)), open = 1.6;
+      me.place(m);
+      me.laid([[-end / 2, 0], ...arch(open, 0, spring, 8), [end / 2, 0], [end / 2, high], [-end / 2, high]], [], 0.28, [0, 0, X - 0.28]);
+      me.spandrel(0, open, spring, open / 2 + 0.22, high - 0.6, X); me.starry(-end / 2 + 0.06, high - 0.53, end / 2 - 0.06, high - 0.07, X + 0.012);
+      me.crown(-end / 2, end / 2, high, X, { merlons: 0.44, tall: 0.32 });
+    }
+    me.place(turn(Math.PI)); // behind: three blind arches filled with painted tile
+    me.laid(rect(-X, 0, X, high), [], 0.26, [0, 0, -B - 0.26]);
+    for (const i of [-1, 0, 1]) { yard.vines.add(slab(arch(w - 0.1, 0.95, spring - 0.1, 8), [], 0.02), shift(i * bay, 0, -B), WHITE, 1.4); me.line(arch(w - 0.08, 0.95, spring - 0.1, 8).map(([a, b]) => [a + i * bay, b]), 0.035, -B + 0.015, true); me.starry((i - 0.5) * bay + 0.12, 0.2, (i + 0.5) * bay - 0.12, 0.65, -B + 0.012); }
+    me.starry(-X + 0.06, high - 0.53, X - 0.06, high - 0.07, -B + 0.012);
+    me.crown(-X, X, high, -B, { merlons: 0.44, tall: 0.32 });
+    me.place();
+    me.block(stone, -X + 0.1, high - 0.03, B + 0.1, X - 0.1, high + 0.14, F - 0.1, 1, [0.78, 0.7, 0.57]);
+    cedar.beam(vec(0, high - 0.09, B + 0.2), vec(0, high - 0.09, F - 0.25), 2 * X - 0.5, 0.04, HONEY);
+    for (let i = -5; i <= 5; i++) cedar.beam(vec(i * 0.5, high - 0.17, B + 0.2), vec(i * 0.5, high - 0.17, F - 0.28), 0.11, 0.14, WALNUT);
+    const r = 0.92;
+    turned(stone, vec(0, high + 0.12, mid), [[r + 0.2, 0], [r + 0.2, 0.1], [r + 0.04, 0.14]], 8, LIMESTONE, { from: Math.PI / 8 });
+    turned(yard.stars, vec(0, high + 0.26, mid), [[r, 0], [r, 0.45]], 24, WHITE, { tile: 0.92 });
+    turned(stone, vec(0, high + 0.71, mid), [[r, 0], [r + 0.08, 0.04], [r + 0.08, 0.1], [r - 0.05, 0.12]], 24, LIMESTONE);
+    dome(yard, vec(0, high + 0.81, mid), r - 0.02, 20, fine < 1 ? 40 : 60, fine < 1 ? 14 : 20, TURQUOISE);
+    for (const s of [-1, 1]) me.windTower(s * 1.95, high + 0.1, mid, 0.92, 2.3);
+    yard.smokes.push([world(-1.95, high + 2.5, mid), 0.7]);
+    { const y = high - 0.3; write('Cloudside Kitchen', vec(0, y, F + 0.052), vec(1, 0, 0), 0.17, { fancy: true, within: timber, lift: 0.004 }); cedar.beam(vec(-1.12, y, F + 0.02), vec(1.12, y, F + 0.02), 0.06, 0.44, WALNUT); for (const v of [-1, 1]) gold.beam(vec(-1.08, y + v * 0.17, F + 0.05), vec(1.08, y + v * 0.17, F + 0.05), 0.012, 0.014, GOLD); }
+    me.lamp(vec(0.2, high - 0.2, -0.95), 0.17, 0.75, 0.6); me.lamp(vec(1.9, high - 0.2, -1.1), 0.15, 0.75);
   }
-  for (const [i, j] of [[0, 1], [2, 3], [0, 2], [1, 3]]) cedar.beam(vec(P[i][0], high, P[i][1]), vec(P[j][0], high, P[j][1]), 0.12, 0.16, HONEY);
-  { // a low pointed screen between the front posts
-    const wide = 2 * (W + 0.16) - 0.12, n = 5, bay = wide / n;
-    place(shift(0, 0, 0.57));
-    cedar.add(slab([[-wide / 2, 2.2], ...Array.from({ length: n }, (_, k) => arch(bay - 0.1, 2.2, 2.2, 6).map(([x, y]) => [x + (k - (n - 1) / 2) * bay, Math.min(y, 2.5)]).slice(1, -1)).flat(), [wide / 2, 2.2], [wide / 2, 2.56], [-wide / 2, 2.56]], [], 0.06), new THREE.Matrix4(), REDWOOD);
-    for (let k = 0; k < n; k++) trim(arch(bay - 0.1, 2.2, 2.2, 6).slice(1, -1).map(([x, y]) => [x + (k - (n - 1) / 2) * bay, Math.min(y, 2.5)]), 0.012, 0.066);
-    place();
-  }
-  const ridge = 3.42, x1 = W + 0.52, zm = -0.62, stripes = u => (Math.floor(u * 17) % 2 ? CREAM : null);
-  const slope = (z1, low) => (u, v) => { const hang = v > 0.86 ? (v - 0.86) / 0.14 : 0, q = Math.min(1, v / 0.86), x = (u - 0.5) * 2 * x1; return vec(x, mix(ridge, low, q) - 0.13 * Math.sin(q * Math.PI) - hang * (0.17 + 0.05 * Math.cos(u * 17 * TAU)) - 0.03 * Math.sin(u * Math.PI * 4) ** 2 * q, mix(zm, z1, q) + (z1 > zm ? 1 : -1) * hang * 0.02); };
-  { const f = slope(out, 2.72), b = slope(back - 0.45, 2.7); cloth.sheet(f, 68, 14, TEAL, { pattern: (u, v) => (v > 0.8 && v < 0.88 ? SAFFRON : stripes(u)) }); cloth.sheet((u, v) => b(1 - u, v), 68, 14, TEAL, { pattern: (u, v) => (v > 0.8 && v < 0.88 ? SAFFRON : stripes(1 - u)) }); }
-  cedar.pole([vec(-x1, ridge - 0.02, zm), vec(x1, ridge - 0.02, zm)], 0.05, 8, HONEY);
-  for (const s of [-1, 1]) {
-    cloth.sheet((u, v) => { const z = mix(out - 0.15, back - 0.3, s > 0 ? u : 1 - u), k = z > zm ? (z - zm) / (out - zm) : (zm - z) / (zm - back + 0.45); return vec(s * (x1 - 0.05), mix(mix(ridge, 2.72, k) - 0.05, 2.66, v), z); }, 24, 3, shade(CREAM, 0.9));
-    cedar.pole([vec(s * (W + 0.16), high, 0.6), vec(s * x1 * 0.98, 2.74, out - 0.03)], 0.03, 6, HONEY);
-    cedar.beam(vec(s * (W + 0.16), high, zm), vec(s * (W + 0.16), ridge, zm), 0.09, 0.09, HONEY);
-    turned(gold, vec(s * x1, ridge - 0.02, zm), [[0.05, 0], [0.085, 0.06], [0.05, 0.12], [0.02, 0.15], [0.045, 0.19], [0.002, 0.29]], 12, GOLD);
-  }
-  shopSign(yard, vec(0, 2.36, out - 0.2), vec(1, 0, 0), 'Cloudside Kitchen', { high: 0.2, hang: 0.16 });
   { // what there is today, on a board beside the counter
     const x = W + 0.78, z = 0.72, m = shift(x, 0, z).multiply(turn(-0.32));
     place(m);
@@ -301,13 +295,13 @@ export function addPatio(scene, yard, court, pool, quality) {
     timber.quad(p(-0.36, 0.12), p(0.36, 0.12), p(0.36, 1.28), p(-0.36, 1.28), [0, 0, 0.5, 0.9], [0.1, 0.1, 0.105]);
     { const back = (s, h) => p(s, h, -0.018); timber.quad(back(0.36, 0.12), back(-0.36, 0.12), back(-0.36, 1.28), back(0.36, 1.28), [0, 0, 0.5, 0.9], [0.62, 0.42, 0.28]); for (const h of [0.42, 0.98]) cedar.beam(p(-0.35, h, -0.03), p(0.35, h, -0.03), 0.03, 0.055, WALNUT); }
     for (const s of [-1, 1]) { cedar.beam(p(s * 0.38, 0), p(s * 0.38, 1.33), 0.05, 0.05, HONEY); cedar.beam(vec(s * 0.36, 0, -0.62), p(s * 0.36, 1.28), 0.035, 0.035, WALNUT); }
-    for (const h of [0.1, 1.31]) cedar.beam(p(-0.38, h), p(0.38, h), 0.05, 0.06, HONEY);
+    cedar.beam(p(-0.38, 0.1), p(0.38, 0.1), 0.05, 0.06, HONEY);
+    { const crown = arch(0.76, 1.3, 1.3, 6).slice(1, -1), fan = crown.map(([a, b]) => p(a, b)); for (let i = 1; i < fan.length - 1; i++) for (const f of [0, 1]) { const [u, v, w] = f ? [fan[0], fan[i + 1], fan[i]] : [fan[0], fan[i], fan[i + 1]], n = v.clone().sub(u).cross(w.clone().sub(u)).normalize(), c = yard.vines.count; for (const q of [u, v, w]) yard.vines.vertex(q, n, q.x / 1.4 + 0.24, q.y / 1.4, WHITE); yard.vines.index.push(c, c + 1, c + 2); } cedar.pole(fan, 0.028, 6, HONEY); gold.pole(fan.map(q => q.clone().add(vec(0, 0, 0.03))), 0.009, 5, GOLD); turned(gold, p(0, 1.3 + 0.76 * 0.755), [[0.02, 0], [0.04, 0.04], [0.01, 0.08], [0.02, 0.12], [0.001, 0.2]], 8, GOLD); }
     write('Fresh today', p(0, 1.18, 0.012), vec(1, 0, 0), 0.115, { up, fancy: true, within: timber });
     ['Shawarma', 'Falafel', 'Garlic sauce', 'Sand coffee', 'Mint tea', 'Baklava'].forEach((text, i) => write(text, p(0, 1.0 - i * 0.15, 0.012), vec(1, 0, 0), 0.092, { up, most: 0.6, fancy: true, within: timber }));
     place();
     const c = world(x, 0, z - 0.2); addSolid(c.x, c.z, 0.34, floor - 0.5, floor + 1.2);
   }
-  for (const [x, z, s] of [[-1.9, 1.22, 0.13], [-1.32, 1.22, 0.1], [1.32, 1.22, 0.1], [1.9, 1.22, 0.13], [0.2, -0.9, 0.13], [1.9, -1.1, 0.12]]) yard.lantern(vec(x, z > 0 ? 2.72 : 2.95, z), s, z > 0 ? 0.22 : 0.4, false);
   pool(world(0.5, 2.0, 1.3), 0.6); pool(world(1.5, 1.8, -0.7), 0.5);
   { const c = world(0.1, 0, -0.86); posts['Cloudside Kitchen'] = { x: c.x, y: floor, z: c.z, yaw: TERRACE.way + GRILL.face }; }
   { const c = world(0.95, 0, 1.45), to = world(0.1, 0, -0.86); posts['Kitchen queue'] = { x: c.x, y: floor, z: c.z, yaw: Math.atan2(to.x - c.x, to.z - c.z) }; }
@@ -329,38 +323,25 @@ export function addPatio(scene, yard, court, pool, quality) {
     turned(stone, vec(0.066, 0.012, 0.03), [[0.012, 0], [0.021, 0.006], [0.0245, 0.017], [0.0225, 0.018], [0.0205, 0.0135]], 14, [0.12, 0.2, 0.2]); turned(stone, vec(0.066, 0.012, 0.03), [[0.0212, 0.0142], [0.01, 0.0152], [0.001, 0.0156]], 12, [0.56, 0.54, 0.46]);
     place();
   };
-  // Three tables under parasols, looking out on the garden and the stall.
+  // Three tables, each in a domed kiosk of its own, looking out on the garden and the stall.
   base = court;
   place();
   const seats = [];
-  for (const [x, z, at, cover_] of [[-14.4, 9.4, [0.9, 3.4, 5.0], SAFFRON], [-19.6, 10.6, [1.0, 2.9, 5.2], TEAL], [-12.8, 0.6, [0.2, 2.4, 4.4], MADDER]]) {
-    seats.push(...cafeTable(yard, vec(x, 0, z), at, { shade: cover_, sweet: false }));
+  for (const [x, z, at, a, look] of [[-14.2, 9.6, [0.9, 3.4, 5.0], 0, { ribs: 16 }], [-18.7, 10.3, [1.0, 2.9, 5.2], -0.855, { ribs: 24, colour: [0.05, 0.42, 0.66] }], [-19.6, -11.2, [0.2, 2.4, 4.4], 0, { ribs: 12 }]]) {
+    me.at(court.clone().multiply(shift(x, 0, z)).multiply(turn(a))).kiosk(look);
+    place();
+    seats.push(...cafeTable(yard, vec(x, 0, z), at, { sweet: false }));
     for (const a of at.slice(0, 2)) { // a plate each
       const p = vec(x + Math.sin(a + 0.68) * 0.37, TABLE, z + Math.cos(a + 0.68) * 0.37);
       served(p, a);
     }
   }
   seats.forEach((s, i) => { posts['patio' + i] = s; });
-  // Cords with little lamps from the stall to two poles and on to the garden.
-  {
-    const poles = [[-16.6, 12.6], [-11.4, 5.6], [-14.2, -2.2]], tops = poles.map(([x, z]) => {
-      turned(cedar, vec(x, 0, z), [[0.15, 0], [0.15, 0.12], [0.075, 0.2], [0.06, 3.1], [0.09, 3.16], [0.05, 3.24]], 10, HONEY);
-      turned(gold, vec(x, 3.24, z), [[0.05, 0], [0.08, 0.05], [0.02, 0.12], [0.004, 0.24]], 10, GOLD); solid(x, z, 0.16, 3); return vec(x, 3.12, z);
-    }), stall = [-1, 1].map(s => vec(s * x1, ridge - 0.05, 0.2).applyMatrix4(shift(GRILL.x, 0, GRILL.z).multiply(turn(GRILL.face))));
-    for (const [a, b, sag] of [[stall[0], tops[0], 0.45], [tops[0], tops[1], 0.6], [stall[1], tops[2], 0.4], [tops[2], tops[1], 0.55], [stall[1], tops[1], 0.6]]) {
-      const cord = v => a.clone().lerp(b, v).add(vec(0, -sag * 4 * v * (1 - v), 0)), n = Math.round(a.distanceTo(b) / 1.05);
-      timber.pole(Array.from({ length: 15 }, (_, i) => cord(i / 14)), 0.009, 4, [0.4, 0.33, 0.26]);
-      for (let i = 1; i < n; i++) { // a bulb of blown glass in a brass cap
-        const p = cord(i / n).add(vec(0, -0.075, 0)), from = glow.count;
-        turned(glow, p, [[0.004, -0.05], [0.032, -0.03], [0.04, 0], [0.026, 0.032], [0.014, 0.045]], 9, [1.1, 0.95, 0.75]); lit(from);
-        turned(gold, p, [[0.017, 0.04], [0.017, 0.066], [0.004, 0.076]], 7, GOLD);
-        if (i % 3 === 1) yard.haloAt(p);
-      }
-      pool(world(...cord(0.5).add(vec(0, -0.3, 0)).toArray()), 0.9);
-    }
-  }
+  // Little spiral towers with a lamp on top light the ways between them.
+  me.at(court);
+  for (const [x, z] of [[-16.5, 13.3], [-11.2, 6.2], [-18.6, 0.6], [12.6, 17.2], [22.6, 1.4], [24.2, -9.4]]) me.spiral(x, z, 1.7, 0.8);
 
-  // A corner to sit long in: rugs, cushions round a low brass table, and a sail of cloth over it.
+  // A corner to sit long in: rugs and cushions round a low brass table, under a porch on slim columns, its back wall all painted tile.
   {
     const m0 = shift(-20.6, 0, -4.4).multiply(turn(1.35)), a = 1.55, b = 1.25;
     base = court.clone().multiply(m0);
@@ -376,10 +357,33 @@ export function addPatio(scene, yard, court, pool, quality) {
     turned(gold, vec(0, 0, 0.1), [[0.34, 0], [0.3, 0.03], [0.07, 0.09], [0.06, 0.28], [0.2, 0.34], [0.5, 0.36], [0.52, 0.375], [0.5, 0.385], [0.004, 0.375]], 30, GOLD);
     yard.prop('tea_set_01', world(0, 0.38, 0.1), 1, 0.7);
     for (let k = 0; k < 3; k++) cup(yard, vec(Math.sin(k * 2.1) * 0.36, 0.382, 0.1 + Math.cos(k * 2.1) * 0.36), 0.85, [PALE, TEAL, SAFFRON][k]);
-    const roof = [[-a - 0.7, -b - 0.7, 2.5], [a + 0.7, -b - 0.7, 2.85], [a + 0.7, b + 0.5, 2.45], [-a - 0.7, b + 0.5, 2.9]];
-    for (const [x, z, h] of roof) { cedar.pole([vec(x, 0, z), vec(x, h + 0.06, z)], [0.06, 0.045], 8, HONEY); turned(gold, vec(x, h + 0.06, z), [[0.05, 0], [0.06, 0.04], [0.004, 0.13]], 9, GOLD); solid(x, z, 0.13, 2.4); }
-    cloth.sheet((u, v) => { const [p, q, r, s] = roof, x = mix(mix(p[0], q[0], u), mix(s[0], r[0], u), v), z = mix(mix(p[1], q[1], u), mix(s[1], r[1], u), v), h = mix(mix(p[2], q[2], u), mix(s[2], r[2], u), v), e = 0.16; return vec(x * (1 - e * 4 * v * (1 - v) * Math.abs(u * 2 - 1) ** 3), h - 0.34 * 16 * u * (1 - u) * v * (1 - v) * 0.6, z * (1 - e * 4 * u * (1 - u) * Math.abs(v * 2 - 1) ** 3)); }, 27, 22, SAFFRON, { pattern: (u, v) => (Math.min(u, v, 1 - u, 1 - v) < 0.05 ? CREAM : Math.floor(u * 9) % 2 ? shade(SAFFRON, 0.86) : null) });
-    yard.lantern(vec(0, 2.35, 0), 0.17, 0.3);
+    const X = a + 0.78, Z0 = -b - 0.86, Z1 = b + 0.72, high = 3.3;
+    me.at(base);
+    for (const [x, z] of [[-X, Z1], [X, Z1], [-X / 3, Z1], [X / 3, Z1], [-X, 0], [X, 0]]) { me.column(x, z, high, 0.095, 0.62); solid(x, z, 0.17, 3); }
+    me.block(yard.brick, -X - 0.2, 0, Z0 - 0.3, X + 0.2, high, Z0, 1.28);
+    me.starry(-X, 0.12, X, 0.62, Z0 + 0.012, 0.5);
+    { const w = 1.5, spring = 1.65, bay = 2 * X / 3; for (const i of [-1, 0, 1]) { const v = i ? 1.15 : w; yard.vines.add(slab(arch(v, 0.78, i ? 1.75 : spring, 8), [], 0.02), shift(i * bay, 0, Z0), WHITE, 1.4); me.line(arch(v + 0.03, 0.78, i ? 1.75 : spring, 8).map(([p, q]) => [p + i * bay, q]), 0.035, Z0 + 0.015, true); } }
+    me.place(shift(0, 0, 0).multiply(turn(Math.PI)));
+    for (const i of [-1, 0, 1]) { yard.vines.add(slab(arch(1.2, 0.5, 1.75, 8), [], 0.02), shift(i * 2 * X / 3, 0, -Z0 + 0.3), WHITE, 1.4); me.line(arch(1.22, 0.5, 1.75, 8).map(([p, q]) => [p + i * 2 * X / 3, q]), 0.035, -Z0 + 0.315, true); }
+    me.place();
+    // its ceiling: stars of joined wood between beams, a carved board all round, and wide eaves
+    for (const z of [Z1, 0]) cedar.beam(vec(-X - 0.25, high + 0.08, z), vec(X + 0.25, high + 0.08, z), 0.17, 0.18, HONEY);
+    for (const x of [-X, -X / 3, X / 3, X]) cedar.beam(vec(x, high + 0.09, Z0 - 0.1), vec(x, high + 0.09, Z1 + 0.25), 0.15, 0.17, WALNUT);
+    const out = 0.62, y = high + 0.18, E = [-X - out, Z0 - out, X + out, Z1 + out];
+    tile.quad(vec(E[0], y, E[1]), vec(E[2], y, E[1]), vec(E[2], y, E[3]), vec(E[0], y, E[3]), [0, 0, (E[2] - E[0]) / 0.9, (E[3] - E[1]) / 0.9], [0.95, 0.95, 0.95]);
+    me.block(stone, E[0] + 0.05, y + 0.02, E[1] + 0.05, E[2] - 0.05, y + 0.2, E[3] - 0.05, 1, [0.78, 0.7, 0.57]);
+    for (let q = 0; q < 4; q++) {
+      const m = shift((E[0] + E[2]) / 2, 0, (E[1] + E[3]) / 2).multiply(turn(q * Math.PI / 2)), long = q % 2 ? (E[3] - E[1]) / 2 : (E[2] - E[0]) / 2, far = q % 2 ? (E[2] - E[0]) / 2 : (E[3] - E[1]) / 2;
+      me.place(m);
+      carved.quad(vec(-long, y - 0.1, far), vec(long, y - 0.1, far), vec(long, y + 0.24, far), vec(-long, y + 0.24, far), [0, 0, long / 0.45, 0.38], WHITE);
+      carved.quad(vec(long, y - 0.1, far - 0.03), vec(-long, y - 0.1, far - 0.03), vec(-long, y + 0.02, far - 0.03), vec(long, y + 0.02, far - 0.03), [0, 0, long / 0.45, 0.13], [0.6, 0.6, 0.6]);
+      for (const [h, r] of [[y - 0.11, 0.022], [y + 0.25, 0.03]]) cedar.beam(vec(-long - 0.02, h, far), vec(long + 0.02, h, far), 0.07, r * 2, HONEY);
+      for (let i = 0; i < Math.round(long * 2 / 0.4); i++) yard.brick.add(slab([[-0.17, 0], [0.17, 0], [0.17, 0.1], [0.1, 0.1], [0.1, 0.19], [0.04, 0.19], [0.04, 0.27], [-0.04, 0.27], [-0.04, 0.19], [-0.1, 0.19], [-0.1, 0.1], [-0.17, 0.1]], [], 0.1), shift(-long + (i + 0.5) * long * 2 / Math.round(long * 2 / 0.4), y + 0.27, far - 0.1), [0.9, 0.84, 0.74], 1.28);
+    }
+    me.place();
+    me.lamp(vec(0, high + 0.05, 0.1), 0.22, 0.85, 0.9);
+    for (const x of [-X * 0.66, X * 0.66]) me.lamp(vec(x, high + 0.05, Z1), 0.12, 0.5);
+    for (let k = -3; k <= 3; k++) solid(k * 0.7, Z0 - 0.15, 0.36, 3);
     { const c = world(0, 0, -b - 0.12); addBox(c.x, c.z, a + 0.5, 0.42, -TERRACE.way - 1.35, floor - 0.5, floor + 0.5); }
     for (const s of [-1, 1]) { const c = world(s * (a + 0.24), 0, 0.05); addBox(c.x, c.z, 0.4, b - 0.1, -TERRACE.way - 1.35, floor - 0.5, floor + 0.5); }
     solid(0, 0.1, 0.5, 0.5);
@@ -388,7 +392,7 @@ export function addPatio(scene, yard, court, pool, quality) {
   // -- the summer house at the far end: eight arches, a lattice towards the drop, benches round the inside
   {
     const A = 2.75, R = A / C8, side = 2 * A * Math.tan(Math.PI / 8), w = side - 0.34, spring = 1.75, hi = 3.35;
-    base = court.clone().multiply(shift(0, 0, -26.6));
+    base = court.clone().multiply(shift(0, 0, -29.3));
     for (let k = 0; k < 8; k++) {
       const m = turn(k / 8 * TAU), a = (k + 0.5) / 8 * TAU, p = vec(Math.sin(a) * R, 0, Math.cos(a) * R), open = k === 0;
       place();
@@ -402,6 +406,7 @@ export function addPatio(scene, yard, court, pool, quality) {
         voussoirs(cedar, 0, w, spring + 0.04, 0.16, [HONEY, WALNUT], 0.166, 8);
         trim(arch(w - 0.01, spring + 0.04, spring + 0.04).slice(1, -1), 0.014, 0.17);
       }
+      me.at(base).place(m); me.spandrel(0, w + 0.24, spring + 0.04, side / 2 - 0.02, hi - 0.03, A + 0.076); place(m);
       place(m);
       cedar.beam(vec(-side / 2 - 0.08, hi + 0.05, A), vec(side / 2 + 0.08, hi + 0.05, A), 0.36, 0.12, HONEY);
       for (let i = 0; i < 6; i++) cedar.beam(vec((i - 2.5) * side / 5.6, hi + 0.14, A - 0.25), vec((i - 2.5) * side / 5.6 * 1.14, hi + 0.02, A + 0.58), 0.055, 0.085, WALNUT, 0.8);
@@ -416,15 +421,15 @@ export function addPatio(scene, yard, court, pool, quality) {
       }
     }
     place();
-    // Its roof: a swept bell of cedar shingles with ribs, open to a little lantern on top.
-    const lap = (v, a) => { const r = mix(A * 1.34, 0.42, v ** 0.82) * (1 + 0.012 * ((v * 13) % 1)); return vec(Math.sin(a) * r, hi + 0.06 + 1.55 * (0.34 * v + 0.66 * v ** 1.9) + 0.02 * ((v * 13) % 1), Math.cos(a) * r); };
-    cedar.sheet((u, v) => lap(1 - v, u * TAU), 64, 52, REDWOOD, { uv: [22, 7], trim: (u, v) => { const row = Math.floor((1 - v) * 13), k = Math.floor(u * 36 + (row % 2) / 2); return shade(REDWOOD, 0.62 + 0.55 * ((Math.sin(row * 12.9 + k * 78.2) * 43758.5) % 1 + 1) % 1 + 0.12); } });
-    cedar.lathe([[A * 1.33, hi + 0.04], [A * 0.98, hi + 0.12], [0.5, hi + 1.2], [0.02, hi + 1.3]], 32, shade(HONEY, 0.7), { inside: true });
-    for (let k = 0; k < 8; k++) { const a = (k + 0.5) / 8 * TAU; cedar.pole(Array.from({ length: 12 }, (_, i) => lap(i / 11, a).add(vec(0, 0.045, 0))), 0.045, 6, HONEY); turned(gold, lap(0, a).add(vec(0, 0.03, 0)), [[0.05, 0], [0.06, 0.05], [0.004, 0.17]], 8, GOLD); }
-    for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; cedar.pole([vec(Math.sin(a) * 0.34, hi + 1.55, Math.cos(a) * 0.34), vec(Math.sin(a) * 0.32, hi + 2.05, Math.cos(a) * 0.32)], 0.026, 6, HONEY); }
-    turned(cedar, vec(0, hi, 0), [[0.6, 2.02], [0.42, 2.2], [0.2, 2.46], [0.03, 2.86]], 16, REDWOOD); turned(gold, vec(0, hi + 2.82, 0), [[0.05, 0], [0.1, 0.08], [0.04, 0.17], [0.02, 0.2], [0.06, 0.27], [0.003, 0.5]], 12, GOLD);
-    { const from = glow.count; turned(glow, vec(0, hi + 1.8, 0), [[0.02, -0.17], [0.12, -0.1], [0.15, 0], [0.1, 0.1], [0.02, 0.17]], 14, WHITE); lit(from); yard.haloAt(vec(0, hi + 1.8, 0)); }
-    yard.lantern(vec(0, hi + 0.9, 0), 0.24, 0.9);
+    // Its roof: a frieze of stars with merlons, and a tall cone of honeycomb that lets in light through little eyes of glass.
+    me.at(base);
+    for (let k = 0; k < 8; k++) { me.place(turn(k / 8 * TAU)); me.block(yard.brick, -side / 2 - 0.06, hi + 0.1, A - 0.3, side / 2 + 0.06, hi + 0.72, A + 0.12, 1.28, WHITE, true); me.starry(-side / 2, hi + 0.18, side / 2, hi + 0.64, A + 0.13); me.crown(-side / 2 - 0.04, side / 2 + 0.04, hi + 0.72, A + 0.12, { merlons: 0.4, tall: 0.3 }); }
+    me.place();
+    turned(stone, vec(0, hi + 0.7, 0), [[R + 0.05, 0], [R - 0.25, 0.16], [A - 0.1, 0.24], [A - 0.1, 0.5]], 8, LIMESTONE, { from: Math.PI / 8 });
+    me.cone(A - 0.16, hi + 1.12, 4.9, 9, 16);
+    yard.vault.lathe(Array.from({ length: 11 }, (_, k) => { const a = k / 10 * Math.PI / 2; return [Math.max(0.01, Math.cos(a) * (A - 0.1)), hi + 0.1 + Math.sin(a) * 2.3]; }), 40, WHITE, { inside: true, tile: 0.7 });
+    carved.lathe([[R + 0.02, hi - 0.02], [A - 0.14, hi + 0.12]], 8, WHITE, { inside: true, from: Math.PI / 8 });
+    me.lamp(vec(0, hi + 2.2, 0), 0.26, 2.0);
     pool(world(0, 2.2, 0), 1.3);
     turned(cedar, vec(0, 0, -0.2), [[0.3, 0], [0.3, 0.05], [0.07, 0.12], [0.06, 0.5], [0.2, 0.6], [0.48, 0.62], [0.5, 0.645], [0.48, 0.67], [0.004, 0.67]], 24, WALNUT);
     yard.prop('tea_set_01', world(0, 0.672, -0.2), 1, 2.1); solid(0, -0.2, 0.46, 0.8);
@@ -440,26 +445,24 @@ export function addPatio(scene, yard, court, pool, quality) {
     if (Math.abs(seen) < 0.3) continue; // the bridge
     const m = rail(a), stall = Math.abs(seen + 1.05) < 0.3;
     for (const x of stall ? [] : [-4.7, 4.7]) {
-      const z = -0.62, long = 2.0, deep = 0.62, h = 0.46;
+      const z = -0.86, long = 2.0, deep = 0.62, h = 0.48;
+      me.at(court.clone().multiply(m)).trough(x - long / 2, z - deep / 2, x + long / 2, z + deep / 2, h);
       place(m);
-      for (const [x0, z0, x1_, z1] of [[-long / 2, deep / 2, long / 2, deep / 2], [-long / 2, -deep / 2, long / 2, -deep / 2], [-long / 2, -deep / 2, -long / 2, deep / 2], [long / 2, -deep / 2, long / 2, deep / 2]]) {
-        for (const q of [0.12, 0.32]) cedar.beam(vec(x + x0, q, z + z0), vec(x + x1_, q, z + z1), 0.05, 0.19, shade(REDWOOD, 0.8 + rnd() * 0.35));
-        cedar.beam(vec(x + x0, h, z + z0), vec(x + x1_, h, z + z1), 0.13, 0.05, HONEY);
-      }
-      stone.quad(vec(x - long / 2, h - 0.05, z + deep / 2), vec(x + long / 2, h - 0.05, z + deep / 2), vec(x + long / 2, h - 0.05, z - deep / 2), vec(x - long / 2, h - 0.05, z - deep / 2), [0, 0, 2, 0.6], SOIL);
       const hue = PETALS[(k + (x > 0 ? 2 : 0)) % 5];
       for (let q = -4; q <= 4; q++) { const px = x + q * 0.22; yard.bush(vec(px, h + 0.14, z + (rnd() - 0.5) * 0.12), 0.34 + rnd() * 0.12, 6, 0); if (q % 2 === 0) yard.flowers(vec(px, h + 0.16, z - 0.04), 0.3, 10, hue); }
       for (const q of [-0.6, 0, 0.6]) solid(x + q, z, 0.4, 1.1, m);
       for (const q of [-0.62, 0.05, 0.6]) { const p = world(x + q, h - 0.05, z - 0.02, m); yard.prop(['flower_gazania', 'flower_ursinia', 'flower_empodium', 'periwinkle_plant'][(k + Math.round(q + 1)) % 4], p, 1.9 + rnd() * 0.4); }
     }
     if (k % 2 === 0 && !stall && Math.abs(Math.abs(seen) - Math.PI) > 0.3) { // a bench facing out
-      place(m.clone().multiply(shift(0, 0, -1.5)));
-      for (const z of [-0.17, 0, 0.17]) cedar.beam(vec(-0.95, 0.45, z), vec(0.95, 0.45, z), 0.15, 0.045, shade(HONEY, 0.85 + rnd() * 0.2));
-      for (const h of [0.66, 0.84]) cedar.beam(vec(-0.95, h, -0.28 - (h - 0.6) * 0.2), vec(0.95, h, -0.28 - (h - 0.6) * 0.2), 0.03, 0.13, shade(HONEY, 0.85 + rnd() * 0.2));
-      for (const s of [-0.8, 0.8]) { cedar.beam(vec(s, 0, 0.2), vec(s, 0.45, 0.2), 0.08, 0.08, WALNUT); cedar.pole([vec(s, 0, -0.24), vec(s, 0.45, -0.24), vec(s, 0.95, -0.35)], 0.04, 6, WALNUT); cedar.beam(vec(s, 0.41, -0.24), vec(s, 0.41, 0.2), 0.06, 0.06, WALNUT); }
-      for (const x of [-0.6, 0, 0.6]) solid(x, -0.05, 0.36, 1, m.clone().multiply(shift(0, 0, -1.5)));
+      me.at(court.clone().multiply(m).multiply(shift(0, 0, -1.55)).multiply(turn(Math.PI))).takht(cushion, [[MADDER, TEAL, SAFFRON], [INDIGO, MADDER, TEAL]][k % 4 ? 1 : 0]);
     }
   }
+
+  // -- a pool in one corner behind, and date palms in tiled tubs
+  me.at(court.clone().multiply(shift(18.9, 0, -20.4)));
+  for (const mesh of me.pool(1.75)) all.add(mesh);
+  me.at(court);
+  for (const [x, z, high, r] of [[-18.9, -20.4, 5.2, 0.95], [23.4, -14.6, 4.6, 0.75], [10.6, -28.8, 4.4, 0.75], [-10.6, -28.8, 4.9, 0.75], [24.6, 3.8, 4.4, 0.7]]) { tub(yard, x, z, r, 0.6); solid(x, z, r + 0.08, 4); palm(yard, x, 0.5, z, high, rnd); yard.flowers(vec(x, 0.5, z), r * 0.7, 30, PETALS[Math.round(high * 10) % 5]); for (let q = 0; q < 7; q++) yard.bush(vec(x + Math.cos(q * 0.9) * r * 0.55, 0.68, z + Math.sin(q * 0.9) * r * 0.55), 0.24, 6, 0); }
 
   // -- and where it all is
   place();

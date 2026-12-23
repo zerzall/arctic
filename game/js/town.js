@@ -117,7 +117,7 @@ function namePicture() {
   return map;
 }
 
-function materials(tex) {
+function materials(tex, fine) {
   const weathered = (map, normal, key, extra) => patch(new THREE.MeshStandardMaterial({ map, normalMap: normal, vertexColors: true, roughness: 0.86, ...extra }), key, shader => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying float vUp;')
@@ -170,7 +170,7 @@ function materials(tex) {
   const glow = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x0c0603, emissive: 0xffffff, emissiveMap: glowPicture(), emissiveIntensity: 1.9, roughness: 0.35 });
   glow.onBeforeCompile = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       { float before = length(vViewPosition); if (before < 1.9 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(1.1, 1.9, before)) discard; } // a lantern right before the lens thins away`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = max(diffuseColor.rgb, vec3(0.));').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= max(vColor.rgb, vec3(0.));'); };
-  const names = namePicture(), holy = mosqueMaterials();
+  const names = namePicture(), holy = mosqueMaterials(fine);
   const sign = patch(new THREE.MeshStandardMaterial({ map: names, roughness: 0.7, emissive: 0xffffff, emissiveMap: names }), 'sign', () => {});
   byHour(k => { glow.emissiveIntensity = 1.9 + 0.9 * k; holy.screen.emissiveIntensity = 0.7 + 0.55 * k; sign.emissiveIntensity = 0.04 + 0.2 * k; });
   return {
@@ -541,7 +541,7 @@ function framing(yard, t, y, { R, girth, sides, trunk = t }) {
 }
 
 /** Boards round a trunk (or over a stump), with the frame that carries them. */
-function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stout = 1, cut, girth = trunkRadius, framed = false, trunk: at_ = t } = {}) {
+function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stout = 1, cut, girth = trunkRadius, framed = false, paved = false, trunk: at_ = t } = {}) {
   const { timber, rnd, fine } = yard, sides = 12, half = Math.PI / sides, board = 0.27 / Math.max(0.75, fine), full = R * Math.cos(half);
   const gone = k => cut !== undefined && (k - cut + sides) % sides < 2, split = k => cut !== undefined && k === (cut + 1) % sides; // where a stair comes up
   for (let k = 0; k < sides; k++) {
@@ -549,12 +549,13 @@ function deck(yard, t, y, { R = DECK, inner = 2.7, struts = 12, drop = 4.6, stou
     const on = (r, s, h) => vec(t.x, y + h, t.z).addScaledVector(out, r).addScaledVector(side, s);
     for (let r = inner; r < apothem - 0.02; r += board) {
       const r1 = Math.min(apothem, r + board - 0.018), h = (rnd() - 0.5) * 0.014, w0 = r * Math.tan(half), w1 = r1 * Math.tan(half);
-      timber.plank(on(r1, -w1, h), on(r, -w0, h), on(r, w0, h), on(r1, w1, h), 0.07, yard.tone(OAK, 0.5));
+      const tone = yard.tone(OAK, 0.5);
+      if (!paved) timber.plank(on(r1, -w1, h), on(r, -w0, h), on(r, w0, h), on(r1, w1, h), 0.07, tone);
     }
     timber.beam(on(apothem - 0.06, -far * Math.sin(half), -0.16), on(apothem - 0.06, far * Math.sin(half), -0.16), 0.13, 0.3, yard.tone(DARK));
     const b = k / sides * TAU, arm = vec(Math.cos(b), 0, Math.sin(b)), at = (r, h) => vec(t.x, y + h, t.z).addScaledVector(arm, r);
     const tip = split(k) ? far : R;
-    timber.beam(at(inner, 0.018), at(tip - 0.02, 0.018), 0.2, 0.05, yard.tone(PALE)); // a cover strip over each mitre
+    { const tone = yard.tone(PALE); if (!paved) timber.beam(at(inner, 0.018), at(tip - 0.02, 0.018), 0.2, 0.05, tone); } // a cover strip over each mitre
     timber.beam(at(inner - 0.4, -0.22), at(tip + (split(k) ? 0 : 0.25), -0.22), 0.17, 0.26, yard.tone(DARK)); // and a joist below it
     if (k % (sides / struts) === 0 && !split(k) && !framed) {
       const root = rooted(t, b, y - drop, girth(y - drop) - 0.25);
@@ -723,7 +724,7 @@ function upperFloor(yard, f, gaps) {
 const towards = (t, q) => Math.atan2(q.z - t.z, q.x - t.x);
 
 export function addTown(scene, tex, models, forest, quality) {
-  const mats = materials(tex), fine = quality.town, yards = [], fires = [];
+  const mats = materials(tex, quality.town), fine = quality.town, yards = [], fires = [];
   const yard = seed => { const y = new Yard(seed, fine); yards.push(y); return y; };
   const gapsFor = t => BRIDGES.flatMap(b => (b.p === t ? [[Math.atan2(b.dz, b.dx), 0.15]] : b.q === t ? [[Math.atan2(-b.dz, -b.dx), 0.15]] : []));
 
@@ -894,14 +895,13 @@ export function addTown(scene, tex, models, forest, quality) {
   lift.dress(mats);
   {
     const t = TREES.mosque, y = onTree.mosque = yard(13);
-    deck(y, PATIO, t.y, { R: PATIO.r, inner: 6, struts: 12, stout: 2.1, girth: mastRadius, framed: true, trunk: t });
-    deckRail(y, PATIO, t.y, gapsFor(t).map(([a]) => [a, 0.11]), PATIO.r);
+    deck(y, PATIO, t.y, { R: PATIO.r, inner: 6, struts: 12, stout: 2.1, girth: mastRadius, framed: true, paved: true, trunk: t }); // its floor and its parapet are laid in patio.js
     const { tub, court, doorways, tools } = addMosque(y, t, addPool);
     addPrayerHall(y, tools);
     holyDoors = doorways;
     addGarden(scene, y, court, tub, quality);
-    washing = addWashing(scene, y, court, mats, addPool, quality);
-    patio = addPatio(scene, y, court, addPool, quality);
+    washing = addWashing(scene, y, court, tools, mats, addPool, quality);
+    patio = addPatio(scene, y, court, tools, addPool, quality);
   }
 
   // -- upstairs
@@ -1081,7 +1081,7 @@ function finishYards(scene, yards, mats, models, forest) {
       if (!y[k].count) continue;
       const mesh = new THREE.Mesh(y[k].geometry(), mats[k]);
       mesh.receiveShadow = k !== 'glow' && k !== 'screen';
-      mesh.castShadow = mesh.receiveShadow && !['gold', 'tile', 'script', 'carpet', 'inlay', 'lapis', 'vault'].includes(k); // these lie on walls that cast already
+      mesh.castShadow = mesh.receiveShadow && !['gold', 'tile', 'script', 'carpet', 'inlay', 'lapis', 'vault', 'stars', 'vines', 'paving'].includes(k); // these lie on walls that cast already
       mesh.matrixAutoUpdate = false;
       scene.add(mesh);
     }

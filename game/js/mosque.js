@@ -12,6 +12,7 @@ import { addSolid, mix, random } from './world.js';
 import { TERRACE } from './decks.js';
 import { LOW, PRAYER, TALL } from './prayer.js';
 import { ornaments, painted, star } from './ornament.js';
+import { LAID, tilework } from './tilework.js';
 import { inscribe, room } from './calligraphy.js';
 import { vec } from './kit.js';
 import { wares } from './ware.js';
@@ -120,8 +121,8 @@ const script = () => painted(512, 340, c => {
   }
 });
 
-export const HOLY = ['stone', 'tile', 'glaze', 'gold', 'screen', 'carpet', 'script', 'carved', 'cedar', 'marble', 'inlay', 'lapis', 'vault'];
-export function mosqueMaterials() {
+export const HOLY = ['stone', 'tile', 'glaze', 'gold', 'screen', 'carpet', 'script', 'carved', 'cedar', 'marble', 'inlay', 'lapis', 'vault', ...LAID];
+export function mosqueMaterials(fine = 1) {
   const standard = extra => new THREE.MeshStandardMaterial({ vertexColors: true, ...extra });
   const [stars_, starsHigh] = starWood(), [vine, vineHigh] = vineWood(), [plain, plainHigh] = plainWood();
   const warm = shader => { // the green light by day would take the red out of the wood
@@ -131,7 +132,7 @@ export function mosqueMaterials() {
       .replace('#include <opaque_fragment>', '{ float l = dot(outgoingLight, vec3(.32, .55, .13)), lit = smoothstep(.22, .75, l) * (1. - .7 * uDusk); outgoingLight = mix(outgoingLight, l * vec3(1.42, .93, .56), .5 * lit) * (1. - .2 * lit); }\n#include <opaque_fragment>');
   };
   const mats = {
-    ...ornaments(),
+    ...ornaments(), ...tilework(fine < 1 ? 0.5 : 1),
     stone: wares(patch(standard({ roughness: 0.82 }), 'plaster', shader => {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
       // Lime laid on by hand: sweeps of the trowel, a grain of sand, a hair crack here and there, and years of weather.
@@ -551,10 +552,8 @@ export function addMosque(yard, t, pool) {
   // -- the court: a tiled way to the steps round a basin for washing
   place();
   const b = vec(0, 0, 13.9), B = TAU / 16;
-  tile.add(new THREE.ShapeGeometry(shape([[-2.5, -GZ - thick - 0.4], [2.5, -GZ - thick - 0.4], [2.5, -10.9], [-2.5, -10.9]])), flat(0.034), WHITE, 0.95);
-  for (const s of [-1, 1]) cedar.beam(vec(s * 2.62, 0.02, 10.9), vec(s * 2.62, 0.02, GZ), 0.26, 0.08, HONEY);
   turned(stone, b, [[1.35, 0], [1.35, 0.14], [1.14, 0.18], [1.14, 0.54], [1.28, 0.6], [1.28, 0.68], [1.06, 0.68], [1.02, 0.46]], 8, PALE, { from: B });
-  turned(tile, b, [[1.155, 0.19], [1.155, 0.53]], 8, WHITE, { from: B, tile: 0.42 });
+  turned(yard.stars, b, [[1.155, 0.19], [1.15, 0.53]], 8, WHITE, { from: B, tile: 0.68 });
   { // the water in it, a little more in the bowl above, and what runs over between the two
     const lines = Array.from({ length: 8 }, (_, k) => { const a = k / 8 * TAU, p = (r, y) => vec(b.x + Math.sin(a) * r, y, b.z + Math.cos(a) * r); return [p(0.41, 1.205), p(0.462, 1.203), p(0.495, 1.15), p(0.53, 1.0), p(0.56, 0.78), p(0.575, 0.55)]; });
     for (const [mesh, y] of [[basinWater(0.12, 1.12, { sides: 8, turn: TAU / 16, drops: 8, at: 0.575 }), 0.555], [basinWater(0.03, 0.41, { drops: 1, at: 0, deep: 0.06 }), 1.196], [threads(lines), 0]]) { mesh.applyMatrix4(court.clone().multiply(shift(b.x * (y ? 1 : 0), y, b.z * (y ? 1 : 0)))); mesh.updateMatrixWorld(); mesh.matrixAutoUpdate = false; if (!y) mesh.renderOrder = 2; (yard.waters ||= []).push(mesh); }
@@ -562,7 +561,7 @@ export function addMosque(yard, t, pool) {
   turned(stone, b, [[0.18, 0.45], [0.11, 0.6], [0.1, 1.0], [0.42, 1.14], [0.45, 1.21], [0.36, 1.21], [0.02, 1.14]], 14, PALE);
   finial(gold, b.clone().setY(1.2), 0.22);
   solid(b.x, b.z, 1.32, 1.4);
-  for (const [x, z] of [[8, 14.2], [-8, 14.2], [14.2, 14.2], [-14.2, 14.2], [23.6, 5.4], [25.6, -6.2], [-25.6, -6.2], [18.4, -9.6], [-19.2, -3.4], [22, -19], [-22, -19], [12.8, -28.4], [-12.8, -28.4], [13.4, -18.6], [-13.4, -18.6]]) { torch(x, 0, z); solid(x, z, 0.24, 2); }
+  for (const [x, z] of [[8, 14.2], [-8, 14.2], [14.2, 14.2], [18.4, -9.6], [-17.9, -7.6]]) { torch(x, 0, z); solid(x, z, 0.24, 2); }
   const q = (P + 0.75) * Math.SQRT1_2, p0 = vec(-q + 0.8, 11.6, q - back + 0.9), p1 = vec(q - 0.8, 11.6, q - back + 0.9), cord = v => p0.clone().lerp(p1, v).add(vec(0, -1.3 * 4 * v * (1 - v), 2.2 * 4 * v * (1 - v)));
   timber.pole(Array.from({ length: 21 }, (_, i) => cord(i / 20)), 0.014, 4, [1.6, 1.36, 0.98]);
   for (let i = 1; i < 16; i++) yard.lantern(cord(i / 16), i % 2 ? 0.1 : 0.14, 0.12, false);

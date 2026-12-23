@@ -5,6 +5,7 @@ import { Kit, vec } from './kit.js';
 import { arch, dome, slab, turned, voussoirs } from './mosque.js';
 import { TREES, WASH, alongWalk, inCourt } from './decks.js';
 import { addBox } from './hollows.js';
+import { mason } from './courtyard.js';
 import { addSolid, clamp, mix, smooth } from './world.js';
 import { signpost, write } from './signs.js';
 import { NOISE_GLSL, dusk, time } from './shading.js';
@@ -12,12 +13,12 @@ import { basinWater } from './fountain.js';
 
 const TAU = Math.PI * 2, C8 = Math.cos(Math.PI / 8), none = new THREE.Matrix4();
 const HONEY = [1.3, 1.15, 0.95], WALNUT = [0.42, 0.33, 0.28], PLASTER = [0.8, 0.7, 0.56], PALE = [0.88, 0.79, 0.65], MILK = [1.02, 0.99, 0.92], GOLD = [1, 0.72, 0.3], WHITE = [1, 1, 1];
-const TURQUOISE = [0.07, 0.72, 0.7], DEEP = [0.03, 0.3, 0.42], BARK = [0.34, 0.2, 0.13], WATER = [0.03, 0.42, 0.46];
+const TURQUOISE = [0.07, 0.72, 0.7], LIMESTONE = [0.82, 0.74, 0.6], DEEP = [0.03, 0.3, 0.42], BARK = [0.34, 0.2, 0.13], WATER = [0.03, 0.42, 0.46];
 const shift = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z), turn = a => new THREE.Matrix4().makeRotationY(a);
 const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 const taps = Array.from({ length: 8 }, (_, k) => k / 8 * TAU);
 
-export function addWashing(scene, yard, court, mats, pool, quality) {
+export function addWashing(scene, yard, court, tools, mats, pool, quality) {
   const { stone, tile, glaze, carved, cedar, gold, screen, timber, glow, cloth } = yard, fine = quality.town, floor = TREES.mosque.y;
   let base = none;
   const place = (m = none) => yard.place(base.clone().multiply(m)), world = (x, y, z, m = none) => vec(x, y, z).applyMatrix4(m).applyMatrix4(base);
@@ -29,10 +30,11 @@ export function addWashing(scene, yard, court, mats, pool, quality) {
 
   // -- the washing place: eight pointed arches under a glazed dome, and in the middle a fountain with a tap on every side
   const pavilion = court.clone().multiply(shift(WASH.x, WASH.sill, WASH.z)).multiply(turn(WASH.turn));
+  const me = mason(yard, floor, { hang: tools.lamp, pool, quality });
   base = pavilion;
   place();
   {
-    const A = WASH.r, R = A / C8, side = 2 * A * Math.tan(Math.PI / 8), w = side - 0.42, spring = 1.85, high = 3.85, E = { from: Math.PI / 8 };
+    const A = WASH.r, R = A / C8, side = 2 * A * Math.tan(Math.PI / 8), w = side - 0.42, spring = 1.85, high = 3.85, roof = high + 0.6, E = { from: Math.PI / 8 };
     stone.lathe([[R + 0.3, -0.16], [R + 0.3, -0.02], [R + 0.27, 0], [0.01, 0.001]], 8, PALE, E);
     tile.lathe([[R - 0.18, 0.006], [R - 0.62, 0.007]], 8, WHITE, { ...E, tile: 0.44 });
     glaze.lathe([[2.42, 0.006], [1.4, 0.007]], 8, DEEP, { ...E, tile: 0.5 });
@@ -45,17 +47,16 @@ export function addWashing(scene, yard, court, mats, pool, quality) {
       solid(p.x, p.z, 0.24, 3.4);
       const face = m.clone().multiply(shift(0, 0, A - 0.12));
       place(face);
-      panel(carved, [[-side / 2, spring + 0.05], ...arch(w, spring + 0.05, spring + 0.05).slice(1, -1), [side / 2, spring + 0.05], [side / 2, high], [-side / 2, high]], [], 0.2, WHITE);
+      me.at(pavilion).place(face); me.laid([[-side / 2, spring + 0.05], ...arch(w, spring + 0.05, spring + 0.05).slice(1, -1), [side / 2, spring + 0.05], [side / 2, roof], [-side / 2, roof]], [], 0.2, [0, 0, 0], true);
+      me.spandrel(0, w + 0.2, spring + 0.05, side / 2 - 0.02, high + 0.03, 0.202); if (![0, 1, 2, 7].includes(k)) me.starry(-side / 2 + 0.03, high + 0.09, side / 2 - 0.03, roof - 0.04, 0.206); me.crown(-side / 2, side / 2, roof, 0.2, { merlons: 0.44, tall: 0.34 });
       for (const back of [0, 1]) {
         place(back ? face.clone().multiply(shift(0, 0, 0.2)).multiply(turn(Math.PI)) : face);
         voussoirs(cedar, 0, w, spring + 0.05, 0.2, [HONEY, WALNUT], 0.206, 8);
         trim(arch(w - 0.01, spring + 0.05, spring + 0.05).slice(1, -1), 0.016, 0.21);
       }
       place(m);
-      cedar.beam(vec(-side / 2 - 0.1, high + 0.05, A), vec(side / 2 + 0.1, high + 0.05, A), 0.44, 0.13, HONEY);
-      for (let i = 0; i < 7; i++) cedar.beam(vec((i - 3) * side / 6.6, high + 0.13, A - 0.3), vec((i - 3) * side / 6.6 * 1.13, high + 0.03, A + 0.62), 0.06, 0.09, WALNUT, 0.8);
-      if (k === 0) sign('The Breezeway', 0, 3.52, A + 0.14, 0.17);
-      if (k === 1 || k === 7 || k === 2) sign('Wudu Fountain', 0, 3.52, A + 0.14, 0.17);
+      if (k === 0) sign('The Breezeway', 0, high + 0.33, A + 0.14, 0.19);
+      if (k === 1 || k === 7 || k === 2) sign('Wudu Fountain', 0, high + 0.33, A + 0.14, 0.19);
       if (k >= 3 && k <= 5) { // towards the railing: a lattice, with flowers along it and towels over it
         place(face);
         const n = 5, x0 = -side / 2 + 0.2, x1 = side / 2 - 0.2;
@@ -72,12 +73,11 @@ export function addWashing(scene, yard, court, mats, pool, quality) {
       }
     }
     place();
-    // roof: wide eaves of shingle, a drum, a turquoise dome; within, a vault of joined stars
-    glaze.lathe([[R + 0.95, high - 0.02], [R + 0.95, high + 0.06], [2.62, high + 0.86]], 8, BARK, { ...E, tile: 0.9 });
-    timber.lathe([[2.5, high + 0.3], [R + 0.93, high - 0.03]], 8, [0.6, 0.45, 0.34], { ...E, inside: true });
-    turned(stone, vec(0, high + 0.7, 0), [[2.5, 0], [2.5, 0.36], [2.62, 0.42], [2.62, 0.5], [2.3, 0.52]], 48, PLASTER);
-    tile.lathe([[2.515, high + 0.82], [2.515, high + 1.04]], 48, WHITE, { tile: 0.44 });
-    dome(yard, vec(0, high + 1.18, 0), 2.34, 16, fine < 1 ? 64 : 96, fine < 1 ? 20 : 28, TURQUOISE);
+    // roof: a low slope of pale stone, a drum of stars, a turquoise dome; within, a vault of joined stars
+    stone.lathe([[R - 0.02, roof + 0.02], [2.6, roof + 0.3]], 8, PALE, E);
+    turned(stone, vec(0, roof + 0.2, 0), [[2.5, 0], [2.5, 0.2], [2.62, 0.26], [2.62, 0.34], [2.52, 0.36], [2.5, 0.86], [2.62, 0.92], [2.62, 1.0], [2.3, 1.02]], 48, LIMESTONE);
+    yard.stars.lathe([[2.525, roof + 0.57], [2.515, roof + 1.04]], 48, WHITE, { tile: 0.92 });
+    dome(yard, vec(0, roof + 1.2, 0), 2.34, 24, fine < 1 ? 72 : 120, fine < 1 ? 20 : 28, TURQUOISE);
     carved.lathe([[R - 0.1, high - 0.05], [2.5, high + 0.2]], 8, WHITE, { ...E, inside: true });
     tile.lathe(Array.from({ length: 10 }, (_, k) => { const a = k / 9 * Math.PI / 2; return [Math.max(0.01, Math.cos(a) * 2.5), high + 0.2 + Math.sin(a) * 1.5]; }), 40, WHITE, { inside: true, tile: 0.9 });
     gold.pole(Array.from({ length: 40 }, (_, k) => vec(Math.sin(k / 40 * TAU) * 2.48, high + 0.2, Math.cos(k / 40 * TAU) * 2.48)), 0.03, 6, GOLD, { closed: true });
@@ -167,7 +167,9 @@ export function addWashing(scene, yard, court, mats, pool, quality) {
     for (const [a, half, out, windows, way] of walls) {
       const face = turn(a).multiply(shift(0, 0, out)), opening = way ? arch(way[1], 0, 1.7).map(([x, y]) => [x + way[0], y]) : [], holes = windows.map(x => arch(0.74, 1.72, 2.06, 6).map(([u, v]) => [u + x, v]));
       place(face);
-      panel(stone, [[-half, 0], ...opening, [half, 0], [half, high], [-half, high]], holes, T, PLASTER, 1, [0, 0, -T]);
+      me.at(room).place(face); me.laid([[-half, 0], ...opening, [half, 0], [half, high + 0.56], [-half, high + 0.56]], holes, T, [0, 0, -T]);
+      me.crown(-half, half, high + 0.56, 0, { merlons: 0.4, tall: 0.34 });
+      if (way) { me.starry(-half + 0.06, high + 0.06, way[0] - 0.95, high + 0.51, 0.012); } else me.starry(-half + 0.06, high + 0.06, half - 0.06, high + 0.51, 0.012);
       for (const x of windows) {
         screen.add(new THREE.ShapeGeometry(new THREE.Shape(arch(0.74, 1.72, 2.06, 6).map(q => new THREE.Vector2(...q)))), shift(x, 0, -T / 2), WHITE, 0.4);
         for (const o of [0.012, -T - 0.012]) trim(arch(0.8, 1.7, 2.06, 6).map(([u, v]) => [u + x, v]), 0.035, o, cedar, WALNUT, true);
@@ -175,15 +177,15 @@ export function addWashing(scene, yard, court, mats, pool, quality) {
       }
       const spans = way ? [[-half, way[0] - way[1] / 2 - 0.05], [way[0] + way[1] / 2 + 0.05, half]] : [[-half, half]];
       for (const [x0, x1] of spans) {
-        panel(tile, rect(x0, 0.1, x1, 0.92), [], 0.03, WHITE, 0.82);
-        for (const y of [0.08, 0.96]) cedar.beam(vec(x0, y, 0.03), vec(x1, y, 0.03), 0.1, 0.09, HONEY);
+        if (x1 - x0 > 0.3) me.starry(x0 + 0.05, 0.14, x1 - 0.05, 0.92, 0.014, 0.39);
+        stone.beam(vec(x0, 0.06, 0.02), vec(x1, 0.06, 0.02), 0.1, 0.12, LIMESTONE);
       }
-      cedar.beam(vec(-half, high - 0.08, 0.03), vec(half, high - 0.08, 0.03), 0.12, 0.16, HONEY);
-      for (const s of [-1, 1]) cedar.beam(vec(s * half, 0, 0), vec(s * half, high, 0), 0.2, 0.2, WALNUT);
+      for (const s of [-1, 1]) turned(glaze, vec(s * half, 0, 0), [[0.07, 0.1], [0.07, high + 0.54]], 10, TURQUOISE); // a rope of glaze up every corner
+      cedar.beam(vec(-half, high - 0.05, -T - 0.02), vec(half, high - 0.05, -T - 0.02), 0.06, 0.1, HONEY);
       if (way) {
         voussoirs(cedar, way[0], way[1] + 0.06, 1.7, 0.3, [HONEY, WALNUT], 0.036, 8);
         for (const o of [0.02, -T - 0.01]) trim(arch(way[1] + 0.02, 0, 1.7).map(([u, v]) => [u + way[0], v]), 0.04, o, cedar, WALNUT);
-        sign('Comfort Room', way[0], high + 0.09, 0.54, 0.17);
+        sign('Comfort Room', way[0], high + 0.285, 0.07, 0.18);
         const leaf = arch(way[1], 0.04, 1.7).filter(([x]) => x <= 0.001); // two leaves, folded back against the wall
         for (const s of [-1, 1]) {
           const points = leaf.map(([x, y]) => [s * (way[1] + 0.02 + x) + way[0], y]).concat([[s * (way[1] + 0.02) + way[0], 0.04]]);
@@ -203,19 +205,15 @@ export function addWashing(scene, yard, court, mats, pool, quality) {
       }
       panel(tile, rect(-half + 0.1, high - 0.36, half - 0.1, high - 0.08), [], 0.02, WHITE, 0.56);
     }
-    // roof: four slopes of shingle, a little dome with coloured glass under it, boards within
+    // roof: flat behind its merlons, a dome on a drum of stars; boards within
     place();
-    const y0 = high - 0.03, y1 = high + 1.05, ex = hx + 0.42, ez = hz + 0.42, rz = 0.95, rx = 0.42, corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
-    for (let k = 0; k < 4; k++) {
-      const [a, b] = [corners[k], corners[(k + 1) % 4]], out = ([x, z], y, q) => (q ? vec(x * rx, y, z * rz) : vec(x * ex, y, z * ez)), wide = k % 2 ? ez * 2 : ex * 2;
-      glaze.quad(out(a, y0), out(b, y0), out(b, y1, 1), out(a, y1, 1), [0, 0, wide / 0.9, 2.4], BARK);
-      cedar.beam(out(a, y0 - 0.02), out(b, y0 - 0.02), 0.1, 0.13, HONEY);
-      cedar.beam(out(a, y0 + 0.02), out(a, y1 + 0.02, 1), 0.12, 0.08, WALNUT);
-    }
+    const y0 = high - 0.03, y1 = high + 0.6, ex = hx - 0.1, ez = hz - 0.1;
+    me.at(room).block(stone, -hx + 0.08, y1 - 0.08, -hz + 0.08, hx - 0.08, y1 + 0.06, hz - 0.08, 1, PALE);
     timber.beam(vec(0, y0, -ez + 0.03), vec(0, y0, ez - 0.03), ex * 2 - 0.06, 0.08, [0.8, 0.6, 0.45]);
     for (let z = -hz + 0.35; z < hz; z += 0.48) cedar.beam(vec(-hx, high - 0.1, z), vec(hx, high - 0.1, z), 0.09, 0.12, HONEY);
-    turned(stone, vec(0, y1 - 0.12, 0), [[0.7, 0], [0.7, 0.24], [0.78, 0.28], [0.78, 0.34], [0.6, 0.35]], 24, PLASTER);
-    dome(yard, vec(0, y1 + 0.22, 0), 0.66, 12, 36, 14, TURQUOISE);
+    turned(stone, vec(0, y1, 0), [[1.34, 0], [1.34, 0.12], [1.24, 0.16], [1.22, 0.64], [1.32, 0.68], [1.32, 0.75], [1.1, 0.77]], 32, LIMESTONE);
+    yard.stars.lathe([[1.245, y1 + 0.17], [1.235, y1 + 0.63]], 32, WHITE, { tile: 0.92 });
+    dome(yard, vec(0, y1 + 0.77, 0), 1.18, 16, fine < 1 ? 48 : 64, fine < 1 ? 16 : 22, TURQUOISE);
     // walls hold whoever walks here, and the eye that follows
     blockAt(hx - T / 2, 0, T / 2 + 0.02, hz, -0.5, high + 1);
     for (const s of [-1, 1]) blockAt(0, s * (hz - T / 2), hx, T / 2 + 0.02, -0.5, high + 1);

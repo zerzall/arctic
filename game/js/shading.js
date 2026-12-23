@@ -111,7 +111,7 @@ float indoors(vec3 at){ // eight walls, the drum above them, and the niche at th
   if (high < -.1 || high > ${(PRAYER.high + PRAYER.light + 1.6).toFixed(2)}) return 0.;
   vec2 d = at.xz - uLitHall.xz, q = vec2(d.x * uLitHall.w - d.y * uHallTurn, d.x * uHallTurn + d.y * uLitHall.w), a = abs(q);
   if (high > ${(PRAYER.high - 0.2).toFixed(2)}) return step(length(d), ${(PRAYER.drum + 0.25).toFixed(2)});
-  return max(step(max(max(a.x, a.y), (a.x + a.y) * .7071), ${(PRAYER.a - 0.25).toFixed(2)}), step(a.x, 1.3) * step(q.y, 0.) * step(a.y, ${(PRAYER.a + 0.9).toFixed(2)}) * step(high, 5.1)); }
+  return max(step(max(max(a.x, a.y), (a.x + a.y) * .7071), ${(PRAYER.a - 0.25).toFixed(2)}), step(length(vec2(q.x, q.y + ${(PRAYER.a - PRAYER.wall).toFixed(2)})), 1.24) * step(high, 5.1)); }
 // Sunlight that falls into the hall has come through coloured glass: follow it back to the wall and see which pane it passed.
 vec3 stained(vec3 at, vec3 sun){
   mat2 turn = mat2(uLitHall.w, uHallTurn, -uHallTurn, uLitHall.w);

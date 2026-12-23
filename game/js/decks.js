@@ -62,7 +62,7 @@ export function bridgeHeight(b, s) {
 // The mosque stands on a stone terrace on its deck: eight-sided, up a flight of steps from the side the bridge comes to.
 export const TERRACE = { rise: 3, back: 8.6, apothem: 15.4, half: 2.7, steps: 12, tread: 0.38, way: Math.atan2(-LAST.dx, -LAST.dz) };
 // Beside the terrace: the washing place, the walk that dries one's feet on the way to the steps, and the washroom. x and z as in the court, z towards the gate.
-export const WASH = { x: 14.6, z: 7.6, r: 3.3, sill: 0.1, walk: { x: 8.45, z: 9.76, long: 3.1, half: 0.78, rise: 0.05 }, turn: Math.atan2(-0.944, 0.331), room: { x: 17.8, z: -3.2, hx: 1.9, hz: 2.6, door: 0.95, wide: 1.2, high: 2.9 } };
+export const WASH = { x: 15.8, z: 8.1, r: 3.3, sill: 0.1, walk: { x: 9.6, z: 10.2, long: 3.1, half: 0.78, rise: 0.05 }, turn: Math.atan2(-0.944, 0.331), room: { x: 20.3, z: -3.4, hx: 1.9, hz: 2.6, door: 0.95, wide: 1.2, high: 2.9 } };
 /** The patio reaches far out on both sides and behind the mosque; its front edge, where the bridge comes in, is where the tree's deck would end. `x` and `z` are its middle, `off` how far that lies behind the trunk. */
 export const PATIO = { r: 28.4, off: 6.2 };
 PATIO.x = TREES.mosque.x - Math.sin(TERRACE.way) * PATIO.off; PATIO.z = TREES.mosque.z - Math.cos(TERRACE.way) * PATIO.off; PATIO.y = TREES.mosque.y;
@@ -196,7 +196,7 @@ for (const t of Object.values(TREES)) if (!t.old && t !== TREES.mosque) {
 surfaces.push({ x: PATIO.x, z: PATIO.z, r: PATIO.r, at: (dx, dz, inset) => { // twelve-sided, right up to its railing
   let out = 0;
   for (let k = 0; k < 12; k++) out = Math.max(out, dx * Math.cos((k + 0.5) * TAU / 12) + dz * Math.sin((k + 0.5) * TAU / 12));
-  return out < PATIO.r * Math.cos(TAU / 24) - 0.12 - inset ? PATIO.y : null;
+  return out < PATIO.r * Math.cos(TAU / 24) - 0.42 - inset ? PATIO.y : null;
 } });
 for (const b of BRIDGES) {
   surfaces.push({

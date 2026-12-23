@@ -6,6 +6,7 @@ import { patch } from './shading.js';
 import { TERRACE } from './decks.js';
 import { addBox } from './hollows.js';
 import { vec } from './kit.js';
+import { tub } from './courtyard.js';
 import { turned } from './mosque.js';
 import { Topiary } from './topiary.js';
 
@@ -15,7 +16,7 @@ const shade = (c, k) => c.map(v => v * k);
 
 /** A raised bed with its corners at `corners` (x, z), going round so that each edge has the bed on its left as seen from above. */
 function bed(yard, corners, high, rnd) {
-  const { stone, cedar } = yard, n = corners.length, mid = corners.reduce((m, [x, z]) => [m[0] + x / n, m[1] + z / n], [0, 0]);
+  const { stone } = yard, n = corners.length, mid = corners.reduce((m, [x, z]) => [m[0] + x / n, m[1] + z / n], [0, 0]);
   const inset = ([x, z], d) => { const l = Math.hypot(x - mid[0], z - mid[1]); return [x - (x - mid[0]) / l * d, z - (z - mid[1]) / l * d]; };
   const i = stone.count, h = high - 0.07;
   stone.vertex(vec(mid[0], h + 0.03, mid[1]), vec(0, 1, 0), 0, 0, SOIL);
@@ -23,15 +24,15 @@ function bed(yard, corners, high, rnd) {
   corners.forEach((c, k) => {
     const d = corners[(k + 1) % n], long = Math.hypot(d[0] - c[0], d[1] - c[1]), q = Math.max(1, Math.round(long / 0.62)), nx = -(d[1] - c[1]) / long, nz = (d[0] - c[0]) / long;
     stone.index.push(i, i + 1 + (k + 1) % n, i + 1 + k, i, i + 1 + k, i + 1 + (k + 1) % n);
-    for (let s = 0; s < q; s++) { // the kerb, block by block
-      const at = u => [c[0] + (d[0] - c[0]) * u, c[1] + (d[1] - c[1]) * u], a = at(s / q + 0.012 / long), b = at((s + 1) / q - 0.012 / long), tone = shade(STONE, 0.78 + rnd() * 0.34);
-      const w = 0.014, up = high - 0.05, p = (k, y, o) => vec(a[0] + (b[0] - a[0]) * k + nx * o, y, a[1] + (b[1] - a[1]) * k + nz * o), e = w / Math.hypot(b[0] - a[0], b[1] - a[1]), out = [p(0, 0, -w), p(1, 0, -w), p(1, up, -w), p(0, up, -w)], face = [p(e, w, 0), p(1 - e, w, 0), p(1 - e, up - w, 0), p(e, up - w, 0)];
-      stone.quad(...face, [0, 0, 0.62, 0.4], tone, [0.6, 0.6, 1, 1]);
-      for (let m = 0; m < 4; m++) { const o = (m + 1) % 4; stone.quad(out[m], out[o], face[o], face[m], [0, 0, 0.6, 0.02], shade(tone, m === 0 ? 0.55 : 0.9)); } // its edges are taken off
+    { // the kerb: a row of star tiles between two mouldings of glaze, on a foot of stone
+      const o = (p, h, out = 0) => vec(p[0] - nx * out, h, p[1] - nz * out), up = high - 0.05, foot = 0.06, n = Math.max(1, Math.round(long / (up - foot)));
+      for (let s = 0; s < q; s++) rnd();
+      yard.stars.quad(o(c, foot), o(d, foot), o(d, up), o(c, up), [0, 0, n / 2, 0.5], [1, 1, 1]);
+      stone.beam(o(c, 0.03, 0.0), o(d, 0.03, 0.0), 0.08, 0.07, STONE);
+      for (const h of [foot + 0.016, up - 0.012]) yard.glaze.pole([o(c, h, 0.004), o(d, h, 0.004)], 0.014, 5, [0.07, 0.72, 0.7]);
     }
-    { const lies = -0.013, m = q => vec(q[0] + nx * lies, 0, q[1] + nz * lies), a = m(c), b = m(d); stone.quad(a, b, b.clone().setY(high - 0.04), a.clone().setY(high - 0.04), [0, 0, 1, 1], shade(STONE, 0.42)); } // mortar behind the joints
     const [a, b] = [inset(c, 0.06), inset(d, 0.06)];
-    cedar.beam(vec(a[0], high - 0.01, a[1]), vec(b[0], high - 0.01, b[1]), 0.24, 0.08, shade(CEDAR, 0.85 + rnd() * 0.3));
+    stone.beam(vec(a[0], high - 0.01, a[1]), vec(b[0], high - 0.01, b[1]), 0.24, 0.07, shade([0.82, 0.74, 0.6], 0.94 + rnd() * 0.12));
   });
 }
 /** Low leaves with a close head of flowers. */
@@ -128,13 +129,8 @@ export function addGarden(scene, yard, court, at, quality) {
   yard.place(court);
 
   // Orange trees in tubs by the steps and round the outer walk.
-  for (const [x, z, fruit] of [[4.1, 10.3, 1], [-4.1, 10.3, 1], [-22.6, -10.2, 1], [-19.4, -7.6, 0], [19.2, -14.6, 1], [-19.6, -14.2, 1], [25.6, -1.2, 1], [25.4, -11.4, 0]]) {
-    const { timber, stone } = yard, o = vec(x, 0, z);
-    for (let k = 0; k < 14; k++) { const a = (k + 0.5) / 14 * TAU, c = vec(x + Math.cos(a) * 0.4, -0.02, z + Math.sin(a) * 0.4), d = vec(x + Math.cos(a) * 0.5, 0.62, z + Math.sin(a) * 0.5), w = 0.21, t = vec(-Math.sin(a), 0, Math.cos(a)), out = shade(OAK, 0.8 + rnd() * 0.35); timber.quad(c.clone().addScaledVector(t, w * 0.44), c.clone().addScaledVector(t, -w * 0.44), d.clone().addScaledVector(t, -w * 0.52), d.clone().addScaledVector(t, w * 0.52), [0, 0, 0.2, 0.6], out, [0.6, 0.6, 1, 1]); }
-    turned(timber, o, [[0.462, 0], [0.445, 0.012], [0.3, 0.012]], 20, shade(OAK, 0.16)); // damp and dark round its foot
-    for (const [h, r] of [[0.12, 0.425], [0.5, 0.488]]) turned(yard.gold, o.clone().setY(h), [[r, -0.025], [r + 0.012, 0], [r, 0.025]], 20, [0.55, 0.4, 0.2]);
-    turned(timber, o, [[0.5, 0.6], [0.53, 0.63], [0.5, 0.66], [0.45, 0.64]], 20, OAK);
-    turned(stone, o, [[0.47, 0.58], [0.01, 0.6]], 16, SOIL);
+  for (const [x, z, fruit] of [[4.1, 10.3, 1], [-4.1, 10.3, 1], [-23.4, -9.0, 1], [-9.4, 13.2, 0], [19.6, -13.4, 1], [-16.2, -17.6, 1], [24.2, 7.6, 1]]) {
+    tub(yard, x, z, 0.52, 0.62);
     if (fruit) standard(yard, x, 0.6, z, 1.05, 0.55, ORANGE, rnd, true); else { cypress(yard, x, 0.58, z, 2.9, rnd); }
     yard.flowers(vec(x, 0.52, z), 0.42, 26, fruit ? WHITE : LILAC); hedge(yard, [x - 0.2, z], [x + 0.2, z], 0.52, 0.22, rnd);
     const p = at(x, z); addSolid(p.x, p.z, 0.55, floor - 0.5, floor + 1.7);

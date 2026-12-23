@@ -252,7 +252,7 @@ function aquarium(scene, frame, quality, high, a0, a1) {
     float within(vec3 eye, vec3 d, vec3 lo, vec3 hi){ vec3 a = (lo - eye) / d, b = (hi - eye) / d, p = min(a, b), q = max(a, b);
       return max(0., clamp(min(q.x, min(q.y, q.z)), 0., 1.) - clamp(max(p.x, max(p.y, p.z)), 0., 1.)); }
     float wet(vec3 at){ vec3 eye = (uTank * vec4(cameraPosition, 1.)).xyz, d = at - eye; // all of the tank but the lane through it
-      return (within(eye, d, ${lo}, ${hi}) - within(eye, d, ${lane[0]}, ${lane[1]})) * length(d); }
+      return max(within(eye, d, ${lo}, ${hi}) - within(eye, d, ${lane[0]}, ${lane[1]}), 0.) * length(d); }
     vec3 deepen(vec3 c, vec3 at){ float w = wet(at), down = (${T.toFixed(2)} - at.y) / ${(T - F).toFixed(2)};
       vec3 sea = mix(vec3(.05, .55, .62), vec3(.01, .17, .33), down);
       return mix(c * mix(vec3(1.), vec3(.35, .85, .95), 1. - exp(-w * .16)), sea, 1. - exp(-w * .085)) * uBright; }

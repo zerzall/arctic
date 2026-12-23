@@ -23,11 +23,11 @@ export function star(c, x, y, r, notch = 0.765, turn = 0) {
   c.closePath();
 }
 /** Draws the same thing nine times, so that what runs over one edge comes in at the other. */
-const allRound = (c, w, h, draw) => { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) { c.save(); c.translate(dx, dy); draw(c); c.restore(); } };
+export const allRound = (c, w, h, draw) => { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) { c.save(); c.translate(dx, dy); draw(c); c.restore(); } };
 
 const GILT = '#c8973c', LEAVES = ['#1d6b52', '#2f8465', '#17564a'], BLUE = ['#1c3f95', '#2a5cb4', '#15306f'], SKY = ['#1f97a0', '#48b3b4'], RED = ['#b3432a', '#c9603f', '#8f2f22'], PEARL = '#fbf3e2', AMBER = '#d9a045';
 /** A leaf from (0, 0) along x, laid in two halves of stone and edged with gold. */
-function leaf(c, x, y, turn, long, wide, hue, dark) {
+export function leaf(c, x, y, turn, long, wide, hue, dark) {
   c.save(); c.translate(x, y); c.rotate(turn);
   for (const s of [1, -1]) { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(long * 0.25, s * wide * 1.15, long * 0.7, s * wide * 0.85, long, 0); c.closePath(); c.fillStyle = s > 0 ? hue : dark; c.fill(); }
   c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(long * 0.25, wide * 1.15, long * 0.7, wide * 0.85, long, 0); c.bezierCurveTo(long * 0.7, -wide * 0.85, long * 0.25, -wide * 1.15, 0, 0); c.closePath();
@@ -36,7 +36,7 @@ function leaf(c, x, y, turn, long, wide, hue, dark) {
   c.restore();
 }
 /** A flower seen from above: rings of petals, the outer ones first. */
-function flower(c, x, y, r, n, hues, turn = 0) {
+export function flower(c, x, y, r, n, hues, turn = 0) {
   for (const [ring, [size, wide, off]] of [[1, 0.36, 0], [0.66, 0.27, 0.5]].entries()) for (let k = 0; k < n; k++) {
     const a = turn + (k + off) / n * TAU;
     c.save(); c.translate(x, y); c.rotate(a);
@@ -48,7 +48,7 @@ function flower(c, x, y, r, n, hues, turn = 0) {
   c.beginPath(); c.arc(x, y, r * 0.2, 0, TAU); c.fillStyle = GILT; c.fill(); c.beginPath(); c.arc(x, y, r * 0.12, 0, TAU); c.fillStyle = PEARL; c.fill();
 }
 /** A tulip or a bud on its stalk, opening along x. */
-function bud(c, x, y, turn, r, hues) {
+export function bud(c, x, y, turn, r, hues) {
   c.save(); c.translate(x, y); c.rotate(turn);
   for (const s of [-1, 1]) { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(r * 0.2, s * r * 0.75, r * 0.9, s * r * 0.6, r * 1.35, s * r * 0.62); c.bezierCurveTo(r * 1.05, s * r * 0.28, r * 0.9, s * r * 0.1, r * 0.9, 0); c.closePath(); c.fillStyle = hues[s > 0 ? 0 : 1]; c.fill(); c.lineWidth = Math.max(1.4, r * 0.07); c.strokeStyle = GILT; c.stroke(); }
   c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(r * 0.5, r * 0.42, r * 1.0, r * 0.3, r * 1.5, 0); c.bezierCurveTo(r * 1.0, -r * 0.3, r * 0.5, -r * 0.42, 0, 0); c.closePath(); c.fillStyle = hues[2]; c.fill(); c.stroke();
