@@ -64,9 +64,19 @@ function tube(points, radius, sides = 6) {
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), points.length * 4, radius, sides).toNonIndexed();
 }
 
+/** Rope: three strands laid round each other, hairy and a little darker between them. */
+const laid = (tubed, long) => { const u = tubed.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, u.getX(i) * long / 0.055); return tubed; };
+const twisted = colour => patch(new THREE.MeshStandardMaterial({ color: colour, roughness: 1 }), 'rope', shader => {
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLay;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLay = uv;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vLay;\n${NOISE_GLSL}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      { float lay = fract(vLay.x + vLay.y * 2.), calm = smoothstep(1.1, .3, fwidth(vLay.x)), strand = sin(lay * 3.1416), hair = vnoise(vec2(lay * 9., vLay.x * 1.7 - vLay.y * 5.));
+        diffuseColor.rgb *= mix(.8, (.3 + .8 * pow(strand, .6)) * (.72 + .5 * hair), calm); }`);
+});
+
 function addBridge(scene, tex) {
-  const wood = new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.bark_n, color: 0xa08a70, roughness: 0.85 });
-  const rope = new THREE.MeshStandardMaterial({ color: 0x8a744f, roughness: 1 });
+  const wood = new THREE.MeshStandardMaterial({ map: tex.timber, normalMap: tex.timber_n, normalScale: new THREE.Vector2(1.4, 1.4), color: 0xd8c2a4, roughness: 0.86 });
+  const rope = twisted(0xb09468);
   const rnd = random(12), at = (s, o, y) => new THREE.Vector3(deck.x + deck.dx * s - deck.dz * o, y, deck.z + deck.dz * s + deck.dx * o);
   const turn = Math.atan2(deck.dx, deck.dz), parts = [], ropes = [], lampParts = [];
   const box = (w, h, l, uv) => {
@@ -107,7 +117,7 @@ function addBridge(scene, tex) {
           const t = k / 5;
           points.push(at(s0 + (s1 - s0) * t, side * 1.08, y0 + (y1 - y0) * t - drop - Math.sin(t * Math.PI) * 0.12));
         }
-        ropes.push(tube(points, 0.02, 5));
+        ropes.push(laid(tube(points, 0.02, 7), points[0].distanceTo(points[5])));
       }
     }
   }

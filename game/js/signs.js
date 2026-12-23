@@ -150,7 +150,7 @@ export function signpost(yard, at, ways, { tall = 1.72 + ways.length * 0.29, lam
   for (let k = 0; k < 7; k++) { const a = k / 7 * TAU + rnd(), r = 0.17 + rnd() * 0.1; timber.pole([at.clone().add(vec(Math.cos(a) * r, -0.05, Math.sin(a) * r)), at.clone().add(vec(Math.cos(a) * r * 0.75, 0.13 + rnd() * 0.12, Math.sin(a) * r * 0.75))], [0.085, 0.05], 6, shadedOf(DARK, 0.8 + rnd() * 0.5)); } // wedges that hold it upright
   ways.forEach(([text, a], i) => {
     const h = tall - 0.24 - i * 0.29, tilt = (rnd() - 0.5) * 0.07, d = vec(Math.cos(a), tilt, Math.sin(a)).normalize(), s = vec(-Math.sin(a), 0, Math.cos(a)), up = vec().crossVectors(s, d).normalize();
-    const size = 0.125, wide = wideness(text) * size, back = -0.2 - rnd() * 0.05, long = wide + 0.42, c = on(h), tone = shadedOf(OAK, 0.72 + rnd() * 0.22), y = 0.122;
+    const size = 0.125, wide = wideness(text) * size, back = -0.2 - rnd() * 0.05, long = wide + 0.45, c = on(h), tone = shadedOf(OAK, 0.72 + rnd() * 0.22), y = 0.122;
     const p = (x, t, o) => c.clone().addScaledVector(d, x).addScaledVector(up, t).addScaledVector(s, o), T = 0.021, u = rnd() * 3;
     const line = [[back, -y], [back + long, -y], [back + long + 0.17, 0], [back + long, y], [back, y], [back + 0.05, 0.02]]; // a swallow's tail behind, a point before
     for (const o of [1, -1]) { // both faces, a fan from the middle
@@ -159,9 +159,9 @@ export function signpost(yard, at, ways, { tall = 1.72 + ways.length * 0.29, lam
       for (let q = 0; q < line.length; q++) { const e = first + q, f = first + (q + 1) % line.length; if (o > 0) timber.index.push(mid, e, f); else timber.index.push(mid, f, e); }
     }
     line.forEach(([x, t], q) => { const [x1, t1] = line[(q + 1) % line.length]; timber.quad(p(x, t, T), p(x, t, -T), p(x1, t1, -T), p(x1, t1, T), [u, 0, u + 0.04, 0.4], shadedOf(PALE, 0.8)); });
-    write(text, p(0.13 + wide / 2, 0.002, T), d, size, { up, within: timber });
-    write(text, p(0.13 + wide / 2, 0.002, -T), d.clone().negate(), size, { up, within: timber });
-    for (const o of [0.092, -0.092]) iron.beam(p(-0.12, 0, o), p(0.12, 0, o), 0.012, 0.05, IRON); // an iron strap holds each to the post
+    write(text, p(0.17 + wide / 2, 0.002, T), d, size, { up, within: timber });
+    write(text, p(0.17 + wide / 2, 0.002, -T), d.clone().negate(), size, { up, within: timber });
+    for (const o of [0.092, -0.092]) { timber.beam(p(-0.094, 0, o * 0.98), p(0.094, 0, o * 0.98), 0.01, 0.034, shadedOf(DARK, 0.42)); for (const x of [-0.068, 0.068]) iron.beam(p(x, -0.008, o * 1.03), p(x, 0.008, o * 1.03), 0.012, 0.016, IRON); } // a dark strap, nailed twice, holds each to the post
   });
   if (lamp) { // a lantern on an iron hook, away from most of the boards
     const mean = ways.reduce((q, [, a]) => q.add(vec(Math.cos(a), 0, Math.sin(a))), vec()), a = mean.length() < 0.2 ? turn : Math.atan2(-mean.z, -mean.x), top = on(tall - 0.05), o = vec(Math.cos(a), 0, Math.sin(a));

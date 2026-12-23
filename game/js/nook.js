@@ -12,8 +12,7 @@ export const GOLD = [1, 0.62, 0.3], CYAN = [0.25, 0.95, 0.9], VIOLET = [0.62, 0.
 
 /** Lamplight baked into the corners, and a share of the light from outside. */
 /** GLSL: the inside of a great tree, cut by hand. Rings about the middle of the tree, upright grain, a few cracks, and the hollows the adze left. */
-const HEARTWOOD = /* glsl */`uniform vec2 uCore; float carved;
-float fibresAt(float s, float y){ return vnoise(vec2(s * 34., y * 1.7)) * .55 + vnoise(vec2(s * 83. + 7., y * 4.1)) * .45; }
+const HEARTWOOD = /* glsl */`uniform vec2 uCore; uniform sampler2D tGrain, nGrain; float carved; vec3 grained = vec3(0.);
 vec2 adzeAt(vec2 p){ p *= vec2(4.6, 2.7); vec2 i = floor(p), f = fract(p) - .5; float near = 9., tone = 0.; // the nearest stroke and its shade
   for (int a = -1; a < 2; a++) for (int b = -1; b < 2; b++) { vec2 o = vec2(float(a), float(b)), h = vec2(hash21(i + o), hash21(i + o + 31.7)), d = o - f + (h - .5) * .8; float l = dot(d * vec2(1., .72), d * vec2(1., .72)); if (l < near) { near = l; tone = h.x; } }
   return vec2(near, tone); }
@@ -21,14 +20,18 @@ vec3 heartwood(vec3 p, out float height){
   vec3 face = normalize(cross(dFdx(p), dFdy(p))), w = abs(face); w /= w.x + w.y + w.z;
   vec2 away = p.xz - uCore, way = away / max(length(away), 2.) * 3.4; float bent = fbm2(vec2(way.x + p.y * .075, way.y - p.y * .05)) * 3.4 + vnoise(vec2(p.y * .8, (away.x + away.y) * 2.6)) * .07; // tall flames, as where a saw goes along the rings
   float ring = (length(away) + bent) * 6., year = floor(ring), within = fract(ring), late = smoothstep(.25, .8, within) * (1. - smoothstep(.8, 1., within)) * (.35 + .65 * hash21(vec2(year, 3.))) * smoothstep(.7, .2, fwidth(ring));
-  float close = nearness(14.), fibre = mix(.5, mix(fibresAt(p.x, p.y), fibresAt(p.z, p.y), smoothstep(.35, .65, w.x / max(w.x + w.z, 1e-3))) * (1. - w.y * .6) + .3 * w.y, close);
+  // Real old wood, seen from three sides at two sizes, gives it its fibres, its checks and its knots; the rings and the colour are the tree's own.
+  float side = smoothstep(.4, .6, w.x / max(w.x + w.z, 1e-3)), flat_ = smoothstep(.55, .75, w.y); vec2 lean = vec2((bent - 1.7) * .035, 0.), at = mix(mix(p.xy, p.zy + vec2(3.7, 0.), step(.5, side)), p.xz, step(.5, flat_)) * vec2(.52, .27) + lean, wide = at.yx * vec2(-.37, .31) + at * vec2(.4, .36) + .3;
+  vec2 dx = dFdx(p.xy) * .3 + dFdx(p.zy) * .3, dy = dFdy(p.xy) * .3 + dFdy(p.zy) * .3; vec3 mean = textureLod(tGrain, at, 9.).rgb, seen = textureGrad(tGrain, at, dx, dy).rgb / mean, far = textureGrad(tGrain, vec2(at.x * .31 + .2, at.y * .29), dx * .3, dy * .3).rgb / mean;
+  vec3 tilt = textureGrad(nGrain, at, dx, dy).xyz * 2. - 1.; grained = flat_ > .5 ? vec3(tilt.x, 0., tilt.y) : side > .5 ? vec3(0., tilt.y, tilt.x) : vec3(tilt.xy, 0.);
+  float close = nearness(14.), fibre = clamp(dot(seen, vec3(.33)) * .55 + dot(far, vec3(.33)) * .45, .12, 2.2);
   vec2 stroke = mix(adzeAt(p.xy), adzeAt(p.zy), step(w.z, w.x)); if (w.y > .55) stroke = adzeAt(p.xz);
   float c = mix(vnoise(vec2(p.x * 4.3, p.y * .38)), vnoise(vec2(p.z * 4.3 + 5., p.y * .38)), step(w.z, w.x)), thin = max(fwidth(c) * 2.4, .024), crack = (1. - smoothstep(0., thin, abs(c - .5))) * min(1., .03 / thin) * smoothstep(.52, .66, vnoise(vec2(p.y * .5 + 9., (p.x + p.z) * .7))) * (1. - w.y);
   float broad = fbm2(vec2((p.x - p.z) * .45, p.y * .28));
-  height = stroke.x * .9 + fibre * .18 * close;
+  height = stroke.x * .5;
   vec3 wood = mix(vec3(.215, .147, .092), vec3(.112, .062, .034), late * .72);
   wood = mix(wood, wood * vec3(1.18, 1.08, .92), smoothstep(.45, .7, broad)) * mix(.72, 1.12, smoothstep(.25, .6, broad));
-  return wood * (.72 + .56 * fibre) * (.91 + .18 * stroke.y) * (1. - .28 * smoothstep(.18, .5, stroke.x)) * (1. - .8 * crack);
+  return wood * mix(vec3(1.), mix(vec3(1.), seen / max(dot(seen, vec3(.33)), .05), .6), close) * (.16 + .84 * pow(fibre, 1.25)) * (.95 + .1 * stroke.y) * (1. - .14 * smoothstep(.18, .5, stroke.x)) * (1. - .8 * crack);
 }`;
 /** GLSL: stone as it comes out of the river: cloudy, gritty, pitted, with a little lichen. */
 const RIVERSTONE = /* glsl */`float carved;
@@ -40,13 +43,14 @@ vec3 riverstone(vec3 colour, vec3 p){
   carved = knob * .8 + grit * .2 - pit * .16;
   return mix(colour * (.62 + .76 * broad) * (.82 + .36 * grit) * (1. - .3 * pit) * (.86 + .28 * knob), colour * vec3(.78, 1.02, .56), moss);
 }`;
+const grain = { map: { value: null }, relief: { value: null } };
 export function ownMaterial(material, key, cuts, core) {
   const wooden = key === 'heart' || key === 'rind';
   const cut = cuts && (cuts.glsl ? cuts : cutting(cuts));
   material.onBeforeCompile = shader => {
     shader.uniforms.uTime = time;
     shader.uniforms.uDusk = dusk;
-    if (wooden) shader.uniforms.uCore = { value: new THREE.Vector2(core?.x || 0, core?.z || 0) };
+    if (wooden) { shader.uniforms.tGrain = grain.map; shader.uniforms.nGrain = grain.relief; shader.uniforms.uCore = { value: new THREE.Vector2(core?.x || 0, core?.z || 0) }; }
     if (cut) Object.assign(shader.uniforms, cut.uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lit; varying vec4 vLit; varying vec3 vSpot;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit; vSpot = position;');
@@ -65,13 +69,14 @@ export function ownMaterial(material, key, cuts, core) {
   };
   if (wooden || key === 'stone') { const before = material.onBeforeCompile; material.onBeforeCompile = shader => { before(shader); shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
     { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
-      normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dFdx(carved) * r1 + dFdy(carved) * r2) * ${wooden ? '.055' : '.026'} * nearness(26.)); }`); }; }
+      normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dFdx(carved) * r1 + dFdy(carved) * r2) * ${wooden ? '.055' : '.026'} * nearness(26.)); ${wooden ? 'normal = normalize(normal + (viewMatrix * vec4(grained, 0.)).xyz * .9 * nearness(30.));' : ''} }`); }; }
   material.customProgramCacheKey = () => `own-${key}-${cuts ? cuts.length : 0}`;
   return material;
 }
 
 /** Materials for such a place; `cuts` are openings that the bark-like walls leave out. */
 export function nookMaterials(tex, cuts, core) {
+  grain.map.value = tex.timber; grain.relief.value = tex.timber_n;
   const S = o => new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, ...o });
   return {
     heart: ownMaterial(S({ roughness: 0.78 }), 'heart', cuts, core),
