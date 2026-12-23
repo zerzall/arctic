@@ -224,6 +224,8 @@ class Heroine:
         """Attach one mesh; keep the four strongest joints per vertex."""
         order = np.argsort(weights, axis=1)[:, ::-1][:, :4]
         top = np.take_along_axis(weights, order, axis=1)
+        if weights.shape[1] > 4:  # less the fifth, so that where one joint takes over from another nothing jumps
+            top = np.maximum(top - np.sort(weights, axis=1)[:, -5, None], 0)
         top = top / top.sum(axis=1, keepdims=True)
         order[top == 0] = 0
         self.glb.skinned_mesh(name, positions, normals, uvs, tris, order, top, material, colours, moves)
@@ -277,6 +279,86 @@ class Heroine:
                  {face: m[vertex] for face, m in part["moves"].items()} if name in EXPRESSIVE else None)
 
 
+# -- lashes ------------------------------------------------------------------------
+
+# The upper lid's edge on the fitted lashes, inner corner to outer: against the ball, and at the front of the lid.
+LID_BACK = [21, 24, 20, 19, 18, 1, 0, 2, 3, 4, 5, 6, 7]
+LID_FRONT = [30, 27, 31, 32, 33, 52, 53, 49, 48, 47, 46, 45, 44]
+
+
+def upper_lashes(part):
+    """New upper lashes in place of the fitted ones: longer, curling up, fanned out towards the temple."""
+    faces, face_uvs = part["faces"], part["face_uvs"]
+    lower = [k for k, f in enumerate(faces) if part["uvs"][face_uvs[k]][:, 1].max() < 0.4]
+    pos, weights, uvs = [part["pos"]], [part["weights"]], [part["uvs"] * [0.5, 0.5]]
+    moves = {k: [m] for k, m in part["moves"].items()}
+    new_faces, new_uvs = [faces[k] for k in lower], [face_uvs[k] for k in lower]
+    count, coords = len(part["pos"]), len(part["uvs"])
+    n, m = 30, 7
+    for side in (1, -1):
+        def pick(i):  # the same point on the other eye
+            return i if side > 0 else int(((part["pos"] - part["pos"][i] * [-1, 1, 1]) ** 2).sum(axis=1).argmin())
+        back, front = [pick(i) for i in LID_BACK], [pick(i) for i in LID_FRONT]
+        root = part["pos"][back] * 0.3 + part["pos"][front] * 0.7
+        way = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(root, axis=0), axis=1))])
+        s = np.linspace(0, 1, n + 1)
+        along = lambda a: np.stack([np.interp(s * way[-1], way, c) for c in a.T], axis=1)
+        line, heavy = along(root), along(part["weights"][front])
+        for _ in range(3):
+            line[1:-1] = line[1:-1] * 0.5 + (line[:-2] + line[2:]) * 0.25
+        turn = np.interp(s, [0, 0.35, 0.7, 1], [-0.25, 0.04, 0.5, 1.0])
+        out = np.stack([np.sin(turn) * side, np.zeros(n + 1), np.cos(turn)], axis=1)
+        long = np.interp(s, [0, 0.2, 0.55, 0.85, 1], [0.0042, 0.0062, 0.0079, 0.0085, 0.0068])[:, None]
+        for j in range(m + 1):
+            t = j / m
+            pos.append(line + out * long * (0.86 * t - 0.2 * t * t) + np.array([0, 1, 0]) * long * (-0.06 * t + 0.66 * t ** 2))
+            weights.append(heavy)
+            for k, part_moves in part["moves"].items():
+                moves[k].append(along(part_moves[front]) * (1 + 0.45 * t))
+            uvs.append(np.stack([s * 0.98 + 0.01, np.full(n + 1, 0.505 + 0.49 * t)], axis=1))
+        grid = np.arange(n * m).reshape(m, n) + np.arange(m)[:, None]
+        for net, first in ((new_faces, count), (new_uvs, coords)):
+            q = np.stack([grid, grid + 1, grid + n + 2, grid + n + 1], axis=-1).reshape(-1, 4) + first
+            net += list(q if side > 0 else q[:, ::-1])
+        count += (n + 1) * (m + 1)
+        coords += (n + 1) * (m + 1)
+    return {**part, "pos": np.concatenate(pos), "weights": np.concatenate(weights), "uvs": np.concatenate(uvs),
+            "moves": {k: np.concatenate(v) for k, v in moves.items()}, "faces": new_faces, "face_uvs": new_uvs}
+
+
+def lash_picture(fitted, size=1024):
+    """The lower lashes as they came, in the lower left quarter; above them the upper ones, hair by hair, with a dark line at the lid."""
+    rnd, big, half = np.random.default_rng(23), 3, size // 2
+    sheet = Image.new("L", (size * big, half * big))
+    pen = ImageDraw.Draw(sheet)
+    w, h = size * big, half * big
+    hairs = 74
+    for i in range(hairs * 2):
+        small = i >= hairs
+        s = ((i % hairs) + 0.5 + rnd.uniform(-0.4, 0.4)) / hairs
+        group = (np.floor(s * hairs / 3.2) + 0.5) * 3.2 / hairs  # they lean together in twos and threes
+        long = (rnd.uniform(0.74, 0.99) if not small else rnd.uniform(0.3, 0.62))
+        tip = s + (group - s) * 0.62 + rnd.uniform(-0.004, 0.004) + 0.012 * (s - 0.3)
+        thick = (5.4 if not small else 3.6) * big * rnd.uniform(0.8, 1.15)
+        t = np.linspace(0, 1, 14)
+        x = (s + (tip - s) * t ** 1.4 + 0.004 * np.sin(t * np.pi) * rnd.uniform(-1, 1)) * w
+        y = h - (0.0 + long * t) * h
+        r = thick / 2 * (1 - t) ** 0.7 + 0.5
+        pen.polygon(list(zip(x - r, y)) + list(zip(x[::-1] + r[::-1], y[::-1])), fill=255 if not small else 215)
+    ink = np.asarray(sheet.resize((size, half), Image.LANCZOS), dtype=np.float32)
+    up = 1 - (np.arange(half)[:, None] + 0.5) / half
+    ink = np.maximum(ink, 225 * (1 - smooth(up, 0.03, 0.1)))  # the line they grow from
+    ends = (np.arange(size)[None] + 0.5) / size
+    ink = np.round(ink / 12) * 12 * smooth(ends, 0.0, 0.1) * (1 - smooth(ends, 0.965, 1.0))
+    out = np.zeros((size, size, 4), dtype=np.float32)
+    out[..., :3] = (44, 32, 26)
+    out[:half, :, 3] = ink * 0.96
+    old = np.asarray(fitted.convert("RGBA").resize((half, half), Image.LANCZOS), dtype=np.float32)[..., 3]
+    old[:int(half * 0.55)] = 0
+    out[half:, :half, 3] = old * 0.9
+    return Image.fromarray(np.clip(out, 0, 255).astype("u1"), "RGBA")
+
+
 # -- textures --------------------------------------------------------------------
 
 def noise(size, cells):
@@ -299,13 +381,6 @@ def fabric(colour, size=1024):
     shade = 0.95 + weave * 0.08
     rgb = np.clip(np.array(colour, dtype=np.float32)[None, None, :] * shade[..., None], 0, 255)
     return Image.fromarray(rgb.astype("u1"))
-
-
-def tinted(image, colour, opacity=1.0):
-    data = np.asarray(image.convert("RGBA"), dtype=np.float32).copy()
-    data[..., :3] = np.array(colour, dtype=np.float32)
-    data[..., 3] *= opacity
-    return Image.fromarray(data.astype("u1"), "RGBA")
 
 
 def grey_blue_eyes(image):
@@ -377,6 +452,10 @@ def face_skin(hero):
     brow = (near * smooth(1 - grey / around, 0.05, 0.3))[..., None]
     ash = grey[..., None] * np.array([1.16, 0.95, 0.83], dtype=np.float32)
     skin = skin + ((ash * 0.72 + skin * 0.28) * 1.1 - skin) * brow
+    # Their inner ends begin thin.
+    bare = Image.fromarray(np.clip(skin, 0, 255).astype("u1")).filter(ImageFilter.MaxFilter(23)).filter(ImageFilter.GaussianBlur(size / 60))
+    thin = near * (1 - smooth(np.abs(v - 0.5), 0.016, 0.036)) * smooth(np.abs(v - 0.5), 0.004, 0.012) * 0.55
+    skin = skin * (1 - thin[..., None]) + np.asarray(bare, dtype=np.float32) * 0.97 * thin[..., None]
     # Her lips are a muted rose.
     near = paint_mask(b, np.clip(b.lips * 1.3, 0, 1), skin.shape[0], FACE_UV)
     red = (skin[..., 0] / np.maximum(skin[..., 1], 1))
@@ -681,10 +760,13 @@ def tee_edges(b, joint):
         long = np.linalg.norm(e - a)
         arm = (b.share("upperArm", "foreArm", "hand", "finger") > 0.5) & (x * a[0] > 0)
         sleeve[arm] = (0.6 * long - (b.pos - a) @ (e - a) / long)[arm]
-    # A round neck: everything farther than a hand's breadth from the line up through the throat.
+    return np.minimum(hem, sleeve), round_neck(b.pos, joint)
+
+
+def round_neck(pos, joint):
+    """A round neck: everything farther than a hand's breadth from the line up through the throat."""
     base = joint["neck"] + [0, 0.004, 0.004]
-    neck = np.sqrt(x ** 2 + (z - base[2]) ** 2 + np.minimum(y - base[1], 0) ** 2) - 0.079
-    return np.minimum(hem, sleeve), neck
+    return np.sqrt(pos[:, 0] ** 2 + (pos[:, 2] - base[2]) ** 2 + np.minimum(pos[:, 1] - base[1], 0) ** 2) - 0.079
 
 
 def leg_edges(b, joint):
@@ -692,13 +774,93 @@ def leg_edges(b, joint):
     return b.pos[:, 1] - 0.128, 0.955 - b.pos[:, 1]
 
 
-def sew(hero, name, points, quads, fields, uv, material):
-    """Trim a lifted surface to its edges and add it. The game draws seams and trim from `uv`, which is in metres."""
+def finer(quads, data, chosen, n):
+    """Each chosen square becomes n by n smaller ones; squares that touch share their points."""
+    rows, made, out = list(data), {}, []
+
+    def between(a, b_, t):  # the point t / n of the way from a to b_
+        if t in (0, n):
+            return b_ if t else a
+        key = (a, b_, t) if a < b_ else (b_, a, n - t)
+        if key not in made:
+            made[key] = len(rows)
+            rows.append(rows[key[0]] + (rows[key[1]] - rows[key[0]]) * key[2] / n)
+        return made[key]
+
+    for a, b_, c, d in quads[chosen].tolist():
+        net = [[between(a, b_, i) for i in range(n + 1)]]
+        for j in range(1, n):
+            left, right = between(a, d, j), between(b_, c, j)
+            row = [left]
+            for i in range(1, n):
+                row.append(len(rows))
+                rows.append((rows[a] * (n - i) + rows[b_] * i) * (n - j) / n ** 2 + (rows[d] * (n - i) + rows[c] * i) * j / n ** 2)
+            net.append(row + [right])
+        net.append([between(d, c, i) for i in range(n + 1)])
+        out += [[net[j][i], net[j][i + 1], net[j + 1][i + 1], net[j + 1][i]] for j in range(n) for i in range(n)]
+    split = {k[:2] for k in made}
+    for q in quads[~chosen].tolist():  # the squares beside them take up the new points, so that no gap can open
+        ends = [(q[i], q[(i + 1) % 4]) for i in range(4)]
+        if not any((min(e), max(e)) in split for e in ends):
+            out.append(q)
+            continue
+        rows.append(np.mean([rows[i] for i in q], axis=0))
+        middle = len(rows) - 1
+        for a, b_ in ends:
+            line = [between(a, b_, t) for t in range(n + 1)] if (min(a, b_), max(a, b_)) in split else [a, b_]
+            out += [[middle, i, j] for i, j in zip(line, line[1:])]
+    return out, np.array(rows)
+
+
+def rib(hero, data, neck, joints, r=0.0021):
+    """The rolled edge of the collar: a thin cord along the rim that was just cut."""
+    rim = data[np.abs(data[:, neck]) < 1e-9]
+    base = hero.joint["neck"] + [0, 0.004, 0.004]
+    round_ = np.arctan2(rim[:, 0] - base[0], rim[:, 2] - base[2])
+    order = np.argsort(round_)
+    rim, round_ = rim[order], round_[order]
+    n, m = 112, 6
+    at = np.linspace(-np.pi, np.pi, n, endpoint=False)
+    around = lambda c: np.interp(at, np.concatenate([round_ - 2 * np.pi, round_, round_ + 2 * np.pi]), np.tile(c, 3))
+    line, normal = (np.stack([around(rim[:, k + i]) for i in range(3)], axis=1) for k in (0, 3))
+    for _ in range(5):
+        line = line * 0.5 + (np.roll(line, 1, axis=0) + np.roll(line, -1, axis=0)) * 0.25
+        normal = normal * 0.5 + (np.roll(normal, 1, axis=0) + np.roll(normal, -1, axis=0)) * 0.25
+    along = np.roll(line, -1, axis=0) - np.roll(line, 1, axis=0)
+    along /= np.linalg.norm(along, axis=1, keepdims=True)
+    normal -= along * (normal * along).sum(axis=1, keepdims=True)
+    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+    side = np.cross(along, normal)
+    turn = np.arange(m) / m * 2 * np.pi
+    out = normal[:, None] * np.cos(turn)[None, :, None] + side[:, None] * np.sin(turn)[None, :, None]
+    points = (line - normal * r * 0.35)[:, None] + out * r * np.array([1, 1, 1])
+    a = np.arange(n)[:, None] * m + np.arange(m)[None]
+    b_ = np.arange(n)[:, None] * m + (np.arange(m)[None] + 1) % m
+    c, d = (b_ + m) % (n * m), (a + m) % (n * m)
+    tris = np.concatenate([np.stack(k, axis=-1).reshape(-1, 3) for k in ((a, b_, c), (a, c, d))])
+    points, out = points.reshape(-1, 3), out.reshape(-1, 3)
+    if (np.cross(points[tris[0, 1]] - points[tris[0, 0]], points[tris[0, 2]] - points[tris[0, 0]]) @ out[tris[0, 0]]) < 0:
+        tris = tris[:, ::-1]
+    uv = np.tile([0.5, 0.006], (n * m, 1))
+    return points, out, uv, rim[nearest(points, rim[:, :3]), 8:8 + joints], tris
+
+
+def sew(hero, name, points, quads, fields, uv, material, collar=None):
+    """Trim a lifted surface to its edges and add it. The game draws seams and trim from `uv`, which is in metres.
+    `collar`: how far a spot of the cloth lies from the round neck, for an edge truly round."""
     b = hero.body
     tris = np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]])
     normals = vertex_normals(points, tris)
-    data = np.hstack([points, normals, uv, b.weights, np.stack(fields, axis=1)])
+    weights = b.weights
+    if collar:  # round the neck the cloth bends more evenly than the skin under it
+        k = (1 - smooth(fields[1], 0.03, 0.07))[:, None] * (fields[1] < 0.07)[:, None]
+        weights = weights * (1 - k) + relax(weights.copy(), quads, 8, 0.5) * k
+    data = np.hstack([points, normals, uv, weights, np.stack(fields, axis=1)])
     polygons = [list(q) for q in quads]
+    if collar:
+        near = (np.abs(collar(points)[quads]) < 0.034).any(axis=1)
+        polygons, data = finer(quads, data, near, 4)
+        data[:, 7] = data[:, -1] = collar(data[:, :3])
     for k in range(len(fields)):
         polygons, data = cut(polygons, data, data[:, data.shape[1] - len(fields) + k])
     tris = np.array([(p[0], p[k], p[k + 1]) for p in polygons for k in range(1, len(p) - 1)])
@@ -706,7 +868,11 @@ def sew(hero, name, points, quads, fields, uv, material):
     data, tris = data[used], tris.reshape(-1, 3)
     joints = len(b.names)
     normals = data[:, 3:6] / np.linalg.norm(data[:, 3:6], axis=1, keepdims=True)
-    hero.add(name, data[:, :3], normals, data[:, 6:8], data[:, 8:8 + joints], tris, material)
+    parts = [data[:, :3], normals, data[:, 6:8], data[:, 8:8 + joints], tris]
+    if collar:
+        more = rib(hero, data, data.shape[1] - 1, joints)
+        parts = [np.concatenate([p, q + (len(data) if k == 4 else 0)]) for k, (p, q) in enumerate(zip(parts, more))]
+    hero.add(name, *parts, material)
 
 
 def make_tee(hero, material):
@@ -764,7 +930,7 @@ def make_tee(hero, material):
     points = relax(points * (1 - k) + hung * k, quads, 5, 0.5)
     near = ((points - b.pos) * b.normals).sum(axis=1)
     points = points + b.normals * np.clip(0.0035 - near, 0, 0.02)[:, None] * (1 - k)
-    sew(hero, "tee", points, quads, [edge, neck], np.stack([edge, neck], axis=1), material)
+    sew(hero, "tee", points, quads, [edge, neck], np.stack([edge, neck], axis=1), material, lambda at: round_neck(at, joint) - 0.003)
 
 
 def make_leggings(hero, material):
@@ -1126,13 +1292,13 @@ def build(assets, out, outfit="sport"):
     eye_mat = glb.material("eyes", hero.texture(grey_blue_eyes(hero.source("eyes_blue.png")), "PNG", "eyes"),
                            roughness=0.1, alpha="MASK", cutoff=0.5)
     hero.add_proxy("eyes", eyes, eye_mat)
-    lash_mat = glb.material(
-        "lashes", hero.texture(tinted(hero.source("eyelashes_eyelashes01.png"), (52, 38, 30), 0.9), "PNG", "lashes"),
-        alpha="BLEND", roughness=0.8, double=True)
+    lash_mat = glb.material("lashes", hero.texture(lash_picture(hero.source("eyelashes_eyelashes01.png")), "PNG", "lashes"),
+                            alpha="BLEND", roughness=0.8, double=True)
     lashes = hero.proxy("proxies/eyelashes_eyelashes01.pack")
-    level = eyes["pos"][:, 1].mean()
+    fitted = len(lashes["pos"])
+    lashes = upper_lashes(lashes)
     hero.add_proxy("lashes", lashes, lash_mat, colour=lambda p: np.stack(
-        [np.ones(len(p))] * 3 + [np.where(p[:, 1] > level - 0.001, 1.0, 0.4)], axis=1))
+        [np.ones(len(p))] * 3 + [np.where(np.arange(len(p)) >= fitted, 1.0, 0.4)], axis=1))
 
     add_teeth(hero)
 

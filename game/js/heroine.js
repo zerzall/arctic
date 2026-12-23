@@ -96,7 +96,7 @@ function dressUp(root, sway, stride) {
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInner = smoothstep(.35, .75, normal.y) * smoothstep(.0265, .0235, abs(position.x)) * smoothstep(1.438, 1.443, position.y) * smoothstep(1.459, 1.454, position.y) * step(.105, position.z);\nvLid = smoothstep(.6, .8, normal.y) * step(.016, abs(position.x)) * smoothstep(.049, .046, abs(position.x)) * smoothstep(1.505, 1.508, position.y) * smoothstep(1.517, 1.514, position.y) * step(.105, position.z);');
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
-          .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.13, .07, .06)), clamp(vLid, 0., 1.)); outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.2, .055, .05)), clamp(vInner, 0., 1.));\n#include <opaque_fragment>');
+          .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.13, .07, .06)), clamp(vLid, 0., 1.)); outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.105, .04, .034)), clamp(vInner, 0., 1.));\n#include <opaque_fragment>');
         // Light that has wandered through skin comes back warm, most of all at the edges.
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
             vec3 toEye = normalize(vViewPosition);
@@ -106,7 +106,7 @@ function dressUp(root, sway, stride) {
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
             { vec2 at = vPore * ${m.name === 'face' ? '900.' : '1300.'}; float fine = max(fwidth(at.x), fwidth(at.y)), seen_ = smoothstep(1.1, .3, fine);
               if (seen_ > 0.) { float e = .35, h = pore(at), hx = pore(at + vec2(e, 0.)), hy = pore(at + vec2(0., e)); vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); vec2 du = dFdx(vPore), dv = dFdy(vPore);
-                float det = du.x * dv.y - du.y * dv.x; if (abs(det) > 1e-14) { vec3 T = normalize((dx * dv.y - dy * du.y) / det), B = normalize((dy * du.x - dx * dv.x) / det); normal = normalize(normal + (T * (h - hx) + B * (h - hy)) * .34 * seen_); } } }`)
+                float det = du.x * dv.y - du.y * dv.x; if (abs(det) > 1e-14) { vec3 T = normalize((dx * dv.y - dy * du.y) / det), B = normalize((dy * du.x - dx * dv.x) / det); normal = normalize(normal + (T * (h - hx) + B * (h - hy)) * .34 * seen_ * smoothstep(.12, .5, dot(normal, normalize(vViewPosition)))); } } }`)
           .replace('#include <common>', `#include <common>\nvarying vec2 vPore; ${NOISE_GLSL}
             float pore(vec2 p){ return vnoise(p) * .6 + vnoise(p * 2.3 + 7.) * .4; }`);
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPore;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPore = ' + (m.name === 'face' ? 'uv' : 'vec2(atan(position.x, position.z + .02) * .09, position.y)') + ';');
@@ -127,7 +127,7 @@ function dressUp(root, sway, stride) {
             varying vec2 vEdge; uniform vec3 uRim; uniform float uSheen, uSoak;
             float line(float at, float where, float half_){ float w = fwidth(at) + 1e-6; return clamp((half_ - abs(at - where)) / w + .5, 0., 1.) * min(1., half_ * 2. / w); }`)
           .replace('#include <color_fragment>', tee ? `#include <color_fragment>
-            { float round_ = atan(vCut.x, vCut.z), collar = 1. - smoothstep(-fwidth(vEdge.y), fwidth(vEdge.y), vEdge.y - .017);
+            { float round_ = atan(vCut.x, vCut.z), soft_ = max(fwidth(vEdge.y), 1e-5), collar = 1. - smoothstep(-soft_, soft_, vEdge.y - .017);
               vec3 navy = vec3(.045, .075, .13);
               diffuseColor.rgb = mix(diffuseColor.rgb, navy * (.8 + .4 * sin(round_ * 260.) * smoothstep(2., .5, length(vViewPosition))), collar);
               float stitch = max(line(vEdge.x, .019, .0007), line(vEdge.x, .0225, .0007)) + line(vEdge.y, .0205, .0006);
@@ -191,7 +191,7 @@ function dressUp(root, sway, stride) {
       patch(m, `${m.name}-dim`, shader => {
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSide;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSide = abs(position.x);');
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSide;')
-          .replace('#include <opaque_fragment>', 'outgoingLight *= mix(vec3(.5, .4, .36), vec3(.16, .075, .06), smoothstep(.006, .021, vSide));\n#include <opaque_fragment>');
+          .replace('#include <opaque_fragment>', 'outgoingLight *= mix(vec3(.5, .4, .36), vec3(.16, .075, .06), smoothstep(.006, .017, vSide));\n outgoingLight = mix(outgoingLight, vec3(.2, .095, .075), smoothstep(.0195, .0225, vSide)); // where the lips meet it is only a soft shade\n#include <opaque_fragment>');
       });
     } else if (m.name === 'lashes' || m.name === 'brows') {
       o.castShadow = false;

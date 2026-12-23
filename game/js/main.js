@@ -265,7 +265,7 @@ async function start() {
 
   // -- the picture's size, lowered by itself on slower machines
   function resize() {
-    const ratio = Math.min(devicePixelRatio || 1, QUALITY.ratio) * scale;
+    const ratio = Math.min(devicePixelRatio || 1, closeUp ? Math.max(QUALITY.ratio, 2.4) : QUALITY.ratio) * scale; // a portrait shows little and deserves a sharper picture
     const w = Math.max(2, Math.round(innerWidth * ratio)), h = Math.max(2, Math.round(innerHeight * ratio));
     renderer.setSize(w, h, false);
     post.resize(w, h);
@@ -532,7 +532,9 @@ async function start() {
   }
   const press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
   function setCloseUp(on) {
+    const turned = closeUp !== on;
     closeUp = on;
+    if (turned) resize();
     if (on) speak(null);
     look.offset = 0;
     press('face', on);
@@ -597,9 +599,11 @@ async function start() {
     time.value += dt;
     const speed = walk(dt, input);
     her.group.position.copy(player.at);
+    const near = mood.amount * (1 - blend), warm = smooth(-0.3, 0.8, Math.sin(time.value * 0.31)); // a smile that comes and goes, plainer in a portrait
     const stepped = her.update(dt, {
+      look: [0, 0.14 + 0.12 * near + (0.1 + 0.16 * near) * warm, 0, 0.14 * smooth(0.2, 0.9, Math.sin(time.value * 0.23 + 2))],
       speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise, ground: under,
-      gaze: blend < 0.5 ? camera.position : null, portrait: mood.amount * (1 - blend), act: gliding.act.hang > 0 ? gliding.act : animals?.ride.act.astride > 0 ? animals.ride.act : null,
+      gaze: blend < 0.5 ? camera.position : null, portrait: near, act: gliding.act.hang > 0 ? gliding.act : animals?.ride.act.astride > 0 ? animals.ride.act : null,
     });
     if (gliding.on) gliding.hold(her.group, player);
     gliding.update(dt, player, camera.position);
