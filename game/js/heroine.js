@@ -97,6 +97,8 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
         shader.uniforms.uSheen = sheen;
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec3 vLock, vAlong; varying float vFall; attribute vec4 _along; uniform vec3 uSway; uniform float uTime; uniform vec2 uWind;')
+          // At the parting every lock lies flat on the crown, whichever way its root is bent into her head.
+          .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = normalize(mix(objectNormal, normalize(position - vec3(0., 1.5, .02)), smoothstep(.02, .008, abs(position.x)) * smoothstep(1.565, 1.585, position.y)));')
           .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvAlong = normalMatrix * (skinMatrix * vec4(_along.xyz / max(length(_along.xyz), .1), 0.)).xyz;')
           // Locks that touch keep their order along their whole way: how short their direction is says how far each counts as nearer to the eye.
           .replace('#include <project_vertex>', `#include <project_vertex>
@@ -114,7 +116,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
           // The pale thread it is woven from takes the colour of her own hair here.
           .replace('#include <color_fragment>', `#include <color_fragment>
             ${m.userData.soft ? 'diffuseColor.a = min(1., diffuseColor.a * 2.);' : ''}
-            ${m.name === 'hair' ? '' : `{ float in_ = (abs(vFall) - .3) / 2.84, much_ = in_ / .06 + 2. * smoothstep(1.49, 1.55, vLock.y), thin_ = vnoise(vec2(in_ * 640., vLock.y * 5.)) * .6 + vnoise(vec2(in_ * 1500., vLock.y * 8.)) * .4; diffuseColor.a = sampledDiffuseColor.a * smoothstep(-.06, .06, min(much_, vColor.a * 1.15) - thin_ * 1.05); if (diffuseColor.a < .05) discard; } /* beside her cheek, over her shoulders and at its end it frays into single hairs */`}
+            ${m.name === 'hair' ? '' : `{ float in_ = (abs(vFall) - .3) / 2.84, much_ = in_ / .06 + 2. * smoothstep(1.49, 1.55, vLock.y) + 9. * smoothstep(.012, .005, abs(vLock.x)) * smoothstep(1.56, 1.58, vLock.y), thin_ = vnoise(vec2(in_ * 640., vLock.y * 5.)) * .6 + vnoise(vec2(in_ * 1500., vLock.y * 8.)) * .4; diffuseColor.a = sampledDiffuseColor.a * smoothstep(-.06, .06, min(much_, vColor.a * 1.15 + 9. * smoothstep(.009, .004, abs(vLock.x)) * smoothstep(1.575, 1.585, vLock.y)) - thin_ * 1.05); if (diffuseColor.a < .05) discard; } /* beside her cheek, over her shoulders and at its end it frays into single hairs */`}
             { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(${HAIR.curve})) * mix(${rgb(HAIR.far)}, ${rgb(HAIR.near)}, near_); thread_ = pale.g; part_ = mix(1., .42 + .58 * smoothstep(.001, .022, abs(vLock.x)), smoothstep(1.56, 1.6, vLock.y)); // the two sides meet in the dark
               { // the parting: a thin line of scalp, and hairs that begin at either side of it, none quite where its neighbour does
                 float on_ = smoothstep(1.585, 1.6, vLock.y) * (.35 * smoothstep(-.02, .03, vLock.z) + .65 * smoothstep(.04, .105, vLock.z)), side_ = abs(vLock.x - .0007 * sin(vLock.z * 70.) - .0004 * sin(vLock.z * 190.)), ragged = vnoise(vec2(vLock.z * 2600., vLock.x > 0. ? 3. : 9.)) * .55 + vnoise(vec2(vLock.z * 600., vLock.x > 0. ? 5. : 1.)) * .45;
@@ -173,7 +175,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             float rim = pow(1. - max(dot(normalize(vNormal), toEye), 0.), 2.);
             totalEmissiveRadiance += diffuseColor.rgb * (vec3(.15, .11, .092) + mix(vec3(.2, .085, .05), vec3(.15, .085, .062), clamp(uSheen * 2. - 1., 0., 1.)) * rim);`)
           // In a portrait the lamp behind her must not get through between her hair and her ear.
-          .replace('#include <aomap_fragment>', `{ float shut_ = vHid * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directDiffuse *= 1. - .8 * shut_; reflectedLight.directSpecular *= 1. - .95 * shut_; reflectedLight.indirectSpecular *= 1. - .6 * shut_; }\n#include <aomap_fragment>`)
+          .replace('#include <aomap_fragment>', `{ float shut_ = max(vHid, smoothstep(1.572, 1.58, vRest.y) * .97) * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directDiffuse *= 1. - .8 * shut_; reflectedLight.directSpecular *= 1. - .95 * shut_; reflectedLight.indirectSpecular *= 1. - .6 * shut_; }\n#include <aomap_fragment>`)
           .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${m.name === 'arm' ? 'roughnessFactor = mix(roughnessFactor, .2, clamp(vNail, 0., 1.)); // her nails shine' : ''}`)
           // Pores, seen only from close by.
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
