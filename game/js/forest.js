@@ -629,7 +629,7 @@ export function addForest(scene, tex, quality) {
     } }
   { const near = sides > 40 ? 30 : 12, plain = leafMaterial(tex.leaves, tex.leaves_n, -1, near), close = leafMaterial(tex.leaves, tex.leaves_n, 1, near);
     mounds.forEach((g, i) => scatter(scene, g, plain, beds[i], { cast: quality.plantShadows, far: 190, cell: 80 }));
-    heaps.forEach((clumps, i) => scatterNear(scene, bush(clumps, sides > 40 ? 26 : 15, 300 + i), close, beds[i], near, sides > 40 ? 90 : 30)); }
+    heaps.forEach((clumps, i) => scatterNear(scene, bush(clumps, sides > 40 ? 26 : 15, 300 + i), close, beds[i], near)); }
 
   // Vines over the edges of the valley's cliffs.
   const veil = new Leaves(), hung = [], tufts = [];

@@ -16,7 +16,7 @@ export function frondPicture() {
       for (const edge of [-1, 1]) for (let l = 0; l < lobes; l++) { // each leaflet has its own small leaflets
         const t = (l + 0.35) / lobes, [x, yy] = spine(t), [x1, y1] = spine(Math.min(1, t + 0.05)), ax = x1 - x, ay = y1 - yy, n = Math.hypot(ax, ay) || 1, ux = ax / n, uy = ay / n, out = wide * (1 - t * 0.86) * (0.9 + rnd() * 0.16), half = long / lobes * 0.56;
         const nx = -uy * edge, ny = ux * edge, px = x + ux * out * 0.42, py = yy + uy * out * 0.42, g = lit * mix(0.72, 1.12, t) * (edge < 0 ? 1.07 : 0.9);
-        c.fillStyle = `rgb(${Math.round(92 * g + 26 * t)},${Math.round(134 * g + 14 * t)},${Math.round(48 * g)})`;
+        c.fillStyle = `rgb(${Math.round(94 * g + 26 * t)},${Math.round(126 * g + 12 * t)},${Math.round(55 * g)})`;
         c.beginPath();
         c.moveTo(x - ux * half * 0.7, yy - uy * half * 0.7);
         c.quadraticCurveTo(x - ux * half + nx * out * 0.6, yy - uy * half + ny * out * 0.6, px + nx * out, py + ny * out);

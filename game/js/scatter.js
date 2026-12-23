@@ -56,7 +56,9 @@ const beds = [];
  * Bushes: `fine` ones stand within `near` metres of the eye, the plain ones (placed with scatter) everywhere else; their materials
  * leave out what is on the wrong side of that line. Only the few that are close are sent to the graphics card.
  */
-export function scatterNear(scene, fine, material, items, near, most) {
+export function scatterNear(scene, fine, material, items, near) {
+  let most = 1; // room for the thickest spot there is
+  for (const a of items) { let n = 0; for (const b of items) if (Math.abs(a.x - b.x) < near + 1.6 && Math.abs(a.z - b.z) < near + 1.6 && Math.hypot(a.x - b.x, a.z - b.z) < near + 1.6) n++; most = Math.max(most, Math.ceil(n * 1.35)); }
   const mesh = new THREE.InstancedMesh(fine, material, most), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3).setUsage(THREE.DynamicDrawUsage);

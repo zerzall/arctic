@@ -141,7 +141,7 @@ function splashes(scene, count) {
     fragmentShader: `varying vec3 vQ; varying float vLife, vA, vWet; uniform vec3 uHue, uLight;
       void main(){ float a;
         if (vQ.z > .5) { a = 0.; for (int i = 0; i < 4; i++) { float k = float(i) - 1.5; vec2 c = vec2(k * .42 * (.4 + vLife), (1. - abs(k) * .25) * 5.2 * vLife * (1. - vLife)); a += smoothstep(.2, .08, length(vQ.xy - c)); } a *= smoothstep(1., .7, vLife) * mix(.42, .22, vWet); }
-        else { float d = length(vQ.xy); a = smoothstep(mix(.6, .78, vWet), mix(.82, .9, vWet), d) * smoothstep(1., .9, d) * (1. - vLife) * mix(.45, .2, vWet); }
+        else { float d = length(vQ.xy); a = smoothstep(mix(.35, .78, vWet), mix(.85, .9, vWet), d) * smoothstep(1., mix(.75, .9, vWet), d) * (1. - vLife) * mix(.11, .2, vWet); }
         if (a <= .01) discard; gl_FragColor = vec4(uHue * .8 + uLight * .5 + .06, min(a, 1.) * vA); }` }));
   mesh.renderOrder = 4.5;
   return mesh;
@@ -184,7 +184,7 @@ function rainbow(scene) {
   mesh.renderOrder = 4.4;
   mesh.updateMatrixWorld();
   mesh.matrixAutoUpdate = false;
-  return { mesh, show(after) { const h = hour.value, day = 1 - h.x * (1 - Math.abs(h.z)); much.value = day * mix(0.05, 0.3, after) * (1 - 0.8 * weather.value.x); mesh.visible = much.value > 0.004; } };
+  return { mesh, show(after) { const h = hour.value, day = 1 - h.x * (1 - Math.abs(h.z)); much.value = day * mix(0.035, 0.24, after) * (1 - 0.8 * weather.value.x); mesh.visible = much.value > 0.004; } };
 }
 
 /** Everything that falls. Returns what keeps it going. */

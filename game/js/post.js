@@ -77,7 +77,14 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
       sure *= smoothstep(.17, .3, length((p - head) * vec3(1., .8, 1.))); // nor between strands of her hair
       gl_FragColor = vec4(vec3(mix(1., clamp(1. - sum / 11. * 2.6, .24, 1.), sure)), 1.); }`,
   { depth: { value: null }, span: { value: new THREE.Vector2() }, clip: { value: new THREE.Vector2() }, head: { value: new THREE.Vector3() } });
-  const finish = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t, glow, rays, nooks; uniform vec2 dot2; uniform float aspect, fade, seed, mood, beams, uDusk, lens;
+  // How bright the picture is as a whole, taken slowly, the way an eye gets used to the dark of a hollow or the glare of a meadow.
+  const meter = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t, was; uniform float quick;
+    void main(){ float sum = 0., all_ = 0.; for (int i = 0; i < 12; i++) for (int j = 0; j < 10; j++) { vec2 p = (vec2(i, j) + .5) / vec2(12., 10.), q = p - vec2(.5, .45); vec3 c = texture2D(t, p).rgb; c = all(lessThan(c, vec3(1e3))) ? clamp(c, vec3(0.), vec3(6.)) : vec3(0.);
+        float w = exp(-dot(q, q) * 4.); sum += log2(dot(c, vec3(.2126, .7152, .0722)) + .004) * w; all_ += w; }
+      float now = sum / all_, old = texture2D(was, vec2(.5)).r; gl_FragColor = vec4(old > -12. && old < 6. ? mix(old, now, quick) : now, 0., 0., 1.); }`,
+  { t: { value: null }, was: { value: null }, quick: { value: 1 } }), eyes = [target(1, 1), target(1, 1)], stood = new THREE.Vector3(1e6, 0, 0);
+  let looked = 0;
+  const finish = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t, glow, rays, nooks, eyeful; uniform vec2 dot2; uniform float aspect, fade, seed, mood, beams, uDusk, lens; uniform vec3 uHour;
     vec3 tame(vec2 at){ vec3 c = clamp(texture2D(t, at).rgb, vec3(0.), vec3(40.)); return c / (1. + c); }
     vec3 film(vec3 x){ // ACES, fitted by Stephen Hill
       const mat3 a = mat3(.59719,.076,.0284, .35458,.90834,.13383, .04823,.01566,.83777);
@@ -95,6 +102,7 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
       float late = uDusk * (1. - mood);
       c += texture2D(glow, vUv).rgb * mix(.16, .2, late);
       c += texture2D(rays, vUv).rgb * beams;
+      { float usual = mix(mix(mix(-2.95, -3.72, uDusk), -3.95, uHour.y), -3.2, abs(uHour.z)), off = usual - texture2D(eyeful, vec2(.5)).r; c *= mix(exp2(clamp(off * .34, -.32, .62)), 1., lens); }
       vec2 p = (vUv - .5) * vec2(min(aspect, 1.3), 1.);
       c *= mix(1., .5, smoothstep(.35, 1.05, length(p) * 1.25));
       { float top = max(c.r, max(c.g, c.b)), over = max(top - .5, 0.); // sunlit wood, cloth and leaves keep their colour and grain instead of burning out
@@ -109,7 +117,7 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
       c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.)), vec3(1. / 2.4)) - .055, step(.0031308, c));
       c += (fract(sin(dot(gl_FragCoord.xy + seed, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .014;
       gl_FragColor = vec4(c * fade, 1.); }`,
-  { t: { value: null }, glow: { value: null }, rays: { value: null }, nooks: { value: shade.texture }, dot2: { value: new THREE.Vector2() }, aspect: { value: 1 }, fade: { value: 0 }, lens: { value: 0 }, seed: { value: 0 }, mood: { value: 0 }, beams: { value: 0 }, uDusk: { value: 0 } });
+  { t: { value: null }, glow: { value: null }, rays: { value: null }, nooks: { value: shade.texture }, dot2: { value: new THREE.Vector2() }, aspect: { value: 1 }, fade: { value: 0 }, lens: { value: 0 }, seed: { value: 0 }, mood: { value: 0 }, beams: { value: 0 }, uDusk: { value: 0 }, uHour: hour, eyeful: { value: null } });
 
   // Portraits: the world behind her melts into discs of light, as through a fast lens.
   const lens = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform float aspect, wide;
@@ -166,7 +174,7 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
 
   let nooks = false;
   return {
-    fade: finish.uniforms.fade,
+    fade: finish.uniforms.fade, eyes,
     /** Have the graphics card make its programs ready beforehand, for the very picture they will draw into: otherwise the first steps stutter. */
     prepare(what, eye, world = null) {
       const was = renderer.getRenderTarget();
@@ -251,6 +259,10 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
         melt.uniforms.px.value.set(1 / ray.width, 1 / ray.height);
         run(melt, rays);
       }
+      { const at = performance.now(), jump = stood.distanceTo(eye.position) > 14; // elsewhere all at once: no need to get used to it
+        stood.copy(eye.position); eyes.reverse();
+        meter.uniforms.t.value = frame.texture; meter.uniforms.was.value = eyes[1].texture; meter.uniforms.quick.value = jump ? 1 : 1 - Math.exp(-Math.min(at - looked, 200) / 900);
+        looked = at; run(meter, eyes[0]); finish.uniforms.eyeful.value = eyes[0].texture; }
       finish.uniforms.uDusk.value = dusk.value * (1 - closeUp);
       finish.uniforms.lens.value = closeUp;
       finish.uniforms.beams.value = closeUp === 0 ? 1 : 0;
