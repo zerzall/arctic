@@ -1,5 +1,6 @@
 // Walking and looking about inside the old trees: what is wood, what is hollow, and boxes such as bookcases.
 import { LIBRARY, LOG, OLD, RISE, WIND } from './old.js';
+import { MOON } from './secrets.js';
 
 /** The hollows of every old tree: a round room, with openings that lead out through the wood. */
 const rooms = Object.values(OLD).flatMap(t => {
@@ -13,7 +14,8 @@ const rooms = Object.values(OLD).flatMap(t => {
   rooms.push({ t, low: foot - 1, high: foot + 4.5, r: room, open: true, doors: [{ ...RISE.door, dx: Math.cos(RISE.door.a), dz: Math.sin(RISE.door.a), y: foot }] },
     { t, low: foot + 4.5, high: mid - 0.1, r: 3, wide, open: true, doors: [] }, { t, low: mid - 0.1, high: mid + 4, r: den, open: true, doors: [] }, { t, low: mid + 4, high: tip, r: 2.8, wide, open: true, doors: [] });
 }
-const woods = [...Object.values(OLD), RISE.tree];
+rooms.push({ t: MOON, low: MOON.level - 1, high: MOON.level + 9, r: MOON.foot - 0.2, wide: MOON.wide, open: true, doors: [Object.assign(MOON.door, { dx: Math.cos(MOON.door.a), dz: Math.sin(MOON.door.a), y: MOON.level })] });
+const woods = [...Object.values(OLD), RISE.tree, MOON];
 const roomAt = (x, z, y) => rooms.find(q => y > q.low && y < q.high && Math.hypot(x - q.t.x, z - q.t.z) < q.t.r * 1.6);
 /** How far the bark is from the middle of a tree; the forest fills this in when it has grown. */
 const bark = (t, x, z, y) => (t.skin ? t.skin(Math.atan2(z - t.z, x - t.x), y) : t.r);
@@ -26,7 +28,7 @@ export function keepHollow(x, z, y, girth) {
   if (d < most) return null;
   let best = null, far = 1e9;
   for (const o of q.doors) {
-    if (y < o.y - 1 || y > o.y + o.tall - 1.5) continue;
+    if (o.shut || y < o.y - 1 || y > o.y + o.tall - 1.5) continue;
     const on = ox * o.dx + oz * o.dz, side = oz * o.dx - ox * o.dz, half = o.half - girth, s = Math.max(-half, Math.min(half, side));
     if (on < 0) continue;
     if (s === side) return null;
@@ -48,6 +50,7 @@ export function inWood(x, y, z) {
     const q = rooms.find(r => r.t === t && y > r.low && y < r.high);
     if (!q) return true;
     for (const o of q.doors) {
+      if (o.shut) continue;
       const on = ox * o.dx + oz * o.dz, side = Math.abs(oz * o.dx - ox * o.dz), up = y - o.y, wide = o.half - 0.16;
       if (on > 0 && side < wide && up > -0.5 && up < o.spring + Math.sqrt(Math.max(0, 1 - (side / wide) ** 2)) * (o.tall - o.spring) - 0.2) return false;
     }
@@ -68,7 +71,7 @@ function hidden(ox, oz, d) {
 
 const boxes = [];
 /** Something square one cannot walk through: its middle, half its size along and across, the way it lies, and from what height to what. */
-export function addBox(x, z, along, across, a, low, high) { boxes.push({ x, z, along, across, c: Math.cos(a), s: Math.sin(a), low, high, r: Math.hypot(along, across) + 1 }); }
+export function addBox(x, z, along, across, a, low, high) { const b = { x, z, along, across, c: Math.cos(a), s: Math.sin(a), low, high, r: Math.hypot(along, across) + 1 }; boxes.push(b); return b; }
 const inBox = (b, x, z, y, more) => {
   if (y < b.low || y > b.high || Math.abs(x - b.x) > b.r || Math.abs(z - b.z) > b.r) return null;
   const on = (x - b.x) * b.c + (z - b.z) * b.s, side = (z - b.z) * b.c - (x - b.x) * b.s;

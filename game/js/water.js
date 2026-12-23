@@ -4,6 +4,7 @@ import { FALLS, HALF, SIZE, heightAt, noise } from './world.js';
 import { NOISE_GLSL, RINGS_GLSL, ROOF, STEPS_GLSL, byHour, hour, mistHue, patch, time } from './shading.js';
 import { heavens } from './hours.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
+import { RUIN } from './secrets.js';
 
 /** What the water mirrors: the wood as seen from a few spots along the rivers, pictured once by day and once in the evening. Other hours tint them. */
 const mirror = { a: { value: null }, aLate: { value: null }, b: { value: null }, bLate: { value: null }, mix: { value: 0 }, tint: { value: new THREE.Vector3(1, 1, 1) } };
@@ -99,7 +100,7 @@ export function addWater(scene, steps = 26) {
         float streaks(vec2 p, vec2 way){ float q = 0.; for (int k = 0; k < 5; k++) q += vnoise((p + way * (float(k) - 2.) * .3) * 3.4); return clamp((q / 5. - .5) * 1.9 + .5, 0., 1.); } // smeared along the current`)
       .replace('#include <map_fragment>', `
         float land = landHeight(vAt), depth = -land;
-        if (depth < -.05) discard;
+        if (depth < -.05 || distance(vAt, vec2(${RUIN.x.toFixed(1)}, ${RUIN.z.toFixed(1)})) < ${(RUIN.r - 0.6).toFixed(2)}) discard;
         vec2 drift = (texture2D(uFlow, (vAt + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)}).xy - .5) * 2.;
         float quick = length(drift), away = length(vViewPosition);
         vec2 way = drift / max(quick, .01);

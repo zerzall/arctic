@@ -1,6 +1,7 @@
 // The ground: one height grid cut into tiles, painted by slope, path, shore and shade.
 import * as THREE from 'three';
 import { CELLS, HALF, SIZE, clamp, fbm, flowGrid, heightAt, heights, noise, pathAt, smooth, solids } from './world.js';
+import { RUIN } from './secrets.js';
 import { CLOSE_GLSL, NOISE_GLSL, RINGS_GLSL, ROOF, patch, STEPS_GLSL } from './shading.js';
 
 const N = CELLS + 1;
@@ -89,6 +90,7 @@ export function addTerrain(scene, tex) {
         vec3 bump = vec3(0.), alight = vec3(0.); float damp = 0.;`)
       .replace('#include <map_fragment>', `
         vec2 at = vLand.xz;
+        if (distance(at, vec2(${RUIN.x.toFixed(1)}, ${RUIN.z.toFixed(1)})) < ${(RUIN.wall + 0.1).toFixed(2)}) discard; // the stair to the drowned hall
         vec4 g = texture2D(uGround, (at + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)});
         vec3 up = normalize(vUpward);
         float broad = fbm2(at * .06), fine = vnoise(at * 1.4) * .6 + vnoise(at * 4.7 + 9.) * .4;
@@ -174,7 +176,9 @@ export function addTerrain(scene, tex) {
   });
 
   // Low ground beyond the valley, seen only through the gap where the river leaves.
-  const beyond = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x24351f, roughness: 1 }));
+  const square = (path, h) => { path.moveTo(-h, -h); path.lineTo(h, -h); path.lineTo(h, h); path.lineTo(-h, h); path.lineTo(-h, -h); return path; }, frame = square(new THREE.Shape(), 500);
+  frame.holes.push(square(new THREE.Path(), HALF - 4)); // none below the valley itself, where there are deep places
+  const beyond = new THREE.Mesh(new THREE.ShapeGeometry(frame).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x24351f, roughness: 1 }));
   beyond.position.y = -2.2;
   scene.add(beyond);
 

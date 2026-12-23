@@ -189,6 +189,18 @@ export function createLift(player, look) {
   return lift;
 }
 
+/** A fish, nose towards +x, about a metre long. */
+export function fishShape() {
+  const body = new Kit(10), ringOf = [[-0.5, 0.012, 0.03], [-0.44, 0.05, 0.075], [-0.3, 0.1, 0.17], [-0.1, 0.125, 0.225], [0.12, 0.1, 0.19], [0.3, 0.05, 0.09], [0.4, 0.022, 0.05]];
+  body.sheet((u, v) => { const f = v * (ringOf.length - 1), i = Math.min(ringOf.length - 2, Math.floor(f)), t = f - i, [x, w, h] = ringOf[i].map((q, n) => mix(q, ringOf[i + 1][n], t)), a = u * TAU; return vec(-x, Math.sin(a) * h, Math.cos(a) * w); }, 10, 12, WHITE, { uv: [1, 1], tile: 1 });
+  const fin = (...pts) => { const c = pts.map(p => vec(...p)); for (let i = 1; i < c.length - 1; i++) body.quad(c[0], c[i], c[i + 1], c[i + 1], [9, 9, 9, 9], WHITE); };
+  fin([-0.36, 0, 0], [-0.66, 0.24, 0], [-0.58, 0.02, 0], [-0.66, -0.24, 0]);
+  fin([0.2, 0.17, 0], [0.02, 0.36, 0], [-0.2, 0.3, 0], [-0.26, 0.1, 0]);
+  fin([0.02, -0.19, 0], [-0.12, -0.33, 0], [-0.24, -0.1, 0]);
+  for (const s of [-1, 1]) fin([0.16, -0.03, s * 0.09], [-0.04, -0.1, s * 0.25], [0.02, 0.03, s * 0.12]);
+  return body.geometry();
+}
+
 /** Sand, rock and coral, weed that sways, shoals of fish, bubbles, and the water that holds them. */
 function aquarium(scene, frame, quality, high, a0, a1) {
   const { from, to, half: W, lane: C, top: T, floor: F, under: U } = TANK, rnd = random(77), fine = quality.town < 1 ? 0.55 : 1, group = new THREE.Group(), bright = { value: 1 };
@@ -268,14 +280,7 @@ function aquarium(scene, frame, quality, high, a0, a1) {
   finish(weed, living('weed', `{ float up = max(position.y - (abs(position.z) > ${C.toFixed(2)} ? .1 : ${(F + 0.3).toFixed(2)}), 0.); transformed.x += (sin(uTime * .8 + position.x * 1.3 + up * 1.1) * .11 + sin(uTime * 1.7 + position.z * 3. + up * 2.) * .035) * up; transformed.z += cos(uTime * .7 + position.z * 1.1 + up) * .05 * up; }`));
 
   // -- the fish: one shape, bent and coloured for each, every one on a round of its own
-  const body = new Kit(10), ringOf = [[-0.5, 0.012, 0.03], [-0.44, 0.05, 0.075], [-0.3, 0.1, 0.17], [-0.1, 0.125, 0.225], [0.12, 0.1, 0.19], [0.3, 0.05, 0.09], [0.4, 0.022, 0.05]];
-  body.sheet((u, v) => { const f = v * (ringOf.length - 1), i = Math.min(ringOf.length - 2, Math.floor(f)), t = f - i, [x, w, h] = ringOf[i].map((q, n) => mix(q, ringOf[i + 1][n], t)), a = u * TAU; return vec(-x, Math.sin(a) * h, Math.cos(a) * w); }, 10, 12, WHITE, { uv: [1, 1], tile: 1 });
-  const fin = (...pts) => { const c = pts.map(p => vec(...p)); for (let i = 1; i < c.length - 1; i++) body.quad(c[0], c[i], c[i + 1], c[i + 1], [9, 9, 9, 9], WHITE); };
-  fin([-0.36, 0, 0], [-0.66, 0.24, 0], [-0.58, 0.02, 0], [-0.66, -0.24, 0]);
-  fin([0.2, 0.17, 0], [0.02, 0.36, 0], [-0.2, 0.3, 0], [-0.26, 0.1, 0]);
-  fin([0.02, -0.19, 0], [-0.12, -0.33, 0], [-0.24, -0.1, 0]);
-  for (const s of [-1, 1]) fin([0.16, -0.03, s * 0.09], [-0.04, -0.1, s * 0.25], [0.02, 0.03, s * 0.12]);
-  const shape = body.geometry(), shoal = new THREE.InstancedBufferGeometry(), many = Math.round(126 * fine);
+  const shoal = new THREE.InstancedBufferGeometry(), many = Math.round(126 * fine), shape = fishShape();
   shoal.index = shape.index;
   for (const k of ['position', 'uv', 'color']) shoal.setAttribute(k, shape.attributes[k]);
   shoal.setAttribute('normal2', shape.attributes.normal);

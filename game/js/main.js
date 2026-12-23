@@ -14,6 +14,8 @@ import { addFalling, addMist } from './air.js';
 import { addWeather, bakeRoofs, createWeather, roofOver } from './weather.js';
 import { addWater, pictureMirrors, seen, turnMirrors } from './water.js';
 import { addPlaces, crossesRail, footing, layDeck } from './places.js';
+import { addMysteries, inRuin } from './mysteries.js';
+import { RUIN, sunken } from './secrets.js';
 import { DECK, LIFT, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled, inWashroom, keepWashroom } from './decks.js';
 import { boxed, inWood, keepHollow, keepOffBoxes } from './hollows.js';
 import { RISE, hollowGap } from './old.js';
@@ -129,7 +131,7 @@ async function start() {
   await stage('Planting', 94);
   addHalos(scene);
   addWords(scene, QUALITY);
-  const visit = addPlaces(scene, tex, QUALITY);
+  const visit = addPlaces(scene, tex, QUALITY), mysteries = addMysteries(scene, tex, QUALITY);
   const boating = addBoats(scene, tex, QUALITY);
   addPlants(scene, models, QUALITY);
   const awake = addNight(scene, QUALITY);
@@ -339,7 +341,7 @@ async function start() {
     if (push > 0.05) p.face = undefined;
     p.turn += (turned / Math.max(dt, 1e-3) - p.turn) * (1 - Math.exp(-8 * dt));
 
-    const x0 = p.at.x, z0 = p.at.z;
+    const x0 = p.at.x, z0 = p.at.z, below = sunken(x0, z0, p.at.y);
     // Small steps, so nothing is passed through at speed.
     const parts = Math.max(1, Math.ceil(speed * dt / 0.12));
     for (let i = 0; i < parts; i++) {
@@ -355,6 +357,7 @@ async function start() {
         }
       }
       for (const s of solidsNear(p.at.x, p.at.z, p.at.y + 0.9)) {
+        if (s.low < -1e6 && below) continue; // the roots of trees do not reach down there
         const ox = p.at.x - s.x, oz = p.at.z - s.z, d = Math.hypot(ox, oz) || 1e-3, r = s.r + 0.26;
         if (d < r) {
           p.at.x = s.x + ox / d * r;
@@ -423,8 +426,8 @@ async function start() {
     const home = houseAt(player.at.x, player.at.z, player.at.y, -0.2), caged = player.at.y < LIFT.top - 2.5 && player.at.y > LIFT.low - 0.5 && Math.hypot(player.at.x - LIFT.x, player.at.z - LIFT.z) < 1.7;
     if (caged) reach = Math.min(reach, 1.95 / Math.max(cp, 0.5)); // on the lift the eye stays between the roots
     indoorsy += ((home || caged || inWashroom(player.at.x, player.at.z, player.at.y) ? 1 : 0) - indoorsy) * (1 - Math.exp(-3 * dt));
-    const barks = player.at.y < 60 ? barkNear(player.at.x, player.at.z, reach) : [];
-    const blocked = (x, y, z, clear) => y < footing(x, z, Math.max(y, target.y) - 0.3).y + 0.22 || underDeck(x, y, z) || walled(x, y, z, home) || inWood(x, y, z) || inRock(x, y, z) || inBark(barks, x, y, z, clear) || boxed(x, y, z) || solidsNear(x, z, y).some(s => s.r > 0.35 && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15);
+    const below = sunken(player.at.x, player.at.z, player.at.y), barks = player.at.y < 60 && !below ? barkNear(player.at.x, player.at.z, reach) : [];
+    const blocked = (x, y, z, clear) => y < footing(x, z, Math.max(y, target.y) - 0.3).y + 0.22 || underDeck(x, y, z) || walled(x, y, z, home) || inWood(x, y, z) || inRock(x, y, z) || inRuin(x, y, z) || (below && y < 0.2 && !sunken(x, z, y)) || inBark(barks, x, y, z, clear) || boxed(x, y, z) || solidsNear(x, z, y).some(s => s.r > 0.35 && !(below && s.low < -1e6) && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15);
     for (let d = 0.6; d < reach; d += 0.18) if (blocked(target.x + dir.x * d, target.y + dir.y * d, target.z + dir.z * d, Math.min(0.28, d * 0.22 - 0.1))) { reach = Math.max(0.55, d - 0.2); break; }
     look.reach += (reach - look.reach) * (1 - Math.exp(-(reach < look.reach ? 18 : 3) * dt));
     pose.chase.copy(target).addScaledVector(dir, look.reach);
@@ -456,7 +459,7 @@ async function start() {
     const k = blend * blend * (3 - 2 * blend);
     camera.position.lerpVectors(pose.face, pose.chase, k);
     aim.lerpVectors(pose.faceAim, pose.chaseAim, k);
-    camera.position.y = Math.max(camera.position.y, footing(camera.position.x, camera.position.z, camera.position.y - 0.3).y + 0.2, 0.32); // over the water, never in it
+    camera.position.y = Math.max(camera.position.y, footing(camera.position.x, camera.position.z, camera.position.y - 0.3).y + 0.2, sunken(camera.position.x, camera.position.z, camera.position.y) ? -99 : 0.32); // over the water, never in it
     camera.fov = mix(wide ? (tall ? 34 : 30) : (tall ? 15 : 13), (tall ? 64 : 52) + 10 * indoorsy, k);  // a long lens up close, as portraits are taken
     camera.updateProjectionMatrix();
     camera.lookAt(aim);
@@ -529,7 +532,7 @@ async function start() {
     if (!told && playing && night.value > 0.45 && !day.racing) { told = true; if (!mountain.inside(player.at)) say('The wood is waking up. Night flowers open.'); }
     for (const s of steps.value) s.w = Math.max(0, s.w - dt / 2.8);
     awake.update(player.at);
-    falls(mountain.inside(player.at) || hollowGap(player.at.x, player.at.z) < -0.3 && player.at.y < 60);
+    falls(mountain.inside(player.at) || mysteries.inside(player.at) || hollowGap(player.at.x, player.at.z) < -0.3 && player.at.y < 60);
   }
   let trod = 0;
   $('weather').addEventListener('click', () => say(sky.next()));
@@ -587,11 +590,12 @@ async function start() {
     library.update(dt, player.at, playing ? audio.creak : null);
     ancients.update(dt, player.at);
     rise.update(dt, player.at, ride.on, playing ? audio.song : null);
-    { const { x, y, z } = player.at; falling(dt, y > 300 || !!houseAt(x, z, y, 0) || (y > 20 && inHall(x, z)) || mountain.inside(player.at) || (y < 60 && hollowGap(x, z) < 0) || Math.hypot(x - RISE.x, z - RISE.z) < 7); }
+    mysteries.update(dt, player.at, playing && !closeUp ? camera : null, playing ? { say, grind: audio.grind, note: audio.note } : {});
+    { const { x, y, z } = player.at; falling(dt, y > 300 || !!houseAt(x, z, y, 0) || (y > 20 && inHall(x, z)) || mountain.inside(player.at) || mysteries.inside(player.at) || (y < 60 && hollowGap(x, z) < 0) || Math.hypot(x - RISE.x, z - RISE.z) < 7); }
     grass.visible = meadow.visible = fallen.visible = player.at.y - heightAt(player.at.x, player.at.z) < 9;
     her.head(head);
     crowd.update(dt, player.at, head, camera, playing && !closeUp ? speak : () => {});
-    if (playing) visit(dt, player.at, onFind);
+    if (playing) visit(dt, player.at, onFind, { say, note: audio.note });
     audio.update({
       river: Math.min(Math.hypot(Math.max(0, riverAt(player.at.x, player.at.z).d) + 1.5, Math.max(0, player.at.y - 3) * 1.5), 1.5 + town.washing.gap(player.at) * 2.2),
       falls: Math.min(...FALLS.map((f, i) => Math.hypot(player.at.x - f.x, player.at.z - f.z) * (i ? 1.5 : 1))),
@@ -609,11 +613,12 @@ async function start() {
     library.show(camera.position);
     town.hall.show(camera.position);
     mountain.show(camera.position);
+    mysteries.show(camera.position);
     cullScatter(camera.position, fine ? 1 : 0.75, camera);
     // On a phone the shadows near by are drawn again every other picture: nobody can tell, and it saves a quarter of the work.
     sun.shadow.autoUpdate = !phone;
     if (phone && drawn++ % 2 === 0) sun.shadow.needsUpdate = true;
-    const hidden = rise.alone(scene, camera.position, her.group) || mountain.alone(scene, camera.position);
+    const hidden = rise.alone(scene, camera.position, her.group) || mountain.alone(scene, camera.position) || mysteries.alone(scene, camera.position);
     post.render(scene, camera, 1 - smooth(0.02, 0.4, blend), mood);
     if (hidden) for (const o of hidden) o.visible = true;
   }
@@ -661,7 +666,7 @@ async function start() {
     }
   })();
   if (window.starboughTest) await met;
-  if (window.starboughTest) window.starboughTest({ THREE, sky, roofOver, rise, boating, get animals() { return animals; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
+  if (window.starboughTest) window.starboughTest({ THREE, sky, mysteries, roofOver, rise, boating, get animals() { return animals; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 

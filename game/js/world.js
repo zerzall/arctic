@@ -2,6 +2,7 @@
 // Everything else (mesh, plants, water, footsteps) reads heights from here.
 
 import { LOG, OLD, hollowGap } from './old.js';
+import { MOON, RUIN } from './secrets.js';
 
 export const SIZE = 400;
 export const HALF = SIZE / 2;
@@ -104,6 +105,7 @@ export const PATHS = [
   curve([[57.2, -32], [68, -30.4], [79, -37], [88, -50], [102, -50], [114.6, -55], [120, -72], [110.4, -84.8], [101, -98], [88, -104], [73, -98], [58, -100]]),
   curve([[-98, -48], [-114, -42], [-125, -26], [-126, -3], [-124, 16], [-110, 31], [-92, 38], [-77, 25], [-68, 6], [-48, 0], [-33, -4]]),
   curve([[36, 93], [36.2, 97.5], [32.6, 102.6], [26, 106.8], [13.4, 108], [-1.3, 109.2], [-26, 96], [-35, 69.5], [-33, 56], [-21, 50], [-6, 60], [10, 62], [21, 57], [27, 49]]),
+  curve([[-114, -42], [-113.2, -49], [-118.4, -58.8], [-123, -70], [-121.5, -81], [-114.6, -88.5], [-112.8, -95.6]]), // to what fell in the wood
 ];
 const FIRST = 4; // so many paths were there when the trees were planted
 
@@ -139,12 +141,13 @@ export function riverAt(x, z, broad = BROAD, brook = BROOK) {
 export const riverWas = (x, z) => riverAt(x, z, 0, -0.2);
 /** The first river, from the falls to where it leaves the valley. */
 export const RIVER_LINE = RIVER;
-export const pathDistance = (x, z) => Math.min(...PATHS.map(p => toCurve(p, x, z).d));
+const pathDistance = (x, z) => Math.min(...PATHS.slice(0, -1).map(p => toCurve(p, x, z).d)), newest = (x, z) => toCurve(PATHS.at(-1), x, z).d;
 const older = (x, z) => Math.min(...PATHS.slice(0, FIRST).map(p => toCurve(p, x, z).d));
 
 const near = (place, x, z) => Math.hypot(x - place.x, z - place.z);
 
-function shape(x, z, river, path) {
+/** `before`: without the clearing of the fallen moon and the lake. */
+function shape(x, z, river, path, before) {
   let h = 2.5 + (fbm(x * 0.013 + 4, z * 0.013, 4) - 0.5) * 9 + (fbm(x * 0.07, z * 0.07 + 8, 3) - 0.5) * 1.5;
   h = 1.05 + Math.log1p(Math.exp((h - 1.05) * 1.6)) / 1.6; // never dips into the river by itself
 
@@ -158,6 +161,7 @@ function shape(x, z, river, path) {
   for (const t of Object.values(OLD)) h = mix(h, t.level, 1 - smooth(t.r * 1.25, t.r * 2.1, near(t, x, z))); // the old trees have trodden their own ground level
   { const c = Math.cos(LOG.a), s = Math.sin(LOG.a), on = Math.abs((x - LOG.x) * c + (z - LOG.z) * s), side = Math.abs((z - LOG.z) * c - (x - LOG.x) * s);
     h = mix(h, LOG.level, (1 - smooth(LOG.half, LOG.half + 9, on)) * (1 - smooth(4, 11, side))); }
+  if (!before) h = mix(h, MOON.level, 1 - smooth(MOON.r + 2.5, MOON.r + 13, near(MOON, x, z)));
   h -= (1 - smooth(0.4, 2.2, path)) * 0.12;
 
   // Valley walls close the edges; the falls spill over the northern one.
@@ -187,6 +191,7 @@ function shape(x, z, river, path) {
   const wade = river.side ? Math.max(1 - smooth(2.2, 5, path), 1 - smooth(19, 24, near(PLACES.landing, x, z))) : 0;
   h = mix(h, mix(-1.05, -0.34, wade), bed);
   h = mix(h, -1.7, smooth(19, 9, pool + (fbm(x * 0.11, z * 0.11, 2) - 0.5) * 8) * (z > -146 ? 1 : 0));
+  if (!before) h = mix(h, -1.75, smooth(19.5, 13, near(RUIN, x, z) + (fbm(x * 0.1 + 60, z * 0.1, 2) - 0.5) * 7)); // the lake round the drowned hall
   return h;
 }
 
@@ -197,6 +202,7 @@ const N = CELLS + 1;
 export const heights = new Float32Array(N * N);
 const path = new Float32Array(N * N);
 const trails = new Float32Array(N * N);
+const heightsWas = new Float32Array(N * N), pathWas_ = new Float32Array(N * N); // the land the wood took root on; it stays where it grew when a place is added
 const flow = new Float32Array(N * N * 2);
 
 export function buildLand() {
@@ -204,9 +210,11 @@ export function buildLand() {
     for (let i = 0; i < N; i++) {
       const x = i - HALF, z = j - HALF, k = j * N + i;
       const river = riverAt(x, z);
-      path[k] = Math.max(0, Math.min(pathDistance(x, z), hollowGap(x, z)));
+      pathWas_[k] = Math.max(0, Math.min(pathDistance(x, z), hollowGap(x, z)));
+      path[k] = Math.max(0, Math.min(pathWas_[k], newest(x, z), near(MOON, x, z) - MOON.r + 0.4));
       trails[k] = older(x, z);
       heights[k] = shape(x, z, river, path[k]);
+      heightsWas[k] = near(MOON, x, z) < 21 || near(RUIN, x, z) < 27 || (path[k] < 2.3 && path[k] < pathWas_[k]) ? shape(x, z, river, pathWas_[k], true) : heights[k];
       const calm = river.d > 6 ? Math.exp(-(river.d - 6) / 6) : 1;
       flow[k * 2] = river.dx * calm;
       flow[k * 2 + 1] = river.dz * calm;
@@ -228,6 +236,8 @@ export const flowGrid = flow;
 export function slopeAt(x, z) {
   return Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2;
 }
+export const heightWas = (x, z) => sample(heightsWas, x, z), pathWas = (x, z) => sample(pathWas_, x, z);
+export const slopeWas = (x, z) => Math.hypot(heightWas(x + 1, z) - heightWas(x - 1, z), heightWas(x, z + 1) - heightWas(x, z - 1)) / 2;
 export function normalAt(x, z, out) {
   return out.set(heightAt(x - 1, z) - heightAt(x + 1, z), 2, heightAt(x, z - 1) - heightAt(x, z + 1)).normalize();
 }

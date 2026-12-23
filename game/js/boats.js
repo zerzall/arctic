@@ -8,6 +8,7 @@ import { byHour, patch, time } from './shading.js';
 import { barkNear, glowTexture, inBark, lamps } from './forest.js';
 import { addPool } from './light.js';
 import { wakes } from './water.js';
+import { RUIN, daisAt, sunken } from './secrets.js';
 
 const TAU = Math.PI * 2, HONEY = [1.42, 0.92, 0.56], ROSE = [0.95, 0.52, 0.34], PALE = [1.85, 1.4, 0.92], DARK = [0.5, 0.34, 0.24], ROPE = [1.6, 1.34, 0.95];
 const LEAF = [0.06, 0.15, 0.04], LIME = [0.13, 0.22, 0.045], WARM = [1, 0.4, 0.1], COOL = [0.1, 0.62, 0.46], STAND = -1.3;
@@ -226,6 +227,7 @@ export function addBoats(scene, tex, quality) {
       }
       for (const s of solidsNear(x, z, 0.3)) { const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz) || 1e-3, over = s.r + r - d; if (over > 0) { px += dx / d * over; pz += dz / d * over; } }
       for (const s of barks) { const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz) || 1e-3, over = d < s.r * 2.6 + 1 ? Math.min(0.5, s.skin(Math.atan2(dz, dx), 0.5) + r - d) : 0; if (over > 0) { px += dx / d * over; pz += dz / d * over; } }
+      { const dx = x - RUIN.x, dz = z - RUIN.z, d = Math.hypot(dx, dz), over = RUIN.r - 0.22 + r - d; if (over > 0) { px += dx / d * over; pz += dz / d * over; } }
       if (b !== mine || !b.docked) for (const c of PIERS) if (c.long) {
         const s = (x - c.x) * c.dx + (z - c.z) * c.dz, w = -(x - c.x) * c.dz + (z - c.z) * c.dx, ds = c.long + r - s, dw = c.end + r - Math.abs(w);
         if (ds > 0 && dw > 0) { if (ds < dw) { px += c.dx * ds; pz += c.dz * ds; } else { const k = Math.sign(w) * dw; px -= c.dz * k; pz += c.dx * k; } }
@@ -308,8 +310,10 @@ export function addBoats(scene, tex, quality) {
     ashore: () => (mine && ashore(mine, null)) || (([p]) => p && vec(p.x + p.dx * 2, p.y, p.z + p.dz * 2))(PIERS.filter(p => p.long)),
     update(dt, player) {
       clock += dt;
+      attend(dt, player.at);
       for (const [i, b] of boats.entries()) {
-        if (b !== mine || land) {
+        if (b === held) hold(b, dt);
+        else if (b !== mine || land) {
           if (b.s !== undefined && b.pace && b !== mine) { // on its round; it waits if someone is in the way
             const blocked = boats.some(c => { if (c === b) return false; const [o, l] = inBoat(b, c.x, c.z); return l > 0 && l < 8 && Math.abs(o) < 2; });
             const [x, z] = onLoop(b.s + 2.5), away = Math.hypot(x - b.x, z - b.z);
@@ -344,6 +348,26 @@ export function addBoats(scene, tex, quality) {
     },
   };
   for (const b of boats) b.was = { x: b.x, z: b.z, yaw: b.yaw };
+  /** While she is at the drowned hall one boat always waits for her: the one she came with, or else one that comes by. */
+  let held = null, alone = 0;
+  function attend(dt, at) {
+    const there = !mine && Math.hypot(at.x - RUIN.x, at.z - RUIN.z) < 24 && (sunken(at.x, at.z, at.y) || (at.y < 2 && Math.hypot(at.x - RUIN.x, at.z - RUIN.z) < RUIN.r));
+    if (!there) { held = null; RUIN.open = null; return; }
+    if (!held) {
+      const far = b => Math.hypot(b.x - RUIN.x, b.z - RUIN.z), near = [...boats].sort((a, b) => far(a) - far(b))[0];
+      if (far(near) < 17) held = near;
+      else if ((alone += dt) > 1.5) { held = boats.filter(b => b.pace).sort((a, b) => far(b) - far(a))[0]; held.x = RUIN.x + 15; held.z = RUIN.z - 5; held.v = 0; } // never left there for good
+      if (held) alone = 0;
+    }
+    if (held) { const d = Math.hypot(held.x - RUIN.x, held.z - RUIN.z); RUIN.open = d < RUIN.r + 1 ? Math.atan2(held.z - RUIN.z, held.x - RUIN.x) : null; }
+  }
+  /** It lies alongside the ruin, close enough to step across. */
+  function hold(b, dt) {
+    b.was = { x: b.x, z: b.z, yaw: b.yaw };
+    const a = Math.atan2(b.z - RUIN.z, b.x - RUIN.x), r = RUIN.r + 0.68, k = 1 - Math.exp(-0.9 * dt), beside = Math.atan2(-Math.sin(a), Math.cos(a)), [x, z] = [RUIN.x + Math.cos(a) * r, RUIN.z + Math.sin(a) * r];
+    const to = Math.abs(near(beside - b.yaw)) < Math.PI / 2 ? beside : beside + Math.PI, d = Math.hypot(x - b.x, z - b.z), go = Math.min(1, 1.6 * dt / Math.max(d * k, 1e-6)) * k;
+    b.x += (x - b.x) * go; b.z += (z - b.z) * go; b.yaw += near(to - b.yaw) * k; b.v = b.spin = b.want = b.turn = 0;
+  }
   function move(b, dt) {
     b.was = { x: b.x, z: b.z, yaw: b.yaw };
     b.v += ((b.want || 0) - b.v) * (1 - Math.exp(-((b.want || 0) > b.v ? 0.9 : 0.6) * dt));
@@ -363,7 +387,7 @@ export function addBoats(scene, tex, quality) {
     for (let k = 0; k < 36; k++) for (let r = 1.2; r < 4.6; r += 0.3) {
       const a = k / 36 * TAU, [cx, cz] = fromBoat(b, 0, stand), x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r, [o, l] = inBoat(b, x, z);
       if (Math.abs(l) < H + 0.3 && Math.abs(o) < beamAt(l) + 0.35) continue;
-      const pier = pierAt(x, z, -0.25), land = heightAt(x, z), y = pier ?? land;
+      const pier = pierAt(x, z, -0.25) ?? daisAt(x, z), land = heightAt(x, z), y = pier ?? land;
       if (pier === null && (land < -0.12 || land > 2 || pierAt(x, z, 0.3) !== null)) continue;
       if (pier === null && ([0, 1, 2, 3, 4, 5].some(w => heightAt(x + Math.cos(w * 1.05) * 0.5, z + Math.sin(w * 1.05) * 0.5) < -0.5) || inBark(barks, x, y + 0.5, z, 0.45))) continue;
       if (solidsNear(x, z, y + 0.6).some(s => Math.hypot(s.x - x, s.z - z) < s.r + 0.4)) continue;

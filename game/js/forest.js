@@ -1,8 +1,9 @@
 // Lanternwoods: colossal pale trees with buttress roots, hanging vines and glowing seed pods.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, riverWas, slopeAt, smooth, solidsNear, trailAt } from './world.js';
+import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, heightWas, mix, noise, pathAt, pathWas, random, riverAt, riverWas, slopeAt, slopeWas, smooth, solidsNear, trailAt } from './world.js';
 import { LIBRARY, LOG, OLD, RISE } from './old.js';
+import { MOON, RUIN } from './secrets.js';
 import { LEDGE, ROCK } from './deep.js';
 import { HOUSES, LIFT, MAST, TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
 import { CLOSE_GLSL, NOISE_GLSL, closeNormals, SUN, SWAY_GLSL, byHour, patch, time } from './shading.js';
@@ -498,13 +499,18 @@ export function addForest(scene, tex, quality) {
   });
   const chosen = [[102, 54, 0.95], [-26, 20, 0.9], [14, -8, 0.8], [4, 48, 0.72]];
   /** Where the old trees, the newer paths and places want room: what was to stand there is left out, and nothing else moves. */
-  const crowded = (x, z, r) => pathAt(x, z) < r + 2 || riverAt(x, z).d < 5.2 + r * 0.72 || Math.hypot(x - ROCK.x, z - ROCK.z) < ROCK.foot + 1 + r * 0.8 || Math.hypot(x - LEDGE.x, z - LEDGE.z) < 9 + r * 1.6 || Object.values(OLD).some(t => Math.hypot(t.x - x, t.z - z) < t.r * 1.5 + r) || Object.values(PLACES).some(p => p.later && Math.hypot(p.x - x, p.z - z) < p.r + r * 0.7)
+  const crowded = (x, z, r) => pathWas(x, z) < r + 2 || riverAt(x, z).d < 5.2 + r * 0.72 || Math.hypot(x - ROCK.x, z - ROCK.z) < ROCK.foot + 1 + r * 0.8 || Math.hypot(x - LEDGE.x, z - LEDGE.z) < 9 + r * 1.6 || Object.values(OLD).some(t => Math.hypot(t.x - x, t.z - z) < t.r * 1.5 + r) || Object.values(PLACES).some(p => p.later && Math.hypot(p.x - x, p.z - z) < p.r + r * 0.7)
     || Math.abs((z - LOG.z) * Math.cos(LOG.a) - (x - LOG.x) * Math.sin(LOG.a)) < LOG.out + r + 0.5 && Math.hypot(x - LOG.x, z - LOG.z) < LOG.half + r + 2;
+  /** What was given up later for the fallen moon, the way there and the lake: such a tree is left out, but still counts for those planted after it. */
+  const given = (x, z, r) => (pathAt(x, z) < r + 1.6 && pathAt(x, z) < pathWas(x, z)) || Math.hypot(x - MOON.x, z - MOON.z) < 12 + r * 0.6 || Math.hypot(x - RUIN.x, z - RUIN.z) < 13 + r * 0.6;
+  const grown = giants.map(() => []); // those left out among them, so that all that is drawn by lot after them stays the same
   const plant = (x, z, s) => {
     const kind = Math.floor(rnd() * giants.length);
     placed.push({ x, z, gap: 7.6 * s + 2 });
     const it = { x, y: heightAt(x, z) - 0.5, z, ry: rnd() * TAU + (HOUSES.some(h => Math.hypot(h.x - x, h.z - z) < 24) ? 0.7 : 0), s, sy: s * (0.92 + rnd() * 0.25), colour: tint(), kind };
     if (crowded(x, z, 8.2 * s)) return;
+    grown[kind].push(it);
+    if (given(x, z, 8.2 * s)) { it.lost = true; addSolid(x, z, 8.2 * s, -Infinity, -50); return; }
     sets.giants[kind].push(it);
     barkOf(giants[kind], it, 5.9 * s);
     addSolid(x, z, 8.2 * s);
@@ -513,16 +519,17 @@ export function addForest(scene, tex, quality) {
   for (let tries = 0; tries < 24000 && placed.length < quality.giants; tries++) {
     const x = (rnd() - 0.5) * 376, z = (rnd() - 0.5) * 376, s = 0.62 + rnd() ** 1.4 * 0.72;
     if (riverWas(x, z).d < 6 + s * 10 || trailAt(x, z) < 3 + s * 8.4 || inClearing(x, z, 1 + s * 4)) continue;
-    if (slopeAt(x, z) > 0.8 || !clearOf(x, z, 2.5 + s * 6.4) || blocksSky(x, z, s * 7) || crowdsTown(x, z, 8 + s * 7, true)) continue;
+    if (slopeWas(x, z) > 0.8 || !clearOf(x, z, 2.5 + s * 6.4) || blocksSky(x, z, s * 7) || crowdsTown(x, z, 8 + s * 7, true)) continue;
     plant(x, z, s);
   }
   const trunks = placed.length;
   for (let tries = 0; tries < 9000 && placed.length < trunks + quality.slim; tries++) {
     const x = (rnd() - 0.5) * 366, z = (rnd() - 0.5) * 366, s = 0.5 + rnd() * 0.75;
-    if (riverWas(x, z).d < 5.5 || trailAt(x, z) < 2.6 || blocksSky(x, z, 3) || inClearing(x, z, 0) || slopeAt(x, z) > 0.8 || !clearOf(x, z, 1.6) || crowdsTown(x, z, 6)) continue;
+    if (riverWas(x, z).d < 5.5 || trailAt(x, z) < 2.6 || blocksSky(x, z, 3) || inClearing(x, z, 0) || slopeWas(x, z) > 0.8 || !clearOf(x, z, 1.6) || crowdsTown(x, z, 6)) continue;
     placed.push({ x, z, gap: 1.4 });
     const kind = Math.floor(rnd() * slim.length), tree = { x, y: heightAt(x, z) - 0.15, z, ry: rnd() * TAU, s, tilt: (rnd() - 0.5) * 0.14, colour: tint() };
     if (HOUSES.some(h => Math.hypot(h.x - x, h.z - z) < 5.5 + s * 5) || crowded(x, z, s + 0.5)) continue; // its leaves would grow into a room
+    if (given(x, z, s + 0.5)) { addSolid(x, z, s, -Infinity, -50); continue; }
     sets.slim[kind].push(tree);
     addSolid(x, z, s);
   }
@@ -566,7 +573,7 @@ export function addForest(scene, tex, quality) {
     addSolid(t.x, t.z, t.r * 1.25, -Infinity, -50); // nothing grows in it; walking about inside is in hollows.js
   }
   addSolid(ROCK.x, ROCK.z, ROCK.foot + 1, -Infinity, -50); // nor in the mountain
-  addShelves(scene, rnd, [...sets.giants.flat().filter(t => pathAt(t.x, t.z) < 26).map(t => [giants[t.kind], t]), [elder, elderAt], [homes[0], riser], ...town.flatMap((l, i) => l.map(t => [homes[i], t]))], sides > 40);
+  addShelves(scene, rnd, [...grown.flat().filter(t => pathWas(t.x, t.z) < 26).map(t => [giants[t.kind], t]), [elder, elderAt], [homes[0], riser], ...town.flatMap((l, i) => l.map(t => [homes[i], t]))], sides > 40);
 
   // Undergrowth: leafy mounds that fill the ground between the trunks, some in autumn and plum colours.
   const mounds = [3, 8, 15, 27].map((seed, k) => {
@@ -578,12 +585,13 @@ export function addForest(scene, tex, quality) {
   for (let tries = 0, n = 0; tries < quality.mounds * 6 && n < quality.mounds; tries++) {
     const below = tries % 4 === 0; // a good share of it under the town, where it is seen from above
     const x = below ? 48 + (rnd() - 0.5) * 150 : (rnd() - 0.5) * 384, z = below ? 112 + (rnd() - 0.5) * 120 : (rnd() - 0.5) * 384, s = 0.7 + rnd() ** 2 * 1.5;
-    if (fbm(x * 0.045 + 7, z * 0.045 + 3, 2) < (below ? 0.34 : 0.4) || heightAt(x, z) < 0.4 || pathAt(x, z) < 1.6 + s || slopeAt(x, z) > 1.35) continue;
+    if (fbm(x * 0.045 + 7, z * 0.045 + 3, 2) < (below ? 0.34 : 0.4) || heightWas(x, z) < 0.4 || pathWas(x, z) < 1.6 + s || slopeWas(x, z) > 1.35) continue;
     if (Object.values(PLACES).some(p => Math.hypot(p.x - x, p.z - z) < p.r - (p === PLACES.landing ? 7 : 0)) || solidsNear(x, z).some(o => Math.hypot(o.x - x, o.z - z) < o.r + s * 0.7)) continue;
     const mood = rnd(), colour = new THREE.Color();
     if (mood < 0.1) colour.setRGB(1.5, 0.72, 0.34); else if (mood < 0.17) colour.setRGB(1.15, 0.6, 0.85); else colour.setHSL(0.2 + rnd() * 0.24, 0.4, 0.62 + rnd() * 0.22);
-    beds[Math.floor(rnd() * beds.length)].push({ x, y: heightAt(x, z) - 0.12 * s, z, ry: rnd() * TAU, s, sy: s * (0.8 + rnd() * 0.4), colour });
-    if (s > 1.1) addSolid(x, z, s * 0.5, -Infinity, heightAt(x, z) + s * 1.6);
+    const kind = Math.floor(rnd() * beds.length), it = { x, y: heightAt(x, z) - 0.12 * s, z, ry: rnd() * TAU, s, sy: s * (0.8 + rnd() * 0.4), colour }, lost = given(x, z, s) || heightAt(x, z) < 0.4;
+    if (!lost) beds[kind].push(it);
+    if (s > 1.1) addSolid(x, z, s * 0.5, -Infinity, lost ? -50 : heightAt(x, z) + s * 1.6);
     n++;
   }
   // More of it, lower, gathers where the great trunks go into the ground.
@@ -648,7 +656,7 @@ export function addForest(scene, tex, quality) {
   scatter(scene, crownOf(far, Math.ceil(cards * 0.6), 61, { ivy: false }), leaves, ring, { cell: 130, receive: false });
 
   addRoots(scene, bark, sides > 40);
-  hangLanterns(scene, rnd, sets.giants.flat().map(t => [giants[t.kind], t]), [elder, elderAt]);
+  hangLanterns(scene, rnd, grown.flat().map(t => [giants[t.kind], t]), [elder, elderAt]);
   return { bark, leaves, giants: sets.giants.flat(), elder: elderAt };
 }
 
@@ -712,7 +720,8 @@ function addShelves(scene, rnd, trees, fine) {
       for (let i = 0; i < 4 + rnd() * 5; i++) {
         at.copy(tree.on(a, y, -0.05)).applyMatrix4(m);
         const colour = new THREE.Color().setHSL(0.09 + warm * 0.03, 0.4 + warm * 0.25, 0.24 + rnd() * 0.16);
-        spots.push({ x: at.x, y: at.y, z: at.z, ry: Math.atan2(at.x - t.x, at.z - t.z) + (rnd() - 0.5) * 0.3, s: size, colour });
+        const it = { x: at.x, y: at.y, z: at.z, ry: Math.atan2(at.x - t.x, at.z - t.z) + (rnd() - 0.5) * 0.3, s: size, colour };
+        if (!t.lost) spots.push(it);
         a += (rnd() - 0.5) * 0.22;
         y += size * (0.5 + rnd() * 0.6);
         size *= 0.8 + rnd() * 0.12;
@@ -737,20 +746,21 @@ function addShelves(scene, rnd, trees, fine) {
 /** Seed lanterns: amber pods on long stems. They light the paths. */
 function hangLanterns(scene, rnd, giants, [great, elder]) {
   const pods = [], stems = [];
-  const hang = (x, y, z, size) => {
-    const top = heightAt(x, z) + 44;
-    pods.push({ x, y, z, ry: rnd() * TAU, s: size });
+  const hang = (x, y, z, size, lost = false) => {
+    const top = heightAt(x, z) + 44, ry = rnd() * TAU;
+    if (lost || Math.hypot(x - RUIN.x, z - RUIN.z) < RUIN.r + 1.5 || Math.hypot(x - MOON.x, z - MOON.z) < MOON.r + 1.5) return;
+    pods.push({ x, y, z, ry, s: size });
     stems.push({ x, y: y + size * 0.4, z, s: 1, sy: top - y });
     lamps.push(new THREE.Vector3(x, y, z));
   };
   /** Where the bark is, from the middle of a tree, in a direction and at a height. */
   const barkAt = (tree, t, a, y) => { const p = tree.on(a + t.ry, y / (t.sy || t.s)); return Math.hypot(p.x, p.z) * t.s; };
   for (const [tree, t] of giants) {
-    const wanted = pathAt(t.x, t.z) < 22 ? 4 : 1;
+    const wanted = pathWas(t.x, t.z) < 22 ? 4 : 1;
     for (let i = 0; i < wanted; i++) {
       const a = rnd() * TAU, up = 3.4 + rnd() * 6.5, d = Math.max(t.s * (9.8 + rnd() * 6), barkAt(tree, t, a, up - 1) + 1.3), x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
       if (Math.max(Math.abs(x), Math.abs(z)) > 185) continue;
-      hang(x, heightAt(x, z) + up, z, 0.7 + rnd() * 0.7);
+      hang(x, heightAt(x, z) + up, z, 0.7 + rnd() * 0.7, t.lost);
     }
   }
   for (let i = 0; i < 38; i++) { // the elder tree has a whole garland, some of it low and close to the bark

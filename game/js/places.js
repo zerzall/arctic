@@ -2,10 +2,11 @@
 import { CAVE, GROTTO, LOOKOUT, UP } from './deep.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PLACES, addSolid, fbm, heightAt, mix, noise, pathAt, random, riverAt, smooth } from './world.js';
+import { PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, smooth } from './world.js';
 import { NOISE_GLSL, SUN, dusk, patch, time } from './shading.js';
 import { lamps } from './forest.js';
 import { LIBRARY, LOG, OLD, RISE } from './old.js';
+import { MOON, RUIN, sunken } from './secrets.js';
 import { DECK, STEP, TREES, deckAt } from './decks.js';
 import { layPiers, mooredFooting } from './moor.js';
 
@@ -39,6 +40,7 @@ const deckHeight = s => {
  * With one, it is also the highest town deck within a step of that height.
  */
 export function footing(x, z, y) {
+  if (y !== undefined && sunken(x, z, y)) return { y: Math.max(RUIN.low - 1, deckAt(x, z, y + STEP)), wood: true, deck: true };
   const low = lowFooting(x, z, y), deck = y === undefined ? -Infinity : deckAt(x, z, y + STEP);
   return deck > low.y ? { y: deck, wood: true, deck: true } : low;
 }
@@ -126,7 +128,10 @@ function addBridge(scene, tex) {
 
 // -- Listening Stones ---------------------------------------------------------------
 
-const hum = { value: 0 };
+const hum = { value: 0 }, STONES = 7, lift = { value: 0 };
+/** How loud each stone hums, 0 to 1, and all of them together. The sound itself is made in audio.js. */
+export const humming = { stones: new Float32Array(STONES), chorus: 0 };
+const woken = { value: new Float32Array(STONES) };
 
 /** Seven signs of our own: rings, arcs, dots and a stem, cut as grooves. */
 function signTexture() {
@@ -159,15 +164,18 @@ function signTexture() {
   return map;
 }
 
+/** One cool light for all the strange places: it shines wherever she is. */
+export const coolLight = new THREE.PointLight(0x4fe8d8, 0, 14, 1.6);
+
 function addStones(scene, tex) {
-  const { x: cx, z: cz } = PLACES.stones, signs = signTexture(), count = 7;
+  const { x: cx, z: cz } = PLACES.stones, signs = signTexture(), count = STONES;
   const material = patch(new THREE.MeshStandardMaterial({ map: tex.cliff, normalMap: tex.cliff_n, color: 0xf2fff8, roughness: 0.9, normalScale: new THREE.Vector2(0.45, 0.45) }), 'stones', shader => {
-    Object.assign(shader.uniforms, { uSigns: { value: signs }, uHum: hum });
+    Object.assign(shader.uniforms, { uSigns: { value: signs }, uHum: hum, uWoken: woken, uLift: lift });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 sign; varying vec3 vSign; varying float vUp;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSign = sign; vUp = normal.y;');
+      .replace('#include <common>', `#include <common>\nattribute vec3 sign; attribute float stone; varying vec3 vSign; varying float vUp, vWoken; uniform float uLift, uTime, uWoken[${STONES}];`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSign = sign; vUp = normal.y; vWoken = uWoken[int(stone + .5)]; transformed.y += uLift * (.62 + .16 * sin(uTime * .9 + stone * 1.8));');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vSign; varying float vUp; uniform sampler2D uSigns; uniform float uHum, uTime;\n${NOISE_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vSign; varying float vUp, vWoken; uniform sampler2D uSigns; uniform float uHum, uTime;\n${NOISE_GLSL}`)
       .replace('#include <map_fragment>', `
         // One weathered block, not courses of brick: only the fine grain of the rock is used, laid two ways, with veins and rain streaks over it.
         vec2 lay = vMapUv, turned = mat2(.62, .78, -.78, .62) * vMapUv;
@@ -183,9 +191,10 @@ function addStones(scene, tex) {
         diffuseColor.rgb *= 1. - cut * .6;`)
       .replace('#include <emissivemap_fragment>', `
         float pulse = .6 + .4 * sin(uTime * 1.3 - vSign.y * 7. + vSign.z * 1.7);
-        totalEmissiveRadiance += vec3(.16,.95,.86) * cut * (.22 + uHum * 3.2 * pulse);`);
+        totalEmissiveRadiance += vec3(.16,.95,.86) * cut * (.22 + uHum * .9 * pulse + vWoken * vWoken * 3.6 * (.75 + .25 * sin(uTime * 5. + vSign.z)));
+        totalEmissiveRadiance += vec3(.05,.3,.27) * vWoken * vWoken * .16 * (1. - vSign.y);`);
   });
-  const parts = [];
+  const parts = [], spots = [];
   for (let k = 0; k < count; k++) {
     const a = k / count * TAU + 0.35, d = 6.4, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     const tall = 3.1 + noise(k * 3.3, 5) * 1.9, wide = 0.72 + noise(k * 2.1, 9) * 0.3, thick = 0.36;
@@ -202,6 +211,8 @@ function addStones(scene, tex) {
       uv.setXY(i, (px * wide + pz * thick) / 1.7 + k * 0.37, py * tall / 1.7);
     }
     g.setAttribute('sign', new THREE.BufferAttribute(sign, 3));
+    g.setAttribute('stone', new THREE.BufferAttribute(new Float32Array(p.count).fill(k), 1));
+    spots.push([x, z]);
     g.computeVertexNormals();
     g.rotateX((noise(k, 3) - 0.5) * 0.12).rotateZ((noise(k, 8) - 0.5) * 0.14).rotateY(Math.atan2(cx - x, cz - z));
     parts.push(g.translate(x, heightAt(x, z) - 0.25, z));
@@ -227,15 +238,33 @@ function addStones(scene, tex) {
   slab.castShadow = slab.receiveShadow = true;
   scene.add(slab);
   addSolid(cx, cz, 1.35);
-  const light = new THREE.PointLight(0x4fe8d8, 0, 14, 1.6);
-  light.position.set(cx, heightAt(cx, cz) + 1.6, cz);
+  const light = coolLight, own = new THREE.Vector3(cx, heightAt(cx, cz) + 1.6, cz);
   scene.add(light);
-  return player => {
-    const near = Math.hypot(player.x - cx, player.z - cz), want = near < 13 ? 1 : 0;
-    return dt => {
-      hum.value += (want - hum.value) * (1 - Math.exp(-1.2 * dt));
-      light.intensity = hum.value * 16;
-    };
+  // Light that stands over the hearth while all seven sing.
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 0.95, 46, 28, 1, true).translate(cx, own.y + 21.6, cz), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: time, uMuch: { value: 0 } },
+    vertexShader: 'varying vec3 vN, vAt; varying vec2 vU; void main(){ vN = normal; vAt = position; vU = uv; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec3 vN, vAt; varying vec2 vU; uniform float uTime, uMuch; ${NOISE_GLSL} void main(){ float e = pow(abs(dot(normalize(vN.xz), normalize((vAt - cameraPosition).xz))), 2.), s = .35 + vnoise(vec2(vU.x * 22., vU.y * 9. - uTime * .9)) + smoothstep(.9, 1., vnoise(vec2(vU.x * 60., vU.y * 70. - uTime * 3.))) * 2.; gl_FragColor = vec4(vec3(.16, .85, .8) * e * s * pow(1. - vU.y, 1.6) * uMuch, 1.); }` }));
+  beam.visible = false; beam.renderOrder = 4; beam.userData.unmirrored = true;
+  scene.add(beam);
+  let singing = 0, told = false;
+  return (player, { say, note } = {}) => dt => {
+    const near = Math.hypot(player.x - cx, player.z - cz), low = player.y < 12, W = woken.value;
+    hum.value += ((near < 13 && low ? 1 : 0) - hum.value) * (1 - Math.exp(-1.2 * dt));
+    if (near > 60 && !singing && hum.value < 0.001) { humming.chorus = 0; humming.stones.fill(0); return; }
+    let awake = 0;
+    spots.forEach(([x, z], k) => { // each wakes as she comes up to it, and hums on for a while
+      const d = low ? Math.hypot(player.x - x, player.z - z) : 99, was = W[k];
+      W[k] = clamp(singing > 0 ? was + dt : d < 2.4 ? was + dt / 0.9 : was - dt / 75);
+      if (W[k] > 0.12) awake++;
+      if (was < 0.3 && W[k] >= 0.3 && d < 2.4 && !singing) note?.(k);
+      humming.stones[k] += ((singing > 0 ? 0.55 : clamp(1.25 - d / 6) * smooth(0, 0.5, W[k]) + 0.1 * W[k] * clamp(1.4 - near / 16)) * clamp(2 - near / 22) - humming.stones[k]) * (1 - Math.exp(-3 * dt));
+    });
+    if (awake === STONES && !singing && near < 14) { singing = 34; note?.(7); if (!told) say?.('Seven stones, seven notes. They sing together.'); told = true; }
+    if (singing) { singing = Math.max(0, singing - dt); if (!singing) W.fill(0.1); }
+    lift.value += ((singing > 3 ? 1 : 0) - lift.value) * (1 - Math.exp(-0.9 * dt));
+    humming.chorus = lift.value;
+    beam.visible = lift.value > 0.01; beam.material.uniforms.uMuch.value = lift.value * 0.6;
+    if (near < 40) { light.position.copy(own); light.color.setHex(0x4fe8d8); light.intensity = hum.value * 9 + lift.value * 24; }
   };
 }
 
@@ -477,6 +506,8 @@ FINDS.push({ name: 'The Town Hall', near: in3(TREES.hall, 5.4, TREES.hall.y - 0.
 FINDS.push({ name: OLD.well.name, near: in3(OLD.well, 17, OLD.well.level + 14, 40) }, // from its balcony
   { name: 'The Great Library', near: in3(OLD.library, 14, LIBRARY.y - 0.5, 60) }, { name: 'The Quiet Room', near: in3(OLD.library, 6.5, LIBRARY.y - 6, LIBRARY.y - 3) },
   { name: LOG.name, near: in3(LOG, 5, -5, 4) },
+  { name: MOON.name, near: at => at.y < 9 && Math.hypot(at.x - MOON.x, at.z - MOON.z) < 13 && Math.hypot(at.x - MOON.x, at.z - MOON.z) > 6.4 }, { name: 'The Room of Stars', near: in3(MOON, MOON.foot, 0, 5) },
+  { name: RUIN.name, near: in3(RUIN, RUIN.r, 0.3, 2) }, { name: RUIN.hall.name, near: in3(RUIN.hall, RUIN.hall.r, RUIN.low - 1, RUIN.low + 3) },
   { name: RISE.tree.name, near: in3(RISE, RISE.room, RISE.foot - 1, RISE.foot + 2) }, { name: 'The Painted Room', near: at => !RISE.riding && in3(RISE, 6, RISE.mid - 0.5, RISE.mid + 2)(at) }, { name: 'The Nest Above the Clouds', near: in3(RISE, 9, RISE.top - 0.5, RISE.top + 5) });
 
 export function addPlaces(scene, tex, quality) {
@@ -485,8 +516,8 @@ export function addPlaces(scene, tex, quality) {
   addShip(scene, quality.plants >= 1);
   const lights = roamingLights(scene, quality.lights);
   const found = new Set();
-  return (dt, player, onFind) => {
-    stones(player)(dt);
+  return (dt, player, onFind, hooks) => {
+    stones(player, hooks)(dt);
     lights(dt, player);
     for (const place of FINDS) {
       if (found.has(place) || !place.near(player)) continue;

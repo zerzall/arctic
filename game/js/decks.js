@@ -3,6 +3,7 @@
 import { heightAt, mix } from './world.js';
 import { LIBRARY, OLD, RISE, WIND } from './old.js';
 import { LEDGE, deepFloors } from './deep.js';
+import { secretFloors } from './secrets.js';
 
 const TAU = Math.PI * 2;
 export const WIDER = 5.4;        // everything on the decks was laid out for thinner trunks; this moves it outward
@@ -159,7 +160,7 @@ export function walled(x, y, z, inside) {
   return !(on > 0 && Math.abs(side) < HOUSE.door - 0.12 && y < h.y + 2);
 }
 
-const surfaces = [...deepFloors];
+const surfaces = [...deepFloors, ...secretFloors];
 for (const f of FLOORS) {
   const { x, z } = f.tree, half = TAU / 24;
   surfaces.push({
