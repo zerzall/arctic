@@ -490,7 +490,7 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
       patch(first.material, `fabric${cut.hem}`, shader => {
         shader.uniforms.uTrim = trim;
         drape(shader, { ...cut, sway, stride, sleeves: true, swing: 0.3 });
-        trueColour(shader, 0.6, '1.05, .99, .92');
+        trueColour(shader, 0.6, '1.05, .99, .92', '.5');
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTrim;')
           .replace('#include <map_fragment>', `
             #include <map_fragment>
@@ -545,7 +545,7 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
               float bright = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
               if (bright > .3) outgoingLight *= (.3 + (bright - .3) / (1. + (bright - .3) * 2.6 * (1. - uDusk))) / bright; }
             #include <opaque_fragment>`);
-        trueColour(shader, 0.45, '1.03, 1., .95');
+        trueColour(shader, 0.45, '1.03, 1., .95', '2.');
         // Deep skin keeps its warmth and shape in the shade of the trees.
         shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float deep = 1. - smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33))); diffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.8, .8, .8)), deep); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.4, .45, .15))) * vec3(1.12, .96, .84), deep * (.12 + .26 * uDusk)); }');
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `

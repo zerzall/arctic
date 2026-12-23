@@ -71,11 +71,12 @@ export function drape(shader, { hip, hem, waist, chest, deep, stride, sway, slee
       reflectedLight.indirectDiffuse *= mix(1., .8 + .24 * smoothstep(0., ${f(deep * 0.8)}, lie), hang(vCut));`);
 }
 
-/** The wood's light is green; white cloth and fair skin keep more of their own colour under it. */
-export function trueColour(shader, keep, warm) {
+/** The wood's light is green; white cloth and fair skin keep more of their own colour under it. `glare`: how much full sun is held back, so that it does not bleach them. */
+export function trueColour(shader, keep, warm, glare = '0.') {
   shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `
       { // what falls on the surface, before the surface colours it
         vec3 own = max(diffuseColor.rgb, vec3(.02)), falls = reflectedLight.indirectDiffuse / own;
-        reflectedLight.indirectDiffuse = own * mix(dot(falls, vec3(.3, .59, .11)) * vec3(${warm}), falls, ${keep.toFixed(2)}); }
+        reflectedLight.indirectDiffuse = own * mix(dot(falls, vec3(.3, .59, .11)) * vec3(${warm}), falls, ${keep.toFixed(2)});
+        float sun_ = (${glare}) * max(dot(reflectedLight.directDiffuse, vec3(.3333)) - .1, 0.); reflectedLight.directDiffuse *= mix(vec3(1.), vec3(1.04, .97, .9), min(sun_, 1.)) / (1. + sun_); reflectedLight.directSpecular /= 1. + sun_; }
       #include <aomap_fragment>`);
 }

@@ -86,6 +86,8 @@ function dressUp(root, sway, stride) {
           .replace('#include <aomap_fragment>', `#include <aomap_fragment>
             { vec3 own_ = max(diffuseColor.rgb, vec3(.02)), falls_ = reflectedLight.indirectDiffuse / own_; // out of doors the green light of the wood must not turn her hair khaki
               reflectedLight.indirectDiffuse = own_ * mix(falls_, dot(falls_, vec3(.3, .59, .11)) * vec3(1.07, .99, .93), .75 * clamp((1. - uSheen) * 2., 0., 1.)); }
+            { float out_ = clamp((1. - uSheen) * 2., 0., 1.), much_ = dot(reflectedLight.directDiffuse, vec3(.3333)), sun_ = out_ * 1.9 * max(much_ - .1, 0.); // nor full sun make it yellow
+              reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, much_ * vec3(1.12, .99, .82), .38 * out_) / (1. + sun_); reflectedLight.directSpecular /= 1. + sun_; }
             float pale_ = .15 + .85 * smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33)));
             reflectedLight.directSpecular *= pale_ * (1.5 - uSheen) * (1.7 - 1.4 * uSheen) * (1. + .5 * uSoak * clamp((1. - uSheen) * 2., 0., 1.)); reflectedLight.indirectSpecular *= mix(1., pale_, .7);
               { float high = dot(normalize(vNormal), normalize((viewMatrix * vec4(${sun}, 0.)).xyz)); // in a portrait the lamp behind her only rims the crown
@@ -111,7 +113,7 @@ function dressUp(root, sway, stride) {
       patch(m, m.name, shader => {
         shader.uniforms.uSheen = sheen;
         shader.uniforms.uSoak = soak;
-        trueColour(shader, 0.35, '1.05, 1., .97');
+        trueColour(shader, 0.35, '1.05, 1., .97', '4. * clamp((1. - uSheen) * 2., 0., 1.)');
         // Outdoors her skin stays as fair as it is up close.
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSheen, uSoak;')
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);')
@@ -144,7 +146,7 @@ function dressUp(root, sway, stride) {
         shader.uniforms.uSheen = sheen;
         shader.uniforms.uSoak = soak;
         drape(shader, { ...(tee ? TEE : TIGHTS), stride, sway, sleeves: true, swing: tee ? 0.08 : 0 });
-        trueColour(shader, 0.3, '1., 1., .99');
+        trueColour(shader, 0.3, '1., 1., .99', tee ? '.7 * clamp((1. - uSheen) * 2., 0., 1.)' : '0.');
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vEdge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = uv;');
         // Seams, trim and knit are drawn from how far each spot is from an edge, so they stay crisp at any size.
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
