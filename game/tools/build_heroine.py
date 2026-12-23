@@ -30,16 +30,21 @@ SHAPE = {
     "macrodetails/universal-female-young-averagemuscle-minweight": 0.35,
     "macrodetails/caucasian-female-young": 1.0,
     "macrodetails/proportions/female-young-averagemuscle-averageweight-idealproportions": 0.65,
-    # Slim shoulders, arms and neck.
-    "torso/torso-scale-horiz-decr": 0.35,
-    "torso/torso-vshape-decr": 0.35,
-    "torso/torso-muscle-dorsi-decr": 0.4,
+    # A runner's frame: shoulders wide at the bone, everything on them slim. In the reference pictures
+    # they are about 1.8 times as wide as her hair.
+    "torso/torso-scale-horiz-decr": 0.12,
+    "torso/torso-vshape-incr": 0.3,
+    "torso/torso-muscle-dorsi-decr": 0.2,
     "neck/neck-scale-horiz-decr": 0.3,
     "neck/neck-scale-vert-incr": 0.2,
-    "armslegs/l-upperarm-shoulder-muscle-decr": 0.7,
-    "armslegs/r-upperarm-shoulder-muscle-decr": 0.7,
-    "armslegs/l-upperarm-fat-decr": 0.35,
-    "armslegs/r-upperarm-fat-decr": 0.35,
+    "armslegs/%-upperarm-shoulder-muscle-decr": 1.0,
+    "armslegs/%-upperarm-muscle-decr": 0.2,
+    "armslegs/%-upperarm-fat-decr": 0.8,
+    "armslegs/%-upperarm-scale-horiz-decr": 0.3,
+    "armslegs/%-upperarm-scale-depth-decr": 0.25,
+    "armslegs/%-lowerarm-fat-decr": 0.5,
+    "armslegs/%-lowerarm-scale-horiz-decr": 0.2,
+    "armslegs/%-lowerarm-scale-depth-decr": 0.15,
     "armslegs/l-hand-scale-decr": 0.25,
     "armslegs/r-hand-scale-decr": 0.25,
     "armslegs/l-lowerleg-muscle-decr": 0.3,
@@ -698,7 +703,7 @@ def make_tee(hero, material):
     # Sleeves and shoulders lie close and open a little towards the cuff.
     smoothed = relax(b.pos.copy(), quads, 14)
     lift = ((smoothed - b.pos) * b.normals).sum(axis=1)
-    off = 0.0055 + 0.0085 * smooth(limb, 0.3, 0.9) * smooth(-edge, -0.14, 0.0)
+    off = 0.0045 + 0.0065 * smooth(limb, 0.3, 0.9) * smooth(-edge, -0.14, 0.0)
     points = smoothed + b.normals * (np.maximum(lift, off) - lift)[:, None]
 
     # Below the arms it falls round the body in one sweep.
