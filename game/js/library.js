@@ -325,7 +325,7 @@ export function addLibrary(scene, tex, forest, quality) {
   hang(pivot, door, at(Q.from, 14.5));
   hang(heavens, sky, hub);
   const pane = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  byHour(k => pane.color.setScalar(k ? 1.25 : 0.9));
+  byHour((k, n) => pane.color.setScalar(0.9 + 0.35 * k - 0.25 * n));
   const glass = new THREE.Mesh(panes.geometry(), pane), lips = new THREE.Mesh(bark.geometry(), forest.bark);
   for (const m of [glass, lips]) { m.matrixAutoUpdate = false; shell.add(m); }
   lips.receiveShadow = true;

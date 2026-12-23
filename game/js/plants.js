@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, PLACES, SIZE, addSolid, fbm, heightAt, noise, pathAt, random, riverAt, slopeAt, solidsNear } from './world.js';
 import { OLD } from './old.js';
-import { CLOSE_GLSL, NOISE_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, STEPS_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 import { fields, scatter } from './scatter.js';
 import { allBarks, barkNear } from './forest.js';
@@ -57,7 +57,7 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
         attribute float tip, ear, edge; varying vec2 vEar; attribute vec4 spot; uniform vec2 uEye; uniform vec3 uFeet; uniform sampler2D uGround;
         varying float vTip; varying vec3 vTone;
         float drift2(vec2 p){ return .5 + .25 * (sin(p.x * .21 + 2.1 * sin(p.y * .13)) + sin(p.y * .27 + 1.7 * sin(p.x * .17 + 1.))); }
-        ${HEIGHT_GLSL} ${SWAY_GLSL}`)
+        ${HEIGHT_GLSL} ${SWAY_GLSL} ${STEPS_GLSL} uniform float uNight; varying float vLit2;`)
       .replace('#include <begin_vertex>', `
         const float W = ${width.toFixed(1)};
         vec2 at = mod(spot.xy * W - uEye, W) - W * .5 + uEye;
@@ -84,15 +84,16 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
         vTone = mix(vTone, vec3(.055, .15, .06), smoothstep(.55, .95, lush) * .55);
         if (odd > .93) vTone = mix(vTone, vec3(.26, .2, .09), .7);
         if (ear > 1.5) vTone = mix(vec3(.25, .2, .1), vec3(.22, .16, .13), spot.w);
+        vLit2 = uNight > 0. ? uNight * ((length(at - uEye) < 11. ? trodden(vec3(at.x, transformed.y - tip * .2, at.y)) : 0.) * 1.1 + step(.9, odd) * (.35 + .3 * sin(uTime * .8 + spot.z * 40.))) * tip * tip : 0.; // tips that shine
         // The wind can be seen running over it.
         vTone *= 1. + .3 * tip * smoothstep(.55, 1., sin(at.x * .16 + at.y * .1 - uTime * 1.25 + 1.6 * sin(at.y * .07 + uTime * .2)) * .5 + .5);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uDusk; varying vec2 vEar; varying float vTip; varying vec3 vTone;')
+      .replace('#include <common>', '#include <common>\nuniform float uDusk; varying float vLit2; varying vec2 vEar; varying float vTip; varying vec3 vTone;')
       .replace('#include <map_fragment>', 'if (vEar.y > .6) { float up = (vEar.y - .6) / .28, bristle = fract(vEar.y * 46. - abs(vEar.x) * 1.5); if (abs(vEar.x) > (.22 + .78 * bristle) * (1. - .75 * up * up)) discard; }\ndiffuseColor.rgb = vTone * mix(.35, 1.45, vTip) + vec3(.05,.045,.0) * vTip * vTip;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <emissivemap_fragment>', `
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
-        totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.2,1.1,.5), vec3(.8,.3,.1), uDusk) * pow(max(dot(-normalize(vViewPosition), sunDir), 0.), 4.) * vTip * .55;`);
+        totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.2,1.1,.5), vec3(.8,.3,.1), uDusk) * pow(max(dot(-normalize(vViewPosition), sunDir), 0.), 4.) * vTip * .55 + vec3(.04,.72,.6) * vLit2;`);
   });
   // Planted in squares, so that those off screen are left out and the far ones get blades of one piece.
   const field = new THREE.Group(), squares = [], N = plain ? 8 : 7, side = width / N, each = Math.ceil(count / (N * N));
@@ -543,8 +544,8 @@ function addGlowcaps(scene, rnd, place, free) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vH; varying float vBeat; uniform float uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vH = position.y; vBeat = .65 + .35 * sin(uTime * .8 + instanceMatrix[3].x * .7);`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying float vBeat;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= (smoothstep(.27, .17, vH) * .9 + .16) * vBeat;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; varying float vH; varying float vBeat;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= (smoothstep(.27, .17, vH) * .9 + .16) * vBeat * (1. + 1.1 * uNight);');
   });
   scatter(scene, geometry, material, spots, { far: 55, receive: false });
 }
@@ -561,7 +562,7 @@ export function addSpores(scene, count) {
   const material = patch(new THREE.PointsMaterial({ size: 1, sizeAttenuation: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 'spores', shader => {
     shader.uniforms.uAt = { value: feet.value };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float seed; uniform float uTime, uDusk; uniform vec3 uAt; varying float vGlow; varying float vFly;')
+      .replace('#include <common>', '#include <common>\nattribute float seed; uniform float uTime, uDusk, uNight; uniform vec3 uAt; varying float vGlow; varying float vFly;')
       .replace('#include <begin_vertex>', `
         vec3 box = vec3(34., 9., 34.);
         vec3 drift = position * box + vec3(uTime * .28 + sin(uTime * .5 + seed * 40.) * .5, sin(uTime * .35 + seed * 90.) * .6, uTime * .16 + cos(uTime * .4 + seed * 70.) * .5);

@@ -1,19 +1,22 @@
 // The river, its pool, and Silverveil Falls.
 import * as THREE from 'three';
 import { FALLS, HALF, SIZE, heightAt, noise } from './world.js';
-import { NOISE_GLSL, dusk, patch, time } from './shading.js';
+import { NOISE_GLSL, STEPS_GLSL, byHour, hour, mistHue, patch, time } from './shading.js';
+import { heavens } from './hours.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 
-/** What the water mirrors: the wood as seen from a few spots along the rivers, pictured once. */
-const mirror = { a: { value: null }, b: { value: null }, mix: { value: 0 } }, kept = [];
+/** What the water mirrors: the wood as seen from a few spots along the rivers, pictured once by day and once in the evening. Other hours tint them. */
+const mirror = { a: { value: null }, aLate: { value: null }, b: { value: null }, bLate: { value: null }, mix: { value: 0 }, tint: { value: new THREE.Vector3(1, 1, 1) } };
+byHour(() => { const { y: n, z: low } = hour.value, l = Math.abs(low); mirror.tint.value.set(...[[0.26, 1.3, 1.25], [0.5, 0.86, 1.02], [0.8, 0.62, 0.98]].map(([deep, set, rise]) => (1 + (deep - 1) * n) * (1 + ((low > 0 ? set : rise) - 1) * l))); });
 let spots = [], shown = 0, next = 0;
 /** And what the camera itself saw a moment ago: colour, and in the fourth channel how far off it was. */
 export const seen = { uLast: { value: null }, uLastEye: { value: new THREE.Matrix4() }, uLastOn: { value: 0 } };
-export function pictureMirrors(renderer, scene, size, cull) {
-  spots = kept[dusk.value] ||= takePictures(renderer, scene, size, cull);
-  shown = next = Math.min(shown, spots.length - 1);
-  mirror.mix.value = 0;
-  mirror.a.value = mirror.b.value = spots[shown].map;
+/** `turn` sets the hour: 0 for day, 1 for evening. */
+export function pictureMirrors(renderer, scene, size, cull, turn) {
+  const [day, late] = [0, 1].map(k => { turn(k); return takePictures(renderer, scene, size, cull); });
+  spots = day.map((s, i) => ({ ...s, late: late[i].map }));
+  mirror.a.value = mirror.b.value = spots[0].map;
+  mirror.aLate.value = mirror.bLate.value = spots[0].late;
 }
 function takePictures(renderer, scene, size, cull) {
   const hidden = [], spots = [];
@@ -39,10 +42,11 @@ export function turnMirrors(dt, at) {
     if (near[1] === shown || near[0] > Math.hypot(spots[shown].x - at.x, spots[shown].z - at.z) - 8) return;
     next = near[1];
     mirror.b.value = spots[next].map;
+    mirror.bLate.value = spots[next].late;
     mirror.mix.value = 0;
   }
   mirror.mix.value = Math.min(1, mirror.mix.value + dt / 2.5);
-  if (mirror.mix.value === 1) { mirror.a.value = mirror.b.value; mirror.mix.value = 0; shown = next; }
+  if (mirror.mix.value === 1) { mirror.a.value = mirror.b.value; mirror.aLate.value = mirror.bLate.value; mirror.mix.value = 0; shown = next; }
 }
 
 
@@ -56,16 +60,17 @@ export function addWater(scene, steps = 26) {
   const material = patch(new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.13, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 0,
   }), 'river', shader => {
-    Object.assign(shader.uniforms, { uHeights: ground.heights, uFlow: ground.flow, uMirrorA: mirror.a, uMirrorB: mirror.b, uMirror: mirror.mix, uFoot: { value: feet }, uBoats: wakes }, seen);
+    Object.assign(shader.uniforms, { uHeights: ground.heights, uFlow: ground.flow, uMirrorA: mirror.a, uMirrorB: mirror.b, uLateA: mirror.aLate, uLateB: mirror.bLate, uMirrorTint: mirror.tint, uMirror: mirror.mix, uHour: hour, uSunAt: heavens.uSunAt, uFoot: { value: feet }, uBoats: wakes }, seen);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vAt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position.xz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec2 vAt; uniform float uTime, uMirror; uniform vec2 uFoot[${FALLS.length}]; uniform vec4 uBoats[${BOATS * 2}]; uniform sampler2D uFlow; uniform samplerCube uMirrorA, uMirrorB; uniform sampler2D uLast; uniform mat4 uLastEye; uniform float uLastOn;
+        varying vec2 vAt; uniform float uTime, uMirror; uniform vec2 uFoot[${FALLS.length}]; uniform vec4 uBoats[${BOATS * 2}]; uniform sampler2D uFlow; uniform vec3 uHour, uSunAt, uMirrorTint; uniform samplerCube uMirrorA, uMirrorB, uLateA, uLateB; uniform sampler2D uLast; uniform mat4 uLastEye; uniform float uLastOn;
         const int REACH = ${steps};
-        ${NOISE_GLSL} ${HEIGHT_GLSL}
-        vec3 ripple; float foam, deepness, calm;
+        ${NOISE_GLSL} ${HEIGHT_GLSL} ${STEPS_GLSL}
+        vec3 ripple, alight = vec3(0.); float foam, deepness, calm;
+        vec3 pictured(samplerCube day, samplerCube late, vec3 way, float lod){ return uHour.x <= 0. ? textureLod(day, way, lod).rgb : uHour.x >= 1. ? textureLod(late, way, lod).rgb : mix(textureLod(day, way, lod).rgb, textureLod(late, way, lod).rgb, uHour.x); }
         float swell(vec2 p){ return vnoise(p) * .55 + vnoise(p * 2.3 + 4.) * .3 + vnoise(p * 5.3 + 9.) * .15; }
         vec3 slope(vec2 p){ float e = .11, a = swell(p); return vec3(a - swell(p + vec2(e, 0.)), a - swell(p + vec2(0., e)), a); }
         float lastFar(vec2 uv){ return texelFetch(uLast, ivec2(uv * vec2(textureSize(uLast, 0))), 0).a; }
@@ -108,7 +113,7 @@ export function addWater(scene, steps = 26) {
         // Small quick wavelets where one stands close enough to see them.
         float near = smoothstep(26., 3., away);
         if (near > 0.) s.xy += mix(slope(vAt * 4.3 - drift * (p0 - .5) * 5.5 + vec2(uTime * .12, 0.)).xy, slope(vAt * 3.4 - drift * (p1 - .5) * 4.4 - vec2(0., uTime * .14) + 11.).xy, w) * .55 * near;
-        float wash = 0.;
+        float wash = 0., stir = 0.;
         for (int k = 0; k < ${BOATS}; k++) { // soft rings round a boat, and two long folds that spread behind it
           vec2 q = vAt - uBoats[k * 2].xy; float d2 = dot(q, q);
           if (d2 > 260.) continue;
@@ -116,9 +121,11 @@ export function addWater(scene, steps = 26) {
           float hull = length(vec2(max(abs(o) - .55, 0.), max(abs(l) - 2.4, 0.)));
           float ring = exp(-hull * 1.5) * (.25 + speed * .5) * sin(hull * 8. - uTime * 2.2);
           s.xy += (side * sign(o) * smoothstep(0., .5, abs(o)) + fore * l * .15) * ring * .3;
+          stir = max(stir, exp(-hull * 1.1) * (.35 + speed * .8) * (.6 + .4 * sin(hull * 8. - uTime * 2.2)));
           if (behind > 0. && speed > .02) {
             float arm = abs(o) - .6 - behind * .3, k2 = exp(-arm * arm * 2.6) * exp(-behind * .17) * speed;
             s.xy += (side * sign(o) * .8 - fore * .4) * k2 * sin(arm * 5. + 1.) * .5;
+            stir = max(stir, (k2 * 1.1 + exp(-abs(o) * 1.4) * exp(-behind * .2) * speed * .7) * smoothstep(0., .6, behind));
             wash = max(wash, k2 * smoothstep(1.2, 0., abs(arm)) * smoothstep(3.6, 0., behind) * .9);
           }
         }
@@ -131,6 +138,11 @@ export function addWater(scene, steps = 26) {
         if (riffle > .01) run = mix(streaks(vAt - drift * (p0 - .5) * 5., way), streaks(vAt + 9. - drift * (p1 - .5) * 5., way), w);
         foam = clamp(lace * edge * .75 + churn * smoothstep(.42, .78, s.z * .6 + threads * .45 + churn * .42) + riffle * smoothstep(.55, .78, run) * (.35 + .65 * threads) * .75 + wash * smoothstep(.4, .8, threads + wash * .4), 0., 1.);
         deepness = smoothstep(.05, 1.2, depth);
+        if (uHour.y > 0.) { // small living things in it light up wherever it is stirred, and dream a little where it is not
+          float dream = smoothstep(.5, .78, vnoise(vAt * .16 + uTime * .02) * .6 + vnoise(vAt * .43 - uTime * .03) * .4);
+          vec2 cell = floor(vAt * 5.), spot = fract(vAt * 5.) - .5; float pick = hash21(cell), motes = step(.86, pick) * smoothstep(.2, .02, length(spot + .25 * vec2(sin(uTime * .7 + pick * 60.), cos(uTime * .6 + pick * 90.)))) * (.5 + .5 * sin(uTime * (.8 + pick) + pick * 400.)) * smoothstep(22., 6., away);
+          float veil = threads * threads, step1 = away < 16. ? trodden(vec3(vAt.x, -.1, vAt.y)) : 0.;
+          alight = mix(vec3(.02,.42,.6), vec3(.06,.95,.72), clamp(stir + step1, 0., 1.)) * (stir * (.2 + 1.15 * veil) * .95 + step1 * 1.6 + dream * (.1 + .5 * veil * veil) + motes * (.35 + dream * 1.6 + stir * 2.) + edge * lace * .3 + churn * smoothstep(.45, .8, s.z * .5 + threads * .5) * .55) * uHour.y * smoothstep(-.03, .12, depth); }
         diffuseColor.rgb = mix(vec3(.06,.12,.085), vec3(.008,.045,.043), deepness);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62,.7,.68), foam);
         diffuseColor.a = max(smoothstep(-.05, .06, depth) * mix(.3, .93, deepness), foam * .85);`)
@@ -141,11 +153,18 @@ export function addWater(scene, steps = 26) {
         vec3 look = normalize(vViewPosition), upright = normalize(mat3(viewMatrix) * vec3(ripple.x * .5 * calm, 1., ripple.z * .5 * calm));
         float glance = .035 + .965 * pow(1. - max(dot(look, upright), 0.), 5.);
         vec3 back = reflect(-look, upright) * mat3(viewMatrix); back.y = abs(back.y) + .02;
-        vec3 seen = mix(textureLod(uMirrorA, vec3(-back.x, back.yz), 1.2 * (1. - calm)).rgb, textureLod(uMirrorB, vec3(-back.x, back.yz), 1.2 * (1. - calm)).rgb, uMirror);
+        vec3 seen = pictured(uMirrorA, uLateA, vec3(-back.x, back.yz), 1.2 * (1. - calm));
+        if (uMirror > 0.) seen = mix(seen, pictured(uMirrorB, uLateB, vec3(-back.x, back.yz), 1.2 * (1. - calm)), uMirror);
+        seen *= uMirrorTint;
         { float bright = dot(seen, vec3(.3, .59, .11)); seen *= mix(1., .62, smoothstep(.25, 1.1, bright)) / (1. + .35 * bright); } // the pictures were taken under open sky, but most of the water lies under trees
         if (uLastOn > 0. && foam < .8) { vec4 m = mirrored(vec3(vAt.x, .02, vAt.y), normalize(back), away); seen = mix(seen, m.rgb, m.a * uLastOn); }
         float shine = clamp(glance * 1.3 + .09, 0., 1.) * (1. - foam);
         outgoingLight = outgoingLight * (1. - shine) + min(seen, vec3(3.)) * shine;
+        float gold = abs(uHour.z);
+        if (gold > 0.) { // the low sun lays its road over the ripples
+          vec3 bent = normalize(back + vec3(ripple.x, 0., ripple.z) * .5); float toSun = max(dot(normalize(bent.xz + 1e-5), normalize(uSunAt.xz)), 0.), flatly = smoothstep(.75, .05, back.y);
+          outgoingLight += mix(vec3(1.,.42,.1), vec3(1.,.5,.36), step(uHour.z, 0.)) * gold * (1. - foam) * flatly * (.025 + pow(toSun, 5.) * .1 + pow(toSun, 30.) * smoothstep(.6, .8, vnoise(vAt * 9. + uTime * .5) * .5 + vnoise(vAt * 17. - uTime * .7) * .5) * mix(.25, 1.5, smoothstep(5., 30., away))); }
+        outgoingLight += alight;
         diffuseColor.a = max(diffuseColor.a, shine * smoothstep(-.03, .1, depth));
         #include <opaque_fragment>`);
   });
@@ -276,7 +295,7 @@ function addFalls(scene) {
   g.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 1));
   g.setAttribute('way', new THREE.Float32BufferAttribute(way, 2));
   const mist = new THREE.Points(g, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { uTime: time, uDusk: dusk, uTall: { value: 900 } },
+    transparent: true, depthWrite: false, uniforms: { uTime: time, uMist: mistHue, uTall: { value: 900 } },
     vertexShader: /* glsl */`attribute float seed; attribute vec2 way; uniform float uTime, uTall; varying float vA; varying float vS; varying float vFar;
       void main(){ float life = fract(uTime * (.045 + seed * .045) + seed * 7.3); vec3 p = position;
         p.y += life * (3. + seed * 11.); p.xz += way * life * 7.; p.x += sin(seed * 40. + uTime * .2) * 1.5 * life;
@@ -284,9 +303,9 @@ function addFalls(scene) {
         if (seed > 1.) { float q = seed - 1.; life = fract(uTime * (.42 + q * .3) + q * 17.); p = position; p.y += (2.2 + q * 3.4) * 4. * life * (1. - life * .92); p.xz += way * life * (1.5 + q * 2.6); p.x += (fract(q * 57.) - .5) * 2.4 * life; vA = smoothstep(0., .12, life) * pow(1. - life, 1.3) * 2.4; wide = 1.1 + life * 3.4; }
         vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; vFar = exp(-max(-mv.z - 30., 0.) * .011);
         gl_PointSize = min(wide * uTall / max(-mv.z, 1.), 420.); vA *= smoothstep(1.5, 8., -mv.z); }`,
-    fragmentShader: /* glsl */`varying float vA; varying float vS; varying float vFar; uniform float uTime, uDusk; ${NOISE_GLSL}
+    fragmentShader: /* glsl */`varying float vA; varying float vS; varying float vFar; uniform float uTime; uniform vec3 uMist; ${NOISE_GLSL}
       void main(){ vec2 p = gl_PointCoord - .5; float d = smoothstep(.5, .05, length(p));
-        float n = fbm2(p * 4. + vS * 30. + uTime * .1); gl_FragColor = vec4(mix(vec3(.56,.7,.68), vec3(.42,.36,.46), uDusk) * mix(.6, 1., vFar), d * n * vA * .3 * vFar); }`,
+        float n = fbm2(p * 4. + vS * 30. + uTime * .1); gl_FragColor = vec4(uMist * mix(.55, .95, vFar), d * n * vA * .3 * vFar); }`,
   }));
   mist.frustumCulled = false;
   mist.renderOrder = 5;

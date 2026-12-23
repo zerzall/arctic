@@ -642,7 +642,7 @@ export function addMountain(scene, tex, forest, quality) {
     beam.rotation.z = Math.atan2(P.x - X, long); beam.rotation.x = -Math.atan2(P.z - Z, long);
     const sky = new THREE.Mesh(new THREE.CircleGeometry(CAVE.sky * 1.3, 24).rotateX(TAU / 4), new THREE.MeshBasicMaterial({ fog: false }));
     sky.position.set(X, F + H + 7.6, Z);
-    byHour(k => sky.material.color.setRGB(...(k ? [0.42, 0.4, 0.75] : [1.7, 1.6, 1.25])));
+    byHour((k, n) => sky.material.color.setRGB(1.7 - 1.28 * k - 0.24 * n, 1.6 - 1.2 * k - 0.12 * n, 1.25 - 0.5 * k - 0.15 * n));
     beam.renderOrder = 3;
     inner.add(pool, beam, sky);
   }

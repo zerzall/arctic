@@ -316,7 +316,7 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
             vAt = (modelMatrix * vec4(position, 1.)).xyz; vOut = mat3(modelMatrix) * normal;
           #endif`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut; float relief;\n${HIGH_GLSL}\n${NOISE_GLSL}\n${CLOSE_GLSL}\n${cut ? cut.glsl : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut; float relief; vec3 alight = vec3(0.); uniform float uTime, uNight;\n${HIGH_GLSL}\n${NOISE_GLSL}\n${CLOSE_GLSL}\n${cut ? cut.glsl : ''}`)
         .replace('#include <map_fragment>', `
           if (overMosque(vAt, 12.)) discard;
           ${cut ? 'if (cutAway(vAt)) discard;' : ''}
@@ -353,7 +353,12 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
           // Moss sits on top of things, low down, and on the side away from the sun.
           float moss = smoothstep(.5, .74, blot * .62 + smoothstep(16., 0., vLow) * .24 + max(facing.y, 0.) * .5 + dot(facing.xz, vec2(.34, .54)) * .16 + speck * .13 + .06);
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.045,.085,.02), vec3(.15,.21,.045), speck * .55 + relief * .5) * (.5 + lum * 1.8), moss * .88);
-          diffuseColor.rgb *= .42 + .58 * smoothstep(-.4, 3., vLow);`)
+          diffuseColor.rgb *= .42 + .58 * smoothstep(-.4, 3., vLow);
+          if (uNight > 0.) { // sap of light climbs the old trunks in fine veins
+            float reach = smoothstep(62., 6., vLow) * smoothstep(.36, .62, blot + .12), v1 = 1. - abs(2. * vnoise(vec2(vMapUv.x * 1.7 + vnoise(vMapUv * .5) * 1.6, vMapUv.y * .34)) - 1.), v2 = 1. - abs(2. * vnoise(vec2(vMapUv.x * 4.1 + 7., vMapUv.y * .8)) - 1.);
+            float climbs = pow(.5 + .5 * sin(vLow * .42 - uTime * .55 + blot * 9.), 3.);
+            alight = mix(vec3(.02,.62,.55), vec3(.12,.36,.95), smoothstep(.4, .65, blot)) * ((pow(v1, 26.) * .9 + pow(v2, 22.) * .35) * (.22 + climbs) + moss * smoothstep(.5, .8, fbm2(vec2(vAt.x + vAt.z * .7, vAt.y) * 1.9)) * .07) * reach * uNight; }`)
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += alight * .8;')
         .replace('#include <normal_fragment_maps>', `${closeNormals('barkUv', 4.7, 0.8)}
           { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
             vec3 slope = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * .55;

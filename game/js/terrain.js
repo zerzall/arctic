@@ -1,7 +1,7 @@
 // The ground: one height grid cut into tiles, painted by slope, path, shore and shade.
 import * as THREE from 'three';
 import { CELLS, HALF, SIZE, clamp, fbm, flowGrid, heightAt, heights, noise, pathAt, smooth, solids } from './world.js';
-import { CLOSE_GLSL, NOISE_GLSL, patch } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, patch, STEPS_GLSL } from './shading.js';
 
 const N = CELLS + 1;
 export const ground = { heights: { value: null }, map: { value: null }, flow: { value: null } };
@@ -82,10 +82,11 @@ export function addTerrain(scene, tex) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vLand; varying vec3 vUpward;
-        uniform float uDusk; uniform sampler2D uGround, t_moss, t_litter, t_path, t_cliff, n_moss, n_litter, n_path, n_cliff;
+        uniform float uDusk, uNight, uTime; uniform sampler2D uGround, t_moss, t_litter, t_path, t_cliff, n_moss, n_litter, n_path, n_cliff;
         ${NOISE_GLSL}
         ${CLOSE_GLSL}
-        vec3 bump = vec3(0.); float damp = 0.;`)
+        ${STEPS_GLSL}
+        vec3 bump = vec3(0.), alight = vec3(0.); float damp = 0.;`)
       .replace('#include <map_fragment>', `
         vec2 at = vLand.xz;
         vec4 g = texture2D(uGround, (at + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)});
@@ -151,9 +152,19 @@ export function addTerrain(scene, tex) {
           col = mix(col, which < .46 ? vec3(.5, .47, .4) : which < .54 ? vec3(.5, .32, .05) : vec3(.27, .2, .5), dot_ * aloft * .55 * g.a);
         }
         col *= .48 + .52 * g.b;
-        diffuseColor.rgb = col;`)
+        diffuseColor.rgb = col;
+        if (uNight > 0. && vLand.y > -.4) { // by night the moss holds a light of its own, in threads and pools, and flares up under her feet
+          float away = length(vLand - cameraPosition), green = (1. - wCliff) * (1. - wTrail * .75) * (1. - wShore * .6), t1 = 1. - abs(2. * vnoise(at * .55 + 3.) - 1.), t2 = 1. - abs(2. * vnoise(at * 1.3 + 20.) - 1.);
+          float pools = smoothstep(.5, .72, fbm2(at * .075 + 90.)), web = pow(t1, 14.) * .8 + pow(t2, 12.) * .5, beat = .7 + .3 * sin(uTime * .5 + at.x * .13 + at.y * .09);
+          float dots = smoothstep(.7, .86, vnoise(at * 9.)) * smoothstep(30., 8., away);
+          vec3 hue = mix(vec3(.02,.55,.5), vec3(.16,.3,.85), smoothstep(.35, .65, fbm2(at * .03 + 40.)));
+          alight = hue * ((web * (.25 + pools) + dots * pools * .8) * beat * .34 + pools * moss.g * .10) * green;
+          float trod = away < 16. ? trodden(vLand) : 0.;
+          alight += mix(vec3(.05,1.,.72), vec3(.35,.8,1.), smoothstep(.0, 1., trod)) * trod * (.08 + 2.6 * pow(max(dot(col, vec3(.4,.5,.3)) * 2.2, fine * .45), 1.4)) * (1. - wCliff) * .75;
+          alight *= uNight; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.93, mix(.5, .9, smoothstep(6., 40., length(vViewPosition))), damp);')
-      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * bump);');
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * bump);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += alight;');
   });
 
   // Low ground beyond the valley, seen only through the gap where the river leaves.

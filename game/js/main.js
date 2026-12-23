@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FALLS, PLACES, buildLand, clamp, heightAt, mix, riverAt, slopeAt, smooth, solidsNear } from './world.js';
-import { SUN, installHaze, lampPower, time, turnHour } from './shading.js';
+import { SUN, hour, installHaze, lampPower, night, steps, time } from './shading.js';
+import { STOPS, createDay, sharesOf } from './hours.js';
 import { bakeShade, farSun, installSun, layOpenings, paintLamps, townShade } from './light.js';
 import { addSky } from './sky.js';
 import { addForest, barkNear, inBark, lamps } from './forest.js';
@@ -29,6 +30,7 @@ import { addBirds } from './birds.js';
 import { createLift } from './lift.js';
 import { addBoats } from './boats.js';
 import { addAnimals, loadAnimals } from './animals.js';
+import { addNight } from './wake.js';
 import { createHeroine, paleHair } from './heroine.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
@@ -114,7 +116,7 @@ async function start() {
   layDeck();
   layRamp();
   layOpenings();
-  const air = addSky(scene, renderer);
+  const day = createDay(), air = addSky(scene, renderer, day);
   await stage('Growing the trees', 91);
   const forest = addForest(scene, tex, QUALITY);
   await stage('Building the town', 93);
@@ -129,6 +131,7 @@ async function start() {
   const visit = addPlaces(scene, tex, QUALITY);
   const boating = addBoats(scene, tex, QUALITY);
   addPlants(scene, models, QUALITY);
+  const awake = addNight(scene, QUALITY);
   paintGround((x, z) => {
     const s = PLACES.stones;
     return clamp((Math.hypot(x - s.x, z - s.z) - 2) / 3);
@@ -158,26 +161,29 @@ async function start() {
   scene.add(sun, sun.target, deep, deep.target, fill, key, key.target); // the sun first: its light is the one the shader keeps
 
   // How she is lit for a close portrait: a cool light behind, a soft warm one in front.
-  const HOURS = [ // by day, and when the sun has just gone
+  const HOURS = [ // by day, when the sun has just gone, at night by the light of the ringed giant, as the sun sets, and as it rises
     { sun: sun.color.clone(), sunPower: sun.intensity, fill: fill.color.clone(), ground: fill.groundColor.clone(), fillPower: fill.intensity, lamps: 0 },
-    { sun: new THREE.Color(1, 0.52, 0.23), sunPower: 3, fill: new THREE.Color(0x86a6d0), ground: new THREE.Color(0x4a3f38), fillPower: 0.95, lamps: 38 }];
+    { sun: new THREE.Color(1, 0.52, 0.23), sunPower: 3, fill: new THREE.Color(0x86a6d0), ground: new THREE.Color(0x4a3f38), fillPower: 0.95, lamps: 38 },
+    { sun: new THREE.Color(0.42, 0.64, 1), sunPower: 3, fill: new THREE.Color(0x7aa6dd), ground: new THREE.Color(0x2c6062), fillPower: 1.5, lamps: 36 },
+    { sun: new THREE.Color(1, 0.56, 0.22), sunPower: 6, fill: new THREE.Color(0xb7a6c8), ground: new THREE.Color(0x6a4a2c), fillPower: 1, lamps: 14 },
+    { sun: new THREE.Color(1, 0.66, 0.46), sunPower: 5.2, fill: new THREE.Color(0xa9b6d6), ground: new THREE.Color(0x574a44), fillPower: 1, lamps: 16 }];
+  const now = { sun: new THREE.Color(), fill: new THREE.Color(), ground: new THREE.Color(), sunPower: 0, fillPower: 0, lamps: 0 }; // the blend of them that holds at this moment
   const STUDIO = { sun: new THREE.Color(1, 0.8, 0.57), sunPower: 4.6, fill: fill.color.clone(), ground: new THREE.Color(0x4a4a30), fillPower: 0.75, lamps: 0 }; // the title picture, the same at any hour
-  let evening = 0;
   const mood = {
     amount: 0,
     head: new THREE.Vector3(),
     /** k: how close the portrait is. own: how far she is still posing, as on the title page, where the hour must not colour her. */
     light(k, own = 0) {
-      const day = own > 0.5 ? STUDIO : HOURS[evening];
-      sun.color.copy(day.sun).lerp(coolBack, k);
-      sun.intensity = mix(day.sunPower, 5.2, k);
+      const lit = own > 0.5 ? STUDIO : now;
+      sun.color.copy(lit.sun).lerp(coolBack, k);
+      sun.intensity = mix(lit.sunPower, 5.2, k);
       paleHair(k);
       sun.shadow.intensity = deep.shadow.intensity = 1 - k; // no tree stands between her and the light in a portrait: she looks the same wherever it is taken
-      fill.color.copy(day.fill).lerp(coolFill, k);
-      fill.intensity = mix(day.fillPower, 0.5, k);
-      fill.groundColor.copy(day.ground).lerp(STUDIO.ground, k);
-      lampPower.value = day.lamps * (1 - k);
-      if (evening) scene.environment = Math.max(k, own) > 0.5 ? air.day : air.evening; // portraits look the same at any hour
+      fill.color.copy(lit.fill).lerp(coolFill, k);
+      fill.intensity = mix(lit.fillPower, 0.5, k);
+      fill.groundColor.copy(lit.ground).lerp(STUDIO.ground, k);
+      lampPower.value = lit.lamps * (1 - k);
+      scene.environment = Math.max(k, own) > 0.5 ? air.day : air.now; // portraits look the same at any hour
       scene.environmentIntensity = mix(1, 0.42, k) * mood.air;
       for (const l of mood.lamps) { // lanterns near by must not colour her face
         if (k > 0 && l.userData.kept === undefined) { l.userData.kept = l.intensity; l.intensity *= 1 - k; }
@@ -194,14 +200,17 @@ async function start() {
   bakeShade(renderer, scene, deep, [sun, deep, fill, key], townShade());
   paintLamps(lamps);
   lamps.push(...roomLamps); // these light only who stands under them
-  /** Day (0) or evening (1): colours, lamps and what the water mirrors. */
-  function setHour(k) {
-    evening = k;
-    scene.fog.color.setRGB(k, k, k); // how the haze knows
-    turnHour(k);
+  /** Pass on how the light has changed: colours, lamps, and through the fog's colour the haze. */
+  function relight() {
+    const { x, y, z } = hour.value, shares = sharesOf(hour.value);
+    scene.fog.color.setRGB(x, y, z);
+    for (const c of ['sun', 'fill', 'ground']) { now[c].setRGB(0, 0, 0); HOURS.forEach((h, i) => { now[c].r += h[c].r * shares[i]; now[c].g += h[c].g * shares[i]; now[c].b += h[c].b * shares[i]; }); }
+    for (const c of ['sunPower', 'fillPower', 'lamps']) now[c] = HOURS.reduce((sum, h, i) => sum + h[c] * shares[i], 0);
     mood.light(0);
-    pictureMirrors(renderer, scene, phone ? 128 : 256, cullScatter);
   }
+  /** Go straight to a time of the day's round; 0 stands for noon and 1 for evening. */
+  function setHour(t) { day.set(t === 0 ? 0.15 : t === 1 ? 0.475 : t); relight(); }
+  pictureMirrors(renderer, scene, phone ? 128 : 256, cullScatter, setHour);
   setHour(1);
 
   scene.traverse(o => { if (o.isMesh && !o.renderOrder && o.material.alphaTest > 0 && !o.material.transparent) o.renderOrder = 0.5; }); // leaves after the solid things that hide many of them
@@ -494,15 +503,18 @@ async function start() {
     audio.mute(!audio.quiet);
     press('sound', !audio.quiet);
   });
-  let turning = 0; // the picture goes dark for a moment while the hour turns
-  const showHour = k => { press('hour', k === 1); $('hour').title = k ? 'Turn to day' : 'Turn to evening'; };
-  $('hour').addEventListener('click', () => {
-    if (turning) return;
-    turning = 1;
-    showHour(1 - evening);
-    say(evening ? 'Day' : 'Evening');
-  });
-  showHour(evening);
+  const showHour = () => { press('hour', day.dark); $('hour').title = `Let time run on to ${STOPS[(day.part + 1) % STOPS.length][0].toLowerCase()}`; };
+  $('hour').addEventListener('click', () => { const name = day.skip(); if (name) say(name); }); // the sky races on to the next part of the day
+  showHour();
+  let told = false; // the first night is announced
+  /** Time goes by, and her steps light the moss at night. */
+  function pass(dt) {
+    if (day.update(playing ? dt : 0)) { relight(); showHour(); }
+    if (!told && playing && night.value > 0.45 && !day.racing) { told = true; if (!mountain.inside(player.at)) say('The wood is waking up. Night flowers open.'); }
+    for (const s of steps.value) s.w = Math.max(0, s.w - dt / 2.8);
+    awake.update(player.at);
+  }
+  let trod = 0;
   $('detail').addEventListener('click', () => {
     setDetail(!fine);
     press('detail', fine);
@@ -541,7 +553,8 @@ async function start() {
       speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise, ground: under,
       gaze: blend < 0.5 ? camera.position : null, portrait: mood.amount * (1 - blend),
     });
-    if (stepped) audio.step(surfaceAt(player.at), speed > 3);
+    if (stepped) { audio.step(surfaceAt(player.at), speed > 3); if (night.value > 0.02) steps.value[trod = (trod + 1) % steps.value.length].set(player.at.x, player.at.y, player.at.z, 1); }
+    pass(dt);
     film(dt, input);
     feet.value.copy(player.at);
     eye.value.set(player.at.x, player.at.z);
@@ -566,7 +579,7 @@ async function start() {
       falls: Math.min(...FALLS.map((f, i) => Math.hypot(player.at.x - f.x, player.at.z - f.z) * (i ? 1.5 : 1))),
       fire: Math.min(...town.fires.map(f => f.distanceTo(player.at))),
       height: player.at.y,
-      music: mountain.music(player.at), under: mountain.inside(player.at),
+      music: mountain.music(player.at), under: mountain.inside(player.at), night: night.value, dawn: Math.max(0, -hour.value.z),
     });
   }
   let drawn = 0;
@@ -591,10 +604,7 @@ async function start() {
     last = now;
     advance(clamp(ms / 1000, 0.001, 0.05));
     if (now > quietAt) { $('toast').classList.remove('on'); quietAt = Infinity; }
-    if (turning) {
-      post.fade.value = Math.max(0, post.fade.value - ms / 450);
-      if (!post.fade.value) { turning = 0; setHour(1 - evening); last = performance.now(); }
-    } else post.fade.value = Math.min(1, post.fade.value + ms / 1400);
+    post.fade.value = Math.min(1, post.fade.value + ms / 1400);
     draw();
     watchPace(ms);
   }
@@ -607,9 +617,9 @@ async function start() {
 
   // If the page updates while someone is playing, put them back where they were.
   const hot = window.claude?.hot;
-  hot?.snapshot?.(() => ({ ...(({ x, y, z }) => ({ x, y, z }))(boating.on && boating.ashore() || player.at), yaw: look.yaw, playing, evening }));
+  hot?.snapshot?.(() => ({ ...(({ x, y, z }) => ({ x, y, z }))(boating.on && boating.ashore() || player.at), yaw: look.yaw, playing, at: day.at }));
   const resume = d => {
-    if (d && d.evening === 0) { setHour(0); showHour(0); }
+    if (d && (d.at >= 0 || d.evening === 0)) { setHour(d.at || 0); showHour(); }
     if (!d?.playing) return;
     player.at.set(d.x, footing(d.x, d.z, d.y).y, d.z);
     $('begin').click();
@@ -633,7 +643,7 @@ async function start() {
     }
   })();
   if (window.starboughTest) await met;
-  if (window.starboughTest) window.starboughTest({ THREE, rise, boating, get animals() { return animals; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
+  if (window.starboughTest) window.starboughTest({ THREE, rise, boating, get animals() { return animals; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 

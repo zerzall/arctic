@@ -378,7 +378,7 @@ export function addTownHall(scene, yard, tex, quality) {
   const materials = nookMaterials(tex), art = ownMaterial(new THREE.MeshStandardMaterial({ map: picture, vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), 'art');
   const rooms = nook.build(materials, shade);
   const paint = new THREE.Mesh(nook.bake(face, shade), art), panes = new THREE.MeshBasicMaterial({ map: picture, vertexColors: true, side: THREE.DoubleSide }), windows = new THREE.Mesh(glass.geometry(), panes);
-  byHour(k => panes.color.setScalar(k ? 1.5 : 0.95));
+  byHour(k => panes.color.setScalar(0.95 + 0.55 * k));
   for (const o of [paint, windows]) o.matrixAutoUpdate = false;
   { const sky = new THREE.Mesh(nook.bake(night, shade), ownMaterial(new THREE.MeshStandardMaterial({ map: firmament(fine >= 1), vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }), 'art')); sky.matrixAutoUpdate = false; rooms.add(sky); }
   rooms.add(paint);

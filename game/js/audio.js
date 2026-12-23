@@ -4,7 +4,7 @@ import { time } from './shading.js';
 import { between } from './song.js';
 
 export function createAudio() {
-  let ctx = null, master, river, falls, leaves, fire, nextPop = 0, nextChime = 0, noiseBuffer, bells, quiet = false, next = 0, bar = 0, band, played = 0;
+  let ctx = null, master, river, falls, leaves, fire, nextPop = 0, nextChime = 0, nextChirp = 0, noiseBuffer, bells, quiet = false, next = 0, bar = 0, band, played = 0;
   const rnd = random(17);
   const hz = n => 440 * 2 ** ((n - 69) / 12);
   // A gentle turn around D lydian: chord notes, then the bell notes that suit it.
@@ -104,6 +104,23 @@ export function createAudio() {
       o.stop(t + 0.15);
     }
   }
+
+  const aside = () => { const pan = ctx.createStereoPanner?.() || ctx.createGain(); if (pan.pan) pan.pan.value = rnd() * 1.7 - 0.85; pan.connect(master); return pan; };
+  function chirp(at, from, to, length, level, type, out) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(from, at);
+    o.frequency.linearRampToValueAtTime(to, at + length);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(level, at + length * 0.25);
+    g.gain.linearRampToValueAtTime(0, at + length);
+    o.connect(g).connect(out);
+    o.start(at);
+    o.stop(at + length + 0.02);
+  }
+  function cricket(at, level) { const out = aside(), f = 3900 + rnd() * 900; for (let i = 0, n = 3 + Math.floor(rnd() * 3); i < n; i++) chirp(at + i * 0.055, f, f * 1.02, 0.034, level * (0.5 + rnd() * 0.5), 'sine', out); }
+  function frog(at, level) { const out = aside(), f = 150 + rnd() * 130; for (let i = 0; i < 2; i++) chirp(at + i * 0.2, f, f * (i ? 1.5 : 1.15), 0.15, level, 'triangle', out); }
+  function owl(at) { const f = 300 + rnd() * 60; for (const [t, l] of [[0, 0.22], [0.42, 0.16], [0.62, 0.5]]) chirp(at + t, f * 1.03, f * 0.95, l, 0.03, 'sine', bells); }
 
   /** A plucked string: bright at first, then soft. */
   function pluck(note, at, length, level) {
@@ -221,7 +238,7 @@ export function createAudio() {
       if (ctx) (on ? ctx.suspend() : ctx.resume()).catch?.(() => {});
     },
     /** How far off the sounds of the valley are, and how high up she stands. */
-    update({ river: riverGap, falls: fallsGap, fire: fireGap, height, music = 0, under = false }) {
+    update({ river: riverGap, falls: fallsGap, fire: fireGap, height, music = 0, under = false, night = 0, dawn = 0 }) {
       if (!ctx || ctx.state !== 'running') return;
       const now = ctx.currentTime;
       band.gain.setTargetAtTime(Math.min(1, music * 1.15), now, 0.25);
@@ -235,6 +252,10 @@ export function createAudio() {
         nextPop = now + 0.05 + rnd() ** 2 * 0.7;
         if (warm > 0.03) pop(now + 0.02, 0.22 * warm * (0.3 + rnd()));
       }
+      if (now > nextChirp) { // crickets everywhere at night, frogs along the water
+        nextChirp = now + 0.35 + rnd() * 0.8;
+        if (night > 0.2 && !under && height < 60) { cricket(now + 0.03, 0.011 * night); if (riverGap < 14 && rnd() < 0.3) frog(now + 0.05 + rnd() * 0.3, 0.05 * night * Math.exp(-riverGap / 9)); }
+      }
       if (now > nextChime) { // wind chimes on the houses
         nextChime = now + 2.5 + rnd() * 7;
         if (height > 9 && !under) for (let i = 0, n = 1 + Math.floor(rnd() * 4); i < n; i++) tone([86, 88, 93, 95, 98][Math.floor(rnd() * 5)], now + 0.05 + i * (0.09 + rnd() * 0.16), 1.5, 0.012 + rnd() * 0.012, 'sine', 0.003);
@@ -247,7 +268,9 @@ export function createAudio() {
           if (i) tone(n + 0.06, next + i * 0.12, length + 4, 0.03, 'sine', 3.8);
         });
         for (let i = 0; i < 6; i++) if (rnd() < 0.55) bell(scale[Math.floor(rnd() * scale.length)], next + i * length / 6 + rnd() * 0.12, 0.04 + rnd() * 0.05);
-        if (rnd() < 0.8) bird(next + 1 + rnd() * 7);
+        if (rnd() < 0.8 * (1 - night)) bird(next + 1 + rnd() * 7);
+        for (let i = 0; i < 5 * dawn; i++) if (rnd() < 0.8) bird(next + rnd() * 9); // the wood greets the morning
+        if (rnd() < 0.5 * night) owl(next + 2 + rnd() * 5);
         next += length;
         bar++;
       }

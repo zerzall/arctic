@@ -96,7 +96,7 @@ let shared;
 /** One set of materials for a room, lit by its own lamp. */
 function roomMaterials(tex, lamp) {
   shared ||= { art: gallery(), pane: new THREE.MeshBasicMaterial({ map: outlook() }) };
-  byHour(k => { if (k) shared.pane.color.setRGB(0.16, 0.13, 0.3); else shared.pane.color.setRGB(0.95, 0.98, 0.85); });
+  byHour((k, n) => shared.pane.color.setRGB(0.95 - 0.79 * k - 0.08 * n, 0.98 - 0.85 * k - 0.01 * n, 0.85 - 0.55 * k - 0.05 * n));
   const S = o => new THREE.MeshStandardMaterial({ vertexColors: true, ...o }), cloth = plainCloth(tex);
   const out = {
     timber: roomLit(S({ map: tex.timber, normalMap: tex.timber_n, roughness: 0.78 }), 'timber', lamp),

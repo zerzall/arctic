@@ -4,11 +4,22 @@ import * as THREE from 'three';
 
 export const SUN = new THREE.Vector3(-0.42, 0.62, -0.66).normalize(); // low and ahead: everything is rim-lit
 export const time = { value: 0 };
-export const dusk = { value: 0 }; // 0 by day, 1 in the evening
+export const dusk = { value: 0 }; // 0 by day, 1 in the evening and all night
+export const night = { value: 0 }; // 1 in the deep of the night, when the wood shines by itself
+export const hour = { value: new THREE.Vector3() }; // dusk, night, and the low sun: 1 as it sets, -1 as it rises
+/** What clouds and mist look like now: in the light, in the shade, and glowing where the sun stands behind them. */
+export const cloudLight = { value: new THREE.Color() }, cloudShade = { value: new THREE.Color() }, cloudFire = { value: new THREE.Color() }, mistHue = { value: new THREE.Color() };
+export function clouded({ dusk: d, night: n, low }) {
+  const put = (c, day, late, dark, set, rise) => { const l = Math.abs(low) * 0.85; c.value.setRGB(...day.map((v, i) => { const a = v + (late[i] - v) * d, b = a + (dark[i] - a) * n; return b + ((low > 0 ? set : rise)[i] - b) * l; })); };
+  put(cloudLight, [1, 0.93, 0.84], [0.62, 0.34, 0.36], [0.2, 0.29, 0.46], [1.1, 0.62, 0.36], [1.05, 0.68, 0.6]);
+  put(cloudShade, [0.47, 0.57, 0.66], [0.085, 0.1, 0.2], [0.022, 0.042, 0.095], [0.3, 0.24, 0.36], [0.33, 0.33, 0.47]);
+  put(cloudFire, [0.42, 0.27, 0.1], [0.9, 0.36, 0.1], [0.12, 0.18, 0.28], [1.25, 0.5, 0.12], [1.05, 0.46, 0.28]);
+  put(mistHue, [0.62, 0.74, 0.74], [0.4, 0.33, 0.42], [0.13, 0.24, 0.34], [0.86, 0.56, 0.4], [0.86, 0.66, 0.64]);
+}
 const hourly = [];
-/** Something that looks different by day and in the evening: called with 0 or 1, now and whenever the hour turns. */
-export function byHour(change) { hourly.push(change); change(dusk.value); }
-export function turnHour(k) { dusk.value = k; for (const change of hourly) change(k); }
+/** Something that looks different by day and in the evening: called with 0 by day to 1 in the evening, and how deep the night is, now and whenever the light changes. */
+export function byHour(change) { hourly.push(change); change(dusk.value, night.value); }
+export function turnHour(k) { dusk.value = k; for (const change of hourly) change(k, night.value); }
 /** Where lanterns shine: a map of the valley in three layers, each spot holding how much light falls there and where it comes from. */
 export const lampMap = { value: null }, lampPower = { value: 0 };
 /** Where lamps burn by day as well: inside the mosque. The middle of its floor. */
@@ -38,13 +49,18 @@ const v = c => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 const d = `vec3(${SUN.x.toFixed(5)}, ${SUN.y.toFixed(5)}, ${SUN.z.toFixed(5)})`;
 
 export const HAZE_GLSL = /* glsl */`
-vec3 hazeColour(vec3 dir, float dusk){
+vec3 hazeColour(vec3 dir, vec3 hour){
+  float dusk = hour.x, night = hour.y, low1 = max(hour.z, 0.), low2 = max(-hour.z, 0.);
   float s = max(dot(dir, ${d}), 0.), flat2 = max(dot(normalize(dir.xz + 1e-5), vec2(${(SUN.x / Math.hypot(SUN.x, SUN.z)).toFixed(4)}, ${(SUN.z / Math.hypot(SUN.x, SUN.z)).toFixed(4)})), 0.);
   vec3 day = ${v(HAZE)} * (.5 + .46 * smoothstep(-.35, .6, dir.y)) + ${v(GLOW)} * (pow(flat2, 3.) * .1 * smoothstep(-.7, .1, dir.y) + pow(s, 4.) * .14 + pow(s, 24.) * .4);
-  if (dusk <= 0.) return day;
+  if (dusk <= 0. && low2 <= 0.) return day;
   float low = smoothstep(-.6, .04, dir.y) * smoothstep(.75, .05, dir.y);
   vec3 evening = vec3(.055,.105,.17) * (.7 + .5 * smoothstep(-.35, .6, dir.y)) + vec3(.08,.055,.058) * low * (.3 + .7 * flat2) + vec3(1.,.45,.13) * low * (pow(flat2, 3.) * .2 + pow(flat2, 14.) * .45);
-  return mix(day, evening, dusk);
+  vec3 col = mix(day, evening, dusk);
+  if (night > 0.) col = mix(col, vec3(.02,.056,.1) * (.75 + .7 * smoothstep(-.35, .6, dir.y)) + vec3(.034,.078,.1) * low * (.55 + .7 * pow(flat2, 3.)), night);
+  if (low1 > 0.) col = mix(col, vec3(.15,.19,.27) * (.6 + .5 * smoothstep(-.35, .6, dir.y)) + vec3(1.,.44,.13) * low * (.035 + .2 * pow(flat2, 3.) + .5 * pow(flat2, 14.)), low1 * .85);
+  if (low2 > 0.) col = mix(col, vec3(.19,.27,.37) * (.62 + .5 * smoothstep(-.35, .6, dir.y)) + vec3(.95,.48,.36) * low * (.05 + .2 * pow(flat2, 3.) + .42 * pow(flat2, 12.)), low2 * .85);
+  return col;
 }
 float hazeAmount(vec3 from, vec3 to){
   float dist = length(to - from);
@@ -58,7 +74,7 @@ export function installHaze() {
   C.fog_vertex = '#ifdef USE_FOG\n vHazeAt = cameraPosition + transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif';
   C.fog_pars_fragment = `#ifdef USE_FOG\n uniform vec3 fogColor; varying vec3 vHazeAt;\n#ifdef FOG_EXP2\n uniform float fogDensity;\n#else\n uniform float fogNear; uniform float fogFar;\n#endif\n${HAZE_GLSL}\n#endif`;
   C.fog_fragment = `#ifdef USE_FOG
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColour(normalize(vHazeAt - cameraPosition), fogColor.r), hazeAmount(cameraPosition, vHazeAt));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColour(normalize(vHazeAt - cameraPosition), fogColor), hazeAmount(cameraPosition, vHazeAt));
   #endif`;
 }
 
@@ -97,12 +113,25 @@ vec3 lampLight(vec3 at, vec3 facing){
 }
 `;
 
+/** Where she has just trodden: x, height, z, and how bright it still is. At night the moss answers. */
+export const STEPS = 10, steps = { value: Array.from({ length: STEPS }, () => new THREE.Vector4(1e4, 0, 1e4, 0)) };
+export const STEPS_GLSL = /* glsl */`
+uniform vec4 uSteps[${STEPS}];
+/** Rings of light that open round each step, and the light that stays behind in it. */
+float trodden(vec3 at){ float sum = 0.;
+  for (int i = 0; i < ${STEPS}; i++) { vec4 s = uSteps[i]; if (s.w <= 0.) continue; vec3 q = at - s.xyz; q.y *= .35; float d = length(q), age = 1. - s.w; if (d > 3.) continue;
+    float ring = age * 2.1; sum += s.w * s.w * (exp(-d * d * 14.) * .7 + exp(-pow((d - ring) * 6.5, 2.)) * .42); }
+  return sum / (1. + sum * .55); }
+`;
+
 /** Patch a built-in material; `edit` receives the shader. */
 export function patch(material, key, edit) {
   material.onBeforeCompile = shader => {
     shader.uniforms.uTime = time;
     shader.uniforms.uWind = wind;
     shader.uniforms.uDusk = dusk;
+    shader.uniforms.uNight = night;
+    shader.uniforms.uSteps = steps;
     edit(shader);
     if (!shader.fragmentShader.includes('#include <lights_fragment_end>')) return;
     shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = max(gl_FragColor.rgb, vec3(0.)); // edges of triangles can fall below black\n#include <tonemapping_fragment>');

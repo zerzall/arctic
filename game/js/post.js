@@ -1,6 +1,6 @@
 // The camera's finish: bloom, shafts from the sun, filmic colour, teal shade and warm light.
 import * as THREE from 'three';
-import { SUN, dusk } from './shading.js';
+import { SUN, dusk, hour } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 
 const quad = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
@@ -33,7 +33,7 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
       gl_FragColor = vec4(texture2D(base, vUv).rgb + c / 16. * .82, 1.); }`,
   { t: { value: null }, base: { value: null }, px: { value: new THREE.Vector2() } });
   // Sunbeams: walk along each line of sight and ask the valley's shadow picture where the sun gets through.
-  const beam = pass(/* glsl */`varying vec2 vUv; uniform highp sampler2D depth; uniform highp sampler2DShadow shade; uniform mat4 toShade; uniform mat3 turn; uniform vec3 eye, sun; uniform vec2 span, clip; uniform float power, seed, uDusk; ${HEIGHT_GLSL}
+  const beam = pass(/* glsl */`varying vec2 vUv; uniform highp sampler2D depth; uniform highp sampler2DShadow shade; uniform mat4 toShade; uniform mat3 turn; uniform vec3 eye, sun; uniform vec2 span, clip; uniform float power, seed, uDusk; uniform vec3 uHour; ${HEIGHT_GLSL}
     bool behindHill(vec3 p){ vec3 a = p + sun * 16., b = p + sun * 42.; return (max(abs(a.x), abs(a.z)) < 199. && landHeight(a.xz) > a.y) || (max(abs(b.x), abs(b.z)) < 199. && landHeight(b.xz) > b.y); }
     void main(){ float z = texture2D(depth, vUv).r * 2. - 1., far = 2. * clip.x * clip.y / (clip.y + clip.x - z * (clip.y - clip.x));
       vec3 ray = vec3((vUv * 2. - 1.) * span, -1.); float run = length(ray); vec3 dir = turn * (ray / run);
@@ -44,9 +44,10 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
         if (lit > 0. && behindHill(p)) lit = 0.;
         sum += lit * wide * (.4 + .6 * exp(-max(p.y - 4., 0.) * .04)) * exp(-t * .008); }
       float c = max(dot(dir, sun), 0.);
-      gl_FragColor = vec4(mix(vec3(1.04, .88, .6), vec3(1.25, .5, .2), uDusk) * sum * (mix(.00018, .0005, uDusk) + mix(.0004, .001, uDusk) * c * c + mix(.0036, .0043, uDusk) * pow(c, 7.)) * power, 1.); }`.replaceAll('STEPS', String(steps)),
+      float low = abs(uHour.z);
+      gl_FragColor = vec4(mix(mix(mix(vec3(1.04, .88, .6), vec3(1.25, .5, .2), uDusk), vec3(.2, .42, .72), uHour.y), uHour.z > 0. ? vec3(1.5, .68, .24) : vec3(1.4, .8, .58), low) * (1. + low * .8) * sum * (mix(.00018, .0005, uDusk) + mix(.0004, .001, uDusk) * c * c + mix(.0036, .0043, uDusk) * pow(c, 7.)) * power, 1.); }`.replaceAll('STEPS', String(steps)),
   { uHeights: ground.heights, depth: { value: null }, shade: { value: null }, toShade: { value: new THREE.Matrix4() }, turn: { value: new THREE.Matrix3() }, eye: { value: new THREE.Vector3() }, sun: { value: SUN },
-    span: { value: new THREE.Vector2() }, clip: { value: new THREE.Vector2() }, uDusk: dusk, power: { value: 1 }, seed: { value: 0 } });
+    span: { value: new THREE.Vector2() }, clip: { value: new THREE.Vector2() }, uDusk: dusk, uHour: hour, power: { value: 1 }, seed: { value: 0 } });
   // What the water will mirror in the next picture.
   const keep = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform highp sampler2D depth; uniform vec2 clip;
     void main(){ float z = texture2D(depth, vUv).r * 2. - 1.; vec3 c = texture2D(t, vUv).rgb; c = all(lessThan(c, vec3(1e3))) ? clamp(c, vec3(0.), vec3(12.)) : vec3(0.);
