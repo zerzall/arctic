@@ -262,6 +262,39 @@ export function addSolid(x, z, r, low = -Infinity, high = Infinity) {
     }
   }
 }
+// Roots that lie over the ground: she steps on the low ones and goes round the high ones.
+const humps = new Map(), cell = (i, j) => (i + 200) * 1000 + j + 200, HUMP = 2;
+/** A stretch of root from a to b, both { x, y, z }, as thick there as ra and rb. */
+export function addHump(a, b, ra, rb) {
+  const most = Math.max(ra, rb) + 0.3, h = { x: a.x, z: a.z, y: a.y, r: ra, dx: b.x - a.x, dz: b.z - a.z, dy: b.y - a.y, dr: rb - ra };
+  h.l = h.dx * h.dx + h.dz * h.dz || 1e-6;
+  for (let i = Math.floor((Math.min(a.x, b.x) - most) / HUMP); i <= Math.floor((Math.max(a.x, b.x) + most) / HUMP); i++) {
+    for (let j = Math.floor((Math.min(a.z, b.z) - most) / HUMP); j <= Math.floor((Math.max(a.z, b.z) + most) / HUMP); j++) {
+      const key = cell(i, j), list = humps.get(key);
+      if (list) list.push(h); else humps.set(key, [h]);
+    }
+  }
+}
+/** The ground at x, z with the roots that lie on it, if they are not much higher than y. `close`: their very bark, for a foot; or else a little ramp up to them. */
+export function overRoots(x, z, land, y = Infinity, close = false) {
+  let best = land;
+  for (const h of humps.get(cell(Math.floor(x / HUMP), Math.floor(z / HUMP))) || []) {
+    const t = clamp(((x - h.x) * h.dx + (z - h.z) * h.dz) / h.l, 0, 1), r = h.r + h.dr * t, top = h.y + h.dy * t + r * 0.96, d = Math.hypot(x - h.x - h.dx * t, z - h.z - h.dz * t);
+    if (close) { if (d < r && top < y + 0.6) best = Math.max(best, h.y + h.dy * t + Math.sqrt(r * r - d * d) * 0.96); } else if (top > best && top < y + 0.5 && d < r + 0.2) best = Math.max(best, land + (top - land) * smooth(r + 0.2, r * 0.45, d));
+  }
+  return best;
+}
+/** Pushes someone with their feet at y out of roots too high to step on: [x, z], or null where nothing is in the way. */
+export function roundRoots(x, z, y, wide) {
+  let moved = null;
+  for (const h of humps.get(cell(Math.floor(x / HUMP), Math.floor(z / HUMP))) || []) {
+    const t = clamp(((x - h.x) * h.dx + (z - h.z) * h.dz) / h.l, 0, 1), r = h.r + h.dr * t, ox = x - h.x - h.dx * t, oz = z - h.z - h.dz * t, d = Math.hypot(ox, oz) || 1e-3;
+    if (h.y + h.dy * t + r * 0.96 < y + 0.5 || h.y + h.dy * t - r > y + 1.7 || d >= r * 0.92 + wide) continue;
+    x += ox / d * (r * 0.92 + wide - d); z += oz / d * (r * 0.92 + wide - d); moved = [x, z];
+  }
+  return moved;
+}
+
 /** Everything solid near a spot: at height y, or standing on the ground if no height is given. */
 export function solidsNear(x, z, y) {
   const all = buckets.get(bucket(x, z)) || [];

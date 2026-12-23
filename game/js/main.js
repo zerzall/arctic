@@ -1,7 +1,7 @@
 // Starbough: a small valley on a ringed world. This file loads it, runs it and draws it.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { FALLS, PLACES, buildLand, clamp, heightAt, mix, riverAt, slopeAt, smooth, solidsNear } from './world.js';
+import { FALLS, PLACES, buildLand, clamp, heightAt, mix, riverAt, roundRoots, slopeAt, smooth, solidsNear } from './world.js';
 import { SUN, her as chest, hour, installHaze, lampPower, night, steps, time, weather } from './shading.js';
 import { STOPS, createDay, sharesOf } from './hours.js';
 import { bakeShade, farSun, installSun, layOpenings, paintLamps, townShade } from './light.js';
@@ -384,6 +384,8 @@ async function start() {
           p.at.z = s.z + oz / d * r;
         }
       }
+      const round_ = below || p.at.y > 9 ? null : roundRoots(p.at.x, p.at.z, p.at.y, 0.2);
+      if (round_) [p.at.x, p.at.z] = round_;
       const free = keepOut(p.at.x, p.at.z, p.at.y, 0.24, indoors);
       if (free) [p.at.x, p.at.z] = free;
       const clear = keepHollow(p.at.x, p.at.z, p.at.y, 0.26);
@@ -423,7 +425,7 @@ async function start() {
     }
     return Math.min(Math.hypot(p.v.x, p.v.z), Math.hypot(p.at.x - x0, p.at.z - z0) / Math.max(dt, 1e-3)); // held up by a rail, she slows with it
   }
-  const under = (x, z) => footing(x, z, player.at.y).y; // the ground beneath each foot
+  const under = (x, z) => footing(x, z, player.at.y, true).y; // the ground beneath each foot
   const surfaceAt = at => footing(at.x, at.z, at.y).wood ? (at.y > 9 && Object.values(TREES).every(q => Math.hypot(at.x - q.x, at.z - q.z) > (q.r || DECK)) ? 'bridge' : ['cave', 'moon', 'ruin'].includes(place) ? 'stone' : 'wood') : heightAt(at.x, at.z) < 0.02 ? 'water' : weather.value.z > 0.45 && !cover ? 'wet' : 'moss';
   // -- what place this is, for the ear
   let place = 'wood', cover = 0, placed = 0;

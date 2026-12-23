@@ -2,7 +2,7 @@
 import { CAVE, GROTTO, LOOKOUT, UP } from './deep.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, smooth } from './world.js';
+import { PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, smooth, overRoots } from './world.js';
 import { CLOSE_GLSL, NOISE_GLSL, SUN, dusk, patch, time } from './shading.js';
 import { lamps } from './forest.js';
 import { LIBRARY, LOG, MOTHER, OLD, RISE } from './old.js';
@@ -37,20 +37,20 @@ const deckHeight = s => {
 
 /**
  * Where feet land. Without a height that is the ground, or the river bridge.
- * With one, it is also the highest town deck within a step of that height.
+ * With one, it is also the highest town deck within a step of that height. `close`: for a foot, that finds the bark of a root itself.
  */
-export function footing(x, z, y) {
+export function footing(x, z, y, close) {
   if (y !== undefined && sunken(x, z, y)) return { y: Math.max(RUIN.low - 1, deckAt(x, z, y + STEP)), wood: true, deck: true };
-  const low = lowFooting(x, z, y), deck = y === undefined ? -Infinity : deckAt(x, z, y + STEP);
+  const low = lowFooting(x, z, y, close), deck = y === undefined ? -Infinity : deckAt(x, z, y + STEP);
   return deck > low.y ? { y: deck, wood: true, deck: true } : low;
 }
-function lowFooting(x, z, y) {
+function lowFooting(x, z, y, close) {
   const moored = mooredFooting(x, z, y);
   if (moored !== null) return { y: moored, wood: true };
   const land = heightAt(x, z), ox = x - deck.x, oz = z - deck.z;
   const s = ox * deck.dx + oz * deck.dz, side = Math.abs(-ox * deck.dz + oz * deck.dx);
   if (s > deck.from && s < deck.to && side < deck.half + 0.1 && !(y < deckHeight(s) - 1.6)) return { y: Math.max(land, deckHeight(s) + 0.045), wood: true };
-  return { y: land, wood: false };
+  return { y: overRoots(x, z, land, y, close), wood: false };
 }
 /** Rails: true when a step from a to b would cross the side of the bridge. */
 export function crossesRail(ax, az, bx, bz) {

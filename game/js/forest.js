@@ -1,7 +1,7 @@
 // Lanternwoods: colossal pale trees with buttress roots, hanging vines and glowing seed pods.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, heightWas, mix, noise, pathAt, pathWas, random, riverAt, riverWas, slopeAt, slopeWas, smooth, solidsNear, trailAt } from './world.js';
+import { FALLS, HALF, PLACES, addHump, addSolid, clamp, fbm, heightAt, heightWas, mix, noise, pathAt, pathWas, random, riverAt, riverWas, slopeAt, slopeWas, smooth, solidsNear, trailAt } from './world.js';
 import { LIBRARY, LOG, MOTHER, OLD, RISE } from './old.js';
 import { MOON, RUIN } from './secrets.js';
 import { LEDGE, ROCK } from './deep.js';
@@ -797,6 +797,7 @@ function addRoots(scene, bark, fine) {
       const step = long / steps * 0.55;
       for (let k = steps - 1; k > 0; k--) points[k].y = Math.min(points[k].y, points[k + 1].y + step);
       for (let k = 2; k <= steps; k++) points[k].y = Math.min(points[k].y, points[k - 1].y + step);
+      for (let k = 0; k < steps; k++) if (points[k].y + radii[k] > heightAt(points[k].x, points[k].z) + 0.07 && Math.hypot(points[k].x - t.x, points[k].z - t.z) > inside(a0) - 0.3) addHump(points[k], points[k + 1], radii[k], radii[k + 1]);
       cells.get(key).push(limb(points, radii, fine ? (girth > 0.8 ? 18 : girth > 0.45 ? 14 : 10) : girth > 0.6 ? 12 : girth > 0.4 ? 10 : 7, 0.26));
     }
   }
