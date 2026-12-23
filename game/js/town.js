@@ -132,6 +132,10 @@ function materials(tex) {
         float closeBy = nearness(6.); diffuseColor.rgb *= closeUp(map, vMapUv * 3.3 + .31, closeBy * .6);
         float broad = fbm2(vAt.xz * .55 + vAt.y * .4), fine = vnoise(vAt.xz * 5. + vAt.y * 3.);
         diffuseColor.rgb *= .72 + .56 * broad;
+        ${key === 'timber' ? `{ // no two boards alike: flames and dark streaks of their own, and here and there a knot with its rings
+          vec2 g = vMapUv; float px = length(fwidth(g)), bend = vnoise(vec2(g.x * 1.3, g.y * .5)); diffuseColor.rgb *= (.82 + .36 * vnoise(vec2(g.x * 24. + bend * 3., g.y * .55))) * (.84 + .32 * vnoise(vec2(g.x * 6.5 + bend * 2., g.y * .33 + 9.)));
+          vec2 c = g * vec2(3.1, .92), i = floor(c), h = vec2(hash21(i + 3.), hash21(i + 41.)); if (h.x > .66 && px < .03) { vec2 d = (c - i - .3 - .4 * vec2(h.y, fract(h.y * 7.))) / vec2(3.1, .92); float size = .011 + .022 * fract(h.x * 23.), r = length(d * vec2(1., .66)) * (.92 + .16 * vnoise(d * 60. + h * 9.)), soft = max(px, .0015), k = smoothstep(size + soft, size - soft, r), rings = mix(.5 + .5 * cos(r / size * 11.), .5, smoothstep(.1, .5, px / size));
+            diffuseColor.rgb *= 1. - .42 * exp(-max(r - size, 0.) / size * .8) * (.35 + .65 * rings); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .46, .36) * (.7 + .6 * rings), k); } }` : ''}
         float moss = smoothstep(.5, .74, broad + (fine - .5) * .22 + max(vUp, 0.) * ${key === 'timber' ? '.03' : '.0'} - .07);
         float grey = dot(diffuseColor.rgb, vec3(.3,.59,.11));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12,.17,.055) * (.5 + grey * 2.4), moss * ${key === 'timber' ? '.6' : '.3'});${key === 'weave' ? '\n        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(grey) * vec3(.62, .6, .56), uDusk * .5); // straw must not burn orange by lamplight' : ''}`);
