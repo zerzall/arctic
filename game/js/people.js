@@ -468,6 +468,38 @@ function findRoots(root) {
   }
 }
 
+/** Hair of single strands (tools/groom.py): woven of pale thread, it takes its colour here, and the light runs along it. */
+const woven = new Map();
+function combed(m) {
+  // Several of them carry the same picture of strands: one copy is enough.
+  if (m.map.name && !woven.has(m.map.name)) woven.set(m.map.name, m.map);
+  m.map = woven.get(m.map.name) || m.map;
+  m.map.wrapS = m.map.wrapT = THREE.ClampToEdgeWrapping;
+  m.map.anisotropy = 4;
+  m.roughness = 0.62;
+  patch(m, 'combed', shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 _along; varying vec3 vAlong;')
+      .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvAlong = normalMatrix * (skinMatrix * vec4(_along, 0.)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vAlong; float thread_ = .7;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;') // whichever side of a lock is seen, it is lit as the outside of the head
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        { thread_ = clamp((texture2D(map, vMapUv).g - .3) / .44, 0., 1.); // how light a thread is, and how far it lies apart from the next
+          vec3 own = diffuse; float pale = dot(own, vec3(.33)); diffuseColor.rgb = own * mix(.38, 1.24, thread_) * (1. - .3 * smoothstep(.2, .6, pale)) * mix(vec3(1.), vec3(1.05, .99, .93), thread_ * (1. - smoothstep(.2, .6, pale))); }`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        { float much = dot(reflectedLight.directDiffuse, vec3(.333)); reflectedLight.directDiffuse *= (1. - .3 * smoothstep(.1, .6, dot(diffuse, vec3(.33)))) / (1. + 1.2 * much); // full sun does not bleach it
+          reflectedLight.directSpecular *= .22 * thread_; reflectedLight.indirectSpecular *= thread_; }`)
+      .replace('#include <emissivemap_fragment>', `
+        vec3 toEye = normalize(vViewPosition), n = normalize(vNormal), up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), sunDir = normalize((viewMatrix * vec4(${sunward}, 0.)).xyz);
+        vec3 run = normalize(vAlong + vec3(0., 1e-4, 0.)), half_ = normalize(toEye + up * .9);
+        float a = dot(normalize(run + n * (thread_ * .3 - .2)), half_), b = dot(normalize(run + n * (thread_ * .3 + .1)), half_), lit = smoothstep(-.2, .6, dot(n, up)) * smoothstep(-.1, .3, dot(n, toEye)), rim = pow(1. - abs(dot(n, toEye)), 2.5);
+        totalEmissiveRadiance += ((diffuseColor.rgb * .35 + vec3(.035, .038, .04)) * pow(max(1. - a * a, 0.), 26.) + diffuseColor.rgb * vec3(.5, .42, .34) * pow(max(1. - b * b, 0.), 9.)) * lit * thread_ * vColor.g;
+        totalEmissiveRadiance += diffuseColor.rgb * .07;
+        totalEmissiveRadiance += (diffuseColor.rgb * 1.1 + .02) * vec3(1.2, .92, .64) * rim * (.1 + .8 * max(dot(-toEye, sunDir), 0.)) * thread_;`);
+  });
+}
+
 /** Joins the many small pieces of a person into a few, and gives them their colours. */
 function outfit(root, colours, tone, tex, cut, sway, stride) {
   const byKind = new Map(), linear = new THREE.Color();
@@ -555,7 +587,8 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
       m.envMapIntensity = 0.45;
       slack(m, 0.08);
       m.roughness = 0.78;
-      patch(m, 'townhair', shader => {
+      if (mesh.geometry.attributes._along) combed(m);
+      else patch(m, 'townhair', shader => {
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
             vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sunward}, 0.)).xyz);
             float rim = pow(1. - abs(dot(normalize(vNormal), toEye)), 2.);

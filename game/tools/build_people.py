@@ -18,6 +18,8 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 import build_heroine as h
+import groom
+import hair
 from meshops import hull, nearest, ray_to_hull, ribbon, split_by_uv, tube, vertex_normals
 from drape_cloth import settle
 from locks import BAND, SIDE, grow
@@ -46,23 +48,26 @@ def frame(sex, races, age, weight=0.0, muscle="average", tall=0.0, extra=None):
     return {k: v for k, v in (shape | (extra or {})).items() if abs(v) > 1e-4}
 
 
+# Tamsin's head, for which the bob was drawn, in its own units (decimetres).
+BOB = dict(side=0.7178, up=0.9335, deep=1.8124, eye=6.9694, middle=0.4792)
+
 # For faces whose brows slant down to the nose.
 OPEN_BROW = {"expression/units/caucasian/eyebrows-$-inner-up": 1.0, "expression/units/caucasian/eyebrows-$-up": 0.5}
 
 # hem: 0 at the knee, 1 at the ankle, below 0 up the thigh.
 PEOPLE = {
     "maren": dict(shape=frame("female", {"caucasian": 0.4, "african": 0.6}, 0.6, 0.15, tall=-0.15, extra=OPEN_BROW), skin="middleage_african_female",
-                  hair="hair_rehmanpolanski_hair_bun_brown", locks=dict(way="back", length=0.06, lift=0.002, width=0.011, count=1000), eyes="brown", hem=0.75, cape=0.16),
+                  cut="bun", eyes="brown", hem=0.75, cape=0.16),
     "osk": dict(shape=frame("male", {"caucasian": 0.45, "asian": 0.55}, 0.3, 0.12, "max", 0.12, {"head/head-square": 0.4} | OPEN_BROW), skin="middleage_asian_male",
-                hair="hair_short04", locks=dict(way="back", length=0.055, lift=0.0035, width=0.01, count=1000), eyes="brownlight", iris=(0.72, 0.55, 0.45), hem=-0.35, cape=0, beard=0.42),
+                cut="swept", eyes="brownlight", iris=(0.72, 0.55, 0.45), hem=-0.35, cape=0, beard=0.42),
     "ilva": dict(shape=frame("female", {"african": 0.85, "caucasian": 0.15}, 0.12, -0.15, tall=0.2, extra={"head/head-oval": 0.5} | OPEN_BROW), skin="young_african_female",
-                 hair="hair_afro01", locks=dict(way="out", count=2600, length=0.021, width=0.013), eyes="brown", hem=0.05, cape=0.115),
+                 cut="round", eyes="brown", hem=0.05, cape=0.115),
     "dorrin": dict(shape=frame("male", {"caucasian": 1.0}, 0.66, 0.45, tall=-0.1, extra={"nose/nose-hump-incr": 0.3}), skin="old_caucasian_male",
-                   hair="hair_short02", locks=dict(length=0.042, lift=0.0045, width=0.0085, count=1400), eyes="grey", hem=0.1, cape=0.15, beard=0.72, whiskers=(150, 142, 132)),
+                   cut="parted", eyes="grey", hem=0.1, cape=0.15, beard=0.72, whiskers=(150, 142, 132)),
     "sefa": dict(shape=frame("female", {"asian": 0.8, "caucasian": 0.2}, 0.28, 0.1, extra={"head/head-round": 0.4} | OPEN_BROW), skin="middleage_asian_female",
-                 hair="hair_braid01", locks=dict(length=0.08, width=0.012, lift=0.0025, count=1000, past=0.12), eyes="brownlight", iris=(0.72, 0.55, 0.45), hem=0.35, cape=0),
+                 cut="bob", eyes="brownlight", iris=(0.72, 0.55, 0.45), hem=0.35, cape=0),
     "teo": dict(shape=frame("male", {"african": 0.55, "caucasian": 0.45}, 0.06, -0.25, tall=0.1, extra=OPEN_BROW), skin="young_african_male",
-                hair="hair_short01", locks=dict(length=0.022, width=0.009, lift=0.004, count=1300), eyes="brownlight", hem=-0.5, cape=0.115),
+                cut="crop", eyes="brownlight", hem=-0.5, cape=0.115),
 }
 
 
@@ -525,6 +530,33 @@ def build(assets, name, spec):
         image.thumbnail((256, 256), Image.LANCZOS)
         hero.add_proxy(part, hero.proxy(pack), glb.material(part, hero.texture(image, "PNG", part), alpha="BLEND", roughness=0.9, double=True))
     h.add_teeth(hero)
+    if spec.get("cut") == "bob":  # Tamsin's own hair, cut to the chin and fitted to another head
+        mine = b.used & (b.share("head") > 0.9)
+        skull = groom.Skull(b.pos[mine], eyes["pos"][:, 1].mean())
+        deep = b.pos[mine][np.abs(b.pos[mine][:, 1] - skull.eye - 0.45 * skull.up) < 0.12 * skull.up][:, 2]
+        size = np.array([skull.side / BOB["side"], skull.up / BOB["up"], (deep.max() - deep.min()) / BOB["deep"]])
+        hair.FIT = size, np.array([0, skull.eye - BOB["eye"] * size[1], (deep.max() + deep.min()) / 2 - BOB["middle"] * size[2]])
+        hair.RNG, hair.FEW, hair.STEPS, hair.MANY, hair.WAVE = np.random.default_rng(31), True, 15, 0.5, 0.6
+        short = hair.GUIDES[:, :7] * np.array([1, 1, 1, 1.03, 1.02, 0.97, 0.86])[None, :, None] ** [1, 0, 0]  # full at the ears, and in again under the chin
+        short[:, 6] += (short[:, 5] - short[:, 6]) * [0, 0.35, 0]
+        hair.GUIDES, hair.TUCKED, hair.LONG, hair.CROWN = short, short, 1.375 * 0.57, 0.045
+        hair.make_hair(hero)
+    elif "cut" in spec:  # hair of single strands, cut and combed to the head
+        mine = b.used & (b.share("head") > 0.9)
+        skull = groom.Skull(b.pos[mine], eyes["pos"][:, 1].mean())
+        pos, nrm, tex, tint, along, tris = groom.groom(skull, spec["cut"], np.random.default_rng(len(name) + 11), **spec.get("locks", {}))
+        weights = np.zeros((len(pos), len(b.names)))
+        weights[:, b.names.index("head")] = 1
+        hair.RNG = np.random.default_rng(5)
+        curly = "tuft" in groom.STYLES[spec["cut"]]
+        woven = groom.curl_picture(np.random.default_rng(5)) if curly else hair.strand_picture(1024, 1024, 4.5)
+        look = glb.material("hair", hero.texture(woven, "PNG", "curls" if curly else "strands"), alpha="MASK", cutoff=0.4, roughness=0.6, double=True)
+        hero.add("hair", pos, nrm, tex, weights, tris, look, tint, along=along)
+    if "cut" in spec:
+        OUT.mkdir(parents=True, exist_ok=True)
+        glb.save(OUT / f"{name}.glb")
+        print(f"{name}: {(OUT / f'{name}.glb').stat().st_size / 1e6:.2f} MB")
+        return
     shell = hero.proxy(f"proxies/{spec['hair']}.pack")
     centre = np.array([0, joint["head"][1] + 0.08, joint["head"][2] + 0.012])
     sheet, pos, nrm, tex, own, tris = grow(shell, hero.source(f"{spec['hair']}_dye.png"), np.random.default_rng(len(name) + 11), centre, **spec["locks"])
