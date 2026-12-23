@@ -8,11 +8,11 @@ import { MOTHER } from './hollows.js';
 import { crownOf, cutsOf, glowTexture, lamps, limb } from './forest.js';
 import { addPool } from './light.js';
 import { Kit, vec } from './kit.js';
-import { CYAN, GOLD, Nook, VIOLET, hollow, nookMaterials, passage, springWater } from './nook.js';
+import { CYAN, GOLD, Nook, VIOLET, hollow, nookMaterials, passage, springWater, wallOf } from './nook.js';
 import { crystals, fringe, mushroom, shelf } from './ancients.js';
 import { signpost } from './signs.js';
 
-const TAU = Math.PI * 2, WOOD = [1.2, 0.95, 0.7], DARK = [0.62, 0.48, 0.36], PALE = [1.6, 1.3, 0.96], ROPE = [1.6, 1.34, 0.95], ROOT = [1.0, 0.76, 0.54], AMBER = [1, 0.55, 0.16];
+const TAU = Math.PI * 2, WOOD = [1.2, 0.95, 0.7], DARK = [0.62, 0.48, 0.36], PALE = [1.6, 1.3, 0.96], ROPE = [1.6, 1.34, 0.95], ROOT = [1.0, 0.76, 0.54], CORE = [0.62, 0.44, 0.3], AMBER = [1, 0.55, 0.16];
 const CLOTHS = [[0.07, 0.3, 0.32], [0.62, 0.2, 0.09], [0.86, 0.5, 0.14], [0.95, 0.86, 0.68], [0.32, 0.14, 0.34]];
 const t = MOTHER, W = t.ramp, B = t.bough, L = t.look, foot = t.level, TOP = foot + t.up;
 const polar = (a, r, y) => vec(t.x + Math.cos(a) * r, y, t.z + Math.sin(a) * r);
@@ -21,7 +21,8 @@ const bough = (on, side = 0, h = 0) => { const [x, y, z] = B.at(on, side); retur
 
 export function addMother(scene, tex, forest, quality) {
   const fine = quality.town, full = fine >= 1, nook = new Nook(t.seed, fine), out = new Nook(171, fine), bark = new Kit(t.seed), wild = { limbs: [] }, veins = new Kit(3), { rnd } = nook, glade = [];
-  const lampAt = p => { lamps.push(p); return p; };
+  let lit = 0;
+  const lampAt = p => { if (lit++ % 2) lamps.push(p); return p; }; // the roaming lights need not stop at each
   /** On the way up: so far round it, so far from the middle, so high above its boards. */
   const way = (q, r, h = 0) => polar(W.from - q, r, foot + 0.04 + W.rise(Math.min(q, W.end)) + h);
 
@@ -30,7 +31,7 @@ export function addMother(scene, tex, forest, quality) {
   hollow(nook, t, t.room, foot - 0.5, foot + t.dome, { sides: full ? 120 : 72, rows: full ? 76 : 46, straight: 0.8, rough: 0.05 });
   t.doors.slice(0, 2).forEach((o, i) => { // the two long ways in
     const long = runs[i].long, n = Math.round(long / 4.2);
-    for (let k = 1; k <= n; k++) for (const s of [-1, 1]) { const on = t.room + long * (k - 0.45) / n, x = t.x + Math.cos(o.a) * on - Math.sin(o.a) * s * o.half * 0.55, z = t.z + Math.sin(o.a) * on + Math.cos(o.a) * s * o.half * 0.55; lampAt(nook.lantern(vec(x, foot + o.tall * 0.86, z), 0.2, 0.3 + (k % 2) * 0.5, 0.95)); }
+    for (let k = 1; k <= n; k++) for (const s of [-1, 1]) { const on = t.room + long * (k - 0.45) / n, x = t.x + Math.cos(o.a) * on - Math.sin(o.a) * s * o.half * 0.55, z = t.z + Math.sin(o.a) * on + Math.cos(o.a) * s * o.half * 0.55; lampAt(nook.lantern(vec(x, foot + o.tall * 0.86, z), 0.2, 0.3 + (k % 2) * 0.5, 0.62)); }
     fringe(nook, t, o, t.room, long, i ? VIOLET : CYAN, Math.round(long * 1.4 * fine));
   });
 
@@ -97,18 +98,33 @@ export function addMother(scene, tex, forest, quality) {
 
   // -- what the way winds round ------------------------------------------------------------------------
   // Great roots come down from the crown, twist about each other and stand in a pool; her sap shines between them.
-  const twist = (k, h, off = 0) => { const a = k / 7 * TAU + h * 5.4 + off, r = 0.75 + 2.4 * Math.abs(2 * h - 1) ** 5 + 0.22 * Math.sin(h * 17 + k * 1.9) + 2.6 * Math.max(0, h - 0.8) ** 1.5 * 6; return polar(a, r, foot - 0.4 + h * (t.dome - 0.4)); };
+  const twist = (k, h, off = 0) => { const a = k / 7 * TAU + h * (5.4 + (k % 3) * 1.1) + 0.35 * Math.sin(h * 9 + k * 2.3) + off, r = 0.95 + 0.3 * (k % 2) + 2.3 * Math.abs(2 * h - 1) ** 5 + 0.34 * Math.sin(h * 13 + k * 1.9) + 2.6 * Math.max(0, h - 0.8) ** 1.5 * 6; return polar(a, r, foot - 0.4 + h * (t.dome - 0.4)); };
   const steps = full ? 64 : 36;
   for (let k = 0; k < 7; k++) {
-    nook.rind.pole(Array.from({ length: steps + 1 }, (_, i) => twist(k, i / steps)), Array.from({ length: steps + 1 }, (_, i) => { const h = i / steps; return 0.3 + 0.32 * Math.abs(2 * h - 1) ** 3 + 0.05 * Math.sin(h * 40 + k * 2); }), full ? 9 : 6, ROOT, { grain: 0.32 });
-    veins.pole(Array.from({ length: steps + 1 }, (_, i) => twist(k, i / steps, 0.45)), Array.from({ length: steps + 1 }, (_, i) => 0.075 + 0.045 * Math.sin(i * 0.9 + k)), 6, k % 3 ? AMBER : [0.3, 0.9, 0.8]);
+    const stout = h => (0.2 + 0.09 * (k * 5 % 4)) * (1 + 0.9 * Math.abs(2 * h - 1) ** 3) + 0.045 * Math.sin(h * 40 + k * 2) + 0.03 * Math.sin(h * 97 + k);
+    nook.rind.pole(Array.from({ length: steps + 1 }, (_, i) => twist(k, i / steps)), Array.from({ length: steps + 1 }, (_, i) => stout(i / steps)), full ? 10 : 6, CORE, { grain: 0.32 });
+    for (const q of k % 2 ? [0, 3] : [1.4]) veins.pole(Array.from({ length: steps * 2 + 1 }, (_, i) => { const h = i / steps / 2, w = h * 34 + k + q, g = stout(h) * 0.97; return twist(k, h).add(vec(Math.cos(w) * g, 0, Math.sin(w) * g)); }), Array.from({ length: steps * 2 + 1 }, (_, i) => 0.032 + 0.016 * Math.sin(i * 0.9 + k)), 5, k % 3 ? AMBER : [0.3, 0.9, 0.8]);
+  }
+  veins.pole(Array.from({ length: steps + 1 }, (_, i) => { const h = i / steps; return polar(h * 21, 0.16, foot + 0.2 + h * (t.dome - 3)); }), Array.from({ length: steps + 1 }, (_, i) => (0.2 + 0.09 * Math.sin(i * 1.1) + 0.05 * Math.sin(i * 2.7)) * Math.min(1, (steps - i) / 8 + 0.1)), full ? 12 : 7, [0.9, 0.5, 0.17]); // and her sap goes up through the middle
+  { // It climbs in the wall as well, in veins that part and wander.
+    const own = random(613), wall = wallOf(t, t.room, foot - 0.5, foot + t.dome, 0.05, 0.8), run = (a, y, top, thick, hue, deep) => {
+      const points = [], radii = []; let lean = (own() - 0.5) * 0.5;
+      for (let d = 0; y < top; d++) {
+        points.push(polar(a, wall(a, y) - 0.012, y)); radii.push(thick * (1 - 0.8 * smooth(top - 9, top, y)) * (0.8 + 0.4 * own()));
+        lean = mix(lean, (own() - 0.5) * 1.3, 0.35); y += 0.62; a += lean * 0.62 / t.room;
+        if (d % 9 === 5 && d) nook.shine(polar(a, wall(a, y) - 0.4, y), 0.34 * thick / 0.03, hue === AMBER ? GOLD : CYAN, false);
+        if (deep && own() < 0.075) run(a, y, y + 5 + own() * 11, thick * 0.62, hue, deep - 1);
+      }
+      if (points.length > 3) veins.pole(points, radii, 5, hue);
+    };
+    for (let k = 0; k < (full ? 13 : 8); k++) run(k * 2.39996 + 0.7, foot + 0.2 + (Math.min(...t.doors.slice(0, 2).map(o => 1 - Math.cos(k * 2.39996 + 0.7 - o.a))) < 0.05 ? 9 : 0), foot + 30 + own() * 24, 0.026 + own() * 0.012, k % 3 === 1 ? [0.3, 0.9, 0.8] : AMBER, 2);
   }
   for (let k = 0; k < 16; k++) { // thinner ones hang free, some with a drop of light at the end
     const a = k * 2.4, r0 = 2.6 + (k % 5) * 1.05, long = 9 + (k * 7 % 11) * 1.6, at = h => polar(a + h * 0.5 + 0.05 * Math.sin(h * 11 + k), r0 * (1.25 - 0.35 * h) + 0.12 * Math.sin(h * 14 + k * 2), foot + t.dome - 1.8 - h * long);
     nook.rind.pole(Array.from({ length: 15 }, (_, i) => at(i / 14)), Array.from({ length: 15 }, (_, i) => 0.17 * (1 - i / 14) ** 0.8 + 0.014), 6, ROOT, { grain: 0.32 });
     if (k % 2) { const p = at(1); veins.at.makeTranslation(p.x, p.y - 0.08, p.z); veins.lathe([[0.004, 0.13], [0.05, 0.02], [0.065, -0.05], [0.04, -0.1], [0.003, -0.12]], 9, k % 4 === 1 ? AMBER : [0.3, 1, 0.9]); veins.at.identity(); nook.shine(p, 0.7, k % 4 === 1 ? GOLD : CYAN); }
   }
-  for (let h = 3; h < t.dome - 6; h += 3.6) nook.shine(polar(h * 2.1, 0.4, foot + h), 2.0, h % 7 < 3.5 ? GOLD : [1, 0.5, 0.18], false);
+  for (let h = 3; h < t.dome - 6; h += 3.6) nook.shine(polar(h * 2.1, 0.3, foot + h), 0.85, h % 7 < 3.5 ? GOLD : [1, 0.5, 0.18], false);
   for (let k = 0; k < (full ? 26 : 15); k++) { // paper moons on long cords, at every height
     const a = k * 2.39996 + 0.3, r = 4.6 + (k % 4) * 1.05, high = foot + 7 + (k * 11 % 26) / 26 * 40, top = Math.min(foot + t.dome - 1.2 - r * 0.42, 1e3);
     lampAt(nook.lantern(polar(a, r, top), 0.28 + (k * 5 % 4) * 0.09, top - high, 1.9, k % 6 === 4 ? CYAN : k % 9 === 7 ? [1, 0.45, 0.4] : GOLD));
@@ -144,17 +160,17 @@ export function addMother(scene, tex, forest, quality) {
   girdle(out, full);
   for (const o of t.doors.slice(0, 2)) for (const s of [-1, 1]) { // tall lamps before the doors
     const on = t.skin(o.a, foot + 2) + 4.2, x = t.x + Math.cos(o.a) * on - Math.sin(o.a) * s * 3.7, z = t.z + Math.sin(o.a) * on + Math.cos(o.a) * s * 3.7, y = heightAt(x, z), i = vec(Math.sin(o.a) * s, 0, -Math.cos(o.a) * s);
-    out.rind.pole([vec(x, y - 0.5, z), vec(x, y + 1.6, z).addScaledVector(i, -0.18), vec(x, y + 3.1, z).addScaledVector(i, 0.02), vec(x, y + 3.75, z).addScaledVector(i, 0.5), vec(x, y + 3.6, z).addScaledVector(i, 0.95)], [0.24, 0.15, 0.12, 0.09, 0.05], 9, ROOT, { grain: 0.32 });
-    for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; out.rind.pole([vec(x + Math.cos(a) * 0.55, y - 0.15, z + Math.sin(a) * 0.55), vec(x + Math.cos(a) * 0.22, y + 0.2, z + Math.sin(a) * 0.22), vec(x, y + 0.75, z)], [0.05, 0.1, 0.12], 6, ROOT, { grain: 0.32 }); }
+    wild.limbs.push(limb([vec(x, y - 0.5, z), vec(x, y + 1.6, z).addScaledVector(i, -0.18), vec(x, y + 3.1, z).addScaledVector(i, 0.02), vec(x, y + 3.75, z).addScaledVector(i, 0.5), vec(x, y + 3.6, z).addScaledVector(i, 0.95)], [0.24, 0.15, 0.12, 0.09, 0.05], 9));
+    for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; wild.limbs.push(limb([vec(x + Math.cos(a) * 0.55, y - 0.15, z + Math.sin(a) * 0.55), vec(x + Math.cos(a) * 0.22, y + 0.2, z + Math.sin(a) * 0.22), vec(x, y + 0.75, z)], [0.05, 0.1, 0.12], 6)); }
     const p = lampAt(out.lantern(vec(x, y + 3.62, z).addScaledVector(i, 0.95), 0.3, 0.25, 1.6)); addPool(p, 1.1); addSolid(x, z, 0.3, y - 1, y + 3);
   }
-  lookout(out, full, lampAt);
+  lookout(out, wild, lampAt);
   longBough(out, wild, full, lampAt, rail, glade);
 
   // -- put together ------------------------------------------------------------------------------------------
-  const inside = nookMaterials(tex, cutsOf(t), t), shade = (x, y, z, ny) => { const d = Math.hypot(x - t.x, z - t.z), f = smooth(t.room * 0.95, t.r * 1.05, d), sky = 0.1 * smooth(foot + 20, foot + t.dome, y); return mix(0.11 + sky, 0.95, f * f) * (ny < -0.4 ? 0.6 : 1); };
+  const inside = nookMaterials(tex, cutsOf(t), t), shade = (x, y, z, ny) => { const d = Math.hypot(x - t.x, z - t.z), f = smooth(t.room * 0.95, t.r * 1.05, d), sky = 0.1 * smooth(foot + 20, foot + t.dome, y); return mix(0.15 + sky, 0.95, f * f) * (ny < -0.4 ? 0.6 : 1); };
   const shell = nook.build({ heart: inside.heart, rind: inside.rind, timber: inside.timber }, shade), small = nook.build({ stone: inside.stone, cloth: inside.cloth, brass: inside.brass, glow: inside.glow, gem: inside.gem }, shade);
-  const open = nookMaterials(tex, null, t), yard = out.build({ rind: open.rind, timber: open.timber, stone: open.stone, cloth: open.cloth, brass: open.brass, glow: open.glow }, (x, y, z, ny) => (ny < -0.4 ? 0.62 : 0.97));
+  const open = nookMaterials(tex, null, t), yard = out.build({ timber: open.timber, stone: open.stone, cloth: open.cloth, brass: open.brass, glow: open.glow }, (x, y, z, ny) => (ny < -0.4 ? 0.62 : 0.97));
   yard.children.forEach(m => { if (!m.material.isMeshBasicMaterial) m.receiveShadow = m.castShadow = true; });
   const lips = bark.geometry(); lips.deleteAttribute('color');
   const skin = new THREE.Mesh(mergeGeometries([lips, ...wild.limbs]), forest.bark);
@@ -251,10 +267,10 @@ function girdle(out, full) {
 }
 
 /** The balcony before the window that looks to the falls. */
-function lookout(out, full, lampAt) {
+function lookout(out, wild, lampAt) {
   const { timber, rnd } = out, y = foot + L.up, c = Math.cos(L.a), s = Math.sin(L.a), put = (on, w, h = 0) => vec(t.x + c * on - s * w, y + h, t.z + s * on + c * w), wall = w => { let on = 28; for (let i = 0; i < 4; i++) on = Math.sqrt(Math.max(1, t.skin(L.a + Math.atan2(w, on), y) ** 2 - w * w)); return on; };
   for (let w = -L.half - 0.35; w < L.half + 0.3; w += 0.29) timber.plank(put(wall(w) - 0.8, w), put(wall(w) - 0.8, w + 0.27), put(L.to + 0.3 - 0.06 * w * w + rnd() * 0.08, w + 0.27), put(L.to + 0.3 - 0.06 * w * w, w), 0.09, out.tone(WOOD, 0.4));
-  for (const w of [-2.5, 0, 2.5]) { timber.beam(put(wall(w) - 1, w, -0.24), put(L.to, w, -0.24), 0.2, 0.26, DARK); out.rind.pole([put(wall(w) - 1, w * 0.7, -5.4), put(wall(w) + 1.6, w * 0.85, -3.3), put(L.to - 1.4, w, -1.2), put(L.to - 0.4, w, -0.35)], [0.42, 0.3, 0.2, 0.12], 8, ROOT, { grain: 0.32 }); }
+  for (const w of [-2.5, 0, 2.5]) { timber.beam(put(wall(w) - 1, w, -0.24), put(L.to, w, -0.24), 0.2, 0.26, DARK); wild.limbs.push(limb([put(wall(w) - 1, w * 0.7, -5.4), put(wall(w) + 1.6, w * 0.85, -3.3), put(L.to - 1.4, w, -1.2), put(L.to - 0.4, w, -0.35)], [0.42, 0.3, 0.2, 0.12], 8)); }
   const edge = [[wall(-3.2) - 0.1, -3.2], [31.6, -3.22], [32.9, -3.15], [33.9, -2.5], [34.4, -1.2], [34.5, 0], [34.4, 1.2], [33.9, 2.5], [32.9, 3.15], [31.6, 3.22], [wall(3.2) - 0.1, 3.2]];
   for (const [on, w] of edge) timber.pole([put(on, w, -0.2), put(on, w, 1.12)], 0.055, 6, DARK);
   for (const [h, r] of [[1.08, 0.055], [0.72, 0.024], [0.38, 0.024]]) timber.pole(edge.map(([on, w]) => put(on, w, h)), r, 6, h > 1 ? PALE : ROPE);
@@ -271,7 +287,7 @@ function lookout(out, full, lampAt) {
 /** The bough: living wood as thick as a house, boards along its back, and a nest at the end, high over the river. */
 function longBough(out, wild, full, lampAt, rail, glade) {
   const { timber, rnd } = out, thick = on => on < 30 ? mix(5.2, 3.1, smooth(20, 30, on)) : mix(3.1, 1.75, (on - 30) / 50) * (1 + 0.05 * Math.sin(on * 0.9)), spine = [], girth = [];
-  for (let on = 17; on <= B.to + 1; on += 2.6) { const r = thick(on), p = bough(Math.max(on, 17), 0); spine.push(p.setY(p.y - r - 0.16 + 0.12 * Math.sin(on))); girth.push(r); }
+  for (let on = 17; on <= B.to + 1; on += 2.6) { const r = thick(on), p = bough(Math.max(on, 17), 0); spine.push(p.setY(p.y - r - 0.42 + 0.12 * Math.sin(on))); girth.push(r); }
   // Past the nest it parts into three arms, which rise round it and carry leaves.
   const end = spine.at(-1), ahead = vec(Math.cos(B.a), 0, Math.sin(B.a)), across = vec(-Math.sin(B.a), 0, Math.cos(B.a)), clumps = [], drapes = [], arm = (start, moves, r0) => {
     const p = [start.clone()]; for (const [f, s, u] of moves) p.push(p.at(-1).clone().addScaledVector(ahead, f).addScaledVector(across, s).add(vec(0, u, 0)));
@@ -303,8 +319,16 @@ function longBough(out, wild, full, lampAt, rail, glade) {
 
   // The nest.
   const n = B.tip, at = (a, r, h = 0) => vec(n.x + Math.cos(a) * r, n.y + h, n.z + Math.sin(a) * r), back = B.a + Math.PI;
-  for (let r = 0.12; r < B.nest - 0.1; r += 0.36) { const m = Math.max(5, Math.round(r * TAU / 1.4)), o = rnd() * TAU; for (let k = 0; k < m; k++) { const a = o + k / m * TAU, b = o + (k + 0.985) / m * TAU, h = (rnd() - 0.5) * 0.012; timber.plank(at(b, r, h), at(b, r + 0.34, h), at(a, r + 0.34, h), at(a, r, h), 0.09, out.tone(r % 1.4 < 0.36 ? PALE : WOOD, 0.4)); } }
-  for (let k = 0; k < 9; k++) { const a = k / 9 * TAU; out.rind.pole([at(a, 0.6, -2.4), at(a, 2.4, -1.5), at(a, B.nest - 0.4, -0.25)], [0.3, 0.2, 0.12], 7, ROOT, { grain: 0.32 }); }
+  for (let r = 1.12; r < B.nest - 0.1; r += 0.36) { const m = Math.max(5, Math.round(r * TAU / 1.4)), o = rnd() * TAU; for (let k = 0; k < m; k++) { const a = o + k / m * TAU, b = o + (k + 0.985) / m * TAU, h = (rnd() - 0.5) * 0.012; timber.plank(at(b, r, h), at(b, r + 0.34, h), at(a, r + 0.34, h), at(a, r, h), 0.09, out.tone(r % 1.4 < 0.36 ? PALE : WOOD, 0.4)); } }
+  { // in the middle a round of old wood, with her sign cut in it: a tree inside a ring of leaves
+    const { timber: T, brass } = out;
+    T.at.makeTranslation(n.x, n.y, n.z); T.lathe([[1.16, -0.05], [1.16, 0.035], [1.1, 0.055], [0.98, 0.055], [0.94, 0.03], [0.02, 0.03]], 40, [0.8, 0.6, 0.42]); T.at.identity();
+    for (let k = 0; k < 24; k++) { const a = k / 24 * TAU, p = at(a, 0.8, 0.036), q = at(a + 0.16, 0.9, 0.036), w = at(a + 0.2, 0.74, 0.036); brass.quad(p, w, at(a + 0.3, 0.84, 0.036), q, [0, 0, 1, 1], [0.8, 0.52, 0.2]); }
+    const f = B.a, put = (x, z) => vec(n.x + Math.cos(f) * x - Math.sin(f) * z, n.y + 0.036, n.z + Math.sin(f) * x + Math.cos(f) * z), stroke = (x0, z0, x1, z1, w0, w1) => { const l = Math.hypot(x1 - x0, z1 - z0), dx = -(z1 - z0) / l, dz = (x1 - x0) / l; brass.quad(put(x0 - dx * w0, z0 - dz * w0), put(x0 + dx * w0, z0 + dz * w0), put(x1 + dx * w1, z1 + dz * w1), put(x1 - dx * w1, z1 - dz * w1), [0, 0, 1, 1], [0.85, 0.56, 0.22]); };
+    stroke(-0.5, 0, 0.5, 0, 0.055, 0.015);
+    for (const s of [-1, 1]) { stroke(-0.5, 0, -0.62, s * 0.3, 0.04, 0.008); stroke(-0.05, 0, 0.12, s * 0.42, 0.03, 0.008); stroke(0.12, 0, 0.32, s * 0.36, 0.026, 0.007); stroke(0.28, 0, 0.48, s * 0.24, 0.022, 0.006); }
+  }
+  for (let k = 0; k < 9; k++) { const a = k / 9 * TAU; wild.limbs.push(limb([at(a, 0.6, -2.4), at(a, 2.4, -1.5), at(a, B.nest - 0.4, -0.25)], [0.3, 0.2, 0.12], 7)); }
   for (let k = 0; k < (full ? 30 : 16); k++) { // woven of long withies
     const r = B.nest + (rnd() - 0.3) * 0.34, h = -0.3 + (k % 10) * 0.055 + rnd() * 0.08, a0 = back + 0.42 + rnd() * 1.2, sweep = Math.min(2 + rnd() * 2.6, back + TAU - 0.42 - a0), w = rnd() * TAU;
     timber.pole(Array.from({ length: 18 }, (_, i) => { const a = a0 + sweep * i / 17; return at(a, r + 0.09 * Math.sin(i * 1.3 + w), h + 0.06 * Math.sin(i * 1.7 + w)); }), 0.035 + rnd() * 0.03, 5, out.tone([0.9, 0.7, 0.48], 0.7));

@@ -230,10 +230,13 @@ export function passage(nook, t, o, from, { warm = [1.15, 0.86, 0.62], rough = 1
 }
 
 /** The room itself: a wall that rises to a dome, never nearer the middle than `r`. */
+/** How far from the middle the wall of a hollow is, at an angle and a height. */
+export const wallOf = (t, r, low, dome, rough = 0.09, straight = 0.62) => (a, up) => { const k = (up - low) / (dome - low);
+  return r * (k < straight ? 1 : Math.sqrt(Math.max(0, 1 - ((k - straight) / (1 - straight)) ** 2))) * (1.02 + rough * noise(Math.cos(a) * 3 + t.seed, Math.sin(a) * 3 + up * 0.32) + rough * 0.7 * noise(Math.cos(a) * 8, Math.sin(a) * 8 + up * 0.15)); };
 export function hollow(nook, t, r, low, dome, { warm = [1.05, 0.78, 0.56], sides = 40, rows = 14, rough = 0.09, straight = 0.62 } = {}) {
+  const wall = wallOf(t, r, low, dome, rough, straight);
   nook.heart.sheet((u, v) => {
-    const a = -u * TAU, h = v * 1.0, up = low + (dome - low) * (h < 0.75 ? h / 0.75 * 0.86 : 0.86 + 0.14 * Math.sin((h - 0.75) / 0.25 * Math.PI / 2)), k = (up - low) / (dome - low), in1 = k < straight ? 1 : Math.sqrt(Math.max(0, 1 - ((k - straight) / (1 - straight)) ** 2));
-    const q = r * in1 * (1.02 + rough * noise(Math.cos(a) * 3 + t.seed, Math.sin(a) * 3 + up * 0.32) + rough * 0.7 * noise(Math.cos(a) * 8, Math.sin(a) * 8 + up * 0.15));
+    const a = -u * TAU, h = v * 1.0, up = low + (dome - low) * (h < 0.75 ? h / 0.75 * 0.86 : 0.86 + 0.14 * Math.sin((h - 0.75) / 0.25 * Math.PI / 2)), q = wall(a, up);
     return vec(t.x + Math.cos(a) * q, up, t.z + Math.sin(a) * q);
   }, sides, rows, warm, { uv: [Math.round(r * TAU / 3.4) * 3.4 / 3.4, (dome - low) / 3.4], tile: 1 });
 }

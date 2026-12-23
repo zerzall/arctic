@@ -3,6 +3,7 @@
 // canopy are laid out here too, so that the sun reaches the places that matter.
 import * as THREE from 'three';
 import { FALLS, HALF, PATHS, PLACES, SIZE, fbm, heightAt, random, riverAt, smooth } from './world.js';
+import { MOTHER } from './old.js';
 import { BRIDGES, DECK, TERRACE, TREES, inHall, rim } from './decks.js';
 import { SUN, lampMap, patch } from './shading.js';
 
@@ -189,5 +190,7 @@ export function townShade() {
   const h = inHall(0, 0), P = TERRACE.apothem;
   for (const [r, low, top] of [[P, -TERRACE.rise, 0], [9.3, 4.4, 5.1], [6.7, 0, 9]]) add(new THREE.CylinderGeometry(r, r, top - low, 24), h.x, h.y + (low + top) / 2, h.z);
   add(new THREE.SphereGeometry(5.6, 24, 12), h.x, h.y + 13, h.z);
+  add(new THREE.CylinderGeometry(16, 16, 70, 24), MOTHER.x, MOTHER.level + 35, MOTHER.z); // no sun finds its way into her hall
+  out.at(-1).material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   return out;
 }
