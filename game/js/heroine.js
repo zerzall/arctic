@@ -70,6 +70,14 @@ const browHairs = edge => {
     vec3 q_ = vRest - vec3(0., 1.529, .02); vec2 p_ = vec2(atan(abs(q_.x), q_.z), asin(clamp(q_.y / length(q_), -1., 1.))) * .122, px2_ = fwidth(p_);
     vec2 edge_[${n}] = vec2[${n}](${list('right')}); if (vRest.x > 0.) edge_ = vec2[${n}](${list('left')});
     float near_ = 1., out_ = 1., s_ = 0., run_ = 0., px_ = clamp(max(px2_.x, px2_.y), 1e-5, .01), ends_ = vRest.x > 0. ? ${edge.ends[1].toFixed(3)} : ${edge.ends[0].toFixed(3)};
+    if (vRest.x > 0. && p_.x > .098 && p_.y < .03) { // over her ear too, where the picture has but a shadow: it is taken apart into hairs that lie down and back, dense above and single at the edge
+      float dark_ = clamp(1. - diffuseColor.r / .575, 0., 1.), on_ = smoothstep(.098, .107, p_.x) * smoothstep(.06, .2, dark_) * smoothstep(.03, .015, p_.y) * smoothstep(.143, .137, p_.x), cover_ = 0.;
+      for (int i = 0; i < 4; i++) { float f = float(i), w = .0004 + .00011 * f, lean = .2 + .13 * f, c = (p_.x + lean * p_.y + 3. * p_.y * p_.y + .0002 * sin(p_.y * 800. + f * 2.)) / w, id = floor(c);
+        vec2 h = fract(sin(vec2(id * 15.731 + f * 53.7, id * 31.917 + f * 17.3)) * 43758.5453); float thick = mix(.00005, .0001, h.y) * smoothstep(h.x * .8 + .02, h.x * .8 + .3, dark_), half_ = max(thick, .5 * px_);
+        float one = clamp((half_ - abs(fract(c) - .3 - .4 * h.y) * w) / px_ + .5, 0., 1.) * min(1., thick / half_), mean = .00015 / w * dark_;
+        cover_ = 1. - (1. - cover_) * (1. - .92 * mix(one, mean, smoothstep(.35, .8, px_ / w))); }
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.575, .355, .285) * (1. - .25 * dark_), ${edge.tint} * 1.3, max(cover_, smoothstep(.7, .93, dark_))), on_);
+    }
     for (int i = 0; i < ${n - 1}; i++) { vec2 a = edge_[i], ab = edge_[i + 1] - a, ap = p_ - a; float l = length(ab), t = clamp(dot(ap, ab) / (l * l), i == 0 ? -1. : 0., 1.), far = length(ap - ab * t); if (far < near_) { near_ = far; out_ = ab.x * ap.y > ab.y * ap.x ? -far : far; s_ = run_ + l * t; } run_ += l; }
     if (out_ < .013) {
       float cover_ = 0.;
@@ -123,7 +131,8 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
           .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvAlong = normalMatrix * (skinMatrix * vec4(_along.xyz / max(length(_along.xyz), .1), 0.)).xyz;')
           // Locks that touch keep their order along their whole way: how short their direction is says how far each counts as nearer to the eye.
           .replace('#include <project_vertex>', `#include <project_vertex>
-            { vec4 nearer = projectionMatrix * (mvPosition + vec4(0., 0., clamp(1. - length(_along.xyz), 0., .5) * .016, 0.)); gl_Position.z = nearer.z / nearer.w * gl_Position.w; }`)
+            { float before_ = clamp(1. - length(_along.xyz), 0., .5); vec4 nearer = projectionMatrix * (mvPosition + vec4(0., 0., before_ * .016 + (before_ > .4925 ? .27 : ${HAIR.long ? 'before_ > .43 ? .3 : ' : ''}before_) * .03 * max(smoothstep(1.515, 1.545, position.y), smoothstep(-.035, -.06, position.z)), 0.)); // on her crown and down her back, where they all lie flat, by more; the short hairs of her brow go in under the locks
+              gl_Position.z = nearer.z / nearer.w * gl_Position.w; }`)
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             float loose = smoothstep(1.53, 1.34, position.y); loose *= loose;
             float flutter = sin(uTime * 2.3 + position.x * 14. + position.y * 9.) * .5 + sin(uTime * 4.1 + position.z * 21.) * .25;
@@ -141,7 +150,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(${HAIR.curve})) * mix(${rgb(HAIR.far)}, ${rgb(HAIR.near)}, near_); thread_ = pale.g; part_ = mix(1., .42 + .58 * smoothstep(.001, .022, abs(vLock.x)), smoothstep(1.56, 1.6, vLock.y)); // the two sides meet in the dark
               { // the parting: a thin line of scalp, and hairs that begin at either side of it, none quite where its neighbour does
                 float on_ = smoothstep(1.585, 1.6, vLock.y) * (.35 * smoothstep(-.02, .03, vLock.z) + .65 * smoothstep(.04, .105, vLock.z)), side_ = abs(vLock.x - .0007 * sin(vLock.z * 70.) - .0004 * sin(vLock.z * 190.)), ragged = vnoise(vec2(vLock.z * 2600., vLock.x > 0. ? 3. : 9.)) * .55 + vnoise(vec2(vLock.z * 600., vLock.x > 0. ? 5. : 1.)) * .45;
-                ${m.name === 'hair' ? `if (side_ < (.0006 + .0011 * ragged) * on_) discard;` : 'scalp_ = on_ * (1. - smoothstep(.0004, .0022, side_ - .0006 * ragged)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.23, .14, .11), .8 * scalp_); part_ *= 1. - scalp_;'} }
+                ${m.name === 'hair' ? `if (side_ < (.0006 + .0011 * ragged) * on_) discard;` : 'float brow_ = smoothstep(.1215, .1285, vLock.z); scalp_ = on_ * (1. - smoothstep(.0004 - .0003 * brow_, .0022 - .0011 * brow_, side_ - .0006 * ragged * (1. + brow_))); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.23, .14, .11), vec3(.34, .21, .165), brow_), .8 * scalp_); part_ *= (1. - scalp_) * (1. - .85 * brow_);'} }
               diffuseColor.rgb *= mix(${rgb(HAIR.inside)}, vec3(1.), smoothstep(-.35, .1, dot(normalize(vNormal), normalize(vViewPosition))));
               if (uSoak > 0.) { float turn_ = vFall, clump = vnoise(vec2(turn_ * 14., vLock.y * 5.)) * .6 + vnoise(vec2(turn_ * 41., vLock.y * 9.)) * .4; // rain draws it together into darker strands
                 diffuseColor.rgb *= mix(vec3(1.), vec3(.8, .77, .73) * (.72 + .56 * clump), uSoak * (1. - near_)); } }`) // in a portrait she has dried it // the inside of it, behind her neck, lies in the dark
