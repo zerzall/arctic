@@ -2,12 +2,13 @@
 // and ways that lead on through the rock.
 import * as THREE from 'three';
 import { addSolid, clamp, mix, noise, random, smooth } from './world.js';
-import { NOISE_GLSL, byHour, dusk, patch, time } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, byHour, dusk, patch, time } from './shading.js';
 import { CANTINA, CAVE, GALLERY, GROTTO, LEDGE, LOOKOUT, POOL, ROCK, STAIR, UP, WAYS, along, caveWall, depthOf, oval, rockAt, rockDepth, spot, turnOf } from './deep.js';
 import { BRIDGES } from './decks.js';
 import { foliage } from './forest.js';
 import { addBox } from './hollows.js';
 import { Kit, vec } from './kit.js';
+import { layRound, layRug } from './rugs.js';
 import { addPool } from './light.js';
 import { CYAN, GOLD, Nook, VIOLET, nookMaterials, ownMaterial, springWater } from './nook.js';
 import { crystals, mushroom } from './ancients.js';
@@ -135,9 +136,39 @@ function lip(kit, w, [x, z, sx, sz], thick, colour, seed, meet) {
 
 /** The rails, lamps and signs on the two ledges outside. They belong to the town, so its own kit makes them. */
 let gateFlags; // the two at the cave's gate
+let paving; // the stones of the ledge and the lookout
+/** One flagstone: worn round at its corners, bevelled, a little hollow where feet have gone. */
+function flagstone(kit, corners, h, tone, rnd) {
+  const out = [], n = corners.length, mid = corners.reduce((s, p) => s.add(p), vec(0, 0, 0)).divideScalar(n);
+  corners.forEach((p, i) => { const a = corners[(i + n - 1) % n], b = corners[(i + 1) % n], r = 0.07 + rnd() * 0.11, from = p.clone().lerp(a, Math.min(0.4, r / p.distanceTo(a))), to = p.clone().lerp(b, Math.min(0.4, r / p.distanceTo(b)));
+    for (const k of [0, 0.5, 1]) out.push(from.clone().multiplyScalar((1 - k) ** 2).addScaledVector(p, 2 * k * (1 - k)).addScaledVector(to, k * k)); out.push(to.clone().lerp(b, 0.42).lerp(mid, 0.015 + rnd() * 0.045)); });
+  const base = kit.count, m = out.length, up = vec(0, 1, 0);
+  kit.vertex(mid.setY(h - 0.006), up, 0, 0, tone);
+  for (const [away, drop, tilt] of [[0.05, 0, 0], [0.02, 0.006, 0.6], [0, 0.05, 2.4]]) out.forEach(p => { const o = vec(p.x - mid.x, 0, p.z - mid.z), l = o.length(); o.divideScalar(l); kit.vertex(vec(p.x - o.x * away, h - drop, p.z - o.z * away), o.clone().multiplyScalar(tilt).add(up).normalize(), 1, 0, tone, tilt > 1 ? 0.45 : 1); });
+  for (let i = 0; i < m; i++) { const j = (i + 1) % m; kit.index.push(base, base + 1 + i, base + 1 + j); for (const r of [0, 1]) { const a = base + 1 + r * m; kit.index.push(a + i, a + m + i, a + j, a + j, a + m + i, a + m + j); } }
+}
+/** Stone laid by hand and walked on for a long time: sandy and grey, in thin beds, with chips, lichen, and damp along its edges. */
+const flagMaterial = () => patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), 'flagstone', shader => {
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSlab; varying float vRim;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSlab = position; vRim = uv.x;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSlab; varying float vRim; vec2 lean = vec2(0.);\n${NOISE_GLSL}\n${CLOSE_GLSL}`)
+    .replace('#include <color_pars_fragment>', `#include <color_pars_fragment>
+    float slabLayer(vec2 at, float bed){ return vnoise(vec2(bed * 9. + at.x * .6, vColor.g * 70.)); }
+    float slabChip(vec2 at){ return smoothstep(.6, .72, vnoise(at * 8.3 + 5.) * .7 + vnoise(at * 21.) * .3); }
+    float slabHeight(vec2 at){ return slabLayer(at, fbm2(at * 1.7 + vColor.r * 40.)) * .6 - slabChip(at) * .5 + vnoise(at * 23.) * .22 + vnoise(at * 5.) * .5; }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 at = vSlab.xz; float close = nearness(16.), bed = fbm2(at * 1.7 + vColor.r * 40.), grit = vnoise(at * 37.) * .6 + vnoise(at * 91.) * .4, layer = slabLayer(at, bed), chip = slabChip(at), vein = 1. - smoothstep(0., .045, abs(vnoise(at * 2.6 + 17. + vColor.b * 30.) - .5));
+      diffuseColor.rgb *= mix(.68, 1.28, layer) * mix(.8, 1.14, bed) * (1. + (grit - .5) * .5 * close) * (1. - .28 * chip) * (1. - .25 * vein * close);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .23, .13), smoothstep(.6, .78, vnoise(at * 3.1 + 41.) * .7 + grit * .3) * .5); // lichen
+      float damp = smoothstep(.62, 1., vRim + (vnoise(at * 6.) - .5) * .5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .085, .04), damp * .62);
+      if (close > 0. && vRim < .999) { // the relief, felt out at three points
+        float e = max(.008, fwidth(at.x) + fwidth(at.y)); vec2 x = at + vec2(e, 0.), z = at + vec2(0., e);
+        float h = slabHeight(at); lean = (vec2(slabHeight(x), slabHeight(z)) - h) / e * .02 * close; }`)
+    .replace('#include <normal_fragment_maps>', 'normal = normalize(normal - mat3(viewMatrix) * vec3(lean.x, 0., lean.y));');
+});
 export function dressLedges(yard) {
-  gateFlags = new Kit(3);
-  const b = BRIDGES.find(q => q.b === 'cave'), back = Math.atan2(-b.dz, -b.dx), { timber, stone, rnd } = yard;
+  gateFlags = new Kit(3); paving = new Kit(4);
+  const gate = WAYS.door.points[0], way = vec(WAYS.door.points[1][0] - gate[0], 0, WAYS.door.points[1][1] - gate[1]).normalize();
+  const b = BRIDGES.find(q => q.b === 'cave'), back = Math.atan2(-b.dz, -b.dx), { timber, rnd } = yard, own = random(77);
   for (const [l, gap] of [[LEDGE, back], [LOOKOUT, null]]) {
     let run = [];
     const flush = () => { if (run.length > 2) yard.rail(run, vec(l.x, l.y, l.z)); run = []; };
@@ -147,8 +178,8 @@ export function dressLedges(yard) {
     // Flagstones, no two alike, over the bare rock.
     for (let r = 0.4, ring = 0; r < l.r - 0.35; r += 0.92, ring++) { const count = Math.max(4, Math.round(TAU * r / 1.05)); for (let k = 0; k < count; k++) {
       const a0 = (k + ring * 0.5) / count * TAU, a1 = a0 + TAU / count - 0.055 / Math.max(r, 0.6), r1 = Math.min(l.r - 0.3, r + 0.87), h = l.y + 0.004 + rnd() * 0.022, p = (a, q) => vec(l.x + Math.cos(a) * q, h, l.z + Math.sin(a) * q), c = yard.tone(SAND, 0.4);
-      const mid = p((a0 + a1) / 2, (r + r1) / 2); if (rockDepth(mid.x, mid.y + 0.5, mid.z) > 0.6) continue;
-      stone.quad(p(a1, r), p(a1, r1), p(a0, r1), p(a0, r), [0, 0, 1, 1], c, [0.86, 1, 0.94, 0.8]);
+      const mid = p((a0 + a1) / 2, (r + r1) / 2); if (rockDepth(mid.x, mid.y + 0.5, mid.z) > 0.6 || gap !== null && rockDepth(mid.x, F + 1.5, mid.z) > 0.2 && Math.abs((mid.x - gate[0]) * way.z - (mid.z - gate[1]) * way.x) < 1.7) continue;
+      flagstone(paving, [p(a1, r), p(a1, r1), p(a0, r1), p(a0, r)].map(q => q.add(vec((own() - 0.5) * 0.1, 0, (own() - 0.5) * 0.1))), h + 0.004, dim(c, 0.62 + own() * 0.5), own);
     } }
   }
   const [a, c] = WAYS.door.points, dx = (c[0] - a[0]) / Math.hypot(c[0] - a[0], c[1] - a[1]), dz = (c[1] - a[1]) / Math.hypot(c[0] - a[0], c[1] - a[1]), at = (on, s, h) => vec(a[0] + dx * on - dz * s, F + h, a[1] + dz * on + dx * s), right = vec(-dz, 0, dx);
@@ -342,7 +373,8 @@ export function addMountain(scene, tex, forest, quality) {
     rock.quad(ringAt(a0, i, -0.5), ringAt(a1, i, -0.5), ringAt(a1, i, h), ringAt(a0, i, h), [0, 0, 1, 1], dim(c, 0.7));
   }
   addSolid(P.x, P.z, POOL.rim, F - 1, F + 0.9);
-  for (let ring = 0; ring < 3; ring++) for (let k = 0, n = 30 + ring * 6; k < n; k++) { const r = POOL.rim + 0.06 + ring * 0.82, a0 = (k + ring * 0.5) / n * TAU, a1 = a0 + TAU / n - 0.05 / r, h = 0.012 + rnd() * 0.02; rock.quad(ringAt(a1, r, h), ringAt(a1, r + 0.77, h), ringAt(a0, r + 0.77, h), ringAt(a0, r, h), [0, 0, 1, 1], hall.tone([2.1, 2.1, 2.1], 0.45), [0.85, 1, 0.95, 0.8]); }
+  const worn = random(80);
+  for (let ring = 0; ring < 3; ring++) for (let k = 0, n = 30 + ring * 6; k < n; k++) { const r = POOL.rim + 0.06 + ring * 0.82, a0 = (k + ring * 0.5) / n * TAU, a1 = a0 + TAU / n - 0.05 / r, h = 0.012 + rnd() * 0.02; flagstone(rock, [ringAt(a1, r, h), ringAt(a1, r + 0.77, h), ringAt(a0, r + 0.77, h), ringAt(a0, r, h)].map(p => p.add(vec((worn() - 0.5) * 0.06, 0, (worn() - 0.5) * 0.06))), F + h + 0.004, hall.tone([2.0, 1.95, 1.86], 0.5), worn); }
   crystals(hall, ringAt(0, 0, -0.1), vec(0.06, 1, 0.04), 3.1, CYAN, big ? 13 : 9);
   for (const [a, r, s, c] of [[0.8, 1.9, 0.8, VIOLET], [2.6, 2.2, 0.65, CYAN], [4.2, 1.8, 0.9, [0.5, 0.75, 1]], [5.4, 2.5, 0.5, VIOLET]]) crystals(hall, ringAt(a, r, -0.1), vec(Math.cos(a) * 0.35, 1, Math.sin(a) * 0.35), s, c, 6);
   for (const a of [0.3, 1.5, 2.9, 4.4, 5.8]) hall.shine(ringAt(a, 2.6, 0.55), 0.22, [0.45, 0.95, 1], false);
@@ -511,7 +543,7 @@ export function addMountain(scene, tex, forest, quality) {
       for (const k of [timber, brass]) k.at.copy(keep);
     }
   });
-  withPlayer('singer', () => { cloth.sheet((u, v) => vec(Math.cos(u * TAU) * v * 0.85, 0.012, -Math.sin(u * TAU) * v * 0.85), 32, 4, RUST, { trim: (u, v) => (v > 0.86 ? CREAM : v > 0.55 && v < 0.7 ? OCHRE : null) }); });
+  withPlayer('singer', () => { hall.rug.at.copy(cloth.at); layRound(hall.rug, 'sun', (x, z) => vec(x * 1.05, 0.012, -z * 1.05), 28, 4); });
 
   // Lines of lanterns across the whole room, from the gallery to the far wall.
   for (const [t0, t1, n] of [[4.0, 2.35, 5], [4.45, 1.9, 6], [4.9, 1.25, 6], [5.35, 0.62, 5]]) {
@@ -531,7 +563,7 @@ export function addMountain(scene, tex, forest, quality) {
     hall.shine(at(0, 1.2, 0.5), 0.9, GOLD, false);
   }
   { // sit where the light falls: rugs and cushions by the water
-    for (const [a, c] of [[2.2, PLUM], [3.6, TEAL]]) { const o = ringAt(a, 6.6, 0.036); cloth.sheet((u, v) => { const q = -u * TAU; return vec(o.x + Math.cos(q) * v * 1.25, o.y, o.z + Math.sin(q) * v * 1.25); }, 40, 6, c, { trim: (u, v) => (v > 0.9 ? CREAM : v > 0.62 && v < 0.74 ? OCHRE : null) }); hall.prop('throw_pillows_01', o.clone().add(vec(0.2, 0, 0.1)), 0.9); addSolid(o.x + 0.2, o.z + 0.1, 0.4, F - 1, F + 0.8); }
+    for (const [a, c] of [[2.2, PLUM], [3.6, TEAL]]) { const o = ringAt(a, 6.6, 0.036); hall.rug.at.copy(cloth.at); layRound(hall.rug, c === TEAL ? 'night' : 'sun', (x, z) => vec(o.x + x * 1.45, o.y, o.z - z * 1.45), 32, 5); hall.prop('throw_pillows_01', o.clone().add(vec(0.2, 0, 0.1)), 0.9); addSolid(o.x + 0.2, o.z + 0.1, 0.4, F - 1, F + 0.8); }
     for (const [t, g, n, s] of [[5.62, 1.1, 'wooden_crate_02', 1], [3.11, 0.95, 'wine_barrel_01', 0.9], [3.16, 1.0, 'wooden_crate_02', 0.9]]) { const p = spot(t, g); hall.prop(n, vec(p.x, F, p.z), s); addSolid(p.x, p.z, 0.45, F - 1, F + 1.2); }
   }
 
@@ -546,7 +578,7 @@ export function addMountain(scene, tex, forest, quality) {
           if (!clear(mid.x, mid.z) || (k === 0 || k === m - 1) && rnd() < 0.22) continue;
           laid.push([mid.x, mid.z]);
           const h = 0.008 + rnd() * 0.02, q = (w, l) => at(w + (rnd() - 0.5) * 0.05, l + (rnd() - 0.5) * 0.05).setY(F + h), c = hall.tone([2.5, 2.25, 2.0], 0.55);
-          rock.quad(q(w0, 0.95), q(w1, 0.95), q(w1, 0.02), q(w0, 0.02), [0, 0, 1, 1], c, [0.84, 0.92, 1, 0.9]);
+          flagstone(rock, [q(w0, 0.95), q(w1, 0.95), q(w1, 0.02), q(w0, 0.02)], F + h + 0.006, c, worn);
         }
       }
     };
@@ -558,7 +590,7 @@ export function addMountain(scene, tex, forest, quality) {
     const put = (name, t, g, size = 1, r = 0, high = 1.2) => { const p = spot(t, g); hall.prop(name, vec(p.x, F, p.z), size); if (r) addSolid(p.x, p.z, r, F - 1, F + high); return p; };
     for (const [name, t, g, s, r] of [['wine_barrel_01', 4.235, 0.75, 0.95, 0.42], ['wooden_crate_02', 4.5, 0.6, 0.95, 0.42], ['wicker_basket_01', 4.475, 1.35, 1.1, 0], ['wooden_crate_02', 5.045, 0.55, 1, 0.42], ['potted_plant_04', 5.3, 1.1, 1.5, 0.35], ['potted_plant_04', 3.96, 1.0, 1.4, 0.35],
       ['potted_plant_04', 2.3, 0.9, 1.5, 0.35], ['potted_plant_04', 1.44, 1.2, 1.3, 0.3], ['wine_barrel_01', 1.78, 0.9, 0.9, 0.42], ['wooden_crate_02', 1.85, 1.0, 0.8, 0.4], ['wooden_bucket_02', 1.8, 1.8, 1, 0], ['calathea_orbifolia_01', 2.2, 0.6, 1.2, 0], ['anthurium_botany_01', 2.06, 0.55, 1.1, 0], ['anthurium_botany_01', 3.0, 0.8, 1.2, 0], ['anthurium_botany_01', 5.42, 0.6, 1.2, 0], ['calathea_orbifolia_01', 3.9, 0.6, 1.1, 0]]) put(name, t, g, s, r);
-    for (const [t, c] of [[4.09, RUST], [4.35, OCHRE], [4.63, PLUM], [4.91, TEAL], [5.17, RUST]]) inPlace(t, 1.75, F, () => cloth.sheet((u, v) => vec((u - 0.5) * 1.9, 0.034, 0.98 + v * 0.8), 44, 16, c, { trim: (u, v) => { const q = Math.abs(v - 0.5) * 2, w = Math.abs(u - 0.5) * 2; return w > 0.95 ? CREAM : q > 0.78 || w > 0.88 ? dim(c, 0.55) : Math.abs((u * 6) % 1 - 0.5) * 2 + q * 1.25 < 0.72 ? CREAM : null; } }));
+    [4.09, 4.35, 4.63, 4.91, 5.17].forEach((t, k) => inPlace(t, 1.75, F, () => { hall.rug.at.copy(cloth.at); layRug(hall.rug, `mat${k % 4}`, (u, v) => vec((u - 0.5) * 2.0, 0.034, 0.96 + v * 0.85), 10, 4); }));
     for (let k = 0; k < 22; k++) { const t = [2.15, 2.95, 5.4, 5.95, 1.0][k % 5] + (rnd() - 0.5) * 0.16, p = spot(t, 0.35 + rnd() * 0.6); mushroom(hall, vec(p.x, F - 0.02, p.z), 0.12 + rnd() * 0.34, k % 5 === 2 ? VIOLET : CYAN, (rnd() - 0.5) * 0.3); }
   }
 
@@ -566,9 +598,9 @@ export function addMountain(scene, tex, forest, quality) {
   const inDoor = meeting(door, true), inPassage = meeting(passage, false);
   tunnel(tubes, WAYS.door, door, WALL, inDoor); tunnel(tubes, WAYS.passage, passage, WALL, inPassage); tunnel(tubes, WAYS.crawl, crawl, [1.1, 1, 1.2]);
   lip(tubes, WAYS.door, door.at(-1), 0.6, WALL, 4, inDoor); lip(tubes, WAYS.passage, passage[0], 0.42, WALL, 5, inPassage); lip(tubes, WAYS.crawl, crawl[0], 0.46, WALL, 6); lip(tubes, WAYS.crawl, crawl.at(-1), 0.5, WALL, 8);
-  for (const [w, line] of [[WAYS.door, lineOf(WAYS.door)], [WAYS.passage, lineOf(WAYS.passage)], [WAYS.crawl, lineOf(WAYS.crawl)]]) {
-    tubes.sheet((u, v) => { const [x, z, sx, sz] = line[Math.round(v * (line.length - 1))], s = (0.5 - u) * 2 * (w.half + 1); return vec(x + sx * s, w.y - 0.006 - 0.0015 * v, z + sz * s); }, 4, line.length - 1, [1.2, 1.02, 0.85], { uv: [1.2, line.at(-1)[4] / 3], tile: 1 });
-    for (let i = 1; i < line.length - 1; i += 2) for (const k of [-1, 0, 1]) { const [x, z, sx, sz] = line[i], s = k * w.half * 0.62, o = w.half * 0.28, a = line[i + 1], q = (s, l) => vec(mix(x, a[0], l) + sx * s, w.y + 0.012 + noise(i, k + 3) * 0.02, mix(z, a[1], l) + sz * s); if (w === WAYS.passage && i < 6) continue; tubes.quad(q(s - o, 0), q(s - o, 1.7), q(s + o, 1.7), q(s + o, 0), [0, 0, 1, 1], ways.tone([2.5, 2.25, 2.0], 0.5)); }
+  for (const [w, line] of [[WAYS.door, lineOf(WAYS.door).filter(([x, z]) => rockDepth(x, F + 1.5, z) > 0.12)], [WAYS.passage, lineOf(WAYS.passage)], [WAYS.crawl, lineOf(WAYS.crawl)]]) {
+    tubes.sheet((u, v) => { const [x, z, sx, sz] = line[Math.round(v * (line.length - 1))], s = (0.5 - u) * 2 * (w.half + 1); return vec(x + sx * s, w.y - 0.006 - 0.0015 * v, z + sz * s); }, 4, line.length - 1, w === WAYS.crawl ? [1.2, 1.02, 0.85] : [0.72, 0.58, 0.46], { uv: [1.2, line.at(-1)[4] / 3], tile: 1 });
+    for (let i = 1; i < line.length - 1; i += 2) for (const k of [-1, 0, 1]) { const [x, z, sx, sz] = line[i], s = k * w.half * 0.62, o = w.half * 0.28, a = line[i + 1], q = (s, l) => vec(mix(x, a[0], l) + sx * s, w.y + 0.012 + noise(i, k + 3) * 0.02, mix(z, a[1], l) + sz * s); if (w === WAYS.passage && i < 6) continue; const h = w.y + 0.016 + noise(i, k + 3) * 0.02; flagstone(tubes, [q(s - o, 0), q(s - o, 1.7), q(s + o, 1.7), q(s + o, 0)].map(p => p.add(vec((worn() - 0.5) * 0.07, 0, (worn() - 0.5) * 0.07))), h, ways.tone([2.2, 1.98, 1.76], 0.5), worn); }
   }
   for (let i = 3, k = 0; i < door.length - 2; i += 5, k++) { const [x, z, sx, sz] = door[i], s = (k % 2 ? 1 : -1) * 1.32, p = vec(x + sx * s, F + 2.9, z + sz * s); addPool(ways.lantern(p, 0.17, 0.3, 1.5), 0.8); }
   for (let i = 5, k = 0; i < passage.length - 3; i += 9, k++) { const [x, z, sx, sz] = passage[i], s = (k % 2 ? 1 : -1) * 0.7; addPool(ways.lantern(vec(x + sx * s, UP + 2.4, z + sz * s), 0.12, 0.2, 0.9, k % 2 ? CYAN : GOLD), 0.5); }
@@ -623,6 +655,7 @@ export function addMountain(scene, tex, forest, quality) {
   if (hall.smokes.length) addSmoke(inner, hall.smokes, fine);
   inner.add(underfoot([...Object.entries(props).flatMap(([name, list]) => list.filter(it => it.y < S + 0.1 && ROUND[name]).map(it => [it.x, it.y, it.z, ROUND[name] * it.s])), ...feet]));
   const heraldry = pennants();
+  if (paving) { const o = new THREE.Mesh(paving.geometry(), flagMaterial()); o.receiveShadow = true; o.matrixAutoUpdate = false; scene.add(o); }
   if (gateFlags) { const o = new THREE.Mesh(gateFlags.geometry(), new THREE.MeshStandardMaterial({ map: heraldry, side: THREE.DoubleSide, roughness: 1 })); o.castShadow = o.receiveShadow = true; o.matrixAutoUpdate = false; scene.add(o); }
   { const o = new THREE.Mesh(hall.bake(flags, shade), ownMaterial(new THREE.MeshStandardMaterial({ map: heraldry, side: THREE.DoubleSide, roughness: 1 }), 'pennants')); o.matrixAutoUpdate = false; inner.add(o); }
   { const m = ownMaterial(new THREE.MeshStandardMaterial({ map: scenery(), side: THREE.DoubleSide, roughness: 1 }), 'scenery'), o = new THREE.Mesh(hall.bake(backdrop, shade), m); o.matrixAutoUpdate = false; inner.add(o); }

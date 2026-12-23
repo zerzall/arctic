@@ -8,6 +8,7 @@ import { LIBRARY as L, OLD, addBox } from './hollows.js';
 import { cutsOf, lamps } from './forest.js';
 import { addPool } from './light.js';
 import { Kit, vec } from './kit.js';
+import { layRound, layRug } from './rugs.js';
 import { CYAN, GOLD, Nook, VIOLET, hollow, nookMaterials, ownMaterial, passage } from './nook.js';
 
 const TAU = Math.PI * 2, PI = Math.PI;
@@ -114,7 +115,7 @@ function bay(nook, put, wide, tall, { side = true, back = true } = {}) {
 
 export function addLibrary(scene, tex, forest, quality) {
   const t = OLD.library, fine = quality.town, nook = new Nook(640, fine), quiet = new Nook(641, fine), bark = new Kit(6), door = new Nook(642, fine), M = new THREE.Matrix4().makeRotationY(PI / 2 - L.door).setPosition(t.x, L.y, t.z);
-  const { timber, books, cloth, stone, brass, glow, art, rnd } = nook, S = L.stair, Q = L.secret, stopQ = Q.from + Q.sweep + Q.end;
+  const { timber, books, cloth, stone, brass, glow, art, rug, rnd } = nook, S = L.stair, Q = L.secret, stopQ = Q.from + Q.sweep + Q.end;
   const [spines, relief] = bookPictures(fine < 1 ? 0.5 : 1), picture = signPicture(fine < 1 ? 0.5 : 1), cuts = cutsOf(t), base = nookMaterials(tex, cuts, t);
   const materials = { ...base, books: ownMaterial(new THREE.MeshStandardMaterial({ map: spines, normalMap: relief, vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }), 'books'), art: ownMaterial(new THREE.MeshStandardMaterial({ map: picture, vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), 'art') };
   const past = (a, from) => ((a - from) % TAU + TAU) % TAU, inPit = a => past(a, Q.from) < Q.sweep + Q.end, inWell = (a, k) => L.stairs.some(([from, f]) => f === k - 1 && past(a, from) < S.sweep);
@@ -251,10 +252,10 @@ export function addLibrary(scene, tex, forest, quality) {
       if (cx || sx < 0) solid(vec(X, 0, Z + cz * 0.1), 0.24, -0.5, 1.2);
       const kind = rnd(); if (kind < 0.55) book(vec(X, 0.785, cz * 0.36), cz > 0 ? 0 : PI, true); else pile(X, 0.785, cz * 0.34, 2 + Math.floor(rnd() * 4));
     }
-    cloth.sheet((u, v) => vec(x + (u - 0.5) * 6.2, 0.02, (v - 0.5) * 4.2), 62, 42, sx > 0 ? RUST : TEAL, { trim: (u, v) => { const e = Math.min(u * 6.2, (1 - u) * 6.2, v * 4.2, (1 - v) * 4.2); return e < 0.1 ? OCHRE : e < 0.6 ? CREAM : null; } });
+    layRug(rug, sx > 0 ? 'hall' : 'lake', (u, v) => vec(x + (u - 0.5) * 6.2, 0.02, (v - 0.5) * 4.2), 26, 18);
   }
-  cloth.sheet((u, v) => vec((u - 0.5) * 1.9, 0.018 + 0.004 * Math.sin(v * 60), mix(14.8, 2.5, v)), 20, 24, PLUM, { trim: u => (Math.abs(u - 0.5) > 0.4 ? OCHRE : null) });
-  cloth.sheet((u, v) => vec((u - 0.5) * 1.9, 0.018 + 0.004 * Math.sin(v * 60), mix(-2.5, -14.8, v)), 20, 24, PLUM, { trim: u => (Math.abs(u - 0.5) > 0.4 ? OCHRE : null) });
+  for (const k of [0, 1]) layRug(rug, 'runner', (u, v) => vec((u - 0.5) * 1.9, 0.018 + 0.003 * Math.sin((k + v) * 30), mix(14.8, 2.5, (k + v) / 2)), 6, 14);
+  for (const k of [0, 1]) layRug(rug, 'runner', (u, v) => vec((u - 0.5) * 1.9, 0.018 + 0.003 * Math.sin((k + v) * 30), mix(-2.5, -14.8, (k + v) / 2)), 6, 14);
   // The keeper's lectern, a globe of Oru, ladders against the shelves, books left lying about.
   { const c = at(0.62, 3.25), a = 0.62; timber.pole([0, 0.1, 0.6, 1.02].map(h => c.clone().setY(h)), [0.26, 0.12, 0.08, 0.1], 10, OAK); const s = vec(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(0.34), o = vec(Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.24), p = (i, j) => c.clone().addScaledVector(s, i).addScaledVector(o, j).setY(1.08 - j * 0.09); timber.plank(p(-1, -1), p(-1, 1), p(1, 1), p(1, -1), 0.05, PALE); book(c.clone().setY(1.09), a + PI, true, 1.15); solid(c, 0.34, -0.5, 1.4); }
   { const c = vec(-3.1, 0, -2.5); brass.at.multiply(new THREE.Matrix4().makeTranslation(c.x, 1.02, c.z)); stone.at.copy(brass.at); stone.lathe(Array.from({ length: 13 }, (_, i) => { const b = (i / 12 - 0.5) * PI; return [Math.max(0.004, Math.cos(b) * 0.46), Math.sin(b) * 0.46]; }), 28, [0.5, 0.24, 0.14], { shade: (h, q) => 0.7 + 0.75 * noise(h * 11, Math.sin(q) * 0.7) }); brass.lathe([[0.62, -0.012], [0.98, -0.012], [0.98, 0.012], [0.62, 0.012]], 48, [0.8, 0.55, 0.22]); brass.pole(Array.from({ length: 24 }, (_, i) => vec(Math.cos(i / 24 * TAU) * 0.52, Math.sin(i / 24 * TAU) * 0.52, 0)), 0.02, 6, [0.7, 0.46, 0.18], { closed: true }); stone.at.copy(M); brass.at.copy(M); for (let k = 0; k < 3; k++) { const a = k / 3 * TAU; timber.pole([c.clone().add(vec(Math.cos(a) * 0.45, 0, Math.sin(a) * 0.45)), c.clone().add(vec(Math.cos(a) * 0.1, 0.45, Math.sin(a) * 0.1))], 0.035, 6, OAK); } solid(c, 0.6, -0.5, 1.6); }
@@ -318,7 +319,7 @@ export function addLibrary(scene, tex, forest, quality) {
   const shade = (x, y, z, ny) => { const d = Math.hypot(x - t.x, z - t.z); return mix(0.1, 0.95, smooth(15.5, 20.5, d) ** 2) + (y > L.y + 3 ? 0.04 : 0); };
   const shell = new THREE.Group(), small = new THREE.Group(), hidden = new THREE.Group(), pivot = new THREE.Group(), heavens = new THREE.Group();
   nook.build({ heart: materials.heart, rind: materials.rind, timber: materials.timber, art: materials.art }, shade, shell);
-  nook.build({ books: materials.books, cloth: materials.cloth, stone: materials.stone, brass: materials.brass, glow: materials.glow }, shade, small);
+  nook.build({ books: materials.books, cloth: materials.cloth, rug: materials.rug, stone: materials.stone, brass: materials.brass, glow: materials.glow }, shade, small);
   quiet.build(materials, () => 0.05, hidden);
   /** Meshes baked where they rest, then hung so that they can turn about an upright through `p`. */
   const hang = (group, from, p) => { const w = world(p); from.build(materials, shade, group); for (const m of group.children) { m.geometry.translate(-w.x, -w.y, -w.z); m.geometry.computeBoundingSphere(); } group.position.copy(w); };
@@ -395,7 +396,7 @@ function hiddenRoom(q, M, { t, wall, world, solid, lamp }) {
   for (let k = 0; k < 6; k++) { const a = c + 0.6 + k / 6 * TAU; lamp(q.lantern(at(a, 4.6, y + 3.95), 0.14, 0.4 + (k % 3) * 0.35, 0.9)); }
   for (const on of [8.8, 11.6]) lamp(q.lantern(p(on, 0, 2.5), 0.11, 0.12, 0.6));
   for (const k of [0.2, 0.62, 0.98]) lamp(q.lantern(at(Q.from + Q.sweep * k, S.out - 0.1, 2.3 - Q.deep * k), 0.12, 0.12, 0.7));
-  cloth.sheet((u, v) => at(u * TAU, mix(1.7, 3.6, v), y + 0.015), 40, 6, [0.1, 0.13, 0.27], { trim: (u, v) => (v > 0.9 || v < 0.1 ? OCHRE : Math.floor(u * 24) % 2 && Math.abs(v - 0.5) < 0.2 ? CREAM : null) });
+  q.rug.at.copy(cloth.at); layRound(q.rug, 'night', (x, z) => vec(x * 3.7, y + 0.015, -z * 3.7), 48, 9);
   for (const k of [0, 1]) { // two deep chairs
     const a = c + PI + (k ? 0.75 : -0.75), m = M.clone().multiply(new THREE.Matrix4().makeRotationY(a + PI).setPosition(at(a, 4.1, y)));
     for (const kit of [cloth, timber]) kit.at.copy(m);

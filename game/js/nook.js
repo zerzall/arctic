@@ -5,6 +5,7 @@ import { mix, noise, random, smooth } from './world.js';
 import { CLOSE_GLSL, NOISE_GLSL, byHour, dusk, patch, time } from './shading.js';
 import { cutting, glowTexture } from './forest.js';
 import { Kit, vec } from './kit.js';
+import { WOOL, WOOL_GLSL, rugMaterial } from './rugs.js';
 
 const TAU = Math.PI * 2;
 export const GOLD = [1, 0.62, 0.3], CYAN = [0.25, 0.95, 0.9], VIOLET = [0.62, 0.42, 1];
@@ -39,8 +40,8 @@ export function ownMaterial(material, key, cuts, core) {
     if (cut) Object.assign(shader.uniforms, cut.uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lit; varying vec4 vLit; varying vec3 vSpot;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit; vSpot = position;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vLit; varying vec3 vSpot; uniform float uTime, uDusk;\n${cut ? cut.glsl : ''}${wooden ? NOISE_GLSL + CLOSE_GLSL + HEARTWOOD : ''}`)
-      .replace('#include <map_fragment>', `${cut ? 'if (cutAway(vSpot)) discard;' : ''}\n${wooden ? 'diffuseColor.rgb = heartwood(vSpot, carved);' : '#include <map_fragment>'}${key === 'cloth' ? '\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.4,.4,.2))) * 1.5;' : ''}`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vLit; varying vec3 vSpot; uniform float uTime, uDusk;\n${cut ? cut.glsl : ''}${wooden ? NOISE_GLSL + CLOSE_GLSL + HEARTWOOD : key === 'rug' ? WOOL_GLSL : ''}`)
+      .replace('#include <map_fragment>', `${cut ? 'if (cutAway(vSpot)) discard;' : ''}\n${wooden ? 'diffuseColor.rgb = heartwood(vSpot, carved);' : key === 'rug' ? WOOL : '#include <map_fragment>'}${key === 'cloth' ? '\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.4,.4,.2))) * 1.5;' : ''}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.indirectDiffuse *= vLit.a * mix(vec3(1.), vec3(.85, .8, .8), uDusk);
         reflectedLight.indirectSpecular *= vLit.a * ${key === 'brass' ? '1.6' : '.5'};
@@ -70,6 +71,7 @@ export function nookMaterials(tex, cuts, core) {
     brass: ownMaterial(S({ roughness: 0.3, metalness: 0.8 }), 'brass'),
     glow: glowing(),
     gem: gemstone(),
+    rug: rugMaterial(ownMaterial),
   };
 }
 let lamplike;
@@ -125,7 +127,7 @@ export function paper(kit, size, sides, rows, [r, g, b]) {
   const from = kit.count; kit.lathe(round, sides, [1, 1, 1]);
   for (let i = from; i < kit.count; i++) { const row = Math.floor((i - from) / (sides + 1)), h = Math.abs(row / rows * 2 - 1), k = (row % 2 ? 1.04 : 0.86) * (1 - 0.34 * h * h), deep = 0.5 * h * h; kit.colour.splice(i * 3, 3, r * k, g * k * (1 - deep * 0.55), b * k * (1 - deep)); }
 }
-const KINDS = ['heart', 'rind', 'timber', 'cloth', 'stone', 'brass', 'glow', 'books', 'art', 'gem'];
+const KINDS = ['heart', 'rind', 'timber', 'cloth', 'stone', 'brass', 'glow', 'books', 'art', 'gem', 'rug'];
 export class Nook {
   constructor(seed, fine = 1) {
     this.rnd = random(seed);

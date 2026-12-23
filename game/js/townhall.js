@@ -7,6 +7,7 @@ import { HALL, TREES } from './decks.js';
 import { addBox } from './hollows.js';
 import { lamps } from './forest.js';
 import { Kit, vec } from './kit.js';
+import { layRound } from './rugs.js';
 import { addPool } from './light.js';
 import { GOLD as WARM, Nook, nookMaterials, ownMaterial } from './nook.js';
 import { apex, arch, slab, turned, voussoirs } from './mosque.js';
@@ -370,7 +371,7 @@ export function addTownHall(scene, yard, tex, quality) {
     for (const k of [6, 2]) for (const s of [-1, 1]) nook.shine(vec(s * 1.9, 2.9, 4.5).applyMatrix4(new THREE.Matrix4().makeRotationY(k / 8 * TAU)), 0.9, WARM, false);
   }
   { // a round rug, the wood showing at its fringe
-    nook.cloth.sheet((u, v) => { const b = u * TAU, r = mix(1.0, 3.25, v); return vec(Math.cos(b) * r, sill + 0.014, -Math.sin(b) * r); }, 64, 8, RUST, { trim: (u, v) => (v > 0.94 ? CREAM : v > 0.8 ? TEAL : Math.abs(v - 0.62) < 0.08 && Math.floor(u * 32) % 2 ? OCHRE : null) });
+    nook.rug.at.copy(nook.cloth.at); layRound(nook.rug, 'sun', (x, z) => vec(x * 3.4, sill + 0.014, -z * 3.4), 48, 9);
   }
 
   // -- what is lit by its own lamps, and what the daylight shows
