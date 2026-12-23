@@ -7,6 +7,7 @@
 // chapter in the open books. Keep them whole, the right way round, and off the floor.
 import * as THREE from 'three';
 import { hallTurn, litHall, patch, NOISE_GLSL } from './shading.js';
+import { basinWater, threads } from './fountain.js';
 import { addSolid, mix, random } from './world.js';
 import { READERS, TERRACE } from './decks.js';
 import { vec } from './kit.js';
@@ -726,7 +727,10 @@ export function addMosque(yard, t, pool) {
   for (const s of [-1, 1]) cedar.beam(vec(s * 2.62, 0.02, 10.9), vec(s * 2.62, 0.02, GZ), 0.26, 0.08, HONEY);
   turned(stone, b, [[1.35, 0], [1.35, 0.14], [1.14, 0.18], [1.14, 0.54], [1.28, 0.6], [1.28, 0.68], [1.06, 0.68], [1.02, 0.46]], 8, PALE, { from: B });
   turned(tile, b, [[1.155, 0.19], [1.155, 0.53]], 8, WHITE, { from: B, tile: 0.42 });
-  turned(glaze, b, [[1.08, 0.53], [0.01, 0.531]], 8, [0.03, 0.16, 0.18], { from: B, tile: 9 });
+  { // the water in it, a little more in the bowl above, and what runs over between the two
+    const lines = Array.from({ length: 8 }, (_, k) => { const a = k / 8 * TAU, p = (r, y) => vec(b.x + Math.sin(a) * r, y, b.z + Math.cos(a) * r); return [p(0.41, 1.205), p(0.462, 1.203), p(0.495, 1.15), p(0.53, 1.0), p(0.56, 0.78), p(0.575, 0.55)]; });
+    for (const [mesh, y] of [[basinWater(0.12, 1.12, { sides: 8, turn: TAU / 16, drops: 8, at: 0.575 }), 0.555], [basinWater(0.03, 0.41, { drops: 1, at: 0, deep: 0.06 }), 1.196], [threads(lines), 0]]) { mesh.applyMatrix4(court.clone().multiply(shift(b.x * (y ? 1 : 0), y, b.z * (y ? 1 : 0)))); mesh.updateMatrixWorld(); mesh.matrixAutoUpdate = false; if (!y) mesh.renderOrder = 2; (yard.waters ||= []).push(mesh); }
+  }
   turned(stone, b, [[0.18, 0.45], [0.11, 0.6], [0.1, 1.0], [0.42, 1.14], [0.45, 1.21], [0.36, 1.21], [0.02, 1.14]], 14, PALE);
   finial(gold, b.clone().setY(1.2), 0.22);
   solid(b.x, b.z, 1.32, 1.4);

@@ -1067,6 +1067,7 @@ function dressFloors({ onTree, onDeck, bench, planter, stack, line }) {
 function finishYards(scene, yards, mats, models, forest) {
   const props = {};
   for (const y of yards) {
+    for (const mesh of y.waters || []) scene.add(mesh);
     for (const k of KINDS) {
       if (!y[k].count) continue;
       const mesh = new THREE.Mesh(y[k].geometry(), mats[k]);

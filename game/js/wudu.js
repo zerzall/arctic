@@ -8,6 +8,7 @@ import { addBox } from './hollows.js';
 import { addSolid, clamp, mix, smooth } from './world.js';
 import { signpost, write } from './signs.js';
 import { NOISE_GLSL, dusk, time } from './shading.js';
+import { basinWater } from './fountain.js';
 
 const TAU = Math.PI * 2, C8 = Math.cos(Math.PI / 8), none = new THREE.Matrix4();
 const HONEY = [1.3, 1.15, 0.95], WALNUT = [0.42, 0.33, 0.28], PLASTER = [0.8, 0.7, 0.56], PALE = [0.88, 0.79, 0.65], MILK = [1.02, 0.99, 0.92], GOLD = [1, 0.72, 0.3], WHITE = [1, 1, 1];
@@ -308,16 +309,9 @@ function bringToLife(scene, { pavilion, walk, seat, lilies, mats, fine }) {
   const clear = extra => ({ transparent: true, depthWrite: false, ...extra });
 
   // Water in the trough, in the upper bowl, and a stream from every tap: some always run, the others when someone comes.
-  const ripple = (inner, outer, y) => put(new THREE.Mesh(new THREE.RingGeometry(inner, outer, 8, 6, Math.PI / 8).rotateX(-TAU / 4).translate(0, y, 0), new THREE.ShaderMaterial({ uniforms: { uTime: time, uDusk: dusk },
-    vertexShader: 'varying vec3 vAt; varying vec3 vEye; void main(){ vAt = position; vec4 w = modelMatrix * vec4(position, 1.); vEye = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: `varying vec3 vAt, vEye; uniform float uTime, uDusk; ${NOISE_GLSL}
-      void main(){ vec2 p = vAt.xz * 5.; float a = atan(vAt.x, vAt.z), d = abs(fract(a / .7854 + .5) - .5) * .7854 * length(vAt.xz), s = length(vec2(d, length(vAt.xz) - .95));
-        float ring = sin(s * 60. - uTime * 11.) * exp(-s * 7.), net = pow(1. - abs(vnoise(p + vec2(uTime * .5, vnoise(p * 1.7 - uTime * .4) * 1.3)) - .5) * 2., 6.);
-        float graze = pow(1. - abs(normalize(vEye).y), 3.);
-        vec3 c = mix(vec3(.02, .24, .27), vec3(.05, .5, .5), net) + vec3(.6, .9, .9) * max(ring, 0.) * .35 + vec3(.45, .6, .62) * graze * .6;
-        gl_FragColor = vec4(c * mix(.9, .75, uDusk) + vec3(.5, .24, .06) * uDusk * net * .5, 1.); }` })), pavilion);
-  ripple(0.55, 1.29, 0.31);
-  ripple(0.05, 0.7, 1.72);
+  const still = (inner, outer, y, extra) => { const mesh = basinWater(inner, outer, { sides: 8, turn: Math.PI / 8, ...extra }); mesh.geometry.translate(0, y, 0); return put(mesh, pavilion); };
+  still(0.55, 1.29, 0.31, { drops: 8, at: 0.965, first: TAU / 16 });
+  still(0.05, 0.7, 1.72, { drops: 1, at: 0, deep: 0.1 });
   const flow = new Kit(3), feel = [];
   const stream = (points, r, tap, mouth) => { const from = flow.count; flow.pole(points, points.map((_, i) => r * mix(1, 0.62, i / (points.length - 1))), 7, WHITE); const each = 8; for (let i = from; i < flow.count; i++) feel.push(tap, Math.floor((i - from) / each) / (points.length - 1), mouth.x, mouth.z); };
   taps.forEach((a, k) => { const at = (r, y) => vec(Math.sin(a) * r, y, Math.cos(a) * r), w = at(1.5, 0).applyMatrix4(pavilion); stream([0, 0.2, 0.4, 0.6, 0.8, 1].map(t => at(0.93 + 0.06 * t, 0.81 - 0.5 * t ** 1.4)), 0.017, k % 3 ? 0 : 1, w); });

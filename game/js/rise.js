@@ -372,15 +372,38 @@ function lightShaft(scene, quality, awake) {
   };
 }
 
+/** The heads of clouds seen from above, once and for all: how high, how steep each way, and how much sun is kept off by what stands before it. It tiles. */
+function billows(N, wide, tall) {
+  const rnd = random(4242), high = new Float32Array(N * N), data = new Uint8Array(N * N * 4);
+  for (const [n, weight, round] of [[4, 0.52, 1.25], [9, 0.26, 1.2], [19, 0.15, 1.15], [41, 0.07, 1.1]]) { // heads on heads, like a cauliflower
+    const px = Float32Array.from({ length: n * n }, () => 0.12 + rnd() * 0.76), py = Float32Array.from({ length: n * n }, () => 0.12 + rnd() * 0.76), big = Float32Array.from({ length: n * n }, () => 0.72 + rnd() * 0.42);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const u = x / N * n, v = y / N * n, cx = Math.floor(u), cy = Math.floor(v); let best = 0;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        const c = ((cy + b + n) % n) * n + (cx + a + n) % n, dx = cx + a + px[c] - u, dy = cy + b + py[c] - v, d = 1 - (dx * dx + dy * dy) * round; if (d > 0) best = Math.max(best, d ** 0.72 * big[c]);
+      }
+      if (n < 10) { const k = clamp((best - 0.34) / 0.5 + 0.5); best = mix(0.34, best, k) + 0.25 * k * (1 - k); } // the ground between the great heads is cloud too
+      high[y * N + x] += best * weight;
+    }
+  }
+  const at = (x, y) => high[((y % N + N) % N) * N + (x % N + N) % N] * 0.88, flat = Math.hypot(SUN.x, SUN.z), climb = SUN.y / flat * 0.72, cell = wide / N;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const h = at(x, y), i = (y * N + x) * 4; let shade = 0;
+    for (let k = 1; k <= 14; k++) { const q = k * 1.5; shade = Math.max(shade, (at(Math.round(x + SUN.x / flat * q), Math.round(y + SUN.z / flat * q)) - h) * tall - q * cell * climb); }
+    data[i] = Math.min(1, h) * 255; data[i + 1] = clamp(((at(x + 1, y) - at(x - 1, y)) * tall / (2 * cell)) / 8 + 0.5) * 255; data[i + 2] = clamp(((at(x, y + 1) - at(x, y - 1)) * tall / (2 * cell)) / 8 + 0.5) * 255; data[i + 3] = (1 - clamp(shade / 4)) * 255;
+  }
+  const map = new THREE.DataTexture(data, N, N); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter; map.anisotropy = 4; map.needsUpdate = true;
+  return map;
+}
+
 /** Clouds that fill the valley up to the crowns, seen only from above: a sea of billows with the sun on them, higher the further off, and two thin veils drifting over it. */
 function cloudSea(scene, quality) {
-  const fine = quality.sides > 40, high = { value: 0 }, layers = [], uniforms = { uTime: time, uHour: hour, uLight: cloudLight, uShade: cloudShade, uFire: cloudFire, uHigh: high };
+  const WIDE = 230, TALL = 52, fine = quality.sides > 40, high = { value: 0 }, layers = [], uniforms = { uTime: time, uHour: hour, uLight: cloudLight, uShade: cloudShade, uFire: cloudFire, uHigh: high, uPuffs: { value: billows(fine ? 512 : 256, WIDE, TALL) } };
   const f = v => v.toFixed(3), SWELL = `
-    float bulge(vec2 p){ float k = vnoise(p) * 2. - 1.; return sqrt(k * k + .03); } // round above, with soft valleys between
-    float swell(vec2 at, float small){ vec2 q = at * .0068 + vec2(uTime * .0035, uTime * .002); q += .35 * vnoise(q * 1.3 + 5.);
-      float h = vnoise(q) * .55 + bulge(q * 2.1 + 7.) * .3 + bulge(q * 4.7 + 3.) * .15; if (small > 0.) h += small * (bulge(q * 10.3 + 1.) * .065 + bulge(q * 22. + uTime * .004) * .03);
-      float off = distance(at, vec2(${f(X)}, ${f(Z)})); return 334. + h * mix(32., 50., smoothstep(70., 420., off)); }`;
-  const rings = fine ? 110 : 64, round = fine ? 150 : 84, position = [], index = [];
+    float swell(vec2 at){ vec2 q = at * .0056 + vec2(uTime * .0035, uTime * .002); q += .35 * vnoise(q * 1.3 + 5.); float off = distance(at, vec2(${f(X)}, ${f(Z)}));
+      return 320. + (vnoise(q) * .7 + vnoise(q * 2.3 + 7.) * .3) * mix(10., 22., smoothstep(90., 480., off)); }
+    vec2 onPuff(vec2 at){ return at / ${f(WIDE)} + vec2(uTime * .00125, uTime * .0007) + .05 * vec2(vnoise(at * .011 + uTime * .006), vnoise(at * .011 + 40. - uTime * .005)); }`;
+  const rings = fine ? 130 : 92, round = fine ? 190 : 128, position = [], index = [];
   for (let i = 0; i <= rings; i++) for (let k = 0; k <= round; k++) { const r = 900 * (i / rings) ** 1.9, a = k / round * TAU; position.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
   for (let i = 0; i < rings; i++) for (let k = 0; k < round; k++) { const a = i * (round + 1) + k, b = a + round + 1; index.push(a, a + 1, b, a + 1, b + 1, b); }
   const g = new THREE.BufferGeometry();
@@ -388,16 +411,23 @@ function cloudSea(scene, quality) {
   g.setIndex(index);
   const sea = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, fog: false, toneMapped: false,
-    vertexShader: `uniform float uTime; varying vec3 vAt;\n${NOISE_GLSL}\n${SWELL}\nvoid main(){ vAt = (modelMatrix * vec4(position, 1.)).xyz; vAt.y = swell(vAt.xz, 0.); gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }`,
-    fragmentShader: `uniform float uTime, uHigh; uniform vec3 uHour, uLight, uShade, uFire; varying vec3 vAt;\n${NOISE_GLSL}\n${HAZE_GLSL}\n${SWELL}
-      void main(){ vec3 way = vAt - cameraPosition; float dist = length(way); vec3 dir = way / dist; float small = smoothstep(520., 90., dist), e = max(5., dist * .03);
-        float h = swell(vAt.xz, small); vec3 n = normalize(vec3(h - swell(vAt.xz + vec2(e, 0.), small), e * .8, h - swell(vAt.xz + vec2(0., e), small)));
-        vec3 sun = normalize(vec3(${SUN.toArray().map(f).join(',')})); float lit = smoothstep(-.55, .8, dot(n, sun)), up = smoothstep(340., 372., h), toSun = max(dot(normalize(dir.xz), normalize(sun.xz)), 0.);
-        lit = lit * (.45 + .55 * up); // the valleys between them lie in shade
-        float rim = pow(1. - max(dot(n, -dir), 0.), 3.) * toSun;
-        vec3 own = mix(uShade, uLight, lit) + uFire * (rim * .8 + pow(toSun, 5.5) * .28 * mix(1., lit, uHour.x));
-        own += vec3(.05,.42,.46) * uHour.y * pow(1. - up, 3.) * smoothstep(.55, .8, vnoise(vAt.xz * .012 + uTime * .02)) * .5; // at night the wood's own light comes up through them
-        vec3 col = mix(own, hazeColour(vec3(dir.x, min(dir.y, 0.), dir.z), uHour) * 1.02, smoothstep(90., 560., dist));
+    vertexShader: `uniform float uTime; uniform sampler2D uPuffs; varying vec3 vAt; varying vec2 vSlope;\n${NOISE_GLSL}\n${SWELL}
+      void main(){ vAt = (modelMatrix * vec4(position, 1.)).xyz; float h = swell(vAt.xz); vSlope = vec2(swell(vAt.xz + vec2(6., 0.)) - h, swell(vAt.xz + vec2(0., 6.)) - h) / 6.;
+        vAt.y = h + ${f(TALL)} * textureLod(uPuffs, onPuff(vAt.xz), ${fine ? '3.' : '2.'} + clamp(length(position.xz) / 170., 0., 2.4)).r; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }`,
+    fragmentShader: `uniform float uTime, uHigh; uniform sampler2D uPuffs; uniform vec3 uHour, uLight, uShade, uFire; varying vec3 vAt; varying vec2 vSlope;\n${NOISE_GLSL}\n${HAZE_GLSL}\n${SWELL}
+      const mat2 TURNED = mat2(.8, .6, -.6, .8);
+      void main(){ vec3 way = vAt - cameraPosition; float dist = length(way); vec3 dir = way / dist;
+        vec4 big = texture2D(uPuffs, onPuff(vAt.xz)), small = texture2D(uPuffs, TURNED * vAt.xz / 71. + vec2(uTime * .002, -uTime * .0016)); float near_ = smoothstep(420., 60., dist);
+        vec2 slope = vSlope + (big.gb - .5) * 8. + (small.gb - .5) * TURNED * 5.2 * near_;
+        float h = big.r * .86 + small.r * .14; vec3 n = normalize(vec3(-slope.x, 1., -slope.y)), sun = normalize(vec3(${SUN.toArray().map(f).join(',')}));
+        float toSun = max(dot(normalize(dir.xz), normalize(sun.xz)), 0.), fold = smoothstep(.14, .56, h), open_ = mix(1., big.a, .8) * mix(1., small.a, .3 * near_);
+        float lit = smoothstep(mix(.05, -.2, uHour.x), 1.05, dot(n, sun)) * mix(1., open_, .9) * (.3 + .7 * fold), edge = pow(1. - max(dot(n, -dir), 0.), 3.);
+        vec3 own = mix(uShade * mix(vec3(.5, .56, .66), vec3(1.), fold) * mix(.72, 1., uHour.x), uLight * mix(.86, 1.04, uHour.x), lit);
+        own += uFire * (edge * toSun * .7 * (.3 + .7 * open_) + pow(toSun, 5.5) * .28 * mix(1., lit, uHour.x)); // the sun behind them lights their rims
+        own += vec3(.05,.42,.46) * uHour.y * (1. - fold) * smoothstep(.55, .8, vnoise(vAt.xz * .012 + uTime * .02)) * .5; // at night the wood's own light comes up through them
+        vec3 far_ = hazeColour(vec3(dir.x, min(dir.y, 0.), dir.z), uHour) * 1.02; float gone = smoothstep(80., 520., dist);
+        vec3 col = mix(own, far_, max(gone, smoothstep(.16, -.02, dot(n, -dir)) * .3 * smoothstep(60., 220., dist)));
+        col = mix(col, mix(far_, uLight, .62), smoothstep(.34, -.05, dot(n, -dir)) * .6 * (1. - gone * .7)); // their edges are thin, and the light comes through
         gl_FragColor = vec4(col, uHigh * smoothstep(1., 26., dist)); }` }));
   sea.position.set(X, 0, Z);
   sea.renderOrder = 2;
