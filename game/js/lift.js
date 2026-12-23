@@ -91,6 +91,29 @@ export function addLift(scene, yard, pool, quality) {
   const { from, to, half: W, lane: C, top: T, floor: F } = TANK;
   stone.beam(vec(from - 0.12, F - 0.2, 0), vec(to + 0.12, F - 0.2, 0), 2 * W + 0.3, 0.4, PALE);
   tile.beam(vec(from - 0.14, F - 0.2, 0), vec(to + 0.14, F - 0.2, 0), 2 * W + 0.34, 0.26, WHITE);
+  const many = quality.town < 1 ? 10 : 18;
+  /** A moulded bar: a square rod with a lip above and below, and a row of little buds along the top if it is crowned. */
+  const rail = (a, b, crowned = false) => {
+    gold.beam(a, b, 0.075, 0.1, GOLD); for (const q of [-0.052, 0.052]) gold.beam(a.clone().add(vec(0, q, 0)), b.clone().add(vec(0, q, 0)), 0.115, 0.022, GOLD);
+    if (!crowned) return;
+    const n = Math.round(a.distanceTo(b) / 0.42);
+    for (let k = 0; k < n; k++) turned(gold, a.clone().lerp(b, (k + 0.5) / n).add(vec(0, 0.06, 0)), [[0.022, 0], [0.012, 0.018], [0.036, 0.05], [0.03, 0.075], [0.001, 0.13]], many < 12 ? 6 : 9, GOLD);
+  };
+  /** A slender column with foot, ring, capital, and a finial over the top bar. */
+  const column = (foot, k = 1) => {
+    const h = T - foot.y, r = 0.042 * k;
+    turned(gold, foot, [[r * 2.1, 0], [r * 2.1, 0.05], [r * 1.5, 0.075], [r * 1.7, 0.11], [r, 0.15], [r, h * 0.5 - 0.05], [r * 1.5, h * 0.5 - 0.03], [r * 1.5, h * 0.5 + 0.03], [r, h * 0.5 + 0.05], [r * 0.95, h - 0.3], [r * 1.5, h - 0.28], [r * 1.05, h - 0.25], [r * 1.4, h - 0.16], [r * 2.2, h - 0.085], [r * 2.2, h - 0.05]], many, GOLD);
+    if (k === 1) turned(gold, vec(foot.x, T + 0.06, foot.z), [[0.075, 0], [0.08, 0.03], [0.035, 0.06], [0.03, 0.1], [0.085, 0.17], [0.075, 0.23], [0.025, 0.3], [0.001, 0.44]], many, GOLD);
+  };
+  /** Pointed arches hung under the top bar between a and b, with a bead at each spring. */
+  const lancets = (a, b, count) => {
+    const w = a.distanceTo(b) / count, go = b.clone().sub(a).normalize(), rise = Math.min(0.62, w * 0.5), foot = T - 0.08 - rise;
+    for (let k = 0; k < count; k++) {
+      const m = a.clone().addScaledVector(go, (k + 0.5) * w), half_ = w / 2 - 0.02, side = s => Array.from({ length: 9 }, (_, i) => { const q = i / 8; return vec(m.x, foot + rise * Math.sin(q * 1.35) / Math.sin(1.35), m.z).addScaledVector(go, s * half_ * (1 - q ** 2.1 * 0.62 - q * 0.38)); });
+      for (const s of [-1, 1]) gold.pole(side(s), 0.019, 6, GOLD);
+      if (k) { const p = a.clone().addScaledVector(go, k * w); turned(gold, vec(p.x, foot - 0.1, p.z), [[0.001, -0.05], [0.028, 0], [0.036, 0.04], [0.02, 0.08], [0.03, 0.12]], 8, GOLD); gold.pole([vec(p.x, foot, p.z), vec(p.x, T, p.z)], 0.016, 6, GOLD); }
+    }
+  };
   for (const s of [-1, 1]) {
     { // glazed tiles from outside, as high as the sand lies within
       const h = 0.3 - F, face = (wide, turn, x, z) => { stone.add(new THREE.BoxGeometry(wide, h, 0.08), new THREE.Matrix4().makeRotationY(turn).setPosition(x, F + h / 2, z), PALE); const out = vec(Math.sin(turn) * 0.045, 0, Math.cos(turn) * 0.045); tile.add(new THREE.PlaneGeometry(wide - 0.1, h - 0.1), new THREE.Matrix4().makeRotationY(turn).setPosition(x + out.x, F + h / 2, z + out.z), WHITE, 0.9); };
@@ -99,14 +122,15 @@ export function addLift(scene, yard, pool, quality) {
       gold.beam(vec(from - 0.05, 0.3, s * (W + 0.03)), vec(to + 0.05, 0.3, s * (W + 0.03)), 0.12, 0.05, GOLD);
       for (const x of [from - 0.03, to + 0.03]) gold.beam(vec(x, 0.3, s * C), vec(x, 0.3, s * W), 0.12, 0.05, GOLD);
     }
-    for (const y of [F, T]) gold.beam(vec(from - 0.05, y, s * W), vec(to + 0.05, y, s * W), 0.12, 0.12, GOLD);
-    gold.beam(vec(from - 0.05, T, s * C), vec(to + 0.05, T, s * C), 0.1, 0.12, GOLD);
+    rail(vec(from - 0.05, F, s * W), vec(to + 0.05, F, s * W)); rail(vec(from - 0.05, T, s * W), vec(to + 0.05, T, s * W), true); rail(vec(from - 0.05, T, s * C), vec(to + 0.05, T, s * C), true);
     for (const x of [from, to]) {
-      if (s > 0) gold.beam(vec(x, F, -W), vec(x, F, W), 0.12, 0.12, GOLD);
-      gold.beam(vec(x, T, s * C), vec(x, T, s * W), 0.12, 0.12, GOLD);
-      gold.beam(vec(x, 0, s * C), vec(x, T, s * C), 0.1, 0.1, GOLD);
+      if (s > 0) rail(vec(x, F, -W), vec(x, F, W));
+      rail(vec(x, T, s * C), vec(x, T, s * W), true); lancets(vec(x, 0, s * C), vec(x, 0, s * W), 2);
+      column(vec(x, 0, s * C));
     }
-    for (const x of [from, mix(from, to, 1 / 3), mix(from, to, 2 / 3), to]) gold.beam(vec(x, F, s * W), vec(x, T, s * W), 0.09, 0.09, GOLD);
+    for (const x of [from, mix(from, to, 1 / 3), mix(from, to, 2 / 3), to]) column(vec(x, 0.3, s * W), x === from || x === to ? 1 : 0.8);
+    for (let k = 0; k < 3; k++) lancets(vec(mix(from, to, k / 3), 0, s * W), vec(mix(from, to, (k + 1) / 3), 0, s * W), 1);
+    lancets(vec(from, 0, s * C), vec(to, 0, s * C), 4);
     timber.pole([vec(1.95, -9.2, s * 1.75), vec(from - 0.6, F - 1.9, s * 2.4), vec(mix(from, to, 0.5), F - 0.7, s * 2.7), vec(to + 1, F - 1.9, s * 2.4), vec(LIFT.over - mastRadius(top - 10) + 0.4, -10, s * 1.8)], [0.4, 0.42, 0.4, 0.44, 0.5], 8, OAKEN);
     timber.beam(vec(from - 0.5, F - 0.66, s * 2.7), vec(LIFT.over - mastRadius(top - 5) + 0.3, F - 0.66, s * 2.7), 0.4, 0.56, OAKEN); // two long beams that run on into the great trunk
     for (const x of [from + 0.6, to - 0.6]) timber.pole([vec(x, F - 1.75, s * 2.4), vec(x, F - 0.3, s * 2.8)], 0.17, 6, OAKEN);
