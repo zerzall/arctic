@@ -71,6 +71,7 @@ function crag(tex, cut) {
         float settled = lies + (tongue - .5) * .42 * (1. - smoothstep(.7, .95, up.y)) + crumbs * .22;
         float grown = max(smoothstep(.43, .54, settled) * (1. - high_), max(smoothstep(.6, .72, vnoise(face * .16 + 20.) + crumbs * .16) * .7 * smoothstep(60., 12., vLand.y), wet * .3 * (1. - high_)));
         rock *= mix(1., .58, smoothstep(.27, .45, settled) * (1. - smoothstep(.43, .54, settled)) * (1. - high_)); // it shades the stone under its edge
+        float swell = 0.;
         if (grown > 0.) {
           vec3 m = pow(abs(up), vec3(2.)); m.y *= .8; m /= m.x + m.y + m.z; vec2 mx = vLand.zy * .33, mz = vLand.xy * .33, my = vLand.xz * .31;
           vec3 moss = texture2D(t_moss, mx).rgb * m.x + texture2D(t_moss, my).rgb * m.y + texture2D(t_moss, mz).rgb * m.z;
@@ -79,9 +80,10 @@ function crag(tex, cut) {
           moss *= mix(vec3(.42, .62, .3), vec3(.66, .72, .36), smoothstep(.4, .72, broad)) * mix(.5, 1.32, smoothstep(.2, .78, tuft));
           moss = mix(moss, moss * vec3(1.5, 1.08, .62), smoothstep(.62, .8, vnoise(face * .9 + 40.)) * .5); // here and there it has dried
           rock = mix(rock, moss, clamp(grown, 0., 1.));
-          float swell = (tuft * .11 + moss.g * .1 * closeBy + smoothstep(.4, .56, settled) * .09) * nearness(48.); vec3 px = dFdx(vLand), py = dFdy(vLand), q1 = cross(py, up), q2 = cross(up, px); float det = dot(px, q1);
-          lift = clamp(-sign(det) * (dFdx(swell) * q1 + dFdy(swell) * q2) / max(abs(det), 1e-5), -1.1, 1.1) * clamp(grown, 0., 1.);
+          swell = (tuft * .11 + moss.g * .1 * closeBy + smoothstep(.4, .56, settled) * .09) * nearness(48.);
         }
+        { vec3 px = dFdx(vLand), py = dFdy(vLand), q1 = cross(py, up), q2 = cross(up, px); float det = dot(px, q1), rise = dFdx(swell), run_ = dFdy(swell); // measured outside the branch, or its edge is peppered with black
+          if (grown > 0.) lift = clamp(-sign(det) * (rise * q1 + run_ * q2) / max(abs(det), 1e-5), -1.1, 1.1) * clamp(grown, 0., 1.) * smoothstep(.05, .015, abs(rise) + abs(run_)); }
         rock = mix(rock, vec3(.78, .84, .92), high_ * smoothstep(.12, .42, lies));
         diffuseColor.rgb = rock;
         vec3 nx = texture2D(n_cliff, sx).xyz * 2. - 1., nz = texture2D(n_cliff, sz).xyz * 2. - 1.;
