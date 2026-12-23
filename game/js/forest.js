@@ -22,12 +22,14 @@ export function limb(points, radii, sides) {
   if (simple) { sides = Math.min(sides, 4); if (points.length > 4) { const keep = (_, i, l) => i % 2 === 0 || i === l.length - 1; points = points.filter(keep); radii = radii.filter(keep); } }
   const position = [], uv = [], index = [], n = points.length;
   const axis = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), p = new THREE.Vector3();
-  const helper = new THREE.Vector3(0.13, 0.2, 0.97).normalize();
   const around = Math.max(1, Math.round(radii[0] * TAU / BARK));
   let along = 0;
   for (let i = 0; i < n; i++) {
     axis.subVectors(points[Math.min(n - 1, i + 1)], points[Math.max(0, i - 1)]).normalize();
-    u.crossVectors(axis, helper).normalize();
+    // The ring follows the bend of the limb: measured against a fixed direction it would twist over wherever the limb runs that way.
+    if (!i) u.crossVectors(axis, p.set(0.13, 0.2, 0.97)); else u.addScaledVector(axis, -u.dot(axis));
+    if (u.lengthSq() < 0.01) u.crossVectors(axis, p.set(0.8, 0.55, -0.2));
+    u.normalize();
     w.crossVectors(axis, u);
     if (i) along += points[i].distanceTo(points[i - 1]);
     for (let k = 0; k <= sides; k++) {
@@ -754,14 +756,15 @@ function addRoots(scene, bark, fine) {
   for (const t of [...barks, ...[...Object.values(OLD), MOTHER].map(o => ({ x: o.x, z: o.z, r: o.r, skin: o.skin }))]) {
     const floor = heightAt(t.x, t.z), n = 60, out = Array.from({ length: n }, (_, i) => t.skin(i / n * TAU, floor + 0.9)), key = `${Math.floor(t.x / 60)},${Math.floor(t.z / 60)}`;
     if (!cells.has(key)) cells.set(key, []);
+    const inside = a => Math.min(...[-1.5, -0.75, 0, 0.75, 1.5].map(k => t.skin(a + k * (fine ? 0.07 : 0.15), floor + 0.9))); // the trunk is drawn with flat sides, that cut off the thin end of a buttress: begin where it surely is
     const starts = [];
     for (let i = 0; i < n; i++) {
       const fin = [1, 2, 3].every(k => out[i] >= out[(i + k) % n] && out[i] > out[(i + n - k) % n]);
       if (fin) starts.push([i, 1]); else if (rnd() < 1.1 / t.r * (fine ? 1 : 0.5)) starts.push([i, 0.55]);
     }
     for (const [i, big] of starts) for (let fork = 0; fork < (big === 1 && fine ? 3 : 1); fork++) {
-      const steps = fine ? 11 : 6, a0 = (i + (fork ? (rnd() - 0.5) * 3 : 0)) / n * TAU, girth = big * (0.3 + 0.045 * t.r) * (fork ? 0.5 + rnd() * 0.25 : 0.85 + rnd() * 0.3), long = (3.2 + rnd() * 3.4 + t.r * 0.35) * (0.55 + 0.45 * big) * (fork ? 0.8 : 1);
-      let a = a0 + (fork ? (fork === 1 ? 0.4 : -0.4) : 0) + (rnd() - 0.5) * 0.4, d = t.skin(a0, floor + 0.9) - girth * 1.3, x = t.x + Math.cos(a0) * d, z = t.z + Math.sin(a0) * d;
+      const steps = fine ? 12 : 8, a0 = (i + (fork ? (rnd() - 0.5) * 3 : 0)) / n * TAU, girth = big * (0.3 + 0.045 * t.r) * (fork ? 0.5 + rnd() * 0.25 : 0.85 + rnd() * 0.3), long = (3.2 + rnd() * 3.4 + t.r * 0.35) * (0.55 + 0.45 * big) * (fork ? 0.8 : 1) + (t.skin(a0, floor + 0.9) - inside(a0)) * 0.7;
+      let a = a0 + (fork ? (fork === 1 ? 0.4 : -0.4) : 0) + (rnd() - 0.5) * 0.4, d = inside(a0) - girth * 1.3, x = t.x + Math.cos(a0) * d, z = t.z + Math.sin(a0) * d;
       const bend = rnd() * TAU, points = [], radii = [];
       for (let k = 0; k <= steps; k++) {
         const s = k / steps, thick = girth * mix(1, 0.2, s ** 0.75), under = smooth(2.7, 1.5, pathAt(x, z)) * (0.5 + girth) + smooth(0.7, 0, heightAt(x, z)) * 1.6;
@@ -771,7 +774,11 @@ function addRoots(scene, bark, fine) {
         a += Math.sin(bend + s * 8) * 0.3;
         x += Math.cos(a) * long / steps; z += Math.sin(a) * long / steps;
       }
-      cells.get(key).push(limb(points, radii, fine ? (girth > 0.8 ? 12 : 8) : girth > 0.6 ? 8 : 5));
+      // It goes down under a path or a bank little by little, or it would stand up there like a horn.
+      const step = long / steps * 0.55;
+      for (let k = steps - 1; k > 0; k--) points[k].y = Math.min(points[k].y, points[k + 1].y + step);
+      for (let k = 2; k <= steps; k++) points[k].y = Math.min(points[k].y, points[k - 1].y + step);
+      cells.get(key).push(limb(points, radii, fine ? (girth > 0.8 ? 12 : 8) : girth > 0.6 ? 8 : 6));
     }
   }
   for (const list of cells.values()) {

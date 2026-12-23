@@ -212,7 +212,7 @@ export function pieces(gltf) {
   return out;
 }
 
-export function leafy(material, key, stiffness) {
+export function leafy(material, key, stiffness, more) {
   const cut = material.alphaTest || 0, m = new THREE.MeshStandardMaterial({ map: material.map || null, normalMap: material.normalMap || null, roughness: 0.62, side: THREE.DoubleSide, alphaTest: cut, alphaToCoverage: cut > 0, vertexColors: !!material.vertexColors });
   return patch(m, key, shader => {
     shader.uniforms.uFeet = feet;
@@ -234,8 +234,36 @@ export function leafy(material, key, stiffness) {
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
         totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.2,1.15,.55), vec3(.8,.3,.1), uDusk) * (.05 * (1. - uDusk) + .75 * pow(max(dot(-normalize(vViewPosition), sunDir), 0.), 4.));`)
       .replace('#include <opaque_fragment>', 'outgoingLight = clamp(outgoingLight, vec3(0.), vec3(3.));\n#include <opaque_fragment>');
+    more?.(shader);
   });
 }
+
+/** The trunk of a tree fern: a mat of dark root fibres, with the oval scars of fallen fronds in crossing rows. uv: round it and up it in metres; past 1.5 the stub of a frond; below zero the fronds themselves. */
+const fernTrunk = shader => {
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vStem;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvStem = uv;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vStem;\n${NOISE_GLSL}
+    vec2 scarAt(vec2 b){ vec2 q = vec2(b.x * 8., b.y * 5.4); q.x += .5 * mod(floor(q.y), 2.); vec2 i = floor(q), c = fract(q) - .5; c += (vec2(hash21(mod(i, vec2(8., 99.))), hash21(i.yx + 3.)) - .5) * .16; float d = length(c * vec2(1.25, 1.) + vec2(0., c.x * c.x * .9)); return vec2(d, hash21(mod(i, vec2(8., 99.)) + 9.)); }
+    float fibres(vec2 b){ return vnoise(vec2(b.x * 64. + 3. * vnoise(b * vec2(9., 3.)), b.y * 5.)) * .62 + vnoise(vec2(b.x * 150. + 2. * vnoise(b * vec2(13., 5.) + 7.), b.y * 11.)) * .38; }
+    float stemHeight(vec2 b){ vec2 s = scarAt(b); return fibres(b) * .5 * smoothstep(.2, .34, s.x) + .75 * smoothstep(.36, .29, s.x) - .45 * smoothstep(.27, .1, s.x); }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      float stemmy = step(-.5, vStem.x), stub_ = step(1.5, vStem.x), fine_ = 0., wide_ = fwidth(vStem.y);
+      if (stemmy > .5 && stub_ < .5) {
+        fine_ = smoothstep(.03, .006, wide_);
+        vec2 s = scarAt(vStem); float f = mix(.5, fibres(vStem), fine_), worn = smoothstep(.25, .6, vnoise(vec2(vStem.x * 40., vStem.y * 14.)) * .5 + s.y * .6), rim = smoothstep(.36, .3, s.x) * smoothstep(.2, .28, s.x), bowl = smoothstep(.27, .2, s.x);
+        vec3 mat_ = mix(vec3(.022, .013, .008), vec3(.125, .078, .046), f * f * 1.3), scar = mix(vec3(.15, .105, .066), vec3(.085, .058, .037), s.y) * (.35 + 1.2 * f);
+        diffuseColor.rgb = mix(mat_, scar, max(rim * worn, bowl * .4) * mix(.55, 1., fine_));
+        diffuseColor.rgb *= 1. - .55 * smoothstep(.1, .04, abs(s.x - .4)) * fine_;
+        float moss = smoothstep(.5, .68, vnoise(vec2(vStem.x * 5., vStem.y * 1.7)) * .6 + vnoise(vec2(vStem.x * 23., vStem.y * 9.)) * .4 + .22 * smoothstep(1.6, .1, vStem.y));
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.028, .048, .014), vec3(.085, .1, .03), vnoise(vStem * vec2(90., 26.))) * (.45 + 1.1 * f), moss * .7);
+      } else if (stub_ > .5) diffuseColor.rgb *= .7 + .6 * vnoise(vec2((vStem.x - 2.) * 7., vStem.y * 3.));`)
+    .replace('#include <lights_physical_fragment>', `vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); vec2 onX = vStem + dFdx(vStem), onY = vStem + dFdy(vStem);
+      if (fine_ > 0.) {
+        vec3 r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1), h0 = stemHeight(vStem), k = .011 * fine_;
+        normal = normalize(abs(det) * normal - sign(det) * ((stemHeight(onX) - h0) * r1 + (stemHeight(onY) - h0) * r2) * k);
+      }
+      if (stemmy > .5) roughnessFactor = .95;
+      #include <lights_physical_fragment>`);
+};
 
 export function addPlants(scene, models, quality) {
   const rnd = random(404);
@@ -316,7 +344,7 @@ export function addPlants(scene, models, quality) {
     stand[rnd() < 0.55 ? 0 : 1].push({ ...p, y: heightAt(p.x, p.z) - 0.1, ry: rnd() * TAU, s, sy: s * (0.75 + rnd() * 0.6), tilt: (rnd() - 0.5) * 0.2, colour: hsl(0.2 + rnd() * 0.14, 0.4, 0.68 + rnd() * 0.2) });
     addSolid(p.x, p.z, 0.3 * s);
   });
-  const ferny = leafy({}, 'treefern', 0.22);
+  const ferny = leafy({}, 'treefern', 0.22, fernTrunk);
   ferny.vertexColors = true;
   crowns.forEach((g, i) => scatter(scene, g, ferny, stand[i], { far: 130, cell: 60, cast: quality.plantShadows }));
 
@@ -523,20 +551,22 @@ function flowerClump(seed, colour, kind, fine) {
 /** A slender trunk under a wheel of arching fronds, each with its own leaflets. */
 function treeFern(seed, fronds, fine) {
   const rnd = random(seed), position = [], normal = [], tone = [], index = [], at = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3(), n = new THREE.Vector3(), last = new THREE.Vector3();
-  const point = (x, y, z, nx, ny, nz, r, g, b) => { position.push(x, y, z); normal.push(nx, ny, nz); tone.push(r, g, b); return position.length / 3 - 1; };
-  const tall = 4.4, bow = 0.35 + rnd() * 0.3, rings = 9, girth = t => 0.15 - 0.05 * t + 0.1 * Math.exp(-t * 9);
-  for (let i = 0; i <= rings; i++) for (let k = 0; k <= 7; k++) { // shaggy with the stubs of old fronds
-    const t = i / rings, a = k / 7 * TAU, r = girth(t), dark = 0.5 + 0.3 * (k % 2);
-    point(bow * t * t + Math.cos(a) * r, tall * t - 0.15, Math.sin(a) * r, Math.cos(a), i % 2 ? 0.4 : -0.3, Math.sin(a), 0.085 * dark, 0.06 * dark, 0.035 * dark);
+  const uv = [], point = (x, y, z, nx, ny, nz, r, g, b, u = -9, v = 0) => { position.push(x, y, z); normal.push(nx, ny, nz); tone.push(r, g, b); uv.push(u, v); return position.length / 3 - 1; };
+  const tall = 4.4, bow = 0.35 + rnd() * 0.3, rings = fine ? 16 : 10, round = fine ? 14 : 9, girth = t => 0.105 - 0.025 * t + 0.1 * Math.exp(-t * 11) + 0.03 * Math.exp(-((t - 1) ** 2) * 60);
+  for (let i = 0; i <= rings; i++) for (let k = 0; k <= round; k++) { // see fernTrunk
+    const t = i / rings, a = k / round * TAU, r = girth(t) * (1 + 0.05 * Math.sin(a * 3 + t * 9) + 0.04 * Math.sin(t * 40 + a));
+    point(bow * t * t + Math.cos(a) * r, tall * t - 0.15, Math.sin(a) * r, Math.cos(a), 0, Math.sin(a), 1, 1, 1, k / round, tall * t);
   }
-  for (let i = 0; i < rings; i++) for (let k = 0; k < 7; k++) { const a = i * 8 + k, b = a + 8; index.push(a, b, a + 1, a + 1, b, b + 1); }
+  for (let i = 0; i < rings; i++) for (let k = 0; k < round; k++) { const a = i * (round + 1) + k, b = a + round + 1; index.push(a, b, a + 1, a + 1, b, b + 1); }
   for (let k = 0; k < 170; k++) rnd(), rnd(), rnd(), rnd(), rnd(), rnd();
-  const own = random(seed * 17), stubs = fine ? 430 : 290, slim = fine ? 0.5 : 0.66;
-  for (let k = 0; k < stubs; k++) { // the stubs of old fronds, each a splinter that leans out and up
-    const t = (k + own()) / stubs, a = k * 2.39996 + own() * 0.5, r = girth(t), y = tall * t - 0.1, c = Math.cos(a), s = Math.sin(a), w = (0.05 + own() * 0.03) * slim, out = (0.05 + own() * 0.07) * (0.35 + 0.65 * slim), up = (0.16 + own() * 0.16) * (0.4 + 0.6 * slim), x = bow * t * t, d = 0.45 + own() * 0.95, red = own() * 0.3;
-    const l = point(x + c * r * 0.9 - s * w, y, s * r * 0.9 + c * w, c - s * 0.6, 0.2, s + c * 0.6, 0.045 * d, 0.03 * d, 0.018 * d), q = point(x + c * r * 0.9 + s * w, y, s * r * 0.9 - c * w, c + s * 0.6, 0.2, s - c * 0.6, 0.045 * d, 0.03 * d, 0.018 * d);
-    const m = point(x + c * (r + out * 0.8), y + up * 0.45, s * (r + out * 0.8), c, 0.3, s, 0.085 * d, (0.062 - 0.016 * red) * d, 0.036 * d), e = point(x + c * (r + out), y + up, s * (r + out), c, 0.5, s, 0.11 * d, (0.085 - 0.03 * red) * d, 0.048 * d);
-    index.push(l, m, q, l, e, m, m, e, q);
+  const own = random(seed * 17), stubs = fine ? 330 : 190;
+  for (let k = 0; k < stubs; k++) { // what is left of old fronds: thin stalks that lean out and up, thicker and longer towards the crown
+    const t = 1 - (1 - (k + own()) / stubs) ** 1.35 * 0.97, a = k * 2.39996 + own() * 0.7, r = girth(t), y = tall * t - 0.12, c = Math.cos(a), s = Math.sin(a), near = t ** 3, w = 0.007 + own() * 0.006 + near * 0.008, long = 0.05 + own() * 0.1 + near * 0.22 * own(), out = long * (0.3 + own() * 0.5), up = long, x = bow * t * t, d = 0.6 + own() * 0.9, red = own() * 0.3, bend = (own() - 0.5) * long * 0.6;
+    const at_ = (q, side_, off) => [x + c * (r * 0.96 + off) - s * (side_ * w * q + bend * (1 - q)), 0, s * (r * 0.96 + off) + c * (side_ * w * q + bend * (1 - q))];
+    const l_ = at_(1, 1, 0), q_ = at_(1, -1, 0), ml = at_(0.75, 1, out * 0.6), mr = at_(0.75, -1, out * 0.6), e_ = at_(0, 0, out);
+    const l = point(l_[0], y, l_[2], c - s * 0.6, 0.2, s + c * 0.6, 0.03 * d, 0.02 * d, 0.012 * d, 2, 0), q = point(q_[0], y, q_[2], c + s * 0.6, 0.2, s - c * 0.6, 0.03 * d, 0.02 * d, 0.012 * d, 3, 0);
+    const m = point(ml[0], y + up * 0.5, ml[2], c - s * 0.5, 0.3, s + c * 0.5, 0.085 * d, (0.06 - 0.016 * red) * d, 0.034 * d, 2, 0.6), m2 = point(mr[0], y + up * 0.5, mr[2], c + s * 0.5, 0.3, s - c * 0.5, 0.085 * d, (0.06 - 0.016 * red) * d, 0.034 * d, 3, 0.6), e = point(e_[0], y + up, e_[2], c, 0.5, s, 0.14 * d, (0.105 - 0.03 * red) * d, 0.06 * d, 2.5, 1);
+    index.push(l, m, q, q, m, m2, m, e, m2);
   }
   for (let f = 0; f < fronds + 6; f++) {
     const dead = f >= fronds; // brown ones that hang on below the crown
@@ -578,6 +608,7 @@ function treeFern(seed, fronds, fine) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return g;
 }
 

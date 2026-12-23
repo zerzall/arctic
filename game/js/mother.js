@@ -288,7 +288,13 @@ function girdle(out, full) {
   for (let k = 0; k < (full ? 150 : 70); k++) {
     const a = (k + rnd() * 0.7) / (full ? 150 : 70) * TAU, long = 0.9 + rnd() * 2.2, c = CLOTHS[Math.floor(rnd() * 5)], w = 0.0035 + rnd() * 0.004, sway = rnd() * TAU;
     if (t.doors[0].a - a < 0.1 && a - t.doors[0].a < 0.1 && long > 1.8) continue;
-    out.cloth.sheet((u, v) => { const b = a + (u - 0.5) * 2 * w + 0.004 * Math.sin(v * 5 + sway) * v, y = high(a) - 0.1 - v * long; return polar(b, Math.max(t.skin(b, y) + 0.12, t.skin(a, high(a)) + 0.36) + 0.06 * Math.sin(v * 7 + sway) * v, y); }, 1, full ? 7 : 4, c);
+    // Knotted thin at the rope, then it falls open in slow folds, turns a little as it goes, and ends in a swallow's tail.
+    const turn = (rnd() - 0.5) * 2.4;
+    out.cloth.sheet((u, v) => {
+      const s = u - 0.5, open = 0.3 + 0.7 * Math.min(1, v * 5), q = turn * v + 0.35 * Math.sin(v * 6 + sway), fold = 0.1 * w * 27 * Math.cos(s * 9 + v * 4 + sway) * Math.min(1, v * 3);
+      const b = a + s * 2 * w * open * Math.cos(q) + 0.005 * Math.sin(v * 5 + sway) * v, y = high(a) - 0.06 - v * long + (v > 0.99 ? 1 - Math.abs(s) * 2 : 0) * Math.min(w * 32, long * 0.08);
+      return polar(b, Math.max(t.skin(b, y) + 0.2, t.skin(a, high(a)) + 0.36) + 0.08 * Math.sin(v * 7 + sway) * v + s * 2 * w * 27 * open * Math.sin(q) + fold, y);
+    }, full ? 4 : 2, full ? 12 : 8, c);
   }
   for (let k = 0; k < 22; k++) { const a = (k + 0.5) / 22 * TAU, p = at(a, 0.5, -0.75); out.timber.pole([at(a, 0.4, 0), p.clone().add(vec(0, 0.24, 0))], 0.012, 4, ROPE); out.brass.at.makeTranslation(p.x, p.y, p.z); out.brass.lathe([[0.19, -0.1], [0.165, -0.06], [0.125, 0.05], [0.1, 0.17], [0.05, 0.23], [0.004, 0.245]], 14, [0.8, 0.5, 0.2]); out.brass.at.identity(); }
 }
