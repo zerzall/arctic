@@ -91,7 +91,7 @@ SHAPE = {
 }
 SKIN = (219, 176, 147)
 TONE = np.array(SKIN) / np.array(h.SKIN_TONE)
-MAKEUP = {"tone": TONE, "brows": (46, 33, 27), "ink": (85, 215), "line": 0.95, "shade": 0.62, "lips": (-0.1, -0.02, -0.04), "blush": 0.55}
+MAKEUP = {"tone": TONE, "brows": (46, 33, 27), "ink": (75, 190), "roots": (80, 55, 42), "line": 0.95, "shade": 0.62, "lips": (-0.1, -0.02, -0.04), "blush": 0.55}
 EYES = 1.5149  # how high her eyes are: where Tamsin's are, for the game knows that height
 
 
@@ -216,8 +216,8 @@ def build(assets, out):
     # Long loose waves to the middle of her back, full at the crown, the same on both sides.
     hair.RNG = np.random.default_rng(29)
     more = 5
-    hair.LONG, hair.WAVE, hair.CROWN, hair.MANY, hair.STEPS = 1.375 * (1 + more / 10), 2.1, 0.05, 0.8, 56
-    hair.CLOTH = 0.13
+    hair.LONG, hair.WAVE, hair.CROWN, hair.MANY, hair.STEPS = 1.375 * (1 + more / 10), 2.1, 0.05, 0.8, 84
+    hair.CLOTH, hair.BROW = 0.13, 0.56
     hair.GUIDES = hair.TUCKED = hair.lengthen(hair.GUIDES, more)
     hair.PART = {1: (0.2, 0.08), -1: (0.3, 0.09)}
     hair.make_hair(hero)
