@@ -52,7 +52,7 @@ function shape({ cap, low, stem, veil, hem }, k, fine) {
   { const c = along(stem.slice().reverse()); closed(kit, (u, v) => { const [r, y] = c(v), a = u * TAU, w = r * (1 + 0.05 * Math.sin(a * 3 + y * 4) + 0.03 * Math.sin(a * 7 - y * 6)); return vec(Math.sin(a) * w + bent(y), y, Math.cos(a) * w); }, round, up, [0, k / 2, 0]); }
   if (veil && fine) { // the ring its veil left round the stem, frilled
     const [y0, r0, r1, drop] = veil, n = fine > 1 ? 72 : 36;
-    for (const s of [1, -1]) closed(kit, (u, v) => { const q = s > 0 ? v : 1 - v, a = u * TAU, r = r0 + (r1 - r0) * q ** 0.8 + 0.016 * q * q * Math.sin(a * 9 + 1), y = y0 - drop * q ** 1.7 + 0.014 * q * Math.sin(a * 9 - 0.6) + 0.006 * q * Math.sin(a * 23) - (s < 0 ? 0.004 : 0); return vec(Math.sin(a) * r + bent(y0), y, Math.cos(a) * r); }, n, 4, [0, k / 2, 1]);
+    for (const s of [1, -1]) closed(kit, (u, v) => { const q = s > 0 ? v : 1 - v, a = u * TAU, r = r0 + (r1 - r0) * q ** 0.8 + 0.016 * q * q * Math.sin(a * 9 + 1) - (s < 0 ? 0.007 * Math.sin(Math.PI * Math.min(1, q * 1.02)) ** 0.5 : 0), y = y0 - drop * q ** 1.7 + 0.014 * q * Math.sin(a * 9 - 0.6) + 0.006 * q * Math.sin(a * 23) - (s < 0 ? 0.004 : 0); return vec(Math.sin(a) * r + bent(y0), y, Math.cos(a) * r); }, n, 4, [0, k / 2, 1]);
   }
   return kit.geometry();
 }
@@ -72,7 +72,7 @@ export function addFungi(scene, quality) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 color; varying vec3 vPart; varying vec3 vLocal; varying vec2 vAt; varying vec2 vSelf;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = color; vLocal = position; vAt = uv; vSelf = vec2(fract(instanceMatrix[3].x * 37.1 + instanceMatrix[3].z * 71.3), length(instanceMatrix[1].xyz));');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vPart; varying vec3 vLocal; varying vec2 vAt; varying vec2 vSelf; uniform float uTime, uDusk, uNear; vec2 here_;
+      varying vec3 vPart; varying vec3 vLocal; varying vec2 vAt; varying vec2 vSelf; uniform float uTime, uDusk, uNear; vec2 here_; float tight = 0.;
       ${NOISE_GLSL}
       // Flecks strewn over a disc, none like the next, thinning out towards the hem: how high, and which one.
       vec2 flecks(vec2 at, float many, float thin){ vec2 p = vec2(sin(at.x * 6.28319), cos(at.x * 6.28319)) * at.y * many; p += .3 * vec2(vnoise(p * 2.1 + vSelf.x * 9.), vnoise(p * 2.1 + 31.)) - .15;
@@ -83,13 +83,17 @@ export function addFungi(scene, quality) {
         return best; }
       float pleat(float turn, float n){ float w = fwidth(turn * n); return mix(abs(fract(turn * n) - .5) * 2., .5, smoothstep(.25, .8, w)); }
       float fibre(vec2 at, float n){ return vnoise(vec2(abs(at.x * 2. - 1.) * n + 3., at.y * 6.)); }
+      // Little flakes of skin that stand off the stem, longer than wide, their lower ends free.
+      vec2 flakes(vec2 at){ vec2 p = vec2(at.x * 34., vLocal.y * 15.); p.y += .6 * vnoise(vec2(floor(p.x) * 3.7, 2.)); vec2 i = floor(p), f = p - i; float n = hash21(vec2(mod(i.x, 34.), i.y) + 11.), o = hash21(vec2(i.y, mod(i.x, 34.)) + 5.);
+        vec2 d = (f - vec2(.5 + .2 * (n - .5), .5)) / vec2(.2 + .22 * o, .24 + .2 * n); float edge = 1. - smoothstep(.72, 1., length(d) + .25 * (vnoise(p * 7.) - .5)); return vec2(edge * step(.42, n) * (.55 - .45 * d.y), o); }
       float relief(vec2 at){ // in parts of its own height
         if (vPart.x > .75) { float h = .0035 * fibre(at, 60.) * smoothstep(.1, .4, at.y);
           if (vPart.y < .25) return h + .017 * flecks(at, 6.5, .95).x + .006 * pleat(at.x, 74.) * smoothstep(.74, 1., at.y);
           if (vPart.y < .75) return h + .02 * pleat(at.x, 26.) * smoothstep(.12, .75, at.y);
           return h + .012 * flecks(at, 10., .5).x + .014 * (1. - smoothstep(.12, .17, at.y + .03 * sin(at.x * 44.))); }
         if (vPart.x > .25) return .02 * max(pleat(at.x, 64.), .8 * pleat(at.x + .5 / 64., 64.) * smoothstep(.5, .3, at.y));
-        return vPart.z > .5 ? .006 * pleat(at.x, 46.) : .008 * fibre(at * vec2(1., 1.6), 26.) + .006 * smoothstep(.25, .75, sin(vLocal.y * 95. + 5. * vnoise(vec2(abs(at.x * 2. - 1.) * 9., 2.)))) * smoothstep(.26, .06, vLocal.y); }`)
+        float fine_ = tight > 0. ? tight * (.0011 * fibre(at * vec2(1., 5.), 210.) + .0016 * flakes(at).x) : 0.;
+        return fine_ + (vPart.z > .5 ? .006 * pleat(at.x, 46.) : .008 * fibre(at * vec2(1., 1.6), 26.) + .006 * smoothstep(.25, .75, sin(vLocal.y * 95. + 5. * vnoise(vec2(abs(at.x * 2. - 1.) * 9., 2.)))) * smoothstep(.26, .06, vLocal.y)); }`)
       .replace('#include <color_fragment>', `
         here_ = vAt; if (vPart.x > .25) here_.x += fract(atan(vLocal.x, vLocal.z) / 6.28319 - vAt.x + .5) - .5; // the angle itself: what the corners say of it bends within each triangle
         float seed = vSelf.x; vec3 hue = seed < .34 ? vec3(.2, .95, .85) : seed < .67 ? vec3(.68, .38, 1.) : vec3(1., .56, .2);
@@ -108,6 +112,10 @@ export function addFungi(scene, quality) {
           gill = max(pleat(here_.x, 64.), .8 * pleat(here_.x + .5 / 64., 64.) * smoothstep(.5, .3, here_.y)); diffuseColor.rgb = mix(vec3(.4, .34, .27), lite, .35) * mix(.28, 1., gill); fuzz = 1.;
         } else { // its flesh, its foot in the soil
           diffuseColor.rgb = mix(vec3(.44, .38, .29), lite, .1) * (.6 + .6 * fibre(here_ * vec2(1., 1.6), 26.)) * (vPart.z > .5 ? .7 + .5 * pleat(here_.x, 46.) : 1.);
+          tight = 1. - smoothstep(3., 11., length(vViewPosition));
+          if (tight > 0.) { float thread = fibre(here_ * vec2(1., 5.), 210.) * .6 + fibre(here_ * vec2(1., 9.), 520.) * .4; vec2 f = vPart.z > .5 ? vec2(0.) : flakes(here_);
+            diffuseColor.rgb *= 1. + tight * (thread - .5) * .75; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .47, .34) * (.7 + .5 * f.y), tight * smoothstep(.2, .6, f.x) * .6); diffuseColor.rgb *= 1. - tight * .4 * smoothstep(.0, .12, f.x) * smoothstep(.3, .12, f.x);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .13, .065), tight * .55 * smoothstep(.62, .8, vnoise(vec2(abs(here_.x * 2. - 1.) * 21., vLocal.y * 9. + 3.)))); }
           float foot = smoothstep(.2, .0, vLocal.y + .12 * (vnoise(vec2(abs(here_.x * 2. - 1.) * 7., vLocal.y * 9.)) - .5)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06, .058, .022), foot * .8); fuzz = .7; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.3 + .22 * vnoise(here_ * vec2(40., 9.)), .95, fuzz);')
       .replace('#include <normal_fragment_maps>', `{ float near_ = 1. - smoothstep(9., 30., length(vViewPosition)); if (near_ > 0.) {

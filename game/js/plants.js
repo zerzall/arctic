@@ -40,7 +40,7 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
   // One stalk in seed, which only some tufts bring up.
   if (!plain) for (const turn of [0, 1.57]) {
     const base = position.length / 3, cx = Math.cos(turn), cz = Math.sin(turn);
-    for (const [y, w] of [[0, 0.004], [0.6, 0.003], [0.68, 0.016], [0.88, 0.008]]) for (const side of [-1, 1]) {
+    for (const [y, w] of [[0, 0.004], [0.6, 0.0035], [0.66, 0.0145], [0.88, 0.0085]]) for (const side of [-1, 1]) {
       const bow = 0.16 * (y / 0.86) ** 2.2;
       edge.push(side);
       position.push(bow + cx * w * side, y, bow * 0.5 + cz * w * side); normal.push(cx * side * 0.4, 1, cz * side * 0.4); tip.push(y / 0.86); ear.push(y > 0.6 ? 2 : 1);
@@ -79,7 +79,7 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
         transformed += vec3(at.x, landHeight(at) - .02, at.y);
         if (grow < .03) transformed = vec3(0., -1e4, 0.);
         transformed.y = mix(transformed.y, min(transformed.y, cameraPosition.y - .34), smoothstep(2.4, 1.4, distance(cameraPosition.xz, transformed.xz))); // it bows below the lens, never across it
-        vTip = tip; vEar = vec2(edge, ear > 1.5 ? position.y : 0.);
+        vTip = tip; vEar = vec2(edge, ear > .5 ? position.y : 0.);
         vTone = mix(vec3(.105,.18,.04), vec3(.085,.18,.085), spot.w) * (.6 + .4 * g.b);
         vTone = mix(vTone, vec3(.2, .185, .06), smoothstep(.45, .95, dry) * (.25 + .5 * odd) * (.35 + .65 * tip));
         vTone = mix(vTone, vec3(.055, .15, .06), smoothstep(.55, .95, lush) * .55);
@@ -90,7 +90,12 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
         vTone *= 1. + .3 * tip * smoothstep(.55, 1., sin(at.x * .16 + at.y * .1 - uTime * 1.25 + 1.6 * sin(at.y * .07 + uTime * .2)) * .5 + .5);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uDusk; varying float vLit2; varying vec2 vEar; varying float vTip; varying vec3 vTone;')
-      .replace('#include <map_fragment>', 'if (vEar.y > .6) { float up = (vEar.y - .6) / .28, bristle = fract(vEar.y * 46. - abs(vEar.x) * 1.5); if (abs(vEar.x) > (.22 + .78 * bristle) * (1. - .75 * up * up)) discard; }\ndiffuseColor.rgb = vTone * mix(.35, 1.45, vTip) + vec3(.05,.045,.0) * vTip * vTip;')
+      .replace('#include <map_fragment>', `float husk = 1.;
+        if (vEar.y > .6) { // grains in turn left and right, each lying on the next
+          float up = (vEar.y - .6) / .28, out_ = abs(vEar.x), f = fract(vEar.y * 58. + step(0., vEar.x) * .5 - out_ * 1.15), fat = smoothstep(0., .22, f) * sqrt(max(1. - f, 0.));
+          if (out_ > (.13 + .87 * fat) * smoothstep(0., .1, up) * (1. - .72 * up * up) + .1 * step(up, .12)) discard;
+          husk = mix(1., .5 + .75 * smoothstep(.02, .3, f) * (1. - .35 * f), 1. - smoothstep(.15, .5, fwidth(vEar.y * 58.))) * (1. - .3 * smoothstep(.25, .0, out_)); }
+        diffuseColor.rgb = (vTone * mix(.35, 1.45, vTip) + vec3(.05,.045,.0) * vTip * vTip) * husk;`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <emissivemap_fragment>', `
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
