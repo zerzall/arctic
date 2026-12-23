@@ -374,7 +374,14 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
             vAt = (modelMatrix * vec4(position, 1.)).xyz; vOut = mat3(modelMatrix) * normal;
           #endif`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut; float relief; vec3 alight = vec3(0.); uniform float uTime, uNight; uniform sampler2D uMoss, uMossN; vec3 sprigs = vec3(0.);\n${HIGH_GLSL}\n${NOISE_GLSL}\n${CLOSE_GLSL}\nfloat cushion(vec3 p){ float i = floor(p.y), f = p.y - i; return mix(vnoise(p.xz + i * vec2(17.3, 9.1)), vnoise(p.xz + (i + 1.) * vec2(17.3, 9.1)), f * f * (3. - 2. * f)); }\n${cut ? cut.glsl : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vAt; varying float vLow; varying vec3 vOut; float relief; vec3 alight = vec3(0.); uniform float uTime, uNight; uniform sampler2D uMoss, uMossN; vec3 sprigs = vec3(0.);\n${HIGH_GLSL}\n${NOISE_GLSL}\n${CLOSE_GLSL}\nvec2 folds = vec2(0.);
+/** The great folds of old bark, at p metres round the trunk and up it: ridges that wander, meet and part, and break across. How far each spot stands out, 0 to 1. */
+float ridges(vec2 p){
+  float sway = vnoise(vec2(p.x * .4, p.y * .16)) * 2.4 + vnoise(vec2(p.x * 1.7, p.y * .7) + 7.) * .5, rag = vnoise(p * vec2(6.1, 2.3) + 3.);
+  float x = p.x * 1.75 + sway + rag * .16, i = floor(x), a = abs(x - i - .5) * 2.; i = floor(x + .5); float d = smoothstep(.12, .6, vnoise(vec2(i * 3.7, p.y * .31 + i)));
+  float z = p.x * 5.1 + sway * 1.7 + vnoise(vec2(p.x * 3., p.y * .9)) * 1.1 + rag * .3, k = floor(z + .5), b = abs(z - floor(z) - .5) * 2., e = smoothstep(.3, .7, vnoise(vec2(k * 5.3, p.y * .55 + k)));
+  return clamp(1. - .85 * d * a * a * a * a - .5 * e * b * b * b + .3 * (rag - .5) + .16 * (vnoise(p * vec2(17., 5.)) - .5), 0., 1.2); }
+float cushion(vec3 p){ float i = floor(p.y), f = p.y - i; return mix(vnoise(p.xz + i * vec2(17.3, 9.1)), vnoise(p.xz + (i + 1.) * vec2(17.3, 9.1)), f * f * (3. - 2. * f)); }\n${cut ? cut.glsl : ''}`)
         .replace('#include <map_fragment>', `
           if (overMosque(vAt, 12.)) discard;
           ${cut ? 'if (cutAway(vAt)) discard;' : ''}
@@ -402,6 +409,8 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
           relief = vnoise(grain * 1.7) * .6 + vnoise(grain * vec2(4.1, 3.)) * .4;
           vec3 broad = texture2D(map, vMapUv * vec2(.27, .19) + .37).rgb;
           diffuseColor.rgb *= .42 + broad * 1.5;
+          float fold = .8, folded = nearness(70.) * smoothstep(.09, .02, length(fwidth(vAt)));
+          if (folded > 0.) { vec2 q = vMapUv * ${BARK.toFixed(1)}, dx = dFdx(q), dy = dFdy(q); fold = ridges(q); folds = (vec2(ridges(q + dx), ridges(q + dy)) - fold) * .1 * folded; fold = mix(.8, clamp(fold + (dot(diffuseColor.rgb, vec3(.6, 1.1, .4)) - .22) * .7, 0., 1.2), folded); diffuseColor.rgb *= mix(.36, 1.16, smoothstep(.1, .95, fold)); }
           float lum = dot(diffuseColor.rgb, vec3(.3,.59,.11));
           float deep = smoothstep(.62, .3, relief);
           diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, .7) * mix(vec3(1.32,1.16,.98), vec3(.62,.54,.47), deep);
@@ -410,11 +419,11 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36,.4,.33) * (.35 + lum * 2.2), pale * .4 * (1. - deep));
           // Moss sits on top of things, low down, and on the side away from the sun.
           float snug = nearness(20.) * smoothstep(.05, .012, length(fwidth(vAt))), tuft = snug > 0. ? cushion(vAt * 9.) * .5 + cushion(vAt * 24.) * .5 : .5; // cushions, and threads on them
-          float moss = smoothstep(.5, .74, blot * .62 + smoothstep(16., 0., vLow) * .24 + max(facing.y, 0.) * .5 + dot(facing.xz, vec2(.34, .54)) * .16 + speck * .13 + .06 + (tuft - .5) * .34 * snug);
+          float moss = smoothstep(.5, .74, blot * .62 + smoothstep(16., 0., vLow) * .24 + max(facing.y, 0.) * .5 + dot(facing.xz, vec2(.34, .54)) * .16 + speck * .13 + .06 + (tuft - .5) * .34 * snug + (fold - .8) * .3 - .3 * smoothstep(.42, .72, fbm2(vMapUv * vec2(.95, .34) + 31.)));
           float fur = 1.; if (moss > .02) { vec2 n1 = texture2D(uMossN, vAt.zy * .47).xy * 2. - 1., n2 = texture2D(uMossN, vAt.xy * .47).xy * 2. - 1.; sprigs = mix(vec3(0., n1.y, n1.x), vec3(n2, 0.), smoothstep(.3, .7, facing.z * facing.z / max(dot(facing.xz, facing.xz), 1e-4))) * moss * nearness(26.); float side = smoothstep(.3, .7, facing.z * facing.z / max(dot(facing.xz, facing.xz), 1e-4)); // sprigs and threads, from a picture of real moss
             vec3 near_ = mix(texture2D(uMoss, vAt.zy * .47).rgb, texture2D(uMoss, vAt.xy * .47).rgb, side), wide = mix(texture2D(uMoss, vAt.zy * .47, 5.).rgb, texture2D(uMoss, vAt.xy * .47, 5.).rgb, side);
             fur = clamp(dot(near_, vec3(.35, .5, .15)) / max(dot(wide, vec3(.35, .5, .15)), .01), .25, 2.2); }
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(1., fur, .85) * mix(vec3(.036,.066,.018), vec3(.125,.172,.045), clamp(speck * .4 + relief * .3 + tuft * .5 * snug + .12 * (1. - snug), 0., 1.)) * (.72 + lum * 1.15), moss * .9);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(1., fur, .85) * mix(vec3(.036,.066,.018), vec3(.125,.172,.045), clamp(speck * .4 + relief * .3 + tuft * .5 * snug + .12 * (1. - snug), 0., 1.)) * (.72 + lum * 1.15) * mix(.42, 1.12, smoothstep(.15, .95, fold)), moss * .9);
           relief += (tuft - .5) * .16 * nearness(9.) * moss * snug;
           diffuseColor.rgb *= .42 + .58 * smoothstep(-.4, 3., vLow);
           if (uNight > 0.) { // sap of light climbs the old trunks in fine veins
@@ -426,6 +435,7 @@ export function barkMaterial(tex, deep = true, cuts, cores) {
           { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
             vec3 slope = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * .55;
             normal = normalize(max(abs(det), 1e-9) * normal - slope * smoothstep(120., 30., length(vViewPosition)));
+            float most = length(px) * 1.4; folds = clamp(folds, -most, most); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (folds.x * r1 + folds.y * r2));
             normal = normalize(normal + mat3(viewMatrix) * sprigs * .75);
             // Roughness on the shaded side must not catch a sun that is behind the tree.
             vec3 toSun = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
