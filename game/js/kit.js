@@ -161,7 +161,7 @@ export class Kit {
   }
 
   /** A hanging cloth: `at(u, v)` gives points for u, v in 0..1. uv: how often the picture repeats, instead of tile. */
-  sheet(at, across, down, colour, { tile = 0.6, trim, pattern, uv } = {}) {
+  sheet(at, across, down, colour, { tile = 0.6, trim, pattern, uv, folds = false } = {}) {
     const base = this.count, grid = [];
     for (let j = 0; j <= down; j++) for (let i = 0; i <= across; i++) grid.push(at(i / across, j / down));
     const wide = uv ? uv[0] * tile : grid[0].distanceTo(grid[across]), tall = uv ? uv[1] * tile : grid[0].distanceTo(grid[down * (across + 1)]);
@@ -185,7 +185,8 @@ export class Kit {
     for (let j = 0; j < down; j++) {
       for (let i = 0; i < across; i++) {
         const a = base + j * (across + 1) + i, b = a + across + 1;
-        this.index.push(a, b, a + 1, a + 1, b, b + 1);
+        if (folds && g(i, j).distanceToSquared(g(i + 1, j + 1)) < g(i + 1, j).distanceToSquared(g(i, j + 1))) this.index.push(a, b, b + 1, a, b + 1, a + 1); // each square is parted the way a fold runs, or slanting folds get teeth
+        else this.index.push(a, b, a + 1, a + 1, b, b + 1);
       }
     }
   }

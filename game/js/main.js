@@ -633,7 +633,7 @@ async function start() {
     const stepped = her.update(dt, {
       look: [0, 0.14 + 0.05 * near + (0.1 + 0.12 * near) * warm, 0, 0.14 * smooth(0.2, 0.9, Math.sin(time.value * 0.23 + 2))],
       speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise, ground: under,
-      gaze: blend < 0.5 ? camera.position : null, portrait: near, act: gliding.act.hang > 0 ? gliding.act : animals?.ride.act.astride > 0 ? animals.ride.act : null,
+      gaze: blend < 0.5 ? camera.position : null, portrait: near, free: !scarf.worn, act: gliding.act.hang > 0 ? gliding.act : animals?.ride.act.astride > 0 ? animals.ride.act : null,
     });
     if (gliding.on) gliding.hold(her.group, player);
     gliding.update(dt, player, camera.position);

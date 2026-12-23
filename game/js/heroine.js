@@ -472,9 +472,10 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
    * portrait: 0 to 1, how far she tilts her head for a close-up.
    * act: for the townspeople. sit: 0 to 1; bow: degrees; L and R: where an arm goes, [forward, out, elbow, how much].
    * act.floor: kneels on the floor instead of sitting on a stool.
+   * free: whether she may lift a hand to her waist (not under a scarf that lies over her arms).
    * look: optional [mouth open, smile, lips rounded, brows raised], each 0 to 1.
    */
-  function update(dt, { speed, velocity, yaw, turn, grounded, rise, ground, gaze, portrait = 0, act = null, look = null }) {
+  function update(dt, { speed, velocity, yaw, turn, grounded, rise, ground, gaze, portrait = 0, act = null, look = null, free: ease_ = true }) {
     const t = time.value + seed, sit = act?.sit || 0, bow = act?.bow || 0, st = state, ease = k => 1 - Math.exp(-k * dt);
     st.air += ((grounded ? 0 : 1) - st.air) * ease(grounded ? 13 : 8);
     st.lean += (clamp(turn * speed * 0.03, -0.15, 0.15) - st.lean) * ease(5);
@@ -505,7 +506,7 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     walkingTrunk(m, st.lean, run);
 
     // After a while of standing she lays a hand on her waist, on the side she rests on, and later lets it fall again.
-    st.still = waist && !act && grounded && idle > 0.98 && portrait < 0.5 ? st.still + dt : 0;
+    st.still = waist && ease_ && !act && grounded && idle > 0.98 && portrait < 0.5 ? st.still + dt : 0;
     const wants = st.still > 4 && (st.still - 4) % 21 < 9;
     if (wants && st.hold === 0) st.hand = on > 0 ? 'L' : 'R';
     st.hold = clamp(st.hold + (wants ? dt / 1.15 : -dt / 0.9));

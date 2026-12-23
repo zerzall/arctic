@@ -223,13 +223,13 @@ function cover(model, colour, { across = 72, each = 3, key = 'cover', edit = () 
       const fold = 1 + tuck * 0.05 * smooth(0.0, -0.08, h) * smooth(0, 0.1, side) * (1 - low) + low * (0.055 * Math.sin(a * 6 + h * 26 + 1) + 0.03 * Math.sin(a * 13 - h * 40));
       const hem = cut && !ease ? 1 - 0.03 * smooth(0.12, 0.02, side) * smooth(0.02, 0.2, open) + (side < 0.012 && open > 0.1 ? 0.012 : 0) : side < 0.03 && open > 0.1 ? 1.03 : 1; // the edge round the face is folded over, and lies close to the cheek
       if (cut && low > 0) {
-        const r = Math.max(Math.hypot(Math.sin(a) * rx * wide, Math.cos(a) * rz * deep), lies(a, h) + 0.009 + ease * 1.6 * Math.exp(-(((h + 0.25) / 0.03) ** 2))) * (1 + 0.4 * Math.max(0, fold - 1)) + 0.012 * smooth(-0.22, -0.3, h) * Math.cos(Math.atan2(Math.sin(a), Math.cos(a)) * 0.5) ** 6 * Math.abs(Math.sin((h * 30 + Math.sin(a) * 1.9) * 1.6)) + (ease ? 0.003 * low * (1 + Math.sin(a * 9 + h * 60)) : low * (smooth(-0.25, -0.34, h) * mix(1, 0.15, smooth(0, 0.7, Math.cos(a))) * (0.0075 * (1 + Math.sin(a * 6 + 1.3 * Math.sin(a * 2 + 1) + h * 11)) + 0.0045 * (1 + Math.sin(a * 11 + 1.7 * Math.sin(a * 3) - h * 8))) + swag(a, h) + smooth(-0.36, -0.6, h) * 0.011 * (1 + Math.sin(a * 8.5 + 1.2 * Math.sin(a * 3 + 2) + h * 5))));
+        const r = Math.max(Math.hypot(Math.sin(a) * rx * wide, Math.cos(a) * rz * deep), lies(a, h) + 0.009 + ease * 1.6 * Math.exp(-(((h + 0.25) / 0.03) ** 2))) * (1 + 0.4 * Math.max(0, fold - 1)) + 0.012 * smooth(-0.22, -0.3, h) * Math.cos(Math.atan2(Math.sin(a), Math.cos(a)) * 0.5) ** 6 * (Math.sqrt(Math.sin((h * 30 + Math.sin(a) * 1.9) * 1.6) ** 2 + 0.09) - 0.25) + (ease ? 0.003 * low * (1 + Math.sin(a * 9 + h * 60)) : low * (smooth(-0.25, -0.34, h) * mix(1, 0.15, smooth(0, 0.7, Math.cos(a))) * (0.0075 * (1 + Math.sin(a * 6 + 1.3 * Math.sin(a * 2 + 1) + h * 11)) + 0.0045 * (1 + Math.sin(a * 11 + 1.7 * Math.sin(a * 3) - h * 8))) + swag(a, h) + smooth(-0.36, -0.6, h) * 0.011 * (1 + Math.sin(a * 8 + 1.2 * Math.sin(a * 3 + 2) + h * 5))));
         const x = Math.sin(a) * rx * wide * fold, z = Math.cos(a) * rz * deep * fold;
         return new THREE.Vector3(cx + mix(x, Math.sin(a) * r, low), top + h - low * 0.05 * Math.max(Math.cos(a), 0) ** 2, cz - 0.004 + mix(z, Math.cos(a) * r, low));
       }
       const x = Math.sin(a) * rx * wide * fold * hem, z = Math.cos(a) * rz * deep * fold * hem - low * 0.012;
       return new THREE.Vector3(cx + x, top + h - low * 0.04 * Math.max(Math.cos(a), 0) ** 2, cz - 0.004 + z - (cut && !ease ? 0.015 * Math.max(0, -Math.cos(a)) ** 2 * Math.exp(-(((h + 0.115) / 0.055) ** 2)) : 0)); // room for the hair gathered behind
-    }, across, down, colour);
+    }, across, down, colour, { folds: true });
   }
   const g = kit.geometry();
   g.computeVertexNormals();
