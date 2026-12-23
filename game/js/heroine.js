@@ -288,7 +288,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               float damp_ = uSoak * clamp((1. - uSheen) * 2., 0., 1.) * smoothstep(.3, .7, vnoise(vCut.xy * vec2(16., 9.)) * .7 + .35 * uSoak); diffuseColor.rgb *= mix(vec3(1.), vec3(.62, .64, .67), damp_); }`)
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
             { float seen_ = smoothstep(.02, .3, abs(dot(normalize(vNormal), normalize(vViewPosition)))); // the last thread of the outline must not sparkle
-              reflectedLight.directDiffuse *= mix(.3, 1., seen_); reflectedLight.directSpecular *= seen_; }`)
+              reflectedLight.directDiffuse *= mix(.3, 1., seen_); reflectedLight.directSpecular *= seen_; ${tee ? 'float near2_ = 1. + .42 * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directDiffuse *= near2_; reflectedLight.indirectDiffuse *= near2_; /* white stays white in a portrait */' : ''} }`)
           .replace('#include <emissivemap_fragment>', `
             { // Out of doors the low light catches her outline.
               vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sun}, 0.)).xyz); float turned = 1. - max(dot(normalize(vNormal) * faceDirection, toEye), 0.);
