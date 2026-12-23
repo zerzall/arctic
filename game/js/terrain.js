@@ -131,6 +131,7 @@ export function addTerrain(scene, tex) {
           vec2 sx = vLand.zy * .14, sz = vLand.xy * .14, sy = at * .14;
           vec3 rock = texture2D(t_cliff, sx).rgb * w.x + texture2D(t_cliff, sy).rgb * w.y + texture2D(t_cliff, sz).rgb * w.z;
           rock = mix(rock, texture2D(t_cliff, sx * .31 + .4).rgb * w.x + texture2D(t_cliff, sz * .31 + .4).rgb * w.z + rock * w.y, .5) * 1.5;
+          rock = mix(rock, vec3(dot(rock, vec3(.3, .5, .2))) * mix(vec3(1.1, .99, .86), vec3(.88, .98, 1.06), smoothstep(.3, .7, vnoise(vec2(vLand.x + vLand.z, vLand.y) * .05 + 9.))), .58);
           rock = mix(rock, vec3(.09,.15,.06) * (.6 + rock.g * 3.), smoothstep(.45, .7, fbm2(vec2(vLand.x + vLand.z, vLand.y * .35) * .35)) * .6);
           // Ledges, clefts and dark seams give a wall its build; water has run down it in streaks.
           vec2 face = vec2(vLand.x * .8 + vLand.z * .7, vLand.y);

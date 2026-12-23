@@ -61,8 +61,8 @@ function crag(tex, cut) {
         float beds = vnoise(vec2(face.x * .05, face.y * .42 + vnoise(face * .07) * 2.6)), cleft = abs(vnoise(face * vec2(.21, .045) + 4.) - .5) * 2., wet = smoothstep(.58, .76, vnoise(vec2(face.x * .4, face.y * .022 + 7.)));
         rock = mix(rock, vec3(dot(rock, vec3(.3, .5, .2))) * mix(vec3(1.16, .98, .82), vec3(.88, .97, 1.08), smoothstep(.3, .7, vnoise(face * .035 + 9.))), .55);
         rock *= mix(.55, 1.4, smoothstep(.25, .75, beds)) * mix(.34, 1., smoothstep(0., .2, cleft)) * mix(1., .6, wet) * vColor.r;
-        float lies = up.y + (vnoise(vLand.xz * .9) - .5) * .35 + (rock.g - .25) * .5, high_ = smoothstep(74., 112., vLand.y + (vnoise(vLand.xz * .13) - .5) * 22.);
-        vec3 moss = texture2D(t_moss, vLand.xz * .31 + vLand.y * .1).rgb * mix(vec3(.62, .84, .42), vec3(.95, .82, .4), smoothstep(.5, .75, vnoise(vLand.xz * .11 + 3.)));
+        float lies = up.y + (vnoise(vLand.xz * .9) - .5) * .35 + (vnoise(vLand.xz * 4.3 + vLand.y * 2.) - .5) * .3 + (rock.g - .25) * .5, high_ = smoothstep(74., 112., vLand.y + (vnoise(vLand.xz * .13) - .5) * 22.);
+        vec3 moss = texture2D(t_moss, vLand.xz * .31 + vLand.y * .1).rgb * mix(vec3(.46, .68, .34), vec3(.68, .74, .36), smoothstep(.5, .75, vnoise(vLand.xz * .11 + 3.))) * (.72 + .56 * vnoise(vLand.xz * 6. + vLand.y * 3.));
         float grown = smoothstep(.34, .62, lies) * (1. - high_) + smoothstep(.55, .8, vnoise(face * .16 + 20.)) * .45 * smoothstep(60., 12., vLand.y) + wet * .3 * (1. - high_);
         rock = mix(rock, moss, clamp(grown, 0., 1.));
         rock = mix(rock, vec3(.78, .84, .92), high_ * smoothstep(.12, .42, lies));

@@ -78,7 +78,7 @@ function leafSkin() {
 
 /** Two ribbons of light air behind the wing's ends. */
 function ribbons() {
-  const N = 26, g = new THREE.BufferGeometry(), position = new Float32Array(N * 4 * 3), much = new Float32Array(N * 4), index = [], line = [[], []];
+  const N = 15, g = new THREE.BufferGeometry(), position = new Float32Array(N * 4 * 3), much = new Float32Array(N * 4), index = [], line = [[], []];
   for (let s = 0; s < 2; s++) for (let i = 0; i < N - 1; i++) { const a = (s * N + i) * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   for (let s = 0; s < 2; s++) for (let i = 0; i < N; i++) much[(s * N + i) * 2] = much[(s * N + i) * 2 + 1] = 1 - i / (N - 1);
   g.setAttribute('position', new THREE.BufferAttribute(position, 3)); g.setAttribute('much', new THREE.BufferAttribute(much, 1)); g.setIndex(index);
@@ -87,7 +87,7 @@ function ribbons() {
   return { mesh, clear() { line[0].length = line[1].length = 0; }, power: m.uniforms.uPower,
     push(tips) {
       tips.forEach((p, s) => { const l = line[s]; if (!l.length || l[0].distanceTo(p) > 0.28) l.unshift(p.clone()); else l[0].copy(p); if (l.length > N) l.pop();
-        for (let i = 0; i < N; i++) { const q = l[Math.min(i, l.length - 1)], k = (s * N + i) * 6, w = 0.012 * (1 - i / N); position[k] = q.x; position[k + 1] = q.y - w; position[k + 2] = q.z; position[k + 3] = q.x; position[k + 4] = q.y + w; position[k + 5] = q.z; } });
+        for (let i = 0; i < N; i++) { const q = l[Math.min(i, l.length - 1)], k = (s * N + i) * 6, w = 0.008 * (1 - i / N); position[k] = q.x; position[k + 1] = q.y - w; position[k + 2] = q.z; position[k + 3] = q.x; position[k + 4] = q.y + w; position[k + 5] = q.z; } });
       g.attributes.position.needsUpdate = true;
     } };
 }

@@ -1,7 +1,7 @@
 // Everything knee-high: grass that follows the player, ferns, rocks and glowcaps.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, PLACES, SIZE, addSolid, fbm, heightAt, noise, pathAt, random, riverAt, slopeAt, solidsNear } from './world.js';
+import { FALLS, HALF, PLACES, SIZE, addSolid, fbm, heightAt, mix, noise, pathAt, random, riverAt, slopeAt, smooth, solidsNear } from './world.js';
 import { OLD } from './old.js';
 import { CLOSE_GLSL, NOISE_GLSL, STEPS_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
@@ -351,6 +351,17 @@ export function addPlants(scene, models, quality) {
   }
   // Stones laid round the pools: the one of the wishes, and those inside the old trees.
   for (const [q, r, n] of [[PLACES.wishes, 1.62, 15], [OLD.library, 2.5, 22], [OLD.well, 1.62, 15]]) for (let i = 0; i < n; i++) { const a = (i + 0.3 * noise(i, r)) / n * Math.PI * 2; rock(q.x + Math.cos(a) * r, q.z + Math.sin(a) * r, 0.84 + 0.3 * noise(i * 2.7, 3), 0.1, false); } // the pools themselves keep her out
+  // Boulders at the foot of each fall, where the pool ends against the rock: low ones in the spray, bigger ones to the sides.
+  const own = random(9139), foot = [];
+  for (const f of FALLS) for (let o = -19; o <= 19; o += 0.62) for (const row of [0, 1, 2]) {
+    let edge = null;
+    for (let s = 9; s > -3 && edge === null; s -= 0.25) if (heightAt(f.x + f.dx * s - f.dz * o, f.z + f.dz * s + f.dx * o) > 0.15) edge = s;
+    const mid = 1 - smooth(f.width * 0.42, f.width * 0.8, Math.abs(o)), s = [1.25, 2.1, 0.7][row] * mix(1.2, 0.9, mid) * (0.7 + own() * 0.9), out = [0.5, -0.5, 1.9][row] + (own() - 0.5) * [1.3, 0.8, 2.6][row], turn = [own(), own(), own(), own()];
+    if (edge === null || edge > 8.5 || own() < [0.1, 0.2, 0.6][row]) continue;
+    const x = f.x + f.dx * (edge + out) - f.dz * o, z = f.z + f.dz * (edge + out) + f.dx * o, k = Math.floor(turn[0] * rocks.length), r = rocks[k], scale = s / r.width, y = Math.max(Math.min(heightAt(x, z), 0.2), [-0.4, 0.25, -0.25][row]) + (own() - 0.5) * 0.3;
+    sets[k].push({ x, y: y - r.height * scale * 0.3, z, ry: turn[1] * TAU, s: scale, sy: scale * (0.8 + turn[2] * 0.4), tilt: (turn[2] - 0.5) * 0.7, roll: (turn[3] - 0.5) * 0.7 });
+    if (s > 1.1) foot.push([x, z, s * 0.4, -Infinity, y + s * 0.7]);
+  }
   const stone = rocks[0].material;
   const rockMaterial = mossy(new THREE.MeshStandardMaterial({ map: stone.map, normalMap: stone.normalMap, roughness: 0.85, color: 0xc9d2cf }));
   rocks.forEach((r, i) => scatter(scene, r.geometry, rockMaterial, sets[i], { far: 120, cast: true }));
@@ -370,6 +381,7 @@ export function addPlants(scene, models, quality) {
   scatter(scene, log.geometry, mossy(new THREE.MeshStandardMaterial({ map: logStone.map, normalMap: logStone.normalMap, roughness: 0.95, color: new THREE.Color(3.1, 2.5, 1.95) })), logs, { far: 120, cast: true });
 
   addGlowcaps(scene, rnd, place, free);
+  for (const f of foot) addSolid(...f);
 }
 
 /** Moss settles on whatever faces the sky; the water's edge is dark and wet. */

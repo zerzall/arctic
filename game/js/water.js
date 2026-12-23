@@ -141,7 +141,7 @@ export function addWater(scene, steps = 26) {
         // White water where the bed is shallow or the banks close in, in streaks that run with the river.
         float riffle = smoothstep(.75, .3, depth) * smoothstep(.52, .7, vnoise(vAt * .13 + 5.)) * quick * .35, run = 0.;
         if (riffle > .01) run = mix(streaks(vAt - drift * (p0 - .5) * 5., way), streaks(vAt + 9. - drift * (p1 - .5) * 5., way), w);
-        foam = clamp(lace * edge * .75 + churn * smoothstep(.42, .78, s.z * .6 + threads * .45 + churn * .42) + riffle * smoothstep(.55, .78, run) * (.35 + .65 * threads) * .75 + wash * smoothstep(.4, .8, threads + wash * .4), 0., 1.);
+        foam = clamp(lace * edge * .75 + churn * smoothstep(.42, .84, s.z * .6 + threads * .5 + churn * .3) + riffle * smoothstep(.55, .78, run) * (.35 + .65 * threads) * .75 + wash * smoothstep(.4, .8, threads + wash * .4), 0., 1.);
         deepness = smoothstep(.05, 1.2, depth);
         if (uHour.y > 0.) { // small living things in it light up wherever it is stirred, and dream a little where it is not
           float dream = smoothstep(.5, .78, vnoise(vAt * .16 + uTime * .02) * .6 + vnoise(vAt * .43 - uTime * .03) * .4);
@@ -149,7 +149,7 @@ export function addWater(scene, steps = 26) {
           float veil = threads * threads, step1 = away < 16. ? trodden(vec3(vAt.x, -.1, vAt.y)) : 0.;
           alight = mix(vec3(.02,.42,.6), vec3(.06,.95,.72), clamp(stir + step1, 0., 1.)) * (min(stir, 1.) * (.12 + 1.15 * veil) * .72 + step1 * 1.6 + dream * (.1 + .5 * veil * veil) + motes * (.35 + dream * 1.6 + stir * 2.) + edge * lace * .3 + churn * smoothstep(.45, .8, s.z * .5 + threads * .5) * .55) * uHour.y * smoothstep(-.03, .12, depth); }
         diffuseColor.rgb = mix(vec3(.06,.12,.085), vec3(.008,.045,.043), deepness);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62,.7,.68), foam);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62,.7,.68) * mix(1., .62 + .7 * smoothstep(.2, .7, threads), churn), foam);
         diffuseColor.a = max(smoothstep(-.05, .06, depth) * mix(.3, .93, deepness), foam * .85);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .9, foam);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * ripple);')
