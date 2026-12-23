@@ -286,22 +286,22 @@ export function foliage(clumps, cards, seed, kind = 0) {
 }
 
 /** A bush seen from close by: many small sprays, each arched like a hand, growing out of the clump's skin. */
-function bush(clumps, sprays, seed) {
+function bush(clumps, sprays, seed, kind = 0) {
   const rnd = random(seed), all = new Leaves(), o = vec(), u = vec(), w = vec(), n = vec(), p = vec(), out = vec();
   for (const { at, size } of clumps) for (let c = 0; c < sprays; c++) {
-    const a = (c + rnd() * 0.6) * 2.39996, z = mix(-0.55, 0.98, (c + rnd()) / sprays), q = Math.sqrt(1 - z * z);
+    const core = c % 6 === 5, a = (c + rnd() * 0.6) * 2.39996, z = mix(-0.55, 0.98, (c + rnd()) / sprays), q = Math.sqrt(1 - z * z); // every sixth is a wide dark one inside, so that one never looks right through
     o.set(Math.cos(a) * q, z, Math.sin(a) * q);
     w.set(rnd() - 0.5, rnd() * 0.9 - 0.2, rnd() - 0.5).multiplyScalar(1.1).add(o).normalize(); // which way it grows
     u.set(-o.z + rnd() - 0.5, (rnd() - 0.5) * 0.9, o.x + rnd() - 0.5).cross(w).cross(w).normalize(); // and how it lies: with its face to the outside
     n.crossVectors(u, w); if (n.dot(o) < 0) n.negate();
-    const start = 0.3 + rnd() * 0.32, long = 0.5 + rnd() * 0.24, half = long * (0.5 + rnd() * 0.1), flip = rnd() < 0.5, base = all.count, droop = 0.2 + rnd() * 0.3, dome = 0.12 + rnd() * 0.12, lit = 0.86 + rnd() * 0.32;
+    const start = core ? 0.05 : 0.36 + rnd() * 0.36, long = core ? 0.62 : (kind ? 0.5 : 0.37) + rnd() * 0.2, half = long * (0.5 + rnd() * 0.1), flip = rnd() < 0.5, base = all.count, droop = 0.2 + rnd() * 0.3, dome = 0.12 + rnd() * 0.12, lit = 0.86 + rnd() * 0.32;
     for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) {
       const sx = i / 2, sy = j / 2, s = sx * 2 - 1;
       p.copy(o).multiplyScalar(start).addScaledVector(u, s * half).addScaledVector(w, sy * long).addScaledVector(n, -s * s * dome * long); p.y -= sy * sy * droop * long;
       out.copy(p).multiplyScalar(0.9).addScaledVector(n, 0.45); out.y += 0.32; out.normalize();
-      const far = Math.min(1, p.length()), light = (0.4 + 0.62 * far * far) * (0.74 + 0.28 * smooth(-0.5, 0.6, p.y)) * lit;
+      const far = Math.min(1, p.length()), light = (0.4 + 0.62 * far * far) * (0.74 + 0.28 * smooth(-0.5, 0.6, p.y)) * lit * (core ? 0.5 : 1);
       p.y *= 0.72; p.multiplyScalar(size).add(at);
-      all.point(p, out, 0, flip ? 1 - sx : sx, sy, 0.2 + far * 0.65, light);
+      all.point(p, out, kind, flip ? 1 - sx : sx, sy, 0.2 + far * 0.65, light);
     }
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const k = base + j * 3 + i; all.index.push(k, k + 1, k + 3, k + 1, k + 4, k + 3); }
   }
@@ -445,12 +445,21 @@ function leafMaterial(map, facing, side = 0, near = 0) {
         #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${HIGH_GLSL}\nvarying vec3 vBall, vPlace; varying float vLight; uniform float uDusk; ${facing ? 'uniform sampler2D uFacing;' : ''}`)
+      // In autumn a bush turns leaf by leaf, and one side of it before the other.
+      .replace('#include <color_fragment>', `
+        #if defined(USE_COLOR) || defined(USE_INSTANCING_COLOR)
+          if (vColor.r > vColor.g * 1.4) {
+            float ripe = smoothstep(.5, .86, diffuseColor.r / max(diffuseColor.g, 1e-4) + .22 * sin(vPlace.x * 2.1 + 1.7 * sin(vPlace.z * 1.6)) + .14 * sin(vPlace.y * 5. + vPlace.z * 3.));
+            diffuseColor.rgb *= mix(vec3(.8, .84, .5), vColor.rgb * mix(1.75, 1.15, ripe), ripe);
+          } else diffuseColor.rgb *= vColor.rgb;
+        #endif`)
       // Far off, small leaves would melt away between pixels; keep their weight.
       .replace('#include <alphatest_fragment>', `
         if (overMosque(vPlace, 0.)) discard;
         vec2 texel = vMapUv * vec2(2048.), ddx = dFdx(texel), ddy = dFdy(texel);
         diffuseColor.a *= smoothstep(1.3, 3., length(vViewPosition)); // never across the lens
         diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(ddx, ddx), dot(ddy, ddy)))) * .28;
+        { float off = length(vViewPosition), edge = abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), vViewPosition / off)); diffuseColor.a *= mix(1., smoothstep(.1, .36, edge), smoothstep(${side ? '40., 26.' : '34., 16.'}, off)); } // a spray seen from its edge is only a smear
         #include <alphatest_fragment>
         diffuseColor.rgb *= vLight;`)
       // Cards face both ways; keep the clump's own soft normal.
@@ -632,11 +641,12 @@ export function addForest(scene, tex, quality) {
   addIvy(scene, [...greats, ...stumps.map(t => [t.kind, t]), MOTHER.tree], sides > 40);
 
   // Undergrowth: leafy mounds that fill the ground between the trunks, some in autumn and plum colours.
+  const KIND = [0, 2, 0, 2]; // broad leaves, or a great many small ones
   const heaps = [3, 8, 15, 27].map((seed, k) => {
     const r = random(seed), clumps = [];
     for (let i = 0; i < 4 + k % 2; i++) { const a = i * 2.4 + r(), d = i ? 0.45 + r() * 0.4 : 0; clumps.push({ at: vec(Math.cos(a) * d, 0.2 + r() * 0.3 + (i ? 0 : 0.35), Math.sin(a) * d), size: 0.62 + r() * 0.35 }); }
     return clumps;
-  }), mounds = heaps.map((clumps, k) => foliage(clumps, 9, 143 + k * 7, 0));
+  }), mounds = heaps.map((clumps, k) => foliage(clumps, 9, 143 + k * 7, KIND[k]));
   const beds = mounds.map(() => []);
   for (let tries = 0, n = 0; tries < quality.mounds * 6 && n < quality.mounds; tries++) {
     const below = tries % 4 === 0; // a good share of it under the town, where it is seen from above
@@ -644,7 +654,7 @@ export function addForest(scene, tex, quality) {
     if (fbm(x * 0.045 + 7, z * 0.045 + 3, 2) < (below ? 0.34 : 0.4) || heightWas(x, z) < 0.4 || pathWas(x, z) < 1.6 + s || slopeWas(x, z) > 1.35) continue;
     if (Object.values(PLACES).some(p => Math.hypot(p.x - x, p.z - z) < p.r - (p === PLACES.landing ? 7 : 0)) || solidsNear(x, z).some(o => Math.hypot(o.x - x, o.z - z) < o.r + s * 0.7)) continue;
     const mood = rnd(), colour = new THREE.Color();
-    if (mood < 0.1) colour.setRGB(1.5, 0.72, 0.34); else if (mood < 0.17) colour.setRGB(1.15, 0.6, 0.85); else colour.setHSL(0.2 + rnd() * 0.24, 0.4, 0.62 + rnd() * 0.22);
+    if (mood < 0.1) colour.setRGB(1.5, 0.72, 0.34); else if (mood < 0.17) colour.setRGB(1.15, 0.6, 0.85); else colour.setHSL(0.16 + rnd() * 0.19, 0.3, 0.64 + rnd() * 0.22);
     const kind = Math.floor(rnd() * beds.length), it = { x, y: heightAt(x, z) - 0.12 * s, z, ry: rnd() * TAU, s, sy: s * (0.8 + rnd() * 0.4), colour }, lost = given(x, z, s, 30) || heightAt(x, z) < 0.4;
     if (!lost) beds[kind].push(it);
     if (s > 1.1) addSolid(x, z, s * 0.5, -Infinity, lost ? -50 : heightAt(x, z) + s * 1.6);
@@ -655,11 +665,11 @@ export function addForest(scene, tex, quality) {
     for (const t of [...barks, ...Object.values(OLD), MOTHER]) for (let i = 0, n = Math.round(t.r * (sides > 40 ? 5 : 2.5)); i < n; i++) {
       const a = (i + r()) / n * TAU, s = 0.42 + r() ** 2 * 0.6, d = t.skin(a, heightAt(t.x, t.z) + 0.4) + s * (0.25 + r() ** 2 * 1.8), x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
       if (fbm(x * 0.17 + 31, z * 0.17, 2) < 0.4 || heightAt(x, z) < 0.35 || pathAt(x, z) < 1.7 + s || slopeAt(x, z) > 1.2 || Object.values(PLACES).some(p => Math.hypot(p.x - x, p.z - z) < p.r * 0.7)) continue;
-      beds[Math.floor(r() * beds.length)].push({ x, y: heightAt(x, z) - 0.16 * s, z, ry: r() * TAU, s, sy: s * (0.7 + r() * 0.5), colour: r() < 0.08 ? new THREE.Color(1.5, 0.72, 0.34) : new THREE.Color().setHSL(0.21 + r() * 0.2, 0.42, 0.6 + r() * 0.24) });
+      beds[Math.floor(r() * beds.length)].push({ x, y: heightAt(x, z) - 0.16 * s, z, ry: r() * TAU, s, sy: s * (0.7 + r() * 0.5), colour: r() < 0.08 ? new THREE.Color(1.5, 0.72, 0.34) : new THREE.Color().setHSL(0.17 + r() * 0.17, 0.3, 0.62 + r() * 0.24) });
     } }
   { const near = sides > 40 ? 30 : 12, plain = leafMaterial(tex.leaves, tex.leaves_n, -1, near), close = leafMaterial(tex.leaves, tex.leaves_n, 1, near);
     mounds.forEach((g, i) => scatter(scene, g, plain, beds[i], { cast: quality.plantShadows, far: 190, cell: 80 }));
-    heaps.forEach((clumps, i) => scatterNear(scene, bush(clumps, sides > 40 ? 26 : 15, 300 + i), close, beds[i], near)); }
+    heaps.forEach((clumps, i) => scatterNear(scene, bush(clumps, (sides > 40 ? 50 : 21) - KIND[i] * (sides > 40 ? 6 : 2), 300 + i, KIND[i]), close, beds[i], near)); }
 
   // Vines over the edges of the valley's cliffs.
   const veil = new Leaves(), hung = [], tufts = [];
