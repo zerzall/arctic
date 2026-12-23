@@ -13,7 +13,7 @@ const Y = new THREE.Vector3(0, 1, 0);
 const sun = `vec3(${SUN.toArray().map(v => v.toFixed(4)).join(',')})`;
 
 // The colour of light that comes through her hair: gold by day, pale in a portrait.
-const GOLD = new THREE.Vector3(1.2, 0.97, 0.7), PALE = new THREE.Vector3(1.45, 1.18, 1.0);
+const GOLD = new THREE.Vector3(1.15, 1.0, 0.82), PALE = new THREE.Vector3(1.35, 1.24, 1.12);
 const rim = { value: GOLD.clone() }, sheen = { value: 0.5 };
 /** How far down her scarf has come: above this height her hair is under it. */
 export const veil = { value: 9 };
@@ -49,7 +49,17 @@ function dressUp(root, sway, stride) {
             float flutter = sin(uTime * 2.3 + position.x * 14. + position.y * 9.) * .5 + sin(uTime * 4.1 + position.z * 21.) * .25;
             transformed += loose * (uSway + vec3(.006, .002, .006) * flutter);
             vLock = position;`);
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock; uniform vec3 uRim; uniform float uSheen, uVeil; ${NOISE_GLSL}`).replace('#include <emissivemap_fragment>', `
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock; uniform vec3 uRim; uniform float uSheen, uVeil; ${NOISE_GLSL}`)
+          // Which side of a lock one sees says nothing about where it lies: every strand is lit as the outside of her head.
+          .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;')
+          // Honey over darker roots: the pale thread it is woven from takes the colour of her own hair here.
+          .replace('#include <color_fragment>', `#include <color_fragment>
+            { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(1.22)) * mix(vec3(.7, .675, .63), vec3(.53, .545, .555), near_);
+              diffuseColor.rgb *= mix(vec3(.46, .42, .39), vec3(1.), smoothstep(-.35, .1, dot(normalize(vNormal), normalize(vViewPosition)))); }`) // the inside of it, behind her neck, lies in the dark
+          .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+            reflectedLight.directSpecular *= (.15 + .85 * smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33)))) * (1.5 - uSheen);
+              reflectedLight.directDiffuse *= 1. - .45 * (uSheen - .5) * 2.; // dark roots do not glare`)
+          .replace('#include <emissivemap_fragment>', `
             if (vLock.y > uVeil) discard;
             vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sun}, 0.)).xyz);
             float rim = pow(1. - abs(dot(normalize(vNormal), toEye)), 2.5);
@@ -67,22 +77,30 @@ function dressUp(root, sway, stride) {
     } else if (m.name === 'skin' || m.name === 'face') {
       m.envMapIntensity = 1.7;
       slack(m, 0.03);
-      patch(m, 'skin', shader => {
+      patch(m, m.name, shader => {
         shader.uniforms.uSheen = sheen;
         trueColour(shader, 0.35, '1.05, 1., .97');
         // Outdoors her skin stays as fair as it is up close.
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSheen;')
-          .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.86, .78, .75)) * vec3(.99, 1., 1.), (1. - uSheen) * 2.);');
+          .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb * vec3(.94, 1., 1.08), pow(diffuseColor.rgb, vec3(.86, .78, .75)) * vec3(.99, 1., 1.), (1. - uSheen) * 2.);');
         // The inner edge of her lower lip lies in the shade of the upper one, however low the sun.
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInner = smoothstep(.35, .75, normal.y) * smoothstep(.0265, .0235, abs(position.x)) * smoothstep(1.438, 1.443, position.y) * smoothstep(1.459, 1.454, position.y) * step(.105, position.z);\nvLid = smoothstep(.6, .8, normal.y) * step(.016, abs(position.x)) * smoothstep(.049, .046, abs(position.x)) * smoothstep(1.505, 1.508, position.y) * smoothstep(1.517, 1.514, position.y) * step(.105, position.z);');
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
-          .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.34, .17, .13)), clamp(vLid, 0., 1.)); outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.2, .055, .05)), clamp(vInner, 0., 1.));\n#include <opaque_fragment>');
+          .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.13, .07, .06)), clamp(vLid, 0., 1.)); outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.2, .055, .05)), clamp(vInner, 0., 1.));\n#include <opaque_fragment>');
         // Light that has wandered through skin comes back warm, most of all at the edges.
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
             vec3 toEye = normalize(vViewPosition);
             float rim = pow(1. - max(dot(normalize(vNormal), toEye), 0.), 2.);
-            totalEmissiveRadiance += diffuseColor.rgb * (vec3(.15, .105, .085) + vec3(.2, .085, .05) * rim);`);
+            totalEmissiveRadiance += diffuseColor.rgb * (vec3(.15, .11, .092) + mix(vec3(.2, .085, .05), vec3(.15, .085, .062), clamp(uSheen * 2. - 1., 0., 1.)) * rim);`)
+          // Pores, seen only from close by.
+          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+            { vec2 at = vPore * ${m.name === 'face' ? '900.' : '1300.'}; float fine = max(fwidth(at.x), fwidth(at.y)), seen_ = smoothstep(1.1, .3, fine);
+              if (seen_ > 0.) { float e = .35, h = pore(at), hx = pore(at + vec2(e, 0.)), hy = pore(at + vec2(0., e)); vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); vec2 du = dFdx(vPore), dv = dFdy(vPore);
+                float det = du.x * dv.y - du.y * dv.x; if (abs(det) > 1e-14) { vec3 T = normalize((dx * dv.y - dy * du.y) / det), B = normalize((dy * du.x - dx * dv.x) / det); normal = normalize(normal + (T * (h - hx) + B * (h - hy)) * .34 * seen_); } } }`)
+          .replace('#include <common>', `#include <common>\nvarying vec2 vPore; ${NOISE_GLSL}
+            float pore(vec2 p){ return vnoise(p) * .6 + vnoise(p * 2.3 + 7.) * .4; }`);
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPore;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPore = ' + (m.name === 'face' ? 'uv' : 'vec2(atan(position.x, position.z + .02) * .09, position.y)') + ';');
       });
     } else if (m.name === 'tee' || m.name === 'leggings') {
       const tee = m.name === 'tee';
@@ -139,17 +157,20 @@ function dressUp(root, sway, stride) {
         });
       }
     } else if (m.name === 'eyes') {
-      m.envMapIntensity = 1.2;
+      m.envMapIntensity = 0.45;
       patch(m, 'eyes', shader => {
         // The upper lid and its lashes shade the ball beneath them.
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHigh;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHigh = position.y;');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHigh;')
-          .replace('#include <opaque_fragment>', 'outgoingLight *= mix(vec3(1.), vec3(.42, .36, .34), smoothstep(1.514, 1.5215, vHigh));\n#include <opaque_fragment>');
-        // A bright window high on each iris, and a little light inside it.
-        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
-            vec3 toEye = normalize(vViewPosition), back = reflect(-toEye, normalize(vNormal));
-            float window = smoothstep(.989, .996, dot(back, normalize(vec3(-.26, .3, .9))));
-            totalEmissiveRadiance += diffuseColor.rgb * .1 + vec3(1., .97, .92) * window * .8;`);
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = position;');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;')
+          .replace('#include <opaque_fragment>', `vec2 iris = vec2(abs(vBall.x) - .0305, vBall.y - 1.5149);
+            outgoingLight *= mix(vec3(1.), vec3(.4, .34, .32), smoothstep(1.5135, 1.5205, vBall.y)) * mix(1., .72, smoothstep(.007, .0155, abs(iris.x)));
+            { // a bright window high on each iris, and a fainter one low on the other side
+              vec2 at = vec2(vBall.x - sign(vBall.x) * .0305, vBall.y - 1.5149); float e = max(fwidth(at.y), 1e-5);
+              float spot = smoothstep(.00105 + e, .00105 - e, length((at - vec2(-.0017, .0019)) * vec2(1., .82))), low = smoothstep(.0011, .0002, length((at - vec2(.0021, -.0021)) * vec2(.8, 1.)));
+              outgoingLight += vec3(.95, .97, 1.) * spot * .85 + vec3(.5, .5, .48) * low * .22; }
+            #include <opaque_fragment>`);
+        // A little light inside the iris.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * .1;');
       });
     } else if (m.name === 'teeth' || m.name === 'tongue' || m.name === 'mouth') {
       // Behind her lips it is dim, most of all towards the corners.

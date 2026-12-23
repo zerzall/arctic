@@ -184,7 +184,18 @@ async function start() {
       sun.color.copy(lit.sun).lerp(coolBack, k);
       sun.intensity = mix(lit.sunPower, 5.2, k);
       paleHair(k);
-      sun.shadow.intensity = deep.shadow.intensity = 1 - k; // no tree stands between her and the light in a portrait: she looks the same wherever it is taken
+      // No tree stands between her and the light in a portrait, so she looks the same wherever it is taken: half way in, only she herself casts shade.
+      sun.shadow.intensity = Math.abs(1 - 2 * k); deep.shadow.intensity = Math.max(0, 1 - 2 * k);
+      const alone = k > 0.5;
+      if (alone || mood.alone) {
+        const wide = alone ? Math.min(4, QUALITY.spread) : QUALITY.spread;
+        Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide });
+        sun.shadow.camera.updateProjectionMatrix();
+        sun.shadow.normalBias = alone ? 0.006 : 0.05;
+        sun.shadow.needsUpdate = true;
+        if (alone) renderer.shadowMap.needsUpdate = true;
+        mood.alone = alone;
+      }
       fill.color.copy(lit.fill).lerp(coolFill, k);
       fill.intensity = mix(lit.fillPower, 0.5, k);
       fill.groundColor.copy(lit.ground).lerp(STUDIO.ground, k);
