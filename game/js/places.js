@@ -3,7 +3,7 @@ import { CAVE, GROTTO, LOOKOUT, UP } from './deep.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, smooth } from './world.js';
-import { NOISE_GLSL, SUN, dusk, patch, time } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, SUN, dusk, patch, time } from './shading.js';
 import { lamps } from './forest.js';
 import { LIBRARY, LOG, MOTHER, OLD, RISE } from './old.js';
 import { MOON, RUIN, sunken } from './secrets.js';
@@ -177,48 +177,73 @@ function signTexture() {
 /** One cool light for all the strange places: it shines wherever she is. */
 export const coolLight = new THREE.PointLight(0x4fe8d8, 0, 14, 1.6);
 
+/**
+ * Old hewn granite: flat breaks where it was split, ledges along its beds, crusts of lichen in patches, moss that climbs from the foot, and signs cut deep.
+ * `rock` names the place in the stone, in metres, `sign` what signAt(vec3) is asked for, `up` how level the face is, `foot` how high above the ground it is, 0 to 1.
+ */
+function oldRock(shader, head, rock, sign, up, foot) {
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>\n${NOISE_GLSL}\n${CLOSE_GLSL}\n${head}
+      vec2 onRock = vec2(0.); float near_ = 0., fine_ = 0., mossy_ = 0., cut_ = 0.;
+      vec3 breaks(vec2 p){ vec2 c = floor(p), f = p - c, best = vec2(0.), id = c; float a = 9.; for (int k = 0; k < 9; k++) { vec2 g = vec2(k % 3 - 1, k / 3 - 1), o = g + .1 + .8 * vec2(hash21(c + g), hash21(c + g + 7.3)) - f; float d = dot(o, o); if (d < a) { a = d; best = o; id = c + g; } } float t = hash21(id + 3.1) * 6.28; return vec3(dot(best, vec2(cos(t), sin(t))), hash21(id + 1.7), sqrt(a)); }
+      float bed(vec2 q){ return q.y * 2.3 + q.x * .8 + .8 * vnoise(q * .9 + 4.) + .18 * vnoise(q * 5.); }
+      float rockHeight(vec2 q, vec3 s){ float l = fract(bed(q)); vec3 b = breaks(q * vec2(2.6, 1.7) + 11.);
+        float h = .03 * b.x + .016 * smoothstep(0., .9, l) * (1. - smoothstep(.93, 1., l)) + .01 * vnoise(q * 6.);
+        if (fine_ > 0.) h += fine_ * (.0035 * vnoise(q * 31.) + .0018 * vnoise(q.yx * 77.) - .003 * smoothstep(.72, .85, vnoise(q * 19. + 40.)));
+        return h + mossy_ * (.012 + .008 * vnoise(q * 43.)) - .02 * signAt(s); }`)
+    .replace('#include <map_fragment>', `
+      vec3 facing = abs(cross(dFdx(${rock}), dFdy(${rock}))); onRock = facing.y > max(facing.x, facing.z) ? ${rock}.xz : facing.x > facing.z ? ${rock}.zy : ${rock}.xy;
+      near_ = nearness(26.); fine_ = nearness(9.); float broad = fbm2(onRock * 1.1 + 4.), knob = vnoise(onRock * 9.), sand = vnoise(onRock * 61.) * .6 + vnoise(onRock.yx * 143.) * .4, l = fract(bed(onRock)), level = clamp(${up}, 0., 1.); vec3 b = breaks(onRock * vec2(2.6, 1.7) + 11.);
+      vec3 rock = mix(vec3(.088, .086, .08), vec3(.27, .25, .215), smoothstep(.2, .8, broad)) * (.74 + .5 * b.y) * mix(1., .55 + .9 * sand, fine_) * (.8 + .4 * knob);
+      rock *= 1. - .5 * smoothstep(.9, .97, l) * smoothstep(1., .97, l) - .22 * smoothstep(.1, 0., l);
+      rock *= 1. - .35 * smoothstep(.5, .85, vnoise(vec2(onRock.x * 7., onRock.y * .6))) * (1. - level); // where the rain runs
+      float crust = smoothstep(.42, .66, fbm2(onRock * 1.7 + 31.)); // lichen keeps to the parts it likes, and grows there in rounds that run into each other
+      for (int k = 0; k < 3; k++) {
+        vec2 p = onRock * (k == 0 ? 2.7 : k == 1 ? 6.1 : 14.) + float(k) * 17., c = floor(p); float n = hash21(c + 5.), o = hash21(c + 9.4), r = (.16 + .36 * o * o) * step(1. - .85 * crust, n); vec2 d = p - c - .5 - .3 * (vec2(o, hash21(c + 1.3)) - .5); float e = length(d) + .22 * (vnoise(p * 5. + 3.) - .5) + .1 * (vnoise(p * 17.) - .5);
+        float on = smoothstep(r, r - .07, e) * step(.01, r); vec3 hue = o > .8 ? vec3(.23, .15, .055) : n > .8 ? vec3(.2, .225, .165) : vec3(.27, .27, .225);
+        rock = mix(rock, hue * (.55 + .6 * vnoise(p * 13.) + .25 * smoothstep(r - .15, r - .03, e)), on * (k == 2 ? .4 : .62)); }
+      float climb = smoothstep(.34, .0, ${foot}) * .5 + level * .5; mossy_ = smoothstep(.62, .7, fbm2(onRock * 2.3 + 9.) * .75 + climb + .12 * (vnoise(onRock * 17.) - .5) + .1 * smoothstep(.8, 1., l));
+      rock = mix(rock, mix(vec3(.03, .052, .012), vec3(.15, .19, .045), vnoise(onRock * 37.) * .6 + knob * .4), mossy_);
+      cut_ = signAt(${sign}); diffuseColor.rgb = rock * (1. - cut_ * .65);`)
+    .replace('#include <normal_fragment_maps>', `{ vec2 qx = onRock + dFdx(onRock), qy = onRock + dFdy(onRock); vec3 sx = ${sign} + dFdx(${sign}), sy = ${sign} + dFdy(${sign}), px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
+        if (near_ > 0.) { vec3 r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1), h = rockHeight(onRock, ${sign});
+          vec2 g = clamp(vec2(rockHeight(qx, sx) - h, rockHeight(qy, sy) - h) * near_, -length(px) * 1.6, length(px) * 1.6); normal = normalize(abs(det) * normal - sign(det) * (g.x * r1 + g.y * r2)); } }`);
+}
+
 function addStones(scene, tex) {
   const { x: cx, z: cz } = PLACES.stones, signs = signTexture(), count = STONES;
-  const material = patch(new THREE.MeshStandardMaterial({ map: tex.cliff, normalMap: tex.cliff_n, color: 0xf2fff8, roughness: 0.9, normalScale: new THREE.Vector2(0.45, 0.45) }), 'stones', shader => {
+  const material = patch(new THREE.MeshStandardMaterial({ roughness: 0.92 }), 'stones', shader => {
     Object.assign(shader.uniforms, { uSigns: { value: signs }, uHum: hum, uWoken: woken, uLift: lift });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec3 sign; attribute float stone; varying vec3 vSign; varying float vUp, vWoken; uniform float uLift, uTime, uWoken[${STONES}];`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSign = sign; vUp = normal.y; vWoken = uWoken[int(stone + .5)]; transformed.y += uLift * (.62 + .16 * sin(uTime * .9 + stone * 1.8));');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vSign; varying float vUp, vWoken; uniform sampler2D uSigns; uniform float uHum, uTime;\n${NOISE_GLSL}`)
-      .replace('#include <map_fragment>', `
-        // One weathered block, not courses of brick: only the fine grain of the rock is used, laid two ways, with veins and rain streaks over it.
-        vec2 lay = vMapUv, turned = mat2(.62, .78, -.78, .62) * vMapUv;
-        float grit = mix(texture2D(map, turned * 1.9).g, texture2D(map, lay * vec2(1.3, .37) + .4).g, .5);
-        float wear = fbm2(lay * 2.3 + 4.), vein = 1. - abs(2. * fbm2(turned * vec2(1.1, 3.1) + wear * .8) - 1.), rain = vnoise(vec2(lay.x * 13., lay.y * .8));
-        diffuseColor.rgb *= mix(vec3(.13, .145, .135), vec3(.3, .31, .28), wear) * (.55 + grit * 2.1) * (1. - .45 * smoothstep(.9, .99, vein)) * (.78 + .4 * rain);
-        float lichen = smoothstep(.6, .66, fbm2(lay * 5.3 + 21.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .37, .27) * (.6 + grit), lichen * .5);
-        float moss = smoothstep(.56, .8, fbm2(lay * vec2(2.6, 3.4) + 9.) + vUp * .45 + smoothstep(.35, 0., vSign.y) * .3);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.1,.17,.07), moss * .85);
-        vec2 cell = vec2(clamp(vSign.x * .5 + .5, 0., 1.), clamp((vSign.y - .16) / .68, 0., 1.));
-        float on = step(-1., vSign.x) * step(vSign.x, 1.) * step(.16, vSign.y) * step(vSign.y, .84) * step(0., vSign.z);
-        float cut = texture2D(uSigns, vec2((cell.x + vSign.z) / 8., cell.y)).r * on;
-        diffuseColor.rgb *= 1. - cut * .6;`)
-      .replace('#include <emissivemap_fragment>', `
+      .replace('#include <common>', `#include <common>\nattribute vec3 sign; attribute float stone; varying vec3 vSign, vRock; varying float vUp, vWoken; uniform float uLift, uTime, uWoken[${STONES}];`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSign = sign; vUp = normal.y; vRock = vec3(uv.x, position.y, uv.y); vWoken = uWoken[int(stone + .5)]; transformed.y += uLift * (.62 + .16 * sin(uTime * .9 + stone * 1.8));');
+    oldRock(shader, `varying vec3 vSign, vRock; varying float vUp, vWoken; uniform sampler2D uSigns; uniform float uHum, uTime;
+      float signAt(vec3 s){ return texture2D(uSigns, vec2((clamp(s.x * .5 + .5, 0., 1.) + max(s.z, 0.)) / 8., clamp((s.y - .16) / .68, 0., 1.))).r * step(-1., s.x) * step(s.x, 1.) * step(.16, s.y) * step(s.y, .84) * step(0., s.z); }`, 'vRock', 'vSign', 'vUp', 'vSign.y');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
         float pulse = .6 + .4 * sin(uTime * 1.3 - vSign.y * 7. + vSign.z * 1.7);
-        totalEmissiveRadiance += vec3(.16,.95,.86) * cut * (.22 + uHum * .9 * pulse + vWoken * vWoken * 3.6 * (.75 + .25 * sin(uTime * 5. + vSign.z)));
+        totalEmissiveRadiance += vec3(.16,.95,.86) * cut_ * (.22 + uHum * .9 * pulse + vWoken * vWoken * 3.6 * (.75 + .25 * sin(uTime * 5. + vSign.z)));
         totalEmissiveRadiance += vec3(.05,.3,.27) * vWoken * vWoken * .16 * (1. - vSign.y);`);
   });
   const parts = [], spots = [];
   for (let k = 0; k < count; k++) {
     const a = k / count * TAU + 0.35, d = 6.4, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     const tall = 3.1 + noise(k * 3.3, 5) * 1.9, wide = 0.72 + noise(k * 2.1, 9) * 0.3, thick = 0.36;
-    const g = new THREE.BoxGeometry(2, 1, 2, 12, 26, 8), p = g.attributes.position, sign = new Float32Array(p.count * 3), uv = g.attributes.uv;
+    const g = new THREE.BoxGeometry(2, 1, 2, 14, 36, 8), p = g.attributes.position, sign = new Float32Array(p.count * 3), uv = g.attributes.uv, own = random(900 + k * 31), v = new THREE.Vector3();
+    // Where it was split: planes that take off its corners, none of them through the face with the sign.
+    const cuts = Array.from({ length: 11 }, (_, i) => { const b = own() * TAU, front = Math.sin(b) > 0.2, up = i < 3 ? 0.75 + own() * 0.7 : (own() - 0.45) * 0.7, n = new THREE.Vector3(Math.cos(b), up, Math.sin(b)).normalize(); return [n, i < 3 ? tall * (0.9 + own() * 0.05) * n.y + wide * 0.3 : (front ? 1 : 0.8 + own() * 0.14) * (Math.abs(n.x) * wide + Math.abs(n.z) * thick) * 0.95 + n.y * tall * (n.y > 0 ? 0.55 + own() * 0.3 : 0.1)]; });
     for (let i = 0; i < p.count; i++) {
       let px = p.getX(i), py = p.getY(i) + 0.5, pz = p.getZ(i);
-      const l = Math.pow(Math.pow(Math.abs(px), 5) + Math.pow(Math.abs(pz), 5), 0.2) || 1, big = Math.max(Math.abs(px), Math.abs(pz));
-      sign.set([pz > 0.99 ? px : 9, py, pz > 0.99 ? k : -1], i * 3);
+      const l = Math.pow(Math.pow(Math.abs(px), 7) + Math.pow(Math.abs(pz), 7), 1 / 7) || 1, big = Math.max(Math.abs(px), Math.abs(pz)), face = pz > 0.99;
+      sign.set([face ? px : 9, py, face ? k : -1], i * 3);
       px *= big / l;
       pz *= big / l;
-      const taper = (1 - 0.3 * py * py) * (1 - 0.35 * Math.max(0, py - 0.86) / 0.14), rough = (fbm(px * 1.3 + k * 9, py * 5 + pz, 3) - 0.5) * 0.34;
-      const flat = pz > 0.8 ? 0.35 : 1;
-      p.setXYZ(i, px * wide * taper * (1 + rough), py * tall + (px * 0.2 - 0.1) * smooth(0.7, 1, py), pz * thick * taper * (1 + rough * flat));
-      uv.setXY(i, (px * wide + pz * thick) / 1.7 + k * 0.37, py * tall / 1.7);
+      const taper = (1 - 0.26 * py * py) * (1 + 0.16 * Math.max(0, 0.16 - py) / 0.16);
+      v.set(px * wide * taper, py * tall + (px * 0.34 - 0.12) * smooth(0.72, 1, py), pz * thick * taper);
+      v.x += (fbm(v.y * 1.4 + k * 9, v.z * 2 + (px > 0 ? 7 : 0), 3) - 0.5) * 0.3 * Math.min(1, Math.abs(px) * 1.2);
+      v.z += (fbm(v.y * 1.1 + k * 5, v.x * 1.6 + (pz > 0 ? 3 : 0), 3) - 0.5) * (face ? 0.09 : 0.22);
+      for (const [n, d] of cuts) { const over = v.dot(n) - d; if (over > 0) v.addScaledVector(n, -over * 0.94); }
+      p.setXYZ(i, v.x, v.y, v.z);
+      uv.setXY(i, v.x + k * 3.7, v.z + k * 1.9);
     }
     g.setAttribute('sign', new THREE.BufferAttribute(sign, 3));
     g.setAttribute('stone', new THREE.BufferAttribute(new Float32Array(p.count).fill(k), 1));
@@ -226,6 +251,12 @@ function addStones(scene, tex) {
     g.computeVertexNormals();
     g.rotateX((noise(k, 3) - 0.5) * 0.12).rotateZ((noise(k, 8) - 0.5) * 0.14).rotateY(Math.atan2(cx - x, cz - z));
     parts.push(g.translate(x, heightAt(x, z) - 0.25, z));
+    for (let q = 0; q < 6; q++) { // what has fallen off it lies about its foot
+      const b = own() * TAU, d2 = 0.75 + own() * 0.6, r = 0.1 + own() * 0.17, chip = new THREE.SphereGeometry(r, 9, 7), c = chip.attributes.position, X = x + Math.cos(b) * d2, Z = z + Math.sin(b) * d2, faces = Array.from({ length: 7 }, () => new THREE.Vector3(own() - 0.5, own() - 0.5, own() - 0.5).normalize());
+      for (let i = 0; i < c.count; i++) { v.fromBufferAttribute(c, i); for (const n of faces) { const over = v.dot(n) - r * 0.62; if (over > 0) v.addScaledVector(n, -over); } c.setXYZ(i, v.x * 1.25, v.y * 0.8, v.z); chip.attributes.uv.setXY(i, v.x + q, v.z + k); }
+      chip.setAttribute('sign', new THREE.BufferAttribute(new Float32Array(c.count * 3).map((_, i) => [9, 0.2, -1][i % 3]), 3)); chip.setAttribute('stone', new THREE.BufferAttribute(new Float32Array(c.count).fill(k), 1));
+      chip.computeVertexNormals(); parts.push(chip.rotateY(own() * TAU).translate(X, heightAt(X, Z) + r * 0.22, Z));
+    }
     addSolid(x, z, 0.85);
   }
   const mesh = new THREE.Mesh(mergeGeometries(parts), material);
@@ -233,15 +264,19 @@ function addStones(scene, tex) {
   scene.add(mesh);
 
   // A low hearthstone in the middle, with a pool of light.
-  const hearth = new THREE.CylinderGeometry(1.25, 1.5, 0.42, 26, 2);
-  const flat = patch(new THREE.MeshStandardMaterial({ map: tex.cliff, normalMap: tex.cliff_n, color: 0xaab8b0, roughness: 0.9 }), 'hearth', shader => {
+  const hearth = new THREE.LatheGeometry([[1.62, -0.24], [1.56, -0.05], [1.5, 0.06], [1.43, 0.15], [1.3, 0.2], [1.12, 0.212], [0.6, 0.216], [0.001, 0.216]].map(([r, y]) => new THREE.Vector2(r, y)), 56), hp = hearth.attributes.position, chipped = random(977), corners = Array.from({ length: 15 }, (_, i) => [(i + 0.8 * chipped()) / 15 * TAU, 1.36 + chipped() * 0.16, 0.12 + chipped() * 0.5]);
+  for (let i = 0; i < hp.count; i++) { // struck round with a hammer: its edge is flats, not a circle
+    let x = hp.getX(i), y = hp.getY(i), z = hp.getZ(i);
+    for (const [a, d, slope] of corners) { const c = Math.cos(a), q = Math.sin(a), over = x * c + z * q + y * slope - d; if (over > 0) { x -= c * over; z -= q * over; } }
+    hp.setXYZ(i, x, y, z);
+  }
+  hearth.computeVertexNormals();
+  const flat = patch(new THREE.MeshStandardMaterial({ roughness: 0.92 }), 'hearth', shader => {
     shader.uniforms.uHum = hum;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; uniform float uHum, uTime;')
-      .replace('#include <emissivemap_fragment>', `
-        float r = length(vP.xz), a = atan(vP.z, vP.x);
-        float ring = smoothstep(.03, .012, abs(r - .95)) + smoothstep(.03, .012, abs(r - .5)) + smoothstep(.06, .03, length(vec2(r - .73, (fract(a / 6.2832 * 7.) - .5) * .65)));
-        totalEmissiveRadiance += vec3(.16,.95,.86) * ring * step(.2, vP.y) * (.25 + uHum * 3. * (.7 + .3 * sin(uTime * 1.3 + r * 6.)));`);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; varying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vUp = normal.y;');
+    oldRock(shader, `varying vec3 vP; varying float vUp; uniform float uHum, uTime;
+      float signAt(vec3 p){ float r = length(p.xz), a = atan(p.z, p.x); return min(1., smoothstep(.032, .016, abs(r - .95)) + smoothstep(.032, .016, abs(r - .5)) + smoothstep(.06, .035, length(vec2(r - .73, (fract(a / 6.2832 * 7.) - .5) * .65)))) * step(.19, p.y); }`, 'vP', 'vP', 'vUp * .52', '(vP.y + .12) * 1.6');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(.16,.95,.86) * cut_ * (.25 + uHum * 3. * (.7 + .3 * sin(uTime * 1.3 + length(vP.xz) * 6.)));');
   });
   const slab = new THREE.Mesh(hearth, flat);
   slab.position.set(cx, heightAt(cx, cz) + 0.08, cz);
