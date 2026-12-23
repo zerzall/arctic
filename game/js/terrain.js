@@ -1,7 +1,7 @@
 // The ground: one height grid cut into tiles, painted by slope, path, shore and shade.
 import * as THREE from 'three';
 import { CELLS, HALF, SIZE, clamp, fbm, flowGrid, heightAt, heights, noise, pathAt, smooth, solids } from './world.js';
-import { CLOSE_GLSL, NOISE_GLSL, patch, STEPS_GLSL } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, RINGS_GLSL, ROOF, patch, STEPS_GLSL } from './shading.js';
 
 const N = CELLS + 1;
 export const ground = { heights: { value: null }, map: { value: null }, flow: { value: null } };
@@ -85,7 +85,7 @@ export function addTerrain(scene, tex) {
         uniform float uDusk, uNight, uTime; uniform sampler2D uGround, t_moss, t_litter, t_path, t_cliff, n_moss, n_litter, n_path, n_cliff;
         ${NOISE_GLSL}
         ${CLOSE_GLSL}
-        ${STEPS_GLSL}
+        ${STEPS_GLSL} ${ROOF.glsl} ${RINGS_GLSL} uniform vec4 uWeather; float pool = 0., soaked = 0.;
         vec3 bump = vec3(0.), alight = vec3(0.); float damp = 0.;`)
       .replace('#include <map_fragment>', `
         vec2 at = vLand.xz;
@@ -152,6 +152,12 @@ export function addTerrain(scene, tex) {
           col = mix(col, which < .46 ? vec3(.5, .47, .4) : which < .54 ? vec3(.5, .32, .05) : vec3(.27, .2, .5), dot_ * aloft * .55 * g.a);
         }
         col *= .48 + .52 * g.b;
+        if (uWeather.z > 0.) { // rain soaks in, and stands in the hollows of the trails for a while
+          soaked = uWeather.z * smoothstep(-.9, -.2, vLand.y - roofAt(at)); float away = length(vViewPosition);
+          pool = smoothstep(.56, .7, vnoise(at * .5 + 13.) * .62 + vnoise(at * 1.35 + 3.) * .38 + wTrail * .08 - (1. - uWeather.z) * .25) * smoothstep(.93, .99, up.y) * (1. - wCliff) * mix(.35, 1., wTrail) * soaked;
+          col *= 1. - .34 * soaked; col = mix(col, col * vec3(.42, .46, .46), pool);
+          bump *= 1. - .9 * smoothstep(.3, .8, pool); if (uWeather.x > 0. && away < 16. && pool > .1) { vec2 r = dropRings(at * 1.6, uWeather.x * .8, uTime) * pool * smoothstep(16., 8., away); bump += vec3(r.x, 0., r.y) * .35; }
+          damp = max(damp, soaked * .55); }
         diffuseColor.rgb = col;
         if (uNight > 0. && vLand.y > -.4) { // by night the moss holds a light of its own, in threads and pools, and flares up under her feet
           float away = length(vLand - cameraPosition), green = (1. - wCliff) * (1. - wTrail * .75) * (1. - wShore * .6), t1 = 1. - abs(2. * vnoise(at * .55 + 3.) - 1.), t2 = 1. - abs(2. * vnoise(at * 1.3 + 20.) - 1.);
@@ -162,7 +168,7 @@ export function addTerrain(scene, tex) {
           float trod = away < 16. ? trodden(vLand) : 0.;
           alight += mix(vec3(.05,1.,.72), vec3(.35,.8,1.), smoothstep(.0, 1., trod)) * trod * (.08 + 2.6 * pow(max(dot(col, vec3(.4,.5,.3)) * 2.2, fine * .45), 1.4)) * (1. - wCliff) * .75;
           alight *= uNight; }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.93, mix(.5, .9, smoothstep(6., 40., length(vViewPosition))), damp);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.93, mix(.5, .9, smoothstep(6., 40., length(vViewPosition))), damp); roughnessFactor = mix(roughnessFactor, .07, smoothstep(.25, .75, pool));')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * bump);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += alight;');
   });

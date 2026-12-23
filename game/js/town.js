@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { heightAt, mix, pathAt, random, smooth, addSolid } from './world.js';
 import { PIERS } from './moor.js';
-import { CLOSE_GLSL, NOISE_GLSL, byHour, closeNormals, dusk, patch, time, SWAY_GLSL } from './shading.js';
+import { CLOSE_GLSL, NOISE_GLSL, byHour, closeNormals, dusk, patch, time, SWAY_GLSL, wetted } from './shading.js';
 import { BRIDGE, BRIDGES, DECK, RAMP, TREES, FLOORS, HOUSE, HOUSES, UPPER, bridgeHeight, rampHeight, rim, treadHeight, WIDER, mastRadius, trunkRadius } from './decks.js';
 import { barkAt, foliage, glowTexture, lamps, rooted } from './forest.js';
 import { scatter } from './scatter.js';
@@ -142,6 +142,7 @@ function materials(tex) {
         if (before < 1.9 && vAt.y > uFeet.y + .3 && vAt.y < uFeet.y + 2.6 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(1., 1.9, before)) discard;`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float damp = smoothstep(.47, .6, vnoise(vAt.xz * .42 + 7.) * .75 + fine * .25) * smoothstep(.8, .97, vUp) * (1. - moss);
         diffuseColor.rgb *= 1. - .3 * damp; roughnessFactor = mix(roughnessFactor, .34 + .3 * (1. - broad), damp * .9);`);
+    if (key === 'timber') wetted(shader);
   });
   const cloth = patch(new THREE.MeshStandardMaterial({ map: tex.cloth, normalMap: tex.cloth_n, vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), 'cloth', shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${SWAY_GLSL}`)

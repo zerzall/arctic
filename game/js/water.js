@@ -1,7 +1,7 @@
 // The river, its pool, and Silverveil Falls.
 import * as THREE from 'three';
 import { FALLS, HALF, SIZE, heightAt, noise } from './world.js';
-import { NOISE_GLSL, STEPS_GLSL, byHour, hour, mistHue, patch, time } from './shading.js';
+import { NOISE_GLSL, RINGS_GLSL, ROOF, STEPS_GLSL, byHour, hour, mistHue, patch, time } from './shading.js';
 import { heavens } from './hours.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 
@@ -68,7 +68,7 @@ export function addWater(scene, steps = 26) {
       .replace('#include <common>', `#include <common>
         varying vec2 vAt; uniform float uTime, uMirror; uniform vec2 uFoot[${FALLS.length}]; uniform vec4 uBoats[${BOATS * 2}]; uniform sampler2D uFlow; uniform vec3 uHour, uSunAt, uMirrorTint; uniform samplerCube uMirrorA, uMirrorB, uLateA, uLateB; uniform sampler2D uLast; uniform mat4 uLastEye; uniform float uLastOn;
         const int REACH = ${steps};
-        ${NOISE_GLSL} ${HEIGHT_GLSL} ${STEPS_GLSL}
+        ${NOISE_GLSL} ${HEIGHT_GLSL} ${STEPS_GLSL} ${ROOF.glsl} ${RINGS_GLSL} uniform vec4 uWeather;
         vec3 ripple, alight = vec3(0.); float foam, deepness, calm;
         vec3 pictured(samplerCube day, samplerCube late, vec3 way, float lod){ return uHour.x <= 0. ? textureLod(day, way, lod).rgb : uHour.x >= 1. ? textureLod(late, way, lod).rgb : mix(textureLod(day, way, lod).rgb, textureLod(late, way, lod).rgb, uHour.x); }
         float swell(vec2 p){ return vnoise(p) * .55 + vnoise(p * 2.3 + 4.) * .3 + vnoise(p * 5.3 + 9.) * .15; }
@@ -113,6 +113,9 @@ export function addWater(scene, steps = 26) {
         // Small quick wavelets where one stands close enough to see them.
         float near = smoothstep(26., 3., away);
         if (near > 0.) s.xy += mix(slope(vAt * 4.3 - drift * (p0 - .5) * 5.5 + vec2(uTime * .12, 0.)).xy, slope(vAt * 3.4 - drift * (p1 - .5) * 4.4 - vec2(0., uTime * .14) + 11.).xy, w) * .55 * near;
+        float struck = uWeather.x > 0. ? uWeather.x * smoothstep(34., 12., away) * step(roofAt(vAt), 3.) : 0.; // raindrops
+        if (struck > 0.) s.xy += dropRings(vAt, struck * .95, uTime) * .5;
+        s.xy += (vec2(vnoise(vAt * 7. + uTime * 3.), vnoise(vAt * 7. - uTime * 2.7 + 9.)) - .5) * uWeather.x * .14;
         float wash = 0., stir = 0.;
         for (int k = 0; k < ${BOATS}; k++) { // soft rings round a boat, and two long folds that spread behind it
           vec2 q = vAt - uBoats[k * 2].xy; float d2 = dot(q, q);

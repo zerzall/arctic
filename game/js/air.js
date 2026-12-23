@@ -1,7 +1,7 @@
 // What hangs and drifts in the air: evening mist over the rivers, and leaves on their long way down from the crowns.
 import * as THREE from 'three';
 import { SIZE, heightAt, random, riverAt } from './world.js';
-import { NOISE_GLSL, byHour, hour, mistHue, patch, time } from './shading.js';
+import { NOISE_GLSL, byHour, hour, mistHue, patch, time, weather } from './shading.js';
 import { feet } from './plants.js';
 
 /** Banks of mist that lie along the water once the sun is low. `seen`: the last picture, which tells how near the things behind are, so that the mist never cuts them. */
@@ -19,7 +19,7 @@ export function addMist(scene, count, seen) {
   g.setAttribute('spot', new THREE.InstancedBufferAttribute(new Float32Array(spots), 4));
   g.instanceCount = spots.length / 4;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { uTime: time, uMist: mistHue, uMuch: much, ...seen },
+    transparent: true, depthWrite: false, uniforms: { uTime: time, uMist: mistHue, uMuch: much, uWeather: weather, ...seen },
     vertexShader: /* glsl */`attribute vec4 spot; uniform float uTime; varying vec2 vAt; varying float vSeed, vK, vFar; varying vec4 vClip;
       void main(){ vSeed = spot.w; vAt = uv - .5; vec2 size = vec2(15. + spot.w * 13., 2.6 + fract(spot.w * 7.) * 1.8);
         vec3 p = spot.xyz; p.xz += vec2(sin(uTime * .05 + spot.w * 40.), cos(uTime * .043 + spot.w * 60.)) * 3.5; p.y += size.y * .12;
@@ -28,11 +28,11 @@ export function addMist(scene, count, seen) {
         p += across * position.x * size.x + vec3(0., position.y * size.y, 0.);
         if (vK < .01) p = vec3(0., -1e4, 0.);
         mv = viewMatrix * vec4(p, 1.); vFar = -mv.z; vClip = gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: /* glsl */`varying vec2 vAt; varying float vSeed, vK, vFar; varying vec4 vClip; uniform float uTime, uMuch, uLastOn; uniform vec3 uMist; uniform sampler2D uLast; ${NOISE_GLSL}
+    fragmentShader: /* glsl */`varying vec2 vAt; varying float vSeed, vK, vFar; varying vec4 vClip; uniform vec4 uWeather; uniform float uTime, uMuch, uLastOn; uniform vec3 uMist; uniform sampler2D uLast; ${NOISE_GLSL}
       void main(){ vec2 p = vAt * 2.; float soft = max(1. - dot(p, p), 0.); if (soft <= 0.) discard;
         float n = fbm2(vec2(vAt.x * 5. + uTime * .035, vAt.y * 2.2 - uTime * .012) + vSeed * 50.), k = soft * soft * smoothstep(.3, .72, n) * vK;
         if (uLastOn > 0.) k *= smoothstep(0., 2.2, texelFetch(uLast, ivec2((vClip.xy / vClip.w * .5 + .5) * vec2(textureSize(uLast, 0))), 0).a - vFar);
-        gl_FragColor = vec4(uMist, k * uMuch); }`,
+        gl_FragColor = vec4(uMist, min(k * uMuch * (1. + uWeather.y * 1.7 + uWeather.x * .3), 1.)); }`,
   }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;

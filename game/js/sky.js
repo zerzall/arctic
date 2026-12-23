@@ -1,11 +1,11 @@
 // Sky dome: every hour's light, thin cloud, stars and northern lights, a ringed giant and its small moon.
 import * as THREE from 'three';
-import { HAZE_GLSL, NOISE_GLSL, SUN, byHour, cloudFire, cloudLight, cloudShade, hour, time } from './shading.js';
+import { HAZE_GLSL, NOISE_GLSL, SUN, byHour, cloudFire, cloudLight, cloudShade, hour, time, weather } from './shading.js';
 import { blendAir, heavens, sharesOf } from './hours.js';
 
 const fragment = /* glsl */`
 varying vec3 vDir;
-uniform float uTime; uniform vec3 uSun, uHour, uSunAt, uOru, uShootWay, uCloud, uCloudFire; uniform vec4 uShoot; uniform float uEnv, uTurn;
+uniform float uTime; uniform vec3 uSun, uHour, uSunAt, uOru, uShootWay, uCloud, uCloudFire; uniform vec4 uShoot, uWeather; uniform float uEnv, uTurn;
 ${NOISE_GLSL}
 ${HAZE_GLSL}
 vec2 disc(vec3 dir, vec3 centre, vec3 right, vec3 up){ float d = dot(dir, centre); return d > 0. ? vec2(dot(dir, right), dot(dir, up)) / d : vec2(9.); }
@@ -86,10 +86,17 @@ void main(){
   vec2 cp = dir.xz / (dir.y + .16);
   float cloud = smoothstep(.5, .86, fbm2(cp * 1.5 + uTime * .004) + .25 * fbm2(cp * 6. - uTime * .006) - .06);
   col = mix(col, mix(vec3(.86,.86,.82) + vec3(1.,.6,.3) * pow(s, 3.) * .5, vec3(.15,.12,.19) + vec3(.95,.38,.14) * pow(toSun, 2.) * exp(-h * 1.6), uDusk) * (1. - max(night, max(low1, low2))) + (uCloud * mix(1., .28, night) + uCloudFire * pow(toSun, 2.) * exp(-h * 1.4) * .8 * (1. - night)) * max(night, max(low1, low2)), cloud * mix(.5, .34, night) * smoothstep(.03, .25, h));
-  col = mix(hazeColour(dir, uHour), col, smoothstep(-.02, mix(.32, .2, uDusk), dir.y));
-  if (uEnv < .5 && low1 + low2 > 0.) { // rays that fan out from the low sun through the haze
+  if (uEnv < .5 && uWeather.x + uWeather.y > 0.) { // rain clouds, low and soft, moving on
+    float heavy = fbm2(cp * .8 + uTime * vec2(.012, .008)) * .6 + fbm2(cp * 2.3 - uTime * .01) * .4; vec3 grey = rained(hazeColour(normalize(vec3(dir.x, .25, dir.z)), uHour), 1.);
+    col = mix(col, grey * mix(.62, 1.5, smoothstep(.3, .7, heavy)), min(uWeather.x * .96 + uWeather.y * .45, 1.)); }
+  if (uEnv < .5 && uWeather.z > 0. && uWeather.x < 1.) { // and a bow across from the sun when they have gone
+    vec3 anti = normalize(vec3(-uSunAt.x, -.22 * length(uSunAt.xz), -uSunAt.z)); float r = (acos(clamp(dot(dir, anti), -1., 1.)) - .66) / .085;
+    vec3 bow = vec3(smoothstep(.45, .9, r) + .3 * smoothstep(.2, 0., r), smoothstep(.2, .5, r) * smoothstep(.95, .62, r), smoothstep(.02, .22, r) * smoothstep(.6, .3, r)) * smoothstep(-.1, .25, r) * smoothstep(1.1, .8, r);
+    col += bow * .3 * min(uWeather.z * 1.4, 1.) * (1. - uWeather.x) * (1. - uDusk * (1. - max(low1, low2))); }
+  col = mix(rained(hazeColour(dir, uHour), uEnv > .5 ? 0. : uWeather.x), col, smoothstep(-.02, mix(.32, .2, uDusk), dir.y));
+  if (uEnv < .5 && low1 + low2 > 0. && uWeather.x < 1.) { // rays that fan out from the low sun through the haze
     vec3 rx = normalize(cross(vec3(0,1,0), uSunAt)), ry = cross(uSunAt, rx); float a = atan(dot(dir, ry), dot(dir, rx)), fan = vnoise(vec2(a * 7. + uTime * .02, 1.)) * .6 + vnoise(vec2(a * 17. - uTime * .03, 5.)) * .4;
-    col += mix(vec3(1.,.5,.16), vec3(1.,.62,.48), step(low1, low2)) * smoothstep(.42, .75, fan) * (pow(s, 3.) * .3 + pow(s, 14.) * .35) * smoothstep(1., .985, s) * max(low1, low2) * smoothstep(-.12, .1, dir.y); }
+    col += mix(vec3(1.,.5,.16), vec3(1.,.62,.48), step(low1, low2)) * smoothstep(.42, .75, fan) * (pow(s, 3.) * .3 + pow(s, 14.) * .35) * smoothstep(1., .985, s) * (1. - uWeather.x) * max(low1, low2) * smoothstep(-.12, .1, dir.y); }
   // For image-based light: a green canopy overhead and a mossy floor below.
   if (uEnv > .5) {
     float gap = smoothstep(.42, .62, vnoise(dir.xz * 5. + 3.));
@@ -103,12 +110,13 @@ void main(){
 function dome(env) {
   return new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: !env, fog: false, toneMapped: false,
-    uniforms: { uTime: time, uHour: hour, uSun: { value: SUN }, uEnv: { value: env ? 1 : 0 }, uCloud: cloudLight, uCloudFire: cloudFire, ...heavens },
+    uniforms: { uTime: time, uHour: hour, uWeather: weather, uSun: { value: SUN }, uEnv: { value: env ? 1 : 0 }, uCloud: cloudLight, uCloudFire: cloudFire, ...heavens },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww; }',
     fragmentShader: fragment,
   }));
 }
 
+const POWER = 0.95;
 export function addSky(scene, renderer, clock) {
   const sky = dome(false);
   sky.frustumCulled = false;
@@ -124,7 +132,7 @@ export function addSky(scene, renderer, clock) {
   clock.set(was);
   byHour(() => live.draw(sharesOf(hour.value)));
   scene.environment = live.texture;
-  scene.environmentIntensity = 0.95;
+  scene.environmentIntensity = POWER;
   pmrem.dispose();
-  return { day: pictures[0].texture, now: live.texture };
+  return { day: pictures[0].texture, now: live.texture, power: POWER };
 }

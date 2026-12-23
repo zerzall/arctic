@@ -16,6 +16,24 @@ export function clouded({ dusk: d, night: n, low }) {
   put(cloudFire, [0.42, 0.27, 0.1], [0.9, 0.36, 0.1], [0.12, 0.18, 0.28], [1.25, 0.5, 0.12], [1.05, 0.46, 0.28]);
   put(mistHue, [0.62, 0.74, 0.74], [0.4, 0.33, 0.42], [0.13, 0.24, 0.34], [0.86, 0.56, 0.4], [0.86, 0.66, 0.64]);
 }
+/** The weather here and now, each 0 to 1: rain, mist, how wet everything is, and seeds in the air. */
+export const weather = { value: new THREE.Vector4() };
+/** How high the uppermost roof, deck, rock or ground is at every spot, so that rain stops where it should (see weather.js). */
+const dry = new THREE.DataTexture(new Uint16Array(1), 1, 1, THREE.RedFormat, THREE.HalfFloatType);
+dry.needsUpdate = true;
+export const roofs = { value: dry }, ROOF = { size: 1024, top: 78, span: 80 };
+ROOF.glsl = /* glsl */`
+uniform highp sampler2D uRoof;
+float roofAt(vec2 xz){ vec2 g = vec2(xz.x / 400. + .5, .5 - xz.y / 400.); if (g != clamp(g, 0., .9999)) return 0.; return max(texelFetch(uRoof, ivec2(g * ${ROOF.size.toFixed(1)}), 0).r, 0.); }
+`;
+/** GLSL: rings that open where drops strike water. Gives the way the surface leans; `much`: how hard it rains. */
+export const RINGS_GLSL = /* glsl */`
+vec2 dropRings(vec2 at, float much, float t){ vec2 lean = vec2(0.);
+  for (int i = 0; i < 3; i++) { float k = float(i); vec2 p = at * (1.15 + k * .55) + k * 17.3, c = floor(p), f = p - c - .5; float h = hash21(c + k * 7.1), life = t * (.8 + h * .6) + h * 31., n = floor(life), age = life - n;
+    if (hash21(c + n * .37 + k) > much) continue;
+    vec2 q = f - (vec2(hash21(c + n * 1.31), hash21(c + n * 2.17 + 5.)) - .5) * .44; float d = length(q), w = (d - age * .3) * 30.; lean += q / max(d, .02) * sin(w) * exp(-w * w * .12) * (1. - age) * (1. - age); }
+  return lean; }
+`;
 const hourly = [];
 /** Something that looks different by day and in the evening: called with 0 by day to 1 in the evening, and how deep the night is, now and whenever the light changes. */
 export function byHour(change) { hourly.push(change); change(dusk.value, night.value); }
@@ -62,10 +80,12 @@ vec3 hazeColour(vec3 dir, vec3 hour){
   if (low2 > 0.) col = mix(col, vec3(.19,.27,.37) * (.62 + .5 * smoothstep(-.35, .6, dir.y)) + vec3(.95,.48,.36) * low * (.05 + .2 * pow(flat2, 3.) + .42 * pow(flat2, 12.)), low2 * .85);
   return col;
 }
-float hazeAmount(vec3 from, vec3 to){
+/** Rain takes the colour out of the distance. */
+vec3 rained(vec3 c, float rain){ return mix(c, dot(c, vec3(.3, .55, .15)) * vec3(.86, 1., 1.06) * .82, rain * .62); }
+float hazeAmount(vec3 from, vec3 to, float mist, float rain){
   float dist = length(to - from);
   float low = exp(-max((from.y + to.y) * .5 - 1., 0.) * .05);
-  return 1. - exp(-pow(dist * .0041, 1.4) * (.62 + .7 * low));
+  return 1. - exp(-pow(dist * .0041, 1.4) * (.62 + .7 * low + rain * .9 + mist * (.35 + 5.2 * exp(-max((from.y + to.y) * .5 - .5, 0.) * .11))));
 }`;
 
 export function installHaze() {
@@ -74,7 +94,7 @@ export function installHaze() {
   C.fog_vertex = '#ifdef USE_FOG\n vHazeAt = cameraPosition + transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif';
   C.fog_pars_fragment = `#ifdef USE_FOG\n uniform vec3 fogColor; varying vec3 vHazeAt;\n#ifdef FOG_EXP2\n uniform float fogDensity;\n#else\n uniform float fogNear; uniform float fogFar;\n#endif\n${HAZE_GLSL}\n#endif`;
   C.fog_fragment = `#ifdef USE_FOG
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColour(normalize(vHazeAt - cameraPosition), fogColor), hazeAmount(cameraPosition, vHazeAt));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, rained(hazeColour(normalize(vHazeAt - cameraPosition), fogColor), fogFar), hazeAmount(cameraPosition, vHazeAt, fogNear, fogFar));
   #endif`;
 }
 
@@ -124,6 +144,12 @@ float trodden(vec3 at){ float sum = 0.;
   return sum / (1. + sum * .55); }
 `;
 
+/** GLSL for what lies in the open: put where a material's colour and roughness are known. Rain makes it darker and smooth. Under a roof it stays dry. */
+export const WET_GLSL = { head: /* glsl */`uniform vec4 uWeather;\n${ROOF.glsl}`, body: /* glsl */`
+  if (uWeather.z > 0.) { vec3 inAir = cameraPosition - vViewPosition * mat3(viewMatrix); float upward = dot(normal, viewMatrix[1].xyz), open = uWeather.z * smoothstep(-.9, -.2, inAir.y - roofAt(inAir.xz)) * smoothstep(-.1, .5, upward) * step(inAir.y, 90.);
+    diffuseColor.rgb *= 1. - .38 * open; roughnessFactor = mix(roughnessFactor, mix(.5, .2, smoothstep(.75, .97, upward)), open * .85); }` };
+export const wetted = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${WET_GLSL.head}`).replace('#include <lights_physical_fragment>', `${WET_GLSL.body}\n#include <lights_physical_fragment>`); };
+
 /** Patch a built-in material; `edit` receives the shader. */
 export function patch(material, key, edit) {
   material.onBeforeCompile = shader => {
@@ -132,6 +158,8 @@ export function patch(material, key, edit) {
     shader.uniforms.uDusk = dusk;
     shader.uniforms.uNight = night;
     shader.uniforms.uSteps = steps;
+    shader.uniforms.uWeather = weather;
+    shader.uniforms.uRoof = roofs;
     edit(shader);
     if (!shader.fragmentShader.includes('#include <lights_fragment_end>')) return;
     shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = max(gl_FragColor.rgb, vec3(0.)); // edges of triangles can fall below black\n#include <tonemapping_fragment>');

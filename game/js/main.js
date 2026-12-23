@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FALLS, PLACES, buildLand, clamp, heightAt, mix, riverAt, slopeAt, smooth, solidsNear } from './world.js';
-import { SUN, hour, installHaze, lampPower, night, steps, time } from './shading.js';
+import { SUN, hour, installHaze, lampPower, night, steps, time, weather } from './shading.js';
 import { STOPS, createDay, sharesOf } from './hours.js';
 import { bakeShade, farSun, installSun, layOpenings, paintLamps, townShade } from './light.js';
 import { addSky } from './sky.js';
@@ -11,6 +11,7 @@ import { addTerrain, paintGround } from './terrain.js';
 import { addFallen, addGrass, addPlants, addSpores, eye, feet } from './plants.js';
 import { cullScatter } from './scatter.js';
 import { addFalling, addMist } from './air.js';
+import { addWeather, bakeRoofs, createWeather, roofOver } from './weather.js';
 import { addWater, pictureMirrors, seen, turnMirrors } from './water.js';
 import { addPlaces, crossesRail, footing, layDeck } from './places.js';
 import { DECK, LIFT, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled, inWashroom, keepWashroom } from './decks.js';
@@ -144,7 +145,7 @@ async function start() {
   addWater(scene, phone ? 13 : 26);
   addSpores(scene, QUALITY.spores);
   addMist(scene, phone ? 45 : 90, seen);
-  const falling = addFalling(scene, phone ? 60 : 170);
+  const falling = addFalling(scene, phone ? 60 : 170), sky = createWeather(), falls = addWeather(scene, QUALITY);
   addBirds(scene);
 
   const sun = new THREE.DirectionalLight(new THREE.Color(1, 0.82, 0.58), 5.6);
@@ -184,28 +185,38 @@ async function start() {
       fill.groundColor.copy(lit.ground).lerp(STUDIO.ground, k);
       lampPower.value = lit.lamps * (1 - k);
       scene.environment = Math.max(k, own) > 0.5 ? air.day : air.now; // portraits look the same at any hour
-      scene.environmentIntensity = mix(1, 0.42, k) * mood.air;
+      scene.environmentIntensity = mix(own > 0.5 ? air.power : mood.air, air.power * 0.42, k);
       for (const l of mood.lamps) { // lanterns near by must not colour her face
         if (k > 0 && l.userData.kept === undefined) { l.userData.kept = l.intensity; l.intensity *= 1 - k; }
         else if (k === 0 && l.userData.kept !== undefined) { l.intensity = l.userData.kept; l.userData.kept = undefined; }
       }
     },
     lamps: [],
-    air: scene.environmentIntensity,
+    air: air.power,
   };
 
   await stage('Letting the light in', 97);
   deep.updateMatrixWorld();
   sun.shadow.camera.updateProjectionMatrix();
   bakeShade(renderer, scene, deep, [sun, deep, fill, key], townShade());
+  bakeRoofs(renderer, scene);
   paintLamps(lamps);
   lamps.push(...roomLamps); // these light only who stands under them
+  let overcast = 0; // how much of the clouds has been passed on
+  const cloudy = new THREE.Color();
   /** Pass on how the light has changed: colours, lamps, and through the fog's colour the haze. */
   function relight() {
     const { x, y, z } = hour.value, shares = sharesOf(hour.value);
     scene.fog.color.setRGB(x, y, z);
     for (const c of ['sun', 'fill', 'ground']) { now[c].setRGB(0, 0, 0); HOURS.forEach((h, i) => { now[c].r += h[c].r * shares[i]; now[c].g += h[c].g * shares[i]; now[c].b += h[c].b * shares[i]; }); }
     for (const c of ['sunPower', 'fillPower', 'lamps']) now[c] = HOURS.reduce((sum, h, i) => sum + h[c] * shares[i], 0);
+    const { x: rain, y: mist } = weather.value, sum = now.sun.r * 0.3 + now.sun.g * 0.5 + now.sun.b * 0.2;
+    now.sunPower *= sky.sun; // clouds before the sun, and lamps lit early under them
+    now.sun.lerp(cloudy.setRGB(sum, sum * 1.04, sum * 1.06), rain * 0.7);
+    now.fillPower *= 1 + 0.16 * mist - 0.06 * rain;
+    now.lamps = Math.max(now.lamps, 15 * rain);
+    mood.air = air.power * (1 - 0.2 * rain);
+    overcast = rain + mist * 3;
     mood.light(0);
   }
   /** Go straight to a time of the day's round; 0 stands for noon and 1 for evening. */
@@ -509,12 +520,19 @@ async function start() {
   let told = false; // the first night is announced
   /** Time goes by, and her steps light the moss at night. */
   function pass(dt) {
+    const word = sky.update(playing ? dt : 0, camera.position.y), { x: rain, y: mist } = weather.value;
+    if (word) say(word);
+    scene.fog.near = mist;
+    scene.fog.far = rain;
     if (day.update(playing ? dt : 0)) { relight(); showHour(); }
+    else if (Math.abs(rain + mist * 3 - overcast) > 0.006) relight();
     if (!told && playing && night.value > 0.45 && !day.racing) { told = true; if (!mountain.inside(player.at)) say('The wood is waking up. Night flowers open.'); }
     for (const s of steps.value) s.w = Math.max(0, s.w - dt / 2.8);
     awake.update(player.at);
+    falls(mountain.inside(player.at) || hollowGap(player.at.x, player.at.z) < -0.3 && player.at.y < 60);
   }
   let trod = 0;
+  $('weather').addEventListener('click', () => say(sky.next()));
   $('detail').addEventListener('click', () => {
     setDetail(!fine);
     press('detail', fine);
@@ -643,7 +661,7 @@ async function start() {
     }
   })();
   if (window.starboughTest) await met;
-  if (window.starboughTest) window.starboughTest({ THREE, rise, boating, get animals() { return animals; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
+  if (window.starboughTest) window.starboughTest({ THREE, sky, roofOver, rise, boating, get animals() { return animals; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 
