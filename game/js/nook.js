@@ -33,11 +33,13 @@ vec3 heartwood(vec3 p, out float height){
   wood = mix(wood, wood * vec3(1.18, 1.08, .92), smoothstep(.45, .7, broad)) * mix(.72, 1.12, smoothstep(.25, .6, broad));
   return wood * mix(vec3(1.), mix(vec3(1.), seen / max(dot(seen, vec3(.33)), .05), .6), close) * (.16 + .84 * pow(fibre, 1.25)) * (.95 + .1 * stroke.y) * (1. - .14 * smoothstep(.18, .5, stroke.x)) * (1. - .8 * crack);
 }`;
+/** GLSL: chance, soft grain and small round holes, in which no rows or columns show. */
+export const SPECK_GLSL = /* glsl */`float speck(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } // no rows or columns show in this one
+float sandy(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(speck(i), speck(i + vec2(1, 0)), f.x), mix(speck(i + vec2(0, 1)), speck(i + 1.), f.x), f.y); }
+float hollows(vec2 p){ vec2 i = floor(p), f = fract(p); float h = speck(i + 7.), r = .06 + .2 * fract(h * 57.); return step(.62, h) * smoothstep(r, r * .45, length((f - .3 - .4 * vec2(fract(h * 13.7), fract(h * 91.3))) * vec2(1., .7 + .6 * fract(h * 31.)))); }`;
 /** GLSL: stone as it comes out of the river: cloudy, gritty, pitted, with a little lichen. */
 const RIVERSTONE = /* glsl */`float carved;
-float speck(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } // no rows or columns show in this one
-float sandy(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(speck(i), speck(i + vec2(1, 0)), f.x), mix(speck(i + vec2(0, 1)), speck(i + 1.), f.x), f.y); }
-float hollows(vec2 p){ vec2 i = floor(p), f = fract(p); float h = speck(i + 7.), r = .06 + .2 * fract(h * 57.); return step(.62, h) * smoothstep(r, r * .45, length((f - .3 - .4 * vec2(fract(h * 13.7), fract(h * 91.3))) * vec2(1., .7 + .6 * fract(h * 31.)))); }
+${SPECK_GLSL}
 vec3 riverstone(vec3 colour, vec3 p){
   vec3 w = abs(normalize(cross(dFdx(p), dFdy(p)))); float most = max(w.x, max(w.y, w.z)); vec2 q = mat2(.8, .6, -.6, .8) * (w.x == most ? p.zy : w.y == most ? p.xz : p.xy); w = pow(w, vec3(3.)); w /= w.x + w.y + w.z;
   float close = nearness(16.) * smoothstep(.55, .72, most), broad = fbm2(vec2(p.x + p.y * .7, p.z - p.y * .6) * 1.9), knob = sandy(p.zy * 7.3) * w.x + sandy(p.xz * 7.3 + 5.) * w.y + sandy(p.xy * 7.3 + 11.) * w.z;

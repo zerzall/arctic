@@ -7,56 +7,17 @@ import { Kit, vec } from './kit.js';
 import { CYAN, GOLD, Nook, nookMaterials, ownMaterial, dreamWater, springWater } from './nook.js';
 import { FISH_GLSL, fishShape } from './fish.js';
 import { addPool } from './light.js';
+import { BAY, FRIEZE, HALL_LAMPS, NET, STAIR_LAMPS, WINDOW, drownedStone } from './drowned.js';
 import { moonstone } from './moon.js';
 import { RUIN, stairAt } from './secrets.js';
 
 const TAU = Math.PI * 2, { x: X, z: Z, r: R, y: TOP, low: LOW, well: WELL, wall: WALL, a: WAY, from: FROM, way: P, hall: H } = RUIN;
-const SAND = [0.66, 0.6, 0.48], DEEP = [0.44, 0.5, 0.5], GREEN = [0.24, 0.58, 0.46], PEARL = [1.1, 1.02, 0.94], BAY = TAU / 9;
+const SAND = [0.66, 0.6, 0.48], DEEP = [0.44, 0.5, 0.5], PEARL = [1.1, 1.02, 0.94];
 const polar = (a, r, y) => vec(X + Math.cos(a) * r, y, Z + Math.sin(a) * r), round = (a, r, up) => vec(H.x + Math.cos(a) * r, LOW + up, H.z + Math.sin(a) * r);
-const WINDOW = { half: 1.42, sill: 0.55, spring: 2.5, top: 4.9 };
 /** The hall's wall: upright, then a dome. */
 const domeAt = up => H.r * (up < H.spring ? 1 : Math.sqrt(Math.max(0, 1 - ((up - H.spring) / (H.high - H.spring)) ** 2)));
-const f = v => v.toFixed(3), at2 = p => `vec2(${f(p.x)}, ${f(p.z)})`;
-const PLACE = /* glsl */`
-  /** Where a way or a window has been cut through a wall. */
-  bool opened(vec3 p){ vec2 s = p.xz - ${at2(RUIN)}, h = p.xz - ${at2(H)}; float up = p.y - ${f(LOW)}, on = dot(s, vec2(${f(Math.cos(WAY))}, ${f(Math.sin(WAY))})), side = abs(dot(s, vec2(${f(Math.sin(WAY))}, ${f(-Math.cos(WAY))}))) / ${f(P.half)};
-    if (on > 0. && on < ${f(P.to + 2)} && up > .01 && side < 1. && up < ${f(P.spring)} + sqrt(1. - side * side) * ${f(P.tall - P.spring)}) return true;
-    if (on < ${f(P.to + 0.2)} || up < ${f(WINDOW.sill)} || up > ${f(WINDOW.top)} || length(h) < 6.) return false;
-    float bay = (atan(h.y, h.x) - ${f(WAY + Math.PI)}) / ${f(BAY)}, k = floor(bay + .5), wide = up < ${f(WINDOW.spring)} ? 1. : sqrt(1. - pow((up - ${f(WINDOW.spring)}) / ${f(WINDOW.top - WINDOW.spring)}, 2.));
-    return mod(k + 18., 9.) > .5 && abs(bay - k) * ${f(BAY * H.r)} < ${f(WINDOW.half)} * wide; }`;
+const f = v => v.toFixed(3);
 const wakeful = { value: 0 }; // the pearl is awake
-const NET = /* glsl */`float net(vec2 p){ float t = uTime * .33; vec2 q = p * 1.1 + vec2(vnoise(p * 1.3 + t), vnoise(p * 1.3 - t + 9.)) * 1.4; float a = 1. - abs(vnoise(q + t * .5) * 2. - 1.), b = 1. - abs(vnoise(q * 1.9 - t * .6 + 5.) * 2. - 1.); return pow(a, 7.) + pow(b, 9.) * .7; }`;
-
-/** Wet stone under the lake: courses of blocks, a floor of small tiles, and light that wanders over it as it does below water. */
-function drownedStone(cut) {
-  const m = ownMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.5 }), 'drowned'), before = m.onBeforeCompile;
-  m.onBeforeCompile = shader => {
-    before(shader);
-    shader.uniforms.uWakeful = wakeful;
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float uWakeful; float ridge = 0., net_ = 0.; ${NOISE_GLSL} ${CLOSE_GLSL} ${PLACE} ${NET}\nvoid main() {`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        ${cut ? 'if (opened(vSpot)) discard;' : ''}
-        { vec3 face = normalize(cross(dFdx(vSpot), dFdy(vSpot))); vec2 s = vSpot.xz - ${at2(RUIN)}, h = vSpot.xz - ${at2(H)}; float up = vSpot.y - ${f(LOW)}, flat_ = abs(face.y), dh = length(h);
-          bool hall = dh < ${f(H.r + 0.5)} && up < 8.; vec2 q = flat_ > .75 && (up < 1. || !hall) ? vSpot.xz * 1.1 : abs(dot(face.xz, vec2(${f(Math.sin(WAY))}, ${f(-Math.cos(WAY))}))) > .97 && !hall && length(s) > ${f(WALL + 0.05)} ? vec2(dot(s, vec2(${f(Math.cos(WAY))}, ${f(Math.sin(WAY))})), vSpot.y) : hall ? vec2(atan(h.y, h.x) * 8.4, vSpot.y) : vec2(atan(s.y, s.x) * 3.15, vSpot.y);
-          vec2 fine_ = flat_ > .6 ? vSpot.xz : abs(face.x) > abs(face.z) ? vSpot.zy : vSpot.xy; float close_ = nearness(12.), grain = vnoise(mat2(.8, .6, -.6, .8) * fine_ * 9.) * .3 + vnoise(mat2(.5, .87, -.87, .5) * fine_ * 23.) * .3 + mix(.5, vnoise(mat2(.94, .34, -.34, .94) * fine_ * 61.) * .6 + vnoise(fine_ * 140.) * .4, close_) * .4, broad = fbm2(q * .7 + 5.);
-          bool tiled = flat_ > .8 && hall && up < .06; float hole = tiled ? 0. : smoothstep(.72, .92, vnoise(fine_ * vec2(24., 34.) + 5.)) * smoothstep(.46, .66, vnoise(fine_ * 2.3 + 60.)) * .75, strike = vnoise(vec2(dot(fine_, vec2(.7, .7)) * 46., dot(fine_, vec2(-.7, .7)) * 5.)); // worn holes, and the slanting marks of a chisel
-          ${cut ? `if (flat_ < .8 || up > 1.) { float row = floor(q.y / .46), lie = q.x / .98 + .5 * mod(row, 2.) + .2 * hash21(vec2(row, 4.)); vec2 c = vec2(fract(lie), fract(q.y / .46)), id = vec2(floor(lie), row); // blocks
-            float edge = min(min(c.x, 1. - c.x) * .98, min(c.y, 1. - c.y) * .46), seam = smoothstep(.022, .006 , edge) * (1. - smoothstep(.02, .06, fwidth(edge))); float worn = smoothstep(.09, .02, edge + (grain - .5) * .05); diffuseColor.rgb *= (.74 + .5 * hash21(id)) * mix(vec3(1.), vec3(1.12, .98, .84), hash21(id + 9.)) * (1. - .75 * seam) * (1. - .22 * worn); ridge = -seam * .8 - worn * .55; }` : ''}
-          if (flat_ > .8 && hall && up < .06) { // small tiles in rows of scales, that grow wider from the middle to the wall
-            float a = atan(h.y, h.x) / 6.28318 * 36., v = dh / .56, tone = 0., rim = 0.; for (int k = 1; k >= 0; k--) { float row = floor(v) + float(k) - 0., x = fract(a + .5 * mod(row, 2.)) - .5, w = dh * .1745; float d = length(vec2(x * w / max(w * .5, .01), (row - v + 0.) * 1.)); if (d < 1.) { tone = hash21(vec2(floor(a + .5 * mod(row, 2.)), row)) + mod(row, 3.) * 2.; rim = d; } }
-            float kind = floor(tone / 2.), shade = .75 + .5 * fract(tone); vec3 tile = kind < .5 ? vec3(.045, .24, .27) : kind < 1.5 ? vec3(.5, .47, .38) : vec3(.05, .13, .29);
-            float band = abs(fract(rim * 2.6) - .5); tile = mix(tile, vec3(.62, .4, .13), smoothstep(.93, .97, rim)); diffuseColor.rgb = tile * shade * (.75 + .5 * smoothstep(.05, .2, band)) * 1.35; }
-          float weed = smoothstep(.55, .8, broad + smoothstep(1.4, 0., up) * .12 + (flat_ > .8 ? -.12 : 0.) + .1 * vnoise(fine_ * vec2(5., .6)));
-          weed *= smoothstep(.3, .62, grain + weed * .3);
-          diffuseColor.rgb = mix(diffuseColor.rgb * (tiled ? .74 + .5 * grain : .5 + grain) * (1. - .5 * hole) * (.92 + .16 * strike), vec3(.05, .15, .08) * (.35 + 1.3 * grain), weed * .85); ridge += (grain - .5) * .55 * (.4 + .6 * close_) - hole * .5 + strike * .09 * close_;
-          net_ = net(flat_ > .5 ? vSpot.xz : vec2(q.x, q.y * .8 + 3.)) * (hall ? .55 : .3) * (.35 + .65 * smoothstep(9., 0., up)); }`)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse += vec3(.2, .8, .85) * net_ * diffuseColor.rgb * (1.5 + 1.2 * uWakeful);')
-      .replace('#include <normal_fragment_maps>', `{ vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1), close_ = 1. - smoothstep(5., 22., length(vViewPosition));
-        normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dFdx(ridge) * r1 + dFdy(ridge) * r2) * .03 * close_); }`);
-  };
-  m.customProgramCacheKey = () => `own-drowned-${cut}`;
-  return m;
-}
 
 /** What stands in the lake, open to the sky. */
 function ring(scene, fine) {
@@ -130,14 +91,17 @@ function ring(scene, fine) {
 /** Water that falls: threads running down a narrow sleeve. */
 const falling = (from, to, r) => { const long = from.y - to; return new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r, long, 14, 12, true).translate(from.x, to + long / 2, from.z), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: time },
   vertexShader: `varying vec2 vAt; uniform float uTime; void main(){ vAt = vec2(uv.x, (1. - uv.y) * ${f(long)}); vec3 p = position; p.xz += .05 * vec2(sin(vAt.y * 2.1 - uTime * 6.), cos(vAt.y * 1.7 - uTime * 5.)) * min(1., vAt.y * .4); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-  fragmentShader: `varying vec2 vAt; uniform float uTime; ${NOISE_GLSL} void main(){ float fast = sqrt(vAt.y * 3. + .4); float a = vnoise(vec2(vAt.x * 26., fast * 5. - uTime * 6.5)), b = vnoise(vec2(vAt.x * 9., fast * 9. - uTime * 11.)); float k = smoothstep(.45, .95, a * .65 + b * .5) * smoothstep(0., .15, vAt.y); gl_FragColor = vec4(vec3(.42, .8, .88) * k * .55, 1.); }` })); };
+  fragmentShader: `varying vec2 vAt; uniform float uTime; ${NOISE_GLSL} void main(){ float fast = sqrt(vAt.y * 3. + .4); float a = vnoise(vec2(vAt.x * 26., fast * 5. - uTime * 6.5)), b = vnoise(vec2(vAt.x * 9., fast * 9. - uTime * 11.)); float k = smoothstep(.45, .95, a * .65 + b * .5) * smoothstep(0., .15, vAt.y) * smoothstep(${f(long)}, ${f(long - 0.5)}, vAt.y + .3 * vnoise(vec2(vAt.x * 14., uTime * 3.))); gl_FragColor = vec4(vec3(.42, .8, .88) * k * .55, 1.); }` })); };
+
+/** GLSL: true in the stair's well and in the way to the hall, where there is no water. */
+const DRY = `bool dry(vec3 p){ vec2 s = p.xz - vec2(${f(X)}, ${f(Z)}); float on = dot(s, vec2(${f(Math.cos(WAY))}, ${f(Math.sin(WAY))})), side = abs(dot(s, vec2(${f(Math.sin(WAY))}, ${f(-Math.cos(WAY))}))); return length(s) < ${f(WALL + 0.1)} || on > 0. && on < ${f(P.to + 1)} && side < ${f(P.half + 0.1)} && p.y < ${f(LOW + P.tall + 0.1)}; }`;
 
 /** The lake as seen from the hall: a green deep with light coming down, and forests of weed standing one behind the other. */
 function lake() {
   const g = new THREE.SphereGeometry(16, 40, 20, 0, TAU, 0, 2.1).translate(H.x, LOW + 1.5, H.z);
   const m = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { uTime: time, uWakeful: wakeful, uDay: { value: 1 } }, vertexShader: 'varying vec3 vAt; void main(){ vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec3 vAt; uniform float uTime, uWakeful, uDay; ${NOISE_GLSL} ${NET}
-      void main(){ vec3 e = cameraPosition - vec3(${f(H.x)}, ${f(LOW)}, ${f(H.z)}), d = normalize(vAt - cameraPosition); float turn = atan(d.z, d.x);
+    fragmentShader: `varying vec3 vAt; uniform float uTime, uWakeful, uDay; ${NOISE_GLSL} ${NET} ${DRY}
+      void main(){ if (dry(vAt)) discard; vec3 e = cameraPosition - vec3(${f(H.x)}, ${f(LOW)}, ${f(H.z)}), d = normalize(vAt - cameraPosition); float turn = atan(d.z, d.x);
         float up = clamp(d.y * .5 + .5, 0., 1.); vec3 far_ = mix(vec3(.004, .045, .07), vec3(.05, .36, .4), smoothstep(.35, .95, up)); // light from above
         float rays = 0.; for (int k = 0; k < 2; k++) { float t = turn * (7. + 5. * float(k)) + d.y * 1.6; rays += pow(vnoise(vec2(t, uTime * .11 + float(k) * 9.)), 3.); } far_ += vec3(.08, .4, .42) * rays * smoothstep(.36, .8, up) * .8;
         float a = dot(d.xz, d.xz), b = dot(e.xz, d.xz), c = dot(e.xz, e.xz); vec3 col = far_;
@@ -167,15 +131,15 @@ function shoal(fine) {
   for (const [name, list, size] of [['orbit', orbit, 4], ['swim', swim, 3], ['one', one, 3], ['two', two, 3]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), size));
   g.instanceCount = out + up;
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uTime: time, uWakeful: wakeful },
-    vertexShader: `attribute vec4 orbit; attribute vec3 swim, normal2, one, two; uniform float uTime, uWakeful; varying vec3 vBody, vOne, vTwo, vN; varying vec2 vPart; varying float vFar, vOwn;
+    vertexShader: `attribute vec4 orbit; attribute vec3 swim, normal2, one, two; uniform float uTime, uWakeful; varying vec3 vBody, vOne, vTwo, vN, vAt; varying vec2 vPart; varying float vFar, vOwn;
       void main(){ bool inner = orbit.x < 2.; float s = orbit.w, t = orbit.z + uTime * swim.x, way = sign(swim.x), y = inner ? mod(orbit.y + uTime * swim.y * (1. + 0. * uWakeful), 6.7) + .45 : orbit.y + sin(uTime * .3 + swim.z * 20.) * .3, r = orbit.x + sin(uTime * .41 + swim.z * 9.) * (inner ? .05 : .25);
         vec3 on = vec3(-sin(t) * way, inner ? .35 : 0., cos(t) * way); on = normalize(on); vec3 side = vec3(cos(t), 0., sin(t)), top = normalize(cross(side, on)) * way * -1.; if (top.y < 0.) top = -top;
         vec3 q = position; if (uv.x > 3.) q.y += sin(uTime * 8. + swim.z * 50.) * .05 * uv.y; q.z += sin(uTime * (9. - s * 6.) + swim.z * 60. + position.x * 5.) * .12 * smoothstep(.25, -.6, position.x); q *= s;
         vec3 p = vec3(${f(H.x)}, ${f(LOW)}, ${f(H.z)}) + vec3(cos(t) * r, y, sin(t) * r) + on * q.x + top * q.y + side * q.z;
-        vec3 n = on * normal2.x + top * normal2.y + side * normal2.z; vBody = position; vPart = uv; vOne = one; vTwo = two; vN = n; vOwn = swim.z; vFar = inner ? 0. : smoothstep(9., 14., r);
+        vec3 n = on * normal2.x + top * normal2.y + side * normal2.z; vAt = p; vBody = position; vPart = uv; vOne = one; vTwo = two; vN = n; vOwn = swim.z; vFar = inner ? 0. : smoothstep(9., 14., r);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-    fragmentShader: `varying vec3 vBody, vOne, vTwo, vN; varying vec2 vPart; varying float vFar, vOwn; uniform float uWakeful; ${NOISE_GLSL} ${FISH_GLSL}
-      void main(){ float gloss, cut; vec3 c = fishCoat(vBody, vPart, vOne, vTwo, vOwn < .35 ? 4. : 0., vOwn, gloss, cut); if (cut < .5) discard; c *= (.62 + .6 * smoothstep(-.6, 1., normalize(vN).y)) * (1. + .35 * uWakeful); gl_FragColor = vec4(mix(c * 1.15, vec3(.015, .16, .19), vFar * .75), 1.); }` }));
+    fragmentShader: `varying vec3 vBody, vOne, vTwo, vN, vAt; varying vec2 vPart; varying float vFar, vOwn; uniform float uWakeful; ${NOISE_GLSL} ${FISH_GLSL} ${DRY}
+      void main(){ if (dry(vAt)) discard; float gloss, cut; vec3 c = fishCoat(vBody, vPart, vOne, vTwo, vOwn < .35 ? 4. : 0., vOwn, gloss, cut); if (cut < .5) discard; c *= (.62 + .6 * smoothstep(-.6, 1., normalize(vN).y)) * (1. + .35 * uWakeful); gl_FragColor = vec4(mix(c * 1.15, vec3(.015, .16, .19), vFar * .75), 1.); }` }));
   mesh.frustumCulled = false;
   return mesh;
 }
@@ -205,18 +169,26 @@ export function addRuin(scene, tex, quality) {
   const fine = quality.town === 1, spout = ring(scene, fine), shaft = new THREE.Group(), hall = new THREE.Group(), rnd = random(31);
   const down = new Nook(41, fine ? 1 : 0.6), below = new Nook(43, fine ? 1 : 0.6), materials = nookMaterials(tex);
   // -- the stair and its well
-  const LAMPS = 6, turns = TAU * RUIN.turns, steps = 42, shadeDown = (x, y, z) => 0.05 + 0.27 * smooth(-7, 0.4, y);
-  for (let k = 0; k < LAMPS; k++) { const q = 2.7 + k / LAMPS * (turns - 2.2), a = FROM + q, y = stairAt(q) + 2.15, p = polar(a, WALL - 0.16, y); down.shine(p, 0.75, k % 2 ? CYAN : GOLD, false); // a shell with a light in it
-    for (let j = 0; j < 7; j++) { const t = (j / 6 - 0.5) * 2.2; down.stone.pole([polar(a, WALL - 0.02, y - 0.2), polar(a + Math.sin(t) * 0.07, WALL - 0.14, y + 0.02 + 0.05 * Math.cos(t)), polar(a + Math.sin(t) * 0.1, WALL - 0.26, y + 0.24 * Math.cos(t))], [0.03, 0.045, 0.02], 5, PEARL.map(c => c * 0.6)); }
-    down.glow.add(new THREE.SphereGeometry(0.085, 14, 10), new THREE.Matrix4().makeTranslation(p.x, p.y, p.z), k % 2 ? [0.4, 1.15, 1.1] : [1.3, 0.85, 0.45]); }
+  const turns = TAU * RUIN.turns, steps = 42, shadeDown = (x, y, z) => 0.05 + 0.27 * smooth(-7, 0.4, y);
+  /** A scallop of bronze on the wall, open towards the room, with a round light lying in it. \`a\` which way it hangs, \`r\` how far out. */
+  const scallop = (nook, at, r, a, up, k, blue) => {
+    const metal = [0.5, 0.62, 0.46], put = (side, out, y) => { const p = at(a, r - out, up + y); return vec(p.x - Math.sin(a) * side, p.y, p.z + Math.cos(a) * side); };
+    nook.brass.sheet((u, v) => { const t = (u - 0.5) * 2.5, rib = Math.cos(t * 13), g = 0.27 * v ** 0.75 * (1 + 0.045 * rib); return put(Math.sin(t) * g, 0.02 + 0.15 * v * v + 0.012 * rib * v, -0.13 + Math.cos(t) * g); }, fine ? 64 : 40, 8, metal);
+    for (const s of [-1, 1]) nook.brass.pole(Array.from({ length: 15 }, (_, i) => { const t = i / 14 * 7.2, c = 0.075 - 0.0075 * t; return put(s * (0.085 + Math.cos(t) * c), 0.03, -0.2 + Math.sin(t) * c); }), 0.013, 6, metal); // two curls under it
+    nook.brass.pole([put(0, 0, -0.38), put(0, 0.035, -0.26), put(0, 0.05, -0.13)], [0.012, 0.024, 0.034], 8, metal);
+    nook.glow.add(new THREE.SphereGeometry(0.098, fine ? 24 : 16, fine ? 16 : 12), new THREE.Matrix4().setPosition(put(0, 0.17, -0.02)), blue ? [0.4, 1.1, 1.05] : [1.3, 0.86, 0.5]);
+  };
+  for (const [k, p] of STAIR_LAMPS.entries()) { down.shine(vec(p.x, p.y, p.z), 0.75, k % 2 ? CYAN : GOLD, false); scallop(down, polar, WALL - 0.03, p.a, p.y, k, k % 2); }
   down.shine(vec(X, LOW + 1, Z), 0.8, CYAN, false);
   const wall = new Nook(44, 1); wall.lamps = down.lamps;
   wall.stone.lathe([[WALL, LOW - 0.02], ...Array.from({ length: 14 }, (_, i) => [WALL, mix(LOW, TOP, (i + 0.5) / 14)]), [WALL, TOP + 0.02]].map(([r, y]) => [r, y]), fine ? 64 : 40, DEEP, { inside: true });
   for (let i = 0; i < wall.stone.position.length; i += 3) { wall.stone.position[i] += X; wall.stone.position[i + 2] += Z; }
+  const under = q => TOP - (TOP - LOW) * q / turns - 0.5; // the stair's smooth underside
+  down.stone.sheet((u, v) => polar(FROM + u * turns, mix(WALL + 0.02, WELL + 0.02, v), under(u * turns)), fine ? 90 : 54, 4, DEEP.map(c => c * 0.8));
   for (let i = 0; i < steps; i++) {
     const q0 = i / steps * turns, q1 = (i + 1) / steps * turns, y = stairAt((q0 + q1) / 2), before = i ? stairAt(q0 - 0.01) : TOP, tint = 0.85 + rnd() * 0.35, c = DEEP.map(v => v * tint), at = (q, r, y_) => polar(FROM + q, r, y_);
-    const inner = WELL + 0.02, outer = WALL + 0.02, half = (q0 + q1) / 2, thick = 0.34;
-    for (const [a, b] of [[q0, half], [half, q1]]) { down.stone.quad(at(a, inner, y), at(b, inner, y), at(b, outer, y), at(a, outer, y), [0, 0, 1, 1], c); down.stone.quad(at(b, inner, y - thick), at(a, inner, y - thick + 0.12), at(a, outer, y - thick + 0.12), at(b, outer, y - thick), [0, 0, 1, 1], c, [0.55, 0.55, 0.55, 0.55]); down.stone.quad(at(b, inner, y), at(a, inner, y), at(a, inner, y - thick), at(b, inner, y - thick), [0, 0, 1, 1], c, [0.8, 0.8, 0.5, 0.5]); }
+    const inner = WELL + 0.02, outer = WALL + 0.02, half = (q0 + q1) / 2;
+    for (const [a, b] of [[q0, half], [half, q1]]) { down.stone.quad(at(a, inner, y), at(b, inner, y), at(b, outer, y), at(a, outer, y), [0, 0, 1, 1], c); down.stone.quad(at(b, inner, y), at(a, inner, y), at(a, inner, under(a)), at(b, inner, under(b)), [0, 0, 1, 1], c, [0.8, 0.8, 0.5, 0.5]); }
     down.stone.quad(at(q0, inner, before), at(q0, inner, y), at(q0, outer, y), at(q0, outer, before), [0, 0, 1, 1], c, [0.75, 0.5, 0.5, 0.75]); // the front of the step above
   }
   { const y = q => TOP + 0.02 - (TOP - LOW) * clamp(q / turns), n = fine ? 80 : 44, edge = (r, h) => (u, v) => polar(FROM + u * turns, r, y(u * turns) + mix(-0.05, h, v)); // a low wall along the well
@@ -234,27 +206,34 @@ export function addRuin(scene, tex, quality) {
 
   // -- the hall
   const lights = Array.from({ length: 9 }, (_, k) => WAY + Math.PI + (k + 0.5) * BAY);
-  for (const [k, a] of lights.entries()) { const p = round(a, H.r - 0.42, 2.72); below.shine(p, 0.62, k % 2 ? CYAN : GOLD, false); below.glow.add(new THREE.SphereGeometry(0.13, 16, 12), new THREE.Matrix4().makeTranslation(p.x, p.y, p.z), k % 2 ? [0.4, 1.1, 1.05] : [1.3, 0.86, 0.5]);
-    below.brass.pole([round(a, H.r - 0.1, 2.3), round(a, H.r - 0.36, 2.36), round(a, H.r - 0.42, 2.58)], [0.035, 0.03, 0.02], 6, [0.3, 0.62, 0.5]); below.brass.lathe([[0.02, 0]], 3, GREEN);
-  }
-  for (const [up, k] of [[1.4, 0.75], [4.6, 0.9]]) below.shine(round(0, 0, up), k, CYAN, false);
+  for (const [k, a] of lights.entries()) { below.shine(round(a, HALL_LAMPS.r, HALL_LAMPS.up), 0.62, k % 2 ? CYAN : GOLD, false); scallop(below, (t, r, up) => round(t, r, up), H.r - 0.28, a, HALL_LAMPS.up, k, k % 2); }
+  for (const [up, k] of [[1.4, 0.5], [4.6, 0.75]]) below.shine(round(0, 0, up), k, CYAN, false);
   const shell = new Nook(45, 1), stops = fine ? 26 : 18, rim = 1.55; shell.lamps = below.lamps;
   { const highest = H.spring + (H.high - H.spring) * Math.sqrt(1 - (rim / H.r) ** 2), line = Array.from({ length: stops + 1 }, (_, i) => { const up = i / stops * highest; return [domeAt(up), up]; });
     shell.stone.at.makeTranslation(H.x, LOW, H.z); shell.stone.lathe(line, fine ? 108 : 72, DEEP.map(c => c * 0.95), { inside: true }); shell.stone.at.identity();
     for (const a of lights) { // ribs that meet in a ring at the top
-      const p = line.filter((_, i) => i % 2 === 0 || i === stops).map(([r, up]) => round(a, r - 0.06, up)); below.stone.pole(p, p.map((_, i) => 0.2 - 0.07 * i / p.length), 8, SAND);
-      below.stone.at.copy(new THREE.Matrix4().makeRotationY(-a).setPosition(round(a, H.r - 0.16, 0))); below.stone.lathe([[0.36, 0], [0.36, 0.2], [0.3, 0.27], [0.24, 0.36]], 14, SAND); below.stone.at.identity(); }
-    for (const [r, thick] of [[rim, 0.16], [H.r - 0.05, 0.09]]) below.stone.pole(Array.from({ length: 49 }, (_, i) => round(i / 48 * TAU, r, r < 3 ? highest : H.spring + 2.46)).slice(0, r < 3 ? 49 : 0), thick, 8, SAND);
+      const side = (r, up, s) => { const p = round(a, r, up); return vec(p.x - Math.sin(a) * s, p.y, p.z + Math.cos(a) * s); }, p = line.filter((_, i) => i % 2 === 0 || i === stops), ring = (up, profile) => { const c = round(a, domeAt(up) - 0.08, up); below.stone.at.makeTranslation(c.x, c.y, c.z); below.stone.lathe(profile, fine ? 24 : 16, SAND); below.stone.at.identity(); };
+      below.stone.pole(p.map(([r, up]) => side(r - 0.05, up, 0)), p.map((_, i) => 0.17 - 0.06 * i / p.length), fine ? 12 : 8, SAND); // three shafts grown together
+      for (const s of [-1, 1]) below.stone.pole(p.map(([r, up], i) => side(r - 0.01, up, s * (0.19 - 0.07 * i / p.length))), p.map((_, i) => 0.085 - 0.03 * i / p.length), 8, SAND);
+      ring(0, [[0.44, 0], [0.44, 0.16], [0.4, 0.2], [0.39, 0.24], [0.42, 0.28], [0.42, 0.33], [0.35, 0.39], [0.31, 0.42], [0.33, 0.46], [0.3, 0.5], [0.2, 0.52]]);
+      ring(2.06, [[0.2, 0], [0.3, 0.02], [0.33, 0.06], [0.3, 0.1], [0.2, 0.12]]);
+      ring(FRIEZE[0] - 0.46, [[0.16, 0], [0.27, 0.02], [0.29, 0.05], [0.26, 0.08], [0.27, 0.16], [0.33, 0.27], [0.42, 0.34], [0.43, 0.42], [0.2, 0.43]]);
+    }
+    for (const [up, thick] of [[FRIEZE[0], 0.065], [FRIEZE[0] - 0.1, 0.035], [FRIEZE[1], 0.055]]) below.stone.pole(Array.from({ length: 109 }, (_, i) => round(i / 108 * TAU, domeAt(up) - 0.01, up)), thick, 8, SAND);
+    below.stone.pole(Array.from({ length: 49 }, (_, i) => round(i / 48 * TAU, rim, highest)), 0.16, 10, SAND);
     below.top = highest; }
   for (let k = 1; k < 9; k++) { // tracery in the windows
-    const a = WAY + Math.PI + k * BAY, W = WINDOW, on = (s, up, in_ = 0.02) => round(a + s / H.r, domeAt(up) - in_, up), arch = Array.from({ length: 17 }, (_, i) => { const t = Math.PI * (1 - i / 16); return [Math.cos(t) * W.half, W.spring + Math.sin(t) * (W.top - W.spring)]; });
-    below.stone.pole([[-W.half, W.sill], [-W.half, 1.5], ...arch, [W.half, 1.5], [W.half, W.sill]].map(([s, up]) => on(s * 1.03, up)), 0.115, 8, SAND);
-    below.stone.beam(on(-W.half - 0.2, W.sill - 0.02), on(W.half + 0.2, W.sill - 0.02), 0.34, 0.14, SAND);
-    const bronze = [0.34, 0.62, 0.52]; for (const s of [-0.48, 0.48]) below.brass.pole([on(s, W.sill), on(s, 1.6), on(s, 2.9), on(s * 0.9, W.top - 0.35)], 0.028, 5, bronze); below.brass.pole([on(-W.half, 2.5), on(0, 2.5), on(W.half, 2.5)], 0.024, 5, bronze); below.brass.pole(Array.from({ length: 21 }, (_, i) => on(Math.cos(i / 20 * TAU) * 0.46, 3.55 + Math.sin(i / 20 * TAU) * 0.52)), 0.026, 5, bronze);
+    const a = WAY + Math.PI + k * BAY, W = WINDOW, on = (s, up, in_ = 0.02) => round(a + s / H.r, domeAt(up) - in_, up), arch = Array.from({ length: 29 }, (_, i) => { const t = Math.PI * (1 - i / 28); return [Math.cos(t) * W.half, W.spring + Math.sin(t) * (W.top - W.spring)]; });
+    for (const [out, in_, thick] of [[0.075, 0.02, 0.085], [-0.03, 0.06, 0.045]]) below.stone.pole([[-W.half, W.sill], [-W.half, 1.5], ...arch, [W.half, 1.5], [W.half, W.sill]].map(([s, up]) => on(s * (1 + out / W.half), up + (up > W.spring ? out * (up - W.spring) / (W.top - W.spring) : 0), in_)), thick, 10, SAND);
+    { const c = on(0, W.top + 0.05, 0.1), m = new THREE.Matrix4().makeRotationY(-a).setPosition(c); below.stone.at.copy(m); below.stone.beam(vec(0.06, -0.16, 0), vec(-0.02, 0.2, 0), 0.24, 0.2, SAND, 1.35); below.stone.at.identity(); } // the stone that holds the arch
+    { const S = [[0.02, -0.14], [0.2, -0.13], [0.25, -0.1], [0.27, -0.05], [0.25, 0.0], [0.23, 0.02], [0.02, 0.03]]; below.stone.sheet((u, v) => { const t = v * (S.length - 1), i = Math.min(S.length - 2, Math.floor(t)), k = t - i, s = mix(-W.half - 0.26, W.half + 0.26, u); return on(s, W.sill + mix(S[i][1], S[i + 1][1], k), mix(S[i][0], S[i + 1][0], k)); }, 12, (S.length - 1) * 2, SAND); for (const s of [-1, 1]) below.stone.beam(on(s * (W.half + 0.16), W.sill - 0.42, 0.06), on(s * (W.half + 0.16), W.sill - 0.13, 0.12), 0.16, 0.16, SAND, 1.25); }
+    const bronze = [0.5, 0.62, 0.46]; for (const s of [-0.48, 0.48]) below.brass.pole([on(s, W.sill), on(s, 1.6), on(s, 2.9), on(s * 0.9, W.top - 0.35)], 0.028, 8, bronze); below.brass.pole([on(-W.half, 2.5), on(0, 2.5), on(W.half, 2.5)], 0.024, 8, bronze); below.brass.pole(Array.from({ length: 41 }, (_, i) => on(Math.cos(i / 40 * TAU) * 0.46, 3.55 + Math.sin(i / 40 * TAU) * 0.52)), 0.026, 8, bronze);
+    for (const [s, up] of [[-0.48, 2.5], [0.48, 2.5]]) below.brass.add(new THREE.SphereGeometry(0.055, 12, 8), new THREE.Matrix4().setPosition(on(s, up)), bronze); // where the bars cross
   }
   { const n = fine ? 90 : 54, rings = 10, base = shell.stone.count; for (let j = 0; j <= rings; j++) for (let k = 0; k <= n; k++) shell.stone.vertex(round(k / n * TAU, mix(0, H.r + 0.05, j / rings), 0), vec(0, 1, 0), k, j, DEEP); for (let j = 0; j < rings; j++) for (let k = 0; k < n; k++) { const a = base + j * (n + 1) + k; shell.stone.index.push(a, a + 1, a + n + 1, a + n + 1, a + 1, a + n + 2); } }
   // The pillar of water in the middle, in its basin.
-  below.stone.at.makeTranslation(H.x, LOW, H.z); below.stone.lathe([[H.basin + 0.1, 0], [H.basin + 0.1, 0.12], [H.basin, 0.18], [H.basin - 0.05, 0.42], [H.basin + 0.06, 0.5], [H.basin + 0.04, 0.58], [H.basin - 0.22, 0.6], [H.basin - 0.3, 0.54], [H.basin - 0.32, 0.2]], fine ? 64 : 40, SAND); below.stone.at.identity();
+  { const B = H.basin, line = [[B + 0.12, 0], [B + 0.12, 0.07], [B + 0.07, 0.1], [B - 0.02, 0.13], [B - 0.08, 0.2], [B - 0.03, 0.3], [B + 0.03, 0.4], [B + 0.02, 0.44], [B + 0.09, 0.47], [B + 0.12, 0.53], [B + 0.08, 0.6], [B - 0.04, 0.62], [B - 0.2, 0.6], [B - 0.27, 0.55], [B - 0.31, 0.4], [B - 0.32, 0.2]], c = new THREE.CatmullRomCurve3(line.map(([r, y]) => vec(r, y, 0)), false, 'centripetal'); // its bowl is carved in swelling petals
+    below.stone.sheet((u, v) => { const p = c.getPoint(v), a = -u * TAU, swell = smooth(0.17, 0.23, p.y) * smooth(0.44, 0.38, p.y) * (p.x > B - 0.15 ? 1 : 0), across = (u * 40) % 1 * 2 - 1; return round(a, p.x + swell * (0.07 * (1 - across * across) - 0.02), p.y); }, fine ? 320 : 240, fine ? 26 : 20, SAND, { trim: (u, v) => { const p = c.getPoint(v), across = Math.abs((u * 40) % 1 * 2 - 1), deep = smooth(0.15, 0.23, p.y) * smooth(0.46, 0.38, p.y) * (p.x > B - 0.15 ? 1 : 0); return SAND.map(k => k * (1 - 0.72 * deep * across ** 5) * (p.x > B - 0.15 && p.y < 0.45 ? 0.8 : 1.05)); } }); }
   addSolid(H.x, H.z, H.basin + 0.05, LOW - 1, LOW + 8);
   const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.08, 7.1, fine ? 48 : 28, 1, true).translate(H.x, LOW + 3.95, H.z), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: time, uWakeful: wakeful },
     vertexShader: 'varying vec3 vAt, vN; void main(){ vAt = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
@@ -282,7 +261,7 @@ export function addRuin(scene, tex, quality) {
   addSolid(shellAt.x, shellAt.z, 0.95, LOW - 1, LOW + 3);
   // Two benches, and what the lake has brought in.
   for (const a of [WAY + 1.15, WAY - 1.15]) { const p = round(a, H.r - 1.5, 0), side = vec(-Math.sin(a), 0, Math.cos(a)); below.stone.beam(p.clone().addScaledVector(side, -0.95).add(vec(0, 0.44, 0)), p.clone().addScaledVector(side, 0.95).add(vec(0, 0.44, 0)), 0.5, 0.12, SAND); for (const s of [-0.65, 0.65]) below.stone.beam(p.clone().addScaledVector(side, s), p.clone().addScaledVector(side, s).add(vec(0, 0.4, 0)), 0.2, 0.42, SAND.map(c => c * 0.8)); for (const s of [-0.6, 0, 0.6]) { const q = p.clone().addScaledVector(side, s); addSolid(q.x, q.z, 0.34, LOW - 1, LOW + 1); } }
-  const wet = drownedStone(false), blocks = drownedStone(true), all = { ...materials, stone: wet }, dim = () => 0.07;
+  const wet = drownedStone(false, wakeful), blocks = drownedStone(true, wakeful), all = { ...materials, stone: wet }, dim = () => 0.07;
   shaft.add(down.build(all, shadeDown), wall.build({ stone: blocks }, shadeDown), falling(spout, LOW + 0.2, 0.2), bottom);
   hall.add(below.build(all, dim), shell.build({ stone: blocks }, dim), base.build({ stone: wet }, () => 0.15), lid, pearl, lake(), shoal(fine), jellies(fine), pillar, pond, sky, beam);
   // A faint light stands over the stair after dark, for whoever comes by on the river.
