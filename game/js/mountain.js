@@ -383,14 +383,17 @@ export function addMountain(scene, tex, forest, quality) {
   // The pool under the open sky, and the great crystal in it.
   const P = vec(POOL.x, F, POOL.z), ringAt = (a, r, h = 0) => vec(P.x + Math.cos(a) * r, F + h, P.z + Math.sin(a) * r);
   for (let k = 0; k < 26; k++) { // the kerb, stone by stone
-    const a0 = k / 26 * TAU, a1 = a0 + TAU / 26 - 0.018, h = 0.4 + rnd() * 0.05, c = hall.tone([2.0, 1.9, 1.85], 0.4), [i, o] = [POOL.r - 0.1, POOL.rim];
-    rock.quad(ringAt(a1, i, h), ringAt(a1, o, h), ringAt(a0, o, h), ringAt(a0, i, h), [0, 0, 1, 1], c);
-    rock.quad(ringAt(a1, o, 0), ringAt(a0, o, 0), ringAt(a0, o, h), ringAt(a1, o, h), [0, 0, 1, 1], dim(c, 0.85), [0.6, 0.6, 1, 1]);
-    rock.quad(ringAt(a0, i, -0.5), ringAt(a1, i, -0.5), ringAt(a1, i, h), ringAt(a0, i, h), [0, 0, 1, 1], dim(c, 0.7));
-    { const b0 = a0 - 0.03, b1 = a1 + 0.03, q = 0.375, dark = [0.62, 0.55, 0.48]; // mortar between them
-      rock.quad(ringAt(b1, i + 0.015, q), ringAt(b1, o - 0.015, q), ringAt(b0, o - 0.015, q), ringAt(b0, i + 0.015, q), [0, 0, 1, 1], dark);
-      rock.quad(ringAt(b1, o - 0.015, 0), ringAt(b0, o - 0.015, 0), ringAt(b0, o - 0.015, q), ringAt(b1, o - 0.015, q), [0, 0, 1, 1], dark);
-      rock.quad(ringAt(b0, i + 0.015, -0.5), ringAt(b1, i + 0.015, -0.5), ringAt(b1, i + 0.015, q), ringAt(b0, i + 0.015, q), [0, 0, 1, 1], dark); }
+    const a0 = k / 26 * TAU + 0.0025, a1 = a0 + TAU / 26 - 0.005, h = 0.4 + rnd() * 0.05, c = hall.tone([2.0, 1.9, 1.85], 0.4), [i, o] = [POOL.r - 0.1, POOL.rim], e = 0.028, u = e / o, g = h - e;
+    const top = [[a1 - u, i + e], [a1 - u, o - e], [a0 + u, o - e], [a0 + u, i + e]].map(([a, r]) => ringAt(a, r, h)), low = [[a1, i], [a1, o], [a0, o], [a0, i]].map(([a, r]) => ringAt(a, r, g)), foot = [[a1, i, -0.5], [a1, o, 0], [a0, o, 0], [a0, i, -0.5]].map(p => ringAt(...p));
+    rock.quad(...top, [0, 0, 1, 1], c);
+    for (let q = 0; q < 4; q++) { // its worn edges and its sides
+      const w = (q + 1) % 4, long = q % 2, light = q === 1 ? 0.85 : q === 3 ? 0.7 : 0.4;
+      rock.quad(low[q], low[w], top[w], top[q], long ? [0, 0.93, 1, 1] : [0, 0.93, 0.5, 1], dim(c, 1.12));
+      rock.quad(foot[q], foot[w], low[w], low[q], long ? [0, 0, 1, 1] : [0, 0, 0.5, 1], dim(c, light), [0.6, 0.6, 1, 1]);
+    }
+    { const b0 = a0 - 0.01, b1 = a1 + 0.01, d = g - 0.03, dark = [0.5, 0.45, 0.4]; // mortar between them
+      rock.quad(ringAt(b1, i + 0.03, d), ringAt(b1, o - 0.03, d), ringAt(b0, o - 0.03, d), ringAt(b0, i + 0.03, d), [0, 0, 1, 1], dark);
+      rock.quad(ringAt(b1, o - 0.03, 0), ringAt(b0, o - 0.03, 0), ringAt(b0, o - 0.03, d), ringAt(b1, o - 0.03, d), [0, 0, 1, 1], dark); }
   }
   addSolid(P.x, P.z, POOL.rim, F - 1, F + 0.9);
   const worn = random(80);
@@ -663,7 +666,7 @@ export function addMountain(scene, tex, forest, quality) {
           bump = vec3(0., nx.y, nx.x) * w.x + vec3(nz.x, nz.y, 0.) * w.z + vec3(ny.x, 0., ny.y) * w.y;${key === 'cave' ? `
           if (vSpot.y > ${(F + 0.12).toFixed(2)}) { vec3 px = dFdx(vSpot), py = dFdy(vSpot); float thin, h = bedrock(vSpot, crack, thin), o, o2; slope = (vec2(bedrock(vSpot + px, o, o2), bedrock(vSpot + py, o, o2)) - h) * (1. - smoothstep(18., 46., length(vViewPosition)));
             float most = length(px) * 1.3; slope = clamp(slope, -most, most); diffuseColor.rgb *= mix(.62, 1.16, smoothstep(.02, .5, h)) * (1. - .55 * crack);
-            ember = (thin + .16 * crack * crack) * smoothstep(.56, .72, sandy(vSpot * .16 + 20.)) * (.55 + .45 * sin(uTime * .7 + vSpot.y * .9 + 6. * sandy(vSpot * .5))) * (.4 + .9 * sandy(vSpot * 3.1)); }` : ''}`)
+            ember = (thin + .16 * crack * crack) * smoothstep(.56, .72, sandy(vSpot * .16 + 20.)) * (.55 + .45 * sin(uTime * .7 + vSpot.y * .9 + 6. * sandy(vSpot * .5))) * (.4 + .9 * sandy(vSpot * 3.1)) * smoothstep(${(POOL.rim + 2).toFixed(1)}, ${(POOL.rim + 3.5).toFixed(1)}, length(vSpot.xz - vec2(${POOL.x.toFixed(2)}, ${POOL.z.toFixed(2)}))); }` : ''}`)
         .replace('#include <normal_fragment_maps>', key === 'cave' ? `vec3 plain = normal; { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (slope.x * r1 + slope.y * r2)); } normal = normalize(normal + mat3(viewMatrix) * bump * .55);` : 'normal = normalize(normal + mat3(viewMatrix) * bump * .8);')
         .replace('#include <aomap_fragment>', key === 'cave' ? `#include <aomap_fragment>
           { vec3 to = normalize((viewMatrix * vec4(${X.toFixed(2)}, ${(F + 4.5).toFixed(2)}, ${Z.toFixed(2)}, 1.)).xyz + vViewPosition), up_ = mat3(viewMatrix) * vec3(0., 1., 0.); vec3 from_ = normalize(to + up_ * .35); // the lamps hang in the middle, over the square

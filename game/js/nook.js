@@ -147,7 +147,11 @@ const gemstone = () => crystalline ||= (() => {
         float side = min(vFace.x, 1. - vFace.x), line = smoothstep(.0, 1., 1. - side / max(fwidth(vFace.x) * 1.6, .035)) * smoothstep(26., 6., far);
         float breath = .88 + .12 * sin(uTime * .9 + vGem.x + vGem.z * 1.3);
         vec3 back = reflect(-eye, face); float sheen = pow(max(back.y, 0.), 6.) * .5 + pow(max(dot(back, normalize(vec3(.6, .5, .6))), 0.), 24.) * .9;
-        diffuseColor.rgb = (hue * hue * (.1 + most * .75) * (.42 + 1.05 * planes) + mix(hue, hue.gbr, .18) * planes * planes * .22 + vec3(1., .82, .6) * room * (.05 + .5 * pow(away, 2.5)) * .6 + hue * cloud * (.14 + most * .4) + mix(hue, vec3(1.), .55) * (line * .3 + pow(away, 3.) * .4 + sheen * .35)) * breath * uBright;`);
+        float along = vFace.y, near_ = smoothstep(16., 4., far), grown = vnoise(vec2(along * 46. + dot(floor(face * 7.), vec3(3., 7., 13.)), side * 1.3)) * .6 + vnoise(vec2(along * 131., side * 2. + 9.)) * .4; // fine ridges across the faces, as it grew
+        float milky = smoothstep(.95, .1, along) * smoothstep(.3, .75, vnoise(vec2(vGem.x * 2.3 + vGem.z * 1.7, vGem.y * 1.4)) + .28 * (1. - along)); // cloudy at the foot, clear towards the point
+        vec3 body = pow(hue, vec3(2.6));
+        diffuseColor.rgb = (body * (.03 + most * .2) * (.35 + 1.5 * planes) + mix(hue, hue.gbr, .35) * planes * planes * planes * .1 + vec3(1., .82, .6) * room * (.03 + .5 * pow(away, 2.5)) * .55 * mix(1., .5 + grown, near_)
+          + pow(hue, vec3(1.5)) * (cloud * (.04 + most * .2) + milky * (.03 + .13 * most)) + mix(hue, vec3(1.), .5) * (line * (.14 + .34 * grown) + pow(away, 3.) * .26 + sheen * (.2 + .5 * grown * near_))) * breath * uBright;`);
   });
   byHour(k => { bright.value = 1.1 + 0.35 * k; });
   return m;
