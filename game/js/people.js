@@ -317,7 +317,7 @@ function scarf(group, colour, band, veil_, { across = 128, each = 7, ease = 0 } 
 
 /** Tamsin's own scarf, for the mosque: it comes down over her hair as she draws near and lifts off when she has gone. */
 export function addScarf(her) {
-  const { mesh, top } = scarf(her.group, [0.5, 0.235, 0.25], [0.36, 0.16, 0.18], veil);
+  const { mesh, top } = scarf(her.group, [0.5, 0.235, 0.25], [0.36, 0.16, 0.18], veil, { across: 200, each: 11 }); // fine enough for folds that run aslant
   const hair = [];
   her.group.traverse(o => { if (o.isMesh && o.material.name.startsWith('hair')) hair.push(o); });
   mesh.visible = false;
