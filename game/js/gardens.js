@@ -148,7 +148,9 @@ export function addGarden(scene, yard, court, at, quality) {
     if (Math.abs(x) < 7.95 && Math.abs(x) > 3.2 && z > 12.1 && z < 16.9) continue;
     if (Math.abs(x) < 1.45 && Math.abs(z - 13.9) < 1.45) continue;
     const b = rnd() * TAU, s = 0.014 + rnd() * 0.011, u = vec(Math.cos(b) * s, 0.004, Math.sin(b) * s), v = vec(-Math.sin(b) * s * 0.7, 0.003, Math.cos(b) * s * 0.7), p = vec(x, 0.045, z);
-    yard.cloth.quad(p.clone().add(u).sub(v), p.clone().sub(u).sub(v), p.clone().sub(u).add(v), p.clone().add(u).add(v), [0, 0, 0.1, 0.1], [ROSE, BLUSH, WHITE][Math.floor(rnd() * 3)]);
+    const hue = [ROSE, BLUSH, WHITE][Math.floor(rnd() * 3)], kit = yard.cloth, i = kit.vertex(p, vec(0, 1, 0), 0, 0, hue, 0.86); // small teardrops, their edges curled up
+    for (let q = 0; q < 8; q++) { const a = q / 8 * TAU, w = Math.cos(a), long = w < -0.7 ? 1.45 : 1.05; kit.vertex(p.clone().addScaledVector(u, w * long).addScaledVector(v, Math.sin(a) * (1.25 + 0.35 * w)).add(vec(0, 0.0045 * (w + 1), 0)), vec(-u.x * w * 9, 1, -u.z * w * 9).normalize(), 0.02 * q, 0.03, hue, w < -0.7 ? 0.7 : 1.02); }
+    for (let q = 0; q < 8; q++) kit.index.push(i, i + 1 + (q + 1) % 8, i + 1 + q);
   }
   yard.place(new THREE.Matrix4());
 
@@ -160,12 +162,20 @@ export function addGarden(scene, yard, court, at, quality) {
 /** Butterflies, each wandering round its own home [x, y, z, how far]. */
 export function addButterflies(scene, homes) {
   const g = new THREE.InstancedBufferGeometry(), P = [], C = [], index = [], rnd = random(77);
-  for (const s of [-1, 1]) for (const wing of [[[0, 0.1], [0.55, 0.95], [1, 0.8], [0.92, 0.3], [0.4, -0.02], [0, -0.05]], [[0, 0], [0.4, 0.0], [0.75, -0.25], [0.66, -0.7], [0.3, -0.72], [0, -0.2]]]) {
-    const b = P.length / 3;
-    wing.forEach(([x, z], i) => { P.push(x * s, 0, z); C.push(i === 0 || i === 5 ? 0.15 : i === 2 || i === 3 ? 0.45 : 1); });
-    for (let i = 1; i < 5; i++) index.push(b, b + i, b + i + 1);
+  // Four rounded wings, dark along the rim (mark 0) and light within (1); `lobe`: how far each reaches, going round from the front.
+  const lobes = [[[0.1, 0.12], [1.62, 1.28, 1.16, 1.02, 0.72], 0.98, -0.16], [[0.08, -0.02], [0.72, 0.9, 0.98, 0.94, 0.66], 0.02, -1.42]];
+  for (const s of [-1, 1]) for (const [root, reach, from, to] of lobes) {
+    const b = P.length / 3, n = 11, out = i => { const t = i / n * (reach.length - 1), k = Math.min(reach.length - 2, Math.floor(t)), a = from + (to - from) * i / n, f = t - k, r = 0.78 * (reach[k] + (reach[k + 1] - reach[k]) * f * f * (3 - 2 * f)) * (1 + 0.025 * Math.sin(i * 2.4)); return [Math.cos(a) * r, Math.sin(a) * r]; };
+    P.push(root[0] * s * 0.3, 0, root[1]); C.push(0.35);
+    for (let i = 0; i <= n; i++) { const [x, z] = out(i); P.push((root[0] * 0.3 + x * 0.72) * s, 0, root[1] + z * 0.72, (root[0] * 0.3 + x) * s, 0, root[1] + z); C.push(1, 0); }
+    for (let i = 0; i < n; i++) { const q = b + 1 + i * 2; index.push(b, q, q + 2, q, q + 1, q + 3, q, q + 3, q + 2); }
   }
-  { const b = P.length / 3; P.push(-0.05, 0.03, 0.5, 0.05, 0.03, 0.5, 0, 0.03, -0.55); C.push(0.02, 0.02, 0.02); index.push(b, b + 1, b + 2); }
+  { // the body, a slim spindle, and two feelers
+    const b = P.length / 3, rows = [[0.46, 0.03], [0.34, 0.075], [0.2, 0.05], [0.05, 0.085], [-0.2, 0.06], [-0.62, 0.012]];
+    for (const [z, r] of rows) for (let k = 0; k < 5; k++) { P.push(Math.cos(k / 5 * TAU) * r, 0.02 + Math.sin(k / 5 * TAU) * r, z); C.push(-1); }
+    for (let j = 0; j < rows.length - 1; j++) for (let k = 0; k < 5; k++) { const a = b + j * 5 + k, c = b + j * 5 + (k + 1) % 5; index.push(a, a + 5, c, c, a + 5, c + 5); }
+    for (const s of [-1, 1]) { const i = P.length / 3; P.push(s * 0.02, 0.05, 0.44, s * 0.045, 0.05, 0.44, s * 0.3, 0.12, 0.92); C.push(-1, -1, -1); index.push(i, i + 1, i + 2); }
+  }
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   g.setAttribute('mark', new THREE.Float32BufferAttribute(C, 1));
@@ -175,14 +185,19 @@ export function addButterflies(scene, homes) {
   g.instanceCount = homes.length;
   const m = patch(new THREE.MeshStandardMaterial({ roughness: 0.7, side: THREE.DoubleSide }), 'butterfly', shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-      attribute float mark; attribute vec4 home, kin; uniform float uTime; varying vec3 vWing;
+      attribute float mark; attribute vec4 home, kin; uniform float uTime; varying vec3 vWing; varying vec4 vMark;
       vec3 way_(float t){ float s = kin.w; return home.xyz + vec3(sin(t * .37 + s) * .7 + sin(t * .91 + s * 2.) * .3, sin(t * .53 + s * 3.) * .35 + sin(t * 2.3 + s) * .12, cos(t * .43 + s * 1.7) * .7 + sin(t * 1.07 + s) * .3) * home.w; }`)
       .replace('#include <begin_vertex>', `
         float t = uTime * .8 + kin.w, beat = sin(uTime * 17. + kin.w * 7.) * .5 + .5, rest = smoothstep(.55, .8, sin(uTime * .21 + kin.w)); beat = mix(beat, .75 + .2 * sin(uTime * 2.), rest);
         vec3 at_ = way_(t), ahead = way_(t + .06) - at_; vec2 f = normalize(ahead.xz + 1e-4);
-        float open = mix(-.35, 1.35, beat); vec3 q = position * .062; q = vec3(q.x * cos(open), abs(q.x) * sin(open) + q.y, q.z);
-        vec3 transformed = at_ + vec3(f.y * q.x + f.x * q.z, q.y, -f.x * q.x + f.y * q.z); vWing = mix(vec3(.02, .015, .012), kin.rgb, mark);`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWing;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vWing;');
+        float open = mix(-.35, 1.35, beat); vec3 q = position * .062 * smoothstep(.75, 1.5, distance(at_, cameraPosition)); // none flies into the lens
+         q = vec3(q.x * cos(open), abs(q.x) * sin(open) + q.y, q.z);
+        vec3 transformed = at_ + vec3(f.y * q.x + f.x * q.z, q.y, -f.x * q.x + f.y * q.z); vWing = kin.rgb; vMark = vec4(position.x, position.z, mark, kin.w);`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWing; varying vec4 vMark;').replace('#include <color_fragment>', `#include <color_fragment>
+      { vec2 at = vec2(abs(vMark.x), vMark.y - (vMark.y < -.02 ? -.02 : .1)); float turn = atan(at.y, at.x), far = length(at), w = fwidth(turn) + .02, vein = 1. - smoothstep(.03, .03 + w, abs(fract(turn * 3.1 + far * .35) - .5) / 3.1) * 1.;
+        float rim = smoothstep(.18, .5, vMark.z + .1 * sin(turn * 21.)), dot_ = smoothstep(.055, .03, length(vec2(fract(turn * 4.6) - .5, (vMark.z - .13) * 2.4)) - .1); // veins from the root, a dark hem, and a row of pale dots on it
+        vec3 wing = vWing * mix(.62, 1.08, smoothstep(.1, .7, far)) * (1. - .6 * vein * smoothstep(.1, .3, far));
+        diffuseColor.rgb = vMark.z < -.01 ? vec3(.035, .026, .02) : mix(mix(vec3(.022, .016, .014), vec3(.85, .82, .74), dot_ * .8), wing, rim); }`);
   });
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
