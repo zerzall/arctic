@@ -10,7 +10,7 @@ import { addBox } from './hollows.js';
 import { Kit, vec } from './kit.js';
 import { layRound, layRug } from './rugs.js';
 import { addPool } from './light.js';
-import { CYAN, GOLD, Nook, VIOLET, nookMaterials, ownMaterial, springWater } from './nook.js';
+import { CYAN, GOLD, Nook, VIOLET, nookMaterials, ownMaterial, springWater, SOLID_GLSL, SPECK_GLSL } from './nook.js';
 import { crystals, mushroom } from './ancients.js';
 import { guests } from './rooms.js';
 import { cafe, cafeTable, posts, turn } from './cafes.js';
@@ -366,7 +366,7 @@ export function addMountain(scene, tex, forest, quality) {
   const { timber, cloth, stone, brass, glow } = hall, lampAt = (p, power = 1, reach = true) => { if (reach) addPool(p, power); return p; };
   const hang = (at, size = 0.2, drop = 0.4, power = 1.3, colour = GOLD, pool = 0.6) => { const p = hall.lantern(at, size, drop, power, colour); if (pool) addPool(p, pool); };
   { // the cavern's wall and dome, ringed with beds of coloured stone
-    const n = big ? 150 : 96, rows = big ? 40 : 26, top = CAVE.sky / 14;
+    const n = big ? 168 : 120, rows = big ? 44 : 32, top = CAVE.sky / 14;
     rock.sheet((u, v) => { const t = -u * TAU, q = v < 0.3 ? v / 0.3 * 0.34 : 0.34 + 0.66 * Math.sin((v - 0.3) / 0.7 * (TAU / 4 - top)), y = F - 0.35 + q * (H + 0.35), r = caveWall(t, y); return vec(X + Math.cos(t) * Math.max(r, CAVE.sky), y + (q > 0.4 ? 1.5 * (noise(Math.cos(t) * 5 + 3, Math.sin(t) * 5 + r * 0.5) - 0.5) : 0), Z + Math.sin(t) * Math.max(r, CAVE.sky)); }, n, rows, WALL, { uv: [22, 9], tile: 1,
       trim: (u, v) => { const t = -u * TAU, y = v * 30, k = noise(Math.cos(t) * 2 + 1, y * 0.5 + Math.sin(t) * 2), b = 0.72 + 0.6 * noise(Math.cos(t) * 5, Math.sin(t) * 5 + y); return [WALL[0] * b * (k > 0.6 ? 1.12 : 1), WALL[1] * b * (k > 0.6 ? 0.86 : 1), WALL[2] * b * (k < 0.36 ? 1.25 : k > 0.6 ? 0.72 : 1)]; } });
     rock.sheet((u, v) => { const t = -u * TAU, r = CAVE.sky * (1 + 0.16 * noise(Math.cos(t) * 3, Math.sin(t) * 3 + v * 3)) + 3.4 * (1 - Math.min(1, v * 4.5)) ** 2; return vec(X + Math.cos(t) * r, F + H - 1.1 + v * 9.5, Z + Math.sin(t) * r); }, 32, 14, [1.7, 1.6, 1.5], { uv: [4, 3], tile: 1 });
@@ -647,7 +647,10 @@ export function addMountain(scene, tex, forest, quality) {
       lit(shader);
       shader.uniforms.t_cliff = { value: tex.cliff }; shader.uniforms.n_cliff = { value: tex.cliff_n };
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOut = normal;');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOut; uniform sampler2D t_cliff, n_cliff; ${NOISE_GLSL}\nvec3 bump = vec3(0.);`)
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOut; uniform sampler2D t_cliff, n_cliff; ${NOISE_GLSL}\nvec3 bump = vec3(0.);${key === 'cave' ? `${SPECK_GLSL} ${SOLID_GLSL} float crack = 0., ember = 0.; vec2 slope = vec2(0.);
+        /** The cavern's living rock: beds of hard and soft stone, split by joints. How far a spot stands out, in metres. */
+        float bedrock(vec3 p, out float split, out float seam){ float y = p.y * .92 + 2.6 * sandy(p * .1) + .55 * sandy(p * .47 + 3.), k = floor(y), f = y - k, hard = speck(vec2(k, 3.)), n = sandy(p * vec3(.62, .2, .62) + k * 5.7), broken = sandy(p * 1.7 + 11.);
+          float gap = abs(n + .1 * broken - .55); split = 1. - smoothstep(.0, .05, gap); seam = 1. - smoothstep(.003, .011 + .02 * speck(vec2(k, 9.)) * broken, gap); float h = (.08 + .34 * hard) * (1. - pow(abs(f * 2. - 1.), 5.)) - .2 * split + .24 * broken + .1 * abs(sandy(p * 4.3) * 2. - 1.); return h + .035 * sandy(p * 11.); }` : ''}`)
         .replace('#include <map_fragment>', `
           vec3 w = pow(abs(normalize(vOut)), vec3(4.)); w /= w.x + w.y + w.z;
           vec2 sx = vSpot.zy * .19, sz = vSpot.xy * .19, sy = vSpot.xz * .19;
@@ -657,8 +660,15 @@ export function addMountain(scene, tex, forest, quality) {
           rock = c * (g * .85 + .11) * 1.75 * mix(.72, 1.12, smoothstep(.2, .7, bed)) * mix(.82, 1.1, flow);
           diffuseColor.rgb *= rock;
           vec3 nx = texture2D(n_cliff, sx).xyz * 2. - 1., nz = texture2D(n_cliff, sz).xyz * 2. - 1., ny = texture2D(n_cliff, sy).xyz * 2. - 1.;
-          bump = vec3(0., nx.y, nx.x) * w.x + vec3(nz.x, nz.y, 0.) * w.z + vec3(ny.x, 0., ny.y) * w.y;`)
-        .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * bump * .8);')
+          bump = vec3(0., nx.y, nx.x) * w.x + vec3(nz.x, nz.y, 0.) * w.z + vec3(ny.x, 0., ny.y) * w.y;${key === 'cave' ? `
+          if (vSpot.y > ${(F + 0.12).toFixed(2)}) { vec3 px = dFdx(vSpot), py = dFdy(vSpot); float thin, h = bedrock(vSpot, crack, thin), o, o2; slope = (vec2(bedrock(vSpot + px, o, o2), bedrock(vSpot + py, o, o2)) - h) * (1. - smoothstep(18., 46., length(vViewPosition)));
+            float most = length(px) * 1.3; slope = clamp(slope, -most, most); diffuseColor.rgb *= mix(.62, 1.16, smoothstep(.02, .5, h)) * (1. - .55 * crack);
+            ember = (thin + .16 * crack * crack) * smoothstep(.56, .72, sandy(vSpot * .16 + 20.)) * (.55 + .45 * sin(uTime * .7 + vSpot.y * .9 + 6. * sandy(vSpot * .5))) * (.4 + .9 * sandy(vSpot * 3.1)); }` : ''}`)
+        .replace('#include <normal_fragment_maps>', key === 'cave' ? `vec3 plain = normal; { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (slope.x * r1 + slope.y * r2)); } normal = normalize(normal + mat3(viewMatrix) * bump * .55);` : 'normal = normalize(normal + mat3(viewMatrix) * bump * .8);')
+        .replace('#include <aomap_fragment>', key === 'cave' ? `#include <aomap_fragment>
+          { vec3 to = normalize((viewMatrix * vec4(${X.toFixed(2)}, ${(F + 4.5).toFixed(2)}, ${Z.toFixed(2)}, 1.)).xyz + vViewPosition), up_ = mat3(viewMatrix) * vec3(0., 1., 0.); vec3 from_ = normalize(to + up_ * .35); // the lamps hang in the middle, over the square
+            float lit_ = (.12 + .88 * max(dot(normal, from_), 0.)) / (.12 + .88 * max(dot(plain, from_), 0.)); reflectedLight.directDiffuse *= clamp(lit_, .22, 1.9); reflectedLight.indirectDiffuse *= clamp(.6 + .4 * lit_, .5, 1.2);
+            reflectedLight.directDiffuse += vec3(1.6, .42, .06) * ember * 1.3 + vec3(1.4, .8, .3) * pow(ember, 3.) * 1.2; }` : '#include <aomap_fragment>')
         .replace('vLit.rgb * (1.', 'vLit.rgb * clamp(.72 + .9 * dot(bump, vec3(.35, .8, .2)), .3, 1.5) * (1.');
     };
     return m;

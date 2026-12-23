@@ -2,7 +2,7 @@
 // and a vault of blue mosaic with golden stars, all of it wet and lit by lamps that have a place.
 import * as THREE from 'three';
 import { NOISE_GLSL } from './shading.js';
-import { SPECK_GLSL, ownMaterial } from './nook.js';
+import { SOLID_GLSL, SPECK_GLSL, ownMaterial } from './nook.js';
 import { RUIN, stairAt } from './secrets.js';
 
 const TAU = Math.PI * 2, { x: X, z: Z, low: LOW, wall: WALL, a: WAY, from: FROM, way: P, hall: H } = RUIN;
@@ -27,12 +27,6 @@ export const NET = /* glsl */`float net(vec2 p){ float t = uTime * .33; vec2 q =
 const STONE = /* glsl */`
   const vec3 STAIR[6] = vec3[6](${STAIR_LAMPS.map(p => `vec3(${f(p.x)}, ${f(p.y)}, ${f(p.z)})`).join(', ')});
   float grit3(vec2 p){ return (sandy(mat2(.8, .6, -.6, .8) * p) + sandy(mat2(.28, .96, -.96, .28) * p * 1.31 + 31.) + sandy(mat2(-.6, .8, -.8, -.6) * p * 1.83 + 57.)) / 3.; }
-  // The same for things that are carved round, where a flat picture would show its seams.
-  float speck(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-  float sandy(vec3 p){ vec3 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); vec2 o = vec2(1., 0.);
-    return mix(mix(mix(speck(i), speck(i + o.xyy), f.x), mix(speck(i + o.yxy), speck(i + o.xxy), f.x), f.y), mix(mix(speck(i + o.yyx), speck(i + o.xyx), f.x), mix(speck(i + o.yxx), speck(i + 1.), f.x), f.y), f.z); }
-  float grit3(vec3 p){ return (sandy(p.yzx * 1.1 + p.xyz * .5) + sandy(p.zxy * 1.7 - p.yzx * .6 + 31.)) * .5; }
-  float hollows(vec3 p){ vec3 i = floor(p), f = p - i; float h = speck(i + 7.); return step(.8, h) * smoothstep(.06 + .22 * fract(h * 57.), .03 + .09 * fract(h * 57.), length(f - .35 - .3 * vec3(fract(h * 13.7), fract(h * 91.3), fract(h * 31.)))); }
   float clouds(vec2 p){ return fbm2(p); }
   float clouds(vec3 p){ return sandy(p) * .5 + sandy(p.yzx * 2.03 + 7.) * .25 + sandy(p.zxy * 4.1 + 3.) * .16 + .045; }
   vec2 drawn(vec2 p, float a, float b){ return p * vec2(a, b); }
@@ -71,7 +65,7 @@ export function drownedStone(cut, wakeful) {
   m.onBeforeCompile = shader => {
     before(shader);
     shader.uniforms.uWakeful = wakeful;
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float uWakeful; ${NOISE_GLSL} ${SPECK_GLSL} ${PLACE} ${NET} ${STONE}
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float uWakeful; ${NOISE_GLSL} ${SPECK_GLSL} ${SOLID_GLSL} ${PLACE} ${NET} ${STONE}
       float net_ = 0., wetness = 0., gild = 0.; vec3 sparkle = vec3(0.);
       float carvedAt(${cut ? 'vec2' : 'vec3'} p, float close_){ return .016 * sandy(p * 2.3) + .007 * grit3(p * 9.) + close_ * .0018 * grit3(p * 41.) - .01 * hollows(p * 9.) * smoothstep(.45, .7, sandy(p * 1.7 + 60.)); }
       void main() {`)

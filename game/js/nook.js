@@ -37,6 +37,12 @@ vec3 heartwood(vec3 p, out float height){
 export const SPECK_GLSL = /* glsl */`float speck(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } // no rows or columns show in this one
 float sandy(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(speck(i), speck(i + vec2(1, 0)), f.x), mix(speck(i + vec2(0, 1)), speck(i + 1.), f.x), f.y); }
 float hollows(vec2 p){ vec2 i = floor(p), f = fract(p); float h = speck(i + 7.), r = .06 + .2 * fract(h * 57.); return step(.62, h) * smoothstep(r, r * .45, length((f - .3 - .4 * vec2(fract(h * 13.7), fract(h * 91.3))) * vec2(1., .7 + .6 * fract(h * 31.)))); }`;
+/** GLSL: the same through solid space, for things that are carved round, where a flat picture would show its seams (needs SPECK_GLSL). */
+export const SOLID_GLSL = /* glsl */`float speck(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float sandy(vec3 p){ vec3 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); vec2 o = vec2(1., 0.);
+  return mix(mix(mix(speck(i), speck(i + o.xyy), f.x), mix(speck(i + o.yxy), speck(i + o.xxy), f.x), f.y), mix(mix(speck(i + o.yyx), speck(i + o.xyx), f.x), mix(speck(i + o.yxx), speck(i + 1.), f.x), f.y), f.z); }
+float grit3(vec3 p){ return (sandy(p.yzx * 1.1 + p.xyz * .5) + sandy(p.zxy * 1.7 - p.yzx * .6 + 31.)) * .5; }
+float hollows(vec3 p){ vec3 i = floor(p), f = p - i; float h = speck(i + 7.); return step(.8, h) * smoothstep(.06 + .22 * fract(h * 57.), .03 + .09 * fract(h * 57.), length(f - .35 - .3 * vec3(fract(h * 13.7), fract(h * 91.3), fract(h * 31.)))); }`;
 /** GLSL: stone as it comes out of the river: cloudy, gritty, pitted, with a little lichen. */
 const RIVERSTONE = /* glsl */`float carved;
 ${SPECK_GLSL}
