@@ -24,6 +24,7 @@ import { addAncients } from './ancients.js';
 import { addHalos } from './nook.js';
 import { addRise, createRide } from './rise.js';
 import { addLibrary } from './library.js';
+import { addMother } from './mother.js';
 import { addTown, setOut } from './town.js';
 import { addWords } from './signs.js';
 import { addMountain } from './mountain.js';
@@ -127,6 +128,7 @@ async function start() {
   const town = addTown(scene, tex, models, forest, QUALITY);
   await stage('Opening the old trees', 94);
   const ancients = addAncients(scene, tex, forest, QUALITY), library = addLibrary(scene, tex, forest, QUALITY), rise = addRise(scene, tex, forest, QUALITY);
+  const mother = addMother(scene, tex, forest, QUALITY);
   const mountain = addMountain(scene, tex, forest, QUALITY);
   for (const name of MODELS) for (const [things, where] of placeModel(name, models[name])) where.add(things);
   await stage('Planting', 94);
@@ -626,6 +628,7 @@ async function start() {
     renderer.info.reset();
     showRooms(camera.position);
     ancients.show(camera.position);
+    mother.show(camera.position);
     rise.show(camera.position);
     library.show(camera.position);
     town.hall.show(camera.position);

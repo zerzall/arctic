@@ -1,7 +1,7 @@
 // The lie of the land: one 400 x 400 m valley, described by plain functions.
 // Everything else (mesh, plants, water, footsteps) reads heights from here.
 
-import { LOG, OLD, hollowGap } from './old.js';
+import { LOG, MOTHER, OLD, hollowGap, motherGap } from './old.js';
 import { MOON, RUIN } from './secrets.js';
 
 export const SIZE = 400;
@@ -106,8 +106,9 @@ export const PATHS = [
   curve([[-98, -48], [-114, -42], [-125, -26], [-126, -3], [-124, 16], [-110, 31], [-92, 38], [-77, 25], [-68, 6], [-48, 0], [-33, -4]]),
   curve([[36, 93], [36.2, 97.5], [32.6, 102.6], [26, 106.8], [13.4, 108], [-1.3, 109.2], [-26, 96], [-35, 69.5], [-33, 56], [-21, 50], [-6, 60], [10, 62], [21, 57], [27, 49]]),
   curve([[-114, -42], [-113.2, -49], [-118.4, -58.8], [-123, -70], [-121.5, -81], [-114.6, -88.5], [-112.8, -95.6]]), // to what fell in the wood
+  curve([[-44, -12.6], [-42, -24], [-36.5, -35], [-32.6, -45], [-31.9, -52.7], [-34.9, -60.2], [-40.8, -75], [-48.3, -80], [-55.9, -78.1], [-67.3, -66.9], [-71.6, -62.7], [-79, -58.6], [-88, -53], [-98, -48]]), // through the Skymother
 ];
-const FIRST = 4; // so many paths were there when the trees were planted
+const FIRST = 4, WAS = 7; // so many paths were there when the trees were planted, and when the last of the wood was laid out
 
 function toCurve(line, x, z) {
   let best = 1e9, dx = 0, dz = 0;
@@ -141,7 +142,7 @@ export function riverAt(x, z, broad = BROAD, brook = BROOK) {
 export const riverWas = (x, z) => riverAt(x, z, 0, -0.2);
 /** The first river, from the falls to where it leaves the valley. */
 export const RIVER_LINE = RIVER;
-const pathDistance = (x, z) => Math.min(...PATHS.slice(0, -1).map(p => toCurve(p, x, z).d)), newest = (x, z) => toCurve(PATHS.at(-1), x, z).d;
+const pathDistance = (x, z) => Math.min(...PATHS.slice(0, WAS).map(p => toCurve(p, x, z).d)), newest = (x, z) => Math.min(...PATHS.slice(WAS).map(p => toCurve(p, x, z).d));
 const older = (x, z) => Math.min(...PATHS.slice(0, FIRST).map(p => toCurve(p, x, z).d));
 
 const near = (place, x, z) => Math.hypot(x - place.x, z - place.z);
@@ -162,6 +163,7 @@ function shape(x, z, river, path, before) {
   { const c = Math.cos(LOG.a), s = Math.sin(LOG.a), on = Math.abs((x - LOG.x) * c + (z - LOG.z) * s), side = Math.abs((z - LOG.z) * c - (x - LOG.x) * s);
     h = mix(h, LOG.level, (1 - smooth(LOG.half, LOG.half + 9, on)) * (1 - smooth(4, 11, side))); }
   if (!before) h = mix(h, MOON.level, 1 - smooth(MOON.r + 2.5, MOON.r + 13, near(MOON, x, z)));
+  if (!before) h = mix(h, MOTHER.level, 1 - smooth(MOTHER.r * 1.12, MOTHER.r * 1.95, near(MOTHER, x, z)));
   h -= (1 - smooth(0.4, 2.2, path)) * 0.12;
 
   // Valley walls close the edges; the falls spill over the northern one.
@@ -211,10 +213,10 @@ export function buildLand() {
       const x = i - HALF, z = j - HALF, k = j * N + i;
       const river = riverAt(x, z);
       pathWas_[k] = Math.max(0, Math.min(pathDistance(x, z), hollowGap(x, z)));
-      path[k] = Math.max(0, Math.min(pathWas_[k], newest(x, z), near(MOON, x, z) - MOON.r + 0.4));
+      path[k] = Math.max(0, Math.min(pathWas_[k], newest(x, z), near(MOON, x, z) - MOON.r + 0.4, motherGap(x, z)));
       trails[k] = older(x, z);
       heights[k] = shape(x, z, river, path[k]);
-      heightsWas[k] = near(MOON, x, z) < 21 || near(RUIN, x, z) < 27 || (path[k] < 2.3 && path[k] < pathWas_[k]) ? shape(x, z, river, pathWas_[k], true) : heights[k];
+      heightsWas[k] = near(MOON, x, z) < 21 || near(MOTHER, x, z) < 54 || near(RUIN, x, z) < 27 || (path[k] < 2.3 && path[k] < pathWas_[k]) ? shape(x, z, river, pathWas_[k], true) : heights[k];
       const calm = river.d > 6 ? Math.exp(-(river.d - 6) / 6) : 1;
       flow[k * 2] = river.dx * calm;
       flow[k * 2 + 1] = river.dz * calm;

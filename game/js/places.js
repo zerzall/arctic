@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLACES, addSolid, clamp, fbm, heightAt, mix, noise, pathAt, random, riverAt, smooth } from './world.js';
 import { NOISE_GLSL, SUN, dusk, patch, time } from './shading.js';
 import { lamps } from './forest.js';
-import { LIBRARY, LOG, OLD, RISE } from './old.js';
+import { LIBRARY, LOG, MOTHER, OLD, RISE } from './old.js';
 import { MOON, RUIN, sunken } from './secrets.js';
 import { DECK, STEP, TREES, deckAt } from './decks.js';
 import { layPiers, mooredFooting } from './moor.js';
@@ -505,6 +505,7 @@ FINDS.push({ name: 'The Town Hall', near: in3(TREES.hall, 5.4, TREES.hall.y - 0.
   { name: 'The Falls Lookout', near: in3(LOOKOUT, 3, UP - 1, UP + 3) }, { name: 'The Violet Grotto', near: in3(GROTTO, 3.4, UP - 1, UP + 3) });
 FINDS.push({ name: OLD.well.name, near: in3(OLD.well, 17, OLD.well.level + 14, 40) }, // from its balcony
   { name: 'The Great Library', near: in3(OLD.library, 14, LIBRARY.y - 0.5, 60) }, { name: 'The Quiet Room', near: in3(OLD.library, 6.5, LIBRARY.y - 6, LIBRARY.y - 3) },
+  { name: MOTHER.name, near: in3(MOTHER, MOTHER.room, -5, MOTHER.level + 6) }, { name: 'The Falls Window', near: at => Math.abs(at.y - MOTHER.level - MOTHER.look.up) < 2 && Math.hypot(at.x - MOTHER.x, at.z - MOTHER.z) > 27 && in3(MOTHER, 36, 0, 60)(at) }, { name: 'The Long Bough', near: in3(MOTHER.bough.tip, 5, MOTHER.bough.tip.y - 1, MOTHER.bough.tip.y + 4) },
   { name: LOG.name, near: in3(LOG, 5, -5, 4) },
   { name: MOON.name, near: at => at.y < 9 && Math.hypot(at.x - MOON.x, at.z - MOON.z) < 13 && Math.hypot(at.x - MOON.x, at.z - MOON.z) > 6.4 }, { name: 'The Room of Stars', near: in3(MOON, MOON.foot, 0, 5) },
   { name: RUIN.name, near: in3(RUIN, RUIN.r, 0.3, 2) }, { name: RUIN.hall.name, near: in3(RUIN.hall, RUIN.hall.r, RUIN.low - 1, RUIN.low + 3) },

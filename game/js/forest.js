@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALLS, HALF, PLACES, addSolid, clamp, fbm, heightAt, heightWas, mix, noise, pathAt, pathWas, random, riverAt, riverWas, slopeAt, slopeWas, smooth, solidsNear, trailAt } from './world.js';
-import { LIBRARY, LOG, OLD, RISE } from './old.js';
+import { LIBRARY, LOG, MOTHER, OLD, RISE } from './old.js';
 import { MOON, RUIN } from './secrets.js';
 import { LEDGE, ROCK } from './deep.js';
 import { HOUSES, LIFT, MAST, TREES, TRUNK, crowdsTown, trunkRadius } from './decks.js';
@@ -18,7 +18,7 @@ const BARK = 3.4; // metres to one repeat of the bark
 
 /** A tube with bark coordinates measured in metres. */
 let simple = false; // while this is set, trees are built from as few faces as will do from far off
-function limb(points, radii, sides) {
+export function limb(points, radii, sides) {
   if (simple) { sides = Math.min(sides, 4); if (points.length > 4) { const keep = (_, i, l) => i % 2 === 0 || i === l.length - 1; points = points.filter(keep); radii = radii.filter(keep); } }
   const position = [], uv = [], index = [], n = points.length;
   const axis = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), p = new THREE.Vector3();
@@ -199,7 +199,7 @@ class Leaves {
 
 const tenth = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
 /** Everything green on a great tree: plates of branches, vines that hang from them, ivy on the trunk. */
-function crownOf(tree, cards, seed, { ivy = true, kind = 2, deep = 1, lite = false, clear } = {}) {
+export function crownOf(tree, cards, seed, { ivy = true, kind = 2, deep = 1, lite = false, clear } = {}) {
   const rnd = random(seed), out = new Leaves(), up = vec(0, 1, 0);
   const u = vec(), w = vec(), p = vec(), n = vec(), o = vec(), side = vec();
   for (const { at, size, dir } of tree.clumps) {
@@ -536,7 +536,8 @@ export function addForest(scene, tex, quality) {
   const crowded = (x, z, r) => pathWas(x, z) < r + 2 || riverAt(x, z).d < 5.2 + r * 0.72 || Math.hypot(x - ROCK.x, z - ROCK.z) < ROCK.foot + 1 + r * 0.8 || Math.hypot(x - LEDGE.x, z - LEDGE.z) < 9 + r * 1.6 || Object.values(OLD).some(t => Math.hypot(t.x - x, t.z - z) < t.r * 1.5 + r) || Object.values(PLACES).some(p => p.later && Math.hypot(p.x - x, p.z - z) < p.r + r * 0.7)
     || Math.abs((z - LOG.z) * Math.cos(LOG.a) - (x - LOG.x) * Math.sin(LOG.a)) < LOG.out + r + 0.5 && Math.hypot(x - LOG.x, z - LOG.z) < LOG.half + r + 2;
   /** What was given up later for the fallen moon, the way there and the lake: such a tree is left out, but still counts for those planted after it. */
-  const given = (x, z, r) => (pathAt(x, z) < r + 1.6 && pathAt(x, z) < pathWas(x, z)) || Math.hypot(x - MOON.x, z - MOON.z) < 12 + r * 0.6 || Math.hypot(x - RUIN.x, z - RUIN.z) < 13 + r * 0.6;
+  const boughGap = (x, z) => { const { a, to } = MOTHER.bough, dx = x - MOTHER.x, dz = z - MOTHER.z, on = Math.min(to, Math.max(0, dx * Math.cos(a) + dz * Math.sin(a))); return Math.hypot(dx - Math.cos(a) * on, dz - Math.sin(a) * on); };
+  const given = (x, z, r, close = 41) => Math.hypot(x - MOTHER.x, z - MOTHER.z) < close + r * 0.6 || (close > 40 && boughGap(x, z) < 7 + r * 0.7) || (pathAt(x, z) < r + 1.6 && pathAt(x, z) < pathWas(x, z)) || Math.hypot(x - MOON.x, z - MOON.z) < 12 + r * 0.6 || Math.hypot(x - RUIN.x, z - RUIN.z) < 13 + r * 0.6;
   const grown = giants.map(() => []); // those left out among them, so that all that is drawn by lot after them stays the same
   const plant = (x, z, s) => {
     const kind = Math.floor(rnd() * giants.length);
@@ -606,10 +607,20 @@ export function addForest(scene, tex, quality) {
     scatter(scene, crownOf(tree, Math.ceil(cards * 1.2), t.seed + 40), leaves, [{ ...at, colour: tint() }], { ...big, shade });
     addSolid(t.x, t.z, t.r * 1.25, -Infinity, -50); // nothing grows in it; walking about inside is in hollows.js
   }
+  { // The Skymother
+    const t = MOTHER, tree = growTree(t.seed, { r: t.r, height: t.height, sides: Math.round(sides * 2.8), rings: rings + 30, boughs: fineness > 1 ? 24 : 17, crown: 0.175, reach: 0.6, straight: true, flare: 0.45, roots: 1, ivy: 0, detail: fineness });
+    const at = { x: t.x, y: t.level - 0.15, z: t.z, ry: 0, s: 1 };
+    tree.drapes = tree.drapes.filter(d => d.at.y - d.long > 60);
+    t.skin = (a, y) => { const p = tree.on(a, Math.max(0, y - at.y)); return Math.hypot(p.x, p.z); };
+    t.tree = [tree, at, t.doors];
+    scatter(scene, tree.trunk, barkMaterial(tex, sides > 40, cutsOf(t)), [at], dark);
+    scatter(scene, crownOf(tree, Math.ceil(cards * 1.3), t.seed + 40), leaves, [{ ...at, colour: new THREE.Color().setHSL(0.21, 0.4, 0.82) }], { ...big, shade });
+    addSolid(t.x, t.z, t.r * 1.2, -Infinity, -50);
+  }
   addSolid(ROCK.x, ROCK.z, ROCK.foot + 1, -Infinity, -50); // nor in the mountain
   const greats = [...grown.flat().map(t => [giants[t.kind], t]), [elder, elderAt], [homes[0], riser], ...town.flatMap((l, i) => l.map(t => [homes[i], t]))];
   addShelves(scene, rnd, greats.filter(([, t]) => !t.kind && t.kind !== 0 || pathWas(t.x, t.z) < 26), sides > 40);
-  addIvy(scene, [...greats, ...stumps.map(t => [t.kind, t])], sides > 40);
+  addIvy(scene, [...greats, ...stumps.map(t => [t.kind, t]), MOTHER.tree], sides > 40);
 
   // Undergrowth: leafy mounds that fill the ground between the trunks, some in autumn and plum colours.
   const heaps = [3, 8, 15, 27].map((seed, k) => {
@@ -625,14 +636,14 @@ export function addForest(scene, tex, quality) {
     if (Object.values(PLACES).some(p => Math.hypot(p.x - x, p.z - z) < p.r - (p === PLACES.landing ? 7 : 0)) || solidsNear(x, z).some(o => Math.hypot(o.x - x, o.z - z) < o.r + s * 0.7)) continue;
     const mood = rnd(), colour = new THREE.Color();
     if (mood < 0.1) colour.setRGB(1.5, 0.72, 0.34); else if (mood < 0.17) colour.setRGB(1.15, 0.6, 0.85); else colour.setHSL(0.2 + rnd() * 0.24, 0.4, 0.62 + rnd() * 0.22);
-    const kind = Math.floor(rnd() * beds.length), it = { x, y: heightAt(x, z) - 0.12 * s, z, ry: rnd() * TAU, s, sy: s * (0.8 + rnd() * 0.4), colour }, lost = given(x, z, s) || heightAt(x, z) < 0.4;
+    const kind = Math.floor(rnd() * beds.length), it = { x, y: heightAt(x, z) - 0.12 * s, z, ry: rnd() * TAU, s, sy: s * (0.8 + rnd() * 0.4), colour }, lost = given(x, z, s, 30) || heightAt(x, z) < 0.4;
     if (!lost) beds[kind].push(it);
     if (s > 1.1) addSolid(x, z, s * 0.5, -Infinity, lost ? -50 : heightAt(x, z) + s * 1.6);
     n++;
   }
   // More of it, lower, gathers where the great trunks go into the ground.
   { const r = random(929);
-    for (const t of [...barks, ...Object.values(OLD)]) for (let i = 0, n = Math.round(t.r * (sides > 40 ? 5 : 2.5)); i < n; i++) {
+    for (const t of [...barks, ...Object.values(OLD), MOTHER]) for (let i = 0, n = Math.round(t.r * (sides > 40 ? 5 : 2.5)); i < n; i++) {
       const a = (i + r()) / n * TAU, s = 0.42 + r() ** 2 * 0.6, d = t.skin(a, heightAt(t.x, t.z) + 0.4) + s * (0.25 + r() ** 2 * 1.8), x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
       if (fbm(x * 0.17 + 31, z * 0.17, 2) < 0.4 || heightAt(x, z) < 0.35 || pathAt(x, z) < 1.7 + s || slopeAt(x, z) > 1.2 || Object.values(PLACES).some(p => Math.hypot(p.x - x, p.z - z) < p.r * 0.7)) continue;
       beds[Math.floor(r() * beds.length)].push({ x, y: heightAt(x, z) - 0.16 * s, z, ry: r() * TAU, s, sy: s * (0.7 + r() * 0.5), colour: r() < 0.08 ? new THREE.Color(1.5, 0.72, 0.34) : new THREE.Color().setHSL(0.21 + r() * 0.2, 0.42, 0.6 + r() * 0.24) });
@@ -701,7 +712,7 @@ export function addForest(scene, tex, quality) {
 /** Roots of the great trees: they leave the foot at its fins, snake over the ground as it lies, fork, and dive under it; under the paths too. */
 function addRoots(scene, bark, fine) {
   const rnd = random(515), cells = new Map();
-  for (const t of [...barks, ...Object.values(OLD).map(o => ({ x: o.x, z: o.z, r: o.r, skin: o.skin }))]) {
+  for (const t of [...barks, ...[...Object.values(OLD), MOTHER].map(o => ({ x: o.x, z: o.z, r: o.r, skin: o.skin }))]) {
     const floor = heightAt(t.x, t.z), n = 60, out = Array.from({ length: n }, (_, i) => t.skin(i / n * TAU, floor + 0.9)), key = `${Math.floor(t.x / 60)},${Math.floor(t.z / 60)}`;
     if (!cells.has(key)) cells.set(key, []);
     const starts = [];

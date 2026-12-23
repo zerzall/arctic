@@ -61,7 +61,7 @@ export function shelf(nook, at, out, size, colour) {
   }
 }
 /** Mushrooms along the foot of a passage's walls, and shelves of them higher up. */
-function fringe(nook, t, o, from, long, colour, n) {
+export function fringe(nook, t, o, from, long, colour, n) {
   const { rnd } = nook, put = (on, s, h) => { const x = t.x + Math.cos(o.a) * on - Math.sin(o.a) * s, z = t.z + Math.sin(o.a) * on + Math.cos(o.a) * s; return vec(x, h, z); };
   for (let k = 0; k < n; k++) {
     const side = rnd() < 0.5 ? -1 : 1, on = from + 0.8 + rnd() * (long - 1.6), spot = put(on, side * (o.half - 0.12 - rnd() * 0.1), t.level + o.up - 0.1);

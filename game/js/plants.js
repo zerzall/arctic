@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALLS, HALF, PLACES, SIZE, addSolid, fbm, heightAt, mix, noise, pathAt, random, riverAt, slopeAt, smooth, solidsNear } from './world.js';
-import { OLD } from './old.js';
+import { MOTHER, OLD } from './old.js';
 import { CLOSE_GLSL, NOISE_GLSL, STEPS_GLSL, SUN, SWAY_GLSL, patch } from './shading.js';
 import { HEIGHT_GLSL, ground } from './terrain.js';
 import { fields, scatter } from './scatter.js';
@@ -286,7 +286,7 @@ export function addPlants(scene, models, quality) {
 
   // At the feet of the great trees, where the grass gives up: ferns and low leaves close against the bark and between the roots.
   const feet = [[], [], []];
-  for (const t of [...allBarks(), ...Object.values(OLD)]) {
+  for (const t of [...allBarks(), ...Object.values(OLD), MOTHER]) {
     if (!t.skin) continue;
     const floor = heightAt(t.x, t.z), n = Math.round(t.r * 17 * q);
     for (let i = 0; i < n; i++) {

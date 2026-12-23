@@ -90,7 +90,7 @@ function sprig(seed, leaves, fine) {
 /** trees: [tree, where it stands]. The bark's foot is laid on the ground by its shader (see barkMaterial); the ivy follows it. */
 export function addIvy(scene, trees, fine) {
   const rnd = random(8088), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), beds = [[], [], []];
-  for (const [tree, t] of trees) {
+  for (const [tree, t, doors = []] of trees) {
     if (t.lost) continue;
     m.compose(new THREE.Vector3(t.x, t.y, t.z), q.setFromAxisAngle(up, t.ry), new THREE.Vector3(t.s, t.sy || t.s, t.s));
     const tall = t.sy || t.s, here = heightAt(t.x, t.z);
@@ -114,6 +114,7 @@ export function addIvy(scene, trees, fine) {
         const b = a + Math.sin(bow + y * 0.75) * sway, h = y / tall, p = skin(b, h, 0.015), e = 0.12;
         const over = skin(b, h + e / tall, 0.015).sub(p), next = skin(b + 0.03, h, 0.015).sub(p), out = new THREE.Vector3().crossVectors(over, next).normalize();
         if (out.x * (p.x - t.x) + out.z * (p.z - t.z) < 0) out.negate();
+        if (doors.some(o => Math.abs(p.y - t.y - o.up - o.tall / 2) < o.tall / 2 + 0.5 && Math.cos(Math.atan2(p.z - t.z, p.x - t.x) - o.a) > 0 && Math.abs(Math.sin(Math.atan2(p.z - t.z, p.x - t.x) - o.a)) * Math.hypot(p.x - t.x, p.z - t.z) < o.half + 0.7)) continue; // nor over a doorway
         if (out.y < -0.35 || over.length() > 0.6) continue; // not under a root, nor over a sharp fold
         const ry = Math.atan2(out.x, out.z), tilt = -Math.asin(clamp(out.y * 0.5 + 0.5) * 2 - 1), young = clamp((y / high - 0.6) * 2.5);
         const l = 0.62 + rnd() * 0.4 + young * 0.35, colour = new THREE.Color(l * (0.86 + 0.3 * young + hue * 0.12), l, l * (0.8 - 0.1 * young));

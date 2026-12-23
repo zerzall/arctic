@@ -37,6 +37,34 @@ export const LIBRARY = {
 /** A tree that fell long ago, hollow from end to end. a: the way it lies. */
 export const LOG = { name: 'The Fallen Giant', x: -126, z: -3, a: 1.5, half: 13.5, out: 3.5, in: 2.75, sunk: 1.05, level: 1.2 };
 
+// The Skymother: greater than every other tree of the valley. A path runs through her foot, a way winds twice round the
+// great hall inside her, past a window that looks to the falls, up to a gallery, and from there out along a mighty bough over the river.
+export const MOTHER = {
+  name: 'The Skymother', x: -46, z: -88, r: 27, height: 470, level: 2.35, room: 12.6, dome: 58, seed: 71, up: 42,
+  ramp: { in: 9.1, turn: 21, landing: 0.5, gallery: 5.1 }, // how far the inner edge is from the middle; metres up in one turn; angles
+  bough: { a: 0.14, from: 25, to: 80, half: 1.3, nest: 5.2 },
+  look: { a: -0.8, half: 3.1, to: 34.5 }, // the balcony before the window
+};
+{
+  const t = MOTHER, W = t.ramp, B = t.bough, L = t.look;
+  W.end = t.up / W.turn * PI * 2; // how far round it goes
+  W.from = B.a + W.end + W.landing / 2; // it goes round against the angles, and comes out before the bough
+  L.q = ((W.from - L.a) % (PI * 2) + PI * 2) % (PI * 2) + PI * 2; // where on the way the window is
+  while (L.q > W.end) L.q -= PI * 2;
+  const flat = 0.2, run = W.end - flat * 2;
+  /** Height above the foot, so far round the way: level where the window is. */
+  W.rise = q => { const e = q < L.q - flat ? q : q < L.q + flat ? L.q - flat : q - flat * 2; return t.up * Math.min(1, Math.max(0, e / run)); };
+  L.up = W.rise(L.q);
+  t.doors = [door(1.19, 2.5, 8), door(2.36, 2, 6.3), door(B.a, 1.45, 4.1, t.up), door(L.a, 1.35, 3.8, L.up)];
+  /** The bough's upper side: so far out from the middle, how far it sways to the side, and how high it is. */
+  B.side = on => { const s = Math.min(1.1, Math.max(0, (on - 27) / 53)); return 5.5 * s * s * Math.sin(s * 3.6 + 0.4); };
+  B.high = on => { const s = Math.min(1, Math.max(0, (on - 27) / 53)); return t.level + t.up + 2.4 * s * s * (3 - 2 * s) + 0.35 * Math.sin(s * PI * 3) * s; };
+  B.at = (on, side = 0) => [t.x + Math.cos(B.a) * on - Math.sin(B.a) * (B.side(on) + side), B.high(on), t.z + Math.sin(B.a) * on + Math.cos(B.a) * (B.side(on) + side)];
+  const [x, y, z] = B.at(B.to); B.tip = { x, y, z };
+}
+/** How far a spot is outside her hall, and outside the ground kept clear round her and below her bough. */
+export const motherGap = (x, z) => Math.hypot(x - MOTHER.x, z - MOTHER.z) - MOTHER.room;
+
 /** How far a spot is outside the floor of the nearest hollow; less than nothing inside. */
 export const hollowGap = (x, z) => Math.min(...Object.values(OLD).map(t => Math.hypot(x - t.x, z - t.z) - t.room));
 

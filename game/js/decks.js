@@ -1,7 +1,7 @@
 // The treetop town as plain numbers: where its decks, bridges and ramp are, and
 // what is underfoot at any height. town.js builds what this file describes.
 import { heightAt, mix } from './world.js';
-import { LIBRARY, OLD, RISE, WIND } from './old.js';
+import { LIBRARY, MOTHER, OLD, RISE, WIND } from './old.js';
 import { LEDGE, deepFloors } from './deep.js';
 import { secretFloors } from './secrets.js';
 
@@ -285,6 +285,27 @@ surfaces.push({
       if (h !== null && h <= y) return h;
     }
     return null;
+  } });
+}
+
+// The way up inside the Skymother, the gallery at its end, the window over the falls, and the bough.
+{
+  const t = MOTHER, W = t.ramp, B = t.bough, L = t.look, top = t.level + t.up, cb = Math.cos(B.a), sb = Math.sin(B.a), cl = Math.cos(L.a), sl = Math.sin(L.a), low = t.level + L.up;
+  surfaces.push({ x: t.x, z: t.z, r: B.to + B.nest, at(dx, dz, inset, y) {
+    const d = Math.hypot(dx, dz), on = dx * cb + dz * sb, side = dz * cb - dx * sb;
+    let best = null;
+    const take = h => { if (h <= y && (best === null || h > best)) best = h; };
+    if (on > W.in + inset && on < B.from + 3 && Math.abs(side) < 1.4 - inset * 0.7) take(top);
+    if (on > B.from && on < B.to && Math.abs(side - B.side(on)) < B.half - inset) take(B.high(on));
+    if (Math.hypot(dx + t.x - B.tip.x, dz + t.z - B.tip.z) < B.nest - 0.4 - inset) take(B.tip.y);
+    { const o = dx * cl + dz * sl, s = Math.abs(dz * cl - dx * sl);
+      if (o > W.in + inset && s < 1.3 - inset * 0.7 && o < 32) take(low);
+      if (o > 27 && s < L.half - inset && o < L.to - inset) take(low); }
+    if (d > W.in + inset && d < t.room + 0.2) {
+      const turn = ((W.from - Math.atan2(dz, dx)) % TAU + TAU) % TAU;
+      for (let q = turn; q < W.end + W.gallery; q += TAU) take(q < W.end ? t.level + 0.04 + W.rise(q) : q > W.end + W.gallery - inset / d ? -Infinity : top);
+    }
+    return best === -Infinity ? null : best;
   } });
 }
 

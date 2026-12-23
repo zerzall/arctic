@@ -944,8 +944,8 @@ function waymarks(y) {
   down(56.6, 10.6, [['Elder Tree', 70, 15], ['Silverveil Falls', 58, -44], ['Highbough', 43, 36]]);
   down(60.2, -29.6, [['Winding Tree', 79, -34], ['Silverveil Falls', 60, -88], ['Highbough', 54, 8]]);
   down(62.3, -97.6, [['Silverveil Falls', 52, -113], ['Gloamcap Hollow', 73, -98], ['Highbough', 58, -44]]);
-  down(-35.5, -2.4, [['Listening Stones', -62, -24], ['Field of Wishes', -68, 6], ['Highbough', -8, 9]]);
-  down(-94.4, -40.4, [['Field of Wishes', -125, -26], ['Lantern Bridge', -62, -24]]);
+  down(-35.5, -2.4, [['The Skymother', -44, -12.6], ['Listening Stones', -62, -24], ['Field of Wishes', -68, 6], ['Highbough', -8, 9]]);
+  down(-94.4, -40.4, [['The Skymother', -79, -58.6], ['Field of Wishes', -125, -26], ['Lantern Bridge', -62, -24]]);
   down(-30.5, 52.6, [['The Rootwell', -35, 69.5], ['Highbough', -6, 60]]);
 }
 
