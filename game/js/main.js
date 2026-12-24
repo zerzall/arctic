@@ -353,7 +353,7 @@ async function start() {
   const wish = new THREE.Vector3(), step = new THREE.Vector3();
   /** How far inside the edge of a deck this spot is, up to the width the railing takes. */
   const room = (x, z, y, floor) => {
-    for (let inset = RAIL; inset > 0; inset -= 0.02) if (deckAt(x, z, y + STEP, inset) > floor) return inset;
+    for (let inset = RAIL; inset > 0; inset -= 0.04) if (deckAt(x, z, y + STEP, inset) > floor) return inset;
     return 0;
   };
   function blocked(x, z) {

@@ -214,7 +214,7 @@ surfaces.push({ x: LIFT.x, z: LIFT.z, r: LIFT.ring, at(dx, dz, inset) { // the l
   return d < LIFT.ring - 0.1 - inset && (LIFT.y === LIFT.top || d > LIFT.r + inset) ? LIFT.top : null;
 } });
 surfaces.push({
-  x: TREES.mosque.x, z: TREES.mosque.z, r: TREES.mosque.r, at(dx, dz, inset) {
+  x: TREES.mosque.x, z: TREES.mosque.z, r: TREES.mosque.r + 4, at(dx, dz, inset) { // its back corners stand out past the round deck
     const { rise, back, apothem, half, steps, tread, way } = TERRACE, s = Math.sin(way), c = Math.cos(way), x = dx * c - dz * s, z = dx * s + dz * c + back, base = TREES.mosque.y;
     const out = eight(x, z);
     if (out < apothem - inset) return base + rise;
