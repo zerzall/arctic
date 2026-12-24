@@ -263,6 +263,9 @@ async function start() {
   const awayFromSun = Math.atan2(-SUN.x, -SUN.z);
   const player = { at: new THREE.Vector3(TREES.pad.x - 4.6, TREES.pad.y, TREES.pad.z - 6), v: new THREE.Vector3(), yaw: awayFromSun, spin: 0, turn: 0, rise: 0, grounded: true, coyote: 0 };
   const look = { yaw: awayFromSun + Math.PI + 0.2, pitch: 0.1, far: 3.1, reach: 3.1 };
+  const words = document.querySelector('#title h1') || document.body;
+  const TAU = Math.PI * 2;
+  let titled = true, framed = 1;
   let playing = false, closeUp = false, aside = 0.12, blend = 0, orbit = 0, fine = !phone;
   post.nooks(fine);
 
@@ -502,22 +505,29 @@ async function start() {
 
     // Portrait: slow drift in front of her, with the low sun behind.
     orbit += dt;
-    const sway = Math.sin(orbit * 0.24) * 0.2 + (closeUp ? look.offset || 0 : 0), a = player.yaw + sway, wide = !playing && !closeUp;
-    const near = wide ? (tall ? 3.1 : 2.6) : (tall ? 2.1 : 1.95);
+    const sway = Math.sin(orbit * 0.24) * 0.2 + (closeUp ? look.offset || 0 : 0), a = player.yaw + sway, wide = (titled = !playing || titled && !closeUp && blend < 0.97) && !closeUp;
+    const near = wide ? (tall ? 2.7 : 2.6) : (tall ? 2.1 : 1.95);
+    // On a phone held upright her face and shoulders stand above the words.
+    if (wide && tall && !playing) framed = Math.max(0.37 / clamp(words.getBoundingClientRect().top / innerHeight, 0.25, 0.7), 0.5 / camera.aspect);
     her.head(head);
     mood.head.copy(head);
-    pose.face.set(player.at.x + Math.sin(a) * near, player.at.y + (wide ? 1.36 : 1.55), player.at.z + Math.cos(a) * near);
-    pose.faceAim.set(player.at.x, player.at.y + (wide ? (tall ? 1.02 : 1.12) : (tall ? 1.505 : 1.485)), player.at.z);
+    pose.face.set(player.at.x + Math.sin(a) * near, player.at.y + (wide ? (tall ? 1.44 : 1.36) : 1.55), player.at.z + Math.cos(a) * near);
+    pose.faceAim.set(player.at.x, player.at.y + (wide ? (tall ? 1.675 - framed / 2 : 1.12) : (tall ? 1.505 : 1.485)), player.at.z);
     if (wide && !tall) pose.faceAim.add(aim.set(-Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62));
 
     const want = playing && !closeUp ? 1 : 0;
     blend += (want - blend) * (1 - Math.exp(-3.2 * dt));
     if (Math.abs(want - blend) < 0.002) blend = want;
     const k = blend * blend * (3 - 2 * blend);
-    camera.position.lerpVectors(pose.face, pose.chase, k);
+    { // from before her to behind her it swings round her, never through her
+      const x1 = pose.face.x - player.at.x, z1 = pose.face.z - player.at.z, x2 = pose.chase.x - player.at.x, z2 = pose.chase.z - player.at.z, from = Math.atan2(x1, z1);
+      let turn = ((Math.atan2(x2, z2) - from) % TAU + TAU) % TAU; if (turn > Math.PI + 0.6) turn -= TAU;
+      const far = mix(Math.hypot(x1, z1), Math.hypot(x2, z2), k), way = from + turn * k;
+      if (k > 0.999) camera.position.copy(pose.chase); else camera.position.set(player.at.x + Math.sin(way) * far, mix(pose.face.y, pose.chase.y, k), player.at.z + Math.cos(way) * far);
+    }
     aim.lerpVectors(pose.faceAim, pose.chaseAim, k);
     camera.position.y = Math.max(camera.position.y, footing(camera.position.x, camera.position.z, camera.position.y - 0.3).y + 0.2, sunken(camera.position.x, camera.position.z, camera.position.y) ? -99 : 0.32); // over the water, never in it
-    camera.fov = mix(wide ? (tall ? 34 : 30) : (tall ? 15 : 13), (tall ? 64 : 52) + 10 * indoorsy, k);  // a long lens up close, as portraits are taken
+    camera.fov = mix(wide ? (tall ? 2 * Math.atan(framed / 2 / near) * 180 / Math.PI : 30) : (tall ? 15 : 13), (tall ? 64 : 52) + 10 * indoorsy, k);  // a long lens up close, as portraits are taken
     camera.updateProjectionMatrix();
     camera.lookAt(aim);
     if (wide) key.position.copy(camera.position).add(target.set(Math.cos(a) * 0.9, 0.75, -Math.sin(a) * 0.9));
@@ -629,9 +639,9 @@ async function start() {
     time.value += dt;
     const speed = walk(dt, input);
     her.group.position.copy(player.at);
-    const near = mood.amount * (1 - blend), warm = smooth(-0.3, 0.8, Math.sin(time.value * 0.31)); // a smile that comes and goes, plainer in a portrait
+    const near = mood.amount * (1 - blend), warm = smooth(-0.3, 0.8, Math.sin(time.value * 0.31 + 1)), met = 1 - blend; // a smile that comes and goes, plainer in a portrait
     const stepped = her.update(dt, {
-      look: [0, 0.36 + 0.08 * near + (0.14 + 0.12 * near) * warm, 0, 0.2 + 0.14 * smooth(0.2, 0.9, Math.sin(time.value * 0.23 + 2))],
+      look: [0, 0.36 + 0.1 * met + (0.14 + 0.12 * met) * warm, 0, 0.2 + 0.14 * smooth(0.2, 0.9, Math.sin(time.value * 0.23 + 2))],
       speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise, ground: under,
       gaze: blend < 0.5 ? camera.position : null, portrait: near, free: !scarf.worn, act: gliding.act.hang > 0 ? gliding.act : animals?.ride.act.astride > 0 ? animals.ride.act : null,
     });

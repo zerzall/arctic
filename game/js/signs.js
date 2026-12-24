@@ -206,7 +206,7 @@ export function addWords(scene, quality) {
   const map = new THREE.CanvasTexture(sheet);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = quality.town < 1 ? 4 : 8;
-  const ink = patch(new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexColors: true }), 'words', () => {});
+  const ink = patch(new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexColors: true }), 'words', shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= smoothstep(1.3, 2.1, length(vViewPosition));'); }); // the words go when the board right before the lens thins away
   const paper = patch(new THREE.MeshStandardMaterial({ map: valleyMap(quality.town >= 1), emissiveMap: valleyMap(), emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.9, vertexColors: true }), 'chart', () => {});
   byHour(k => { ink.emissiveIntensity = 0.12 + 0.3 * k; paper.emissiveIntensity = 0.05 + 0.16 * k; });
   for (const [kit, m] of [[board, ink], [charts, paper]]) {
