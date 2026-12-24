@@ -90,10 +90,11 @@ export function addWater(scene, steps, falls) {
             if (uv != clamp(uv, .002, .998)) break;
             float gap = q.w - lastFar(uv);
             if (gap > 0. && gap < (t - before) * 1.3 + .35) {
-              float lo = before, hi = t;
-              for (int k = 0; k < 5; k++) { float m = (lo + hi) * .5; q = uLastEye * vec4(from + way * m, 1.); vec2 at = q.xy / q.w * .5 + .5; if (q.w > lastFar(at)) { hi = m; uv = at; } else lo = m; }
+              float lo = before, hi = t, rest = gap;
+              for (int k = 0; k < 5; k++) { float m = (lo + hi) * .5; q = uLastEye * vec4(from + way * m, 1.); vec2 at = q.xy / q.w * .5 + .5; float g = q.w - lastFar(at); if (g > 0.) { hi = m; uv = at; rest = g; } else lo = m; }
               vec2 rim = smoothstep(vec2(0.), vec2(.1, .16), min(uv, 1. - uv));
-              return vec4(textureLod(uLast, uv, 0.).rgb, rim.x * rim.y);
+              float slack = (hi - lo) * 1.5 + .02 + .006 * away, sure = mix(1. - smoothstep(slack * .6, slack * 1.6, rest), 1., smoothstep(.5, 1.6, t)); // small things close by, whose far side the picture does not hold, are mirrored softly
+              return vec4(textureLod(uLast, uv, 0.).rgb, rim.x * rim.y * sure);
             }
             before = t; t *= grow;
           }
