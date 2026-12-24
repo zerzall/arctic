@@ -1,6 +1,6 @@
 // Pearlwater, the island: its sand, its sea, and what grows, stands and swims there. Laid out in isle.js.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ARCH, BED, ISLE, LANDING, LIGHT, NAUTILUS, PALM, PIER, POOL, POOLS, PUFFER, bed, isleHeight, lie, ramp } from './isle.js';
 import { clamp, mix, noise, random, smooth } from './world.js';
 import { NOISE_GLSL, byHour, night, patch, time } from './shading.js';
@@ -15,13 +15,13 @@ const NET_GLSL = /* glsl */`float lightNet(vec2 p, float t){ float a = abs(vnois
 const at3 = 'vec3 inWorld = cameraPosition - vViewPosition * mat3(viewMatrix);';
 
 // -- the ground ----------------------------------------------------------------------------------
-function land(tex) {
+function land(tex, fine) {
   const parts = [], own = {};
-  const sheet = (u0, v0, wide, step, fine) => {
+  const sheet = (u0, v0, wide, step, inset) => {
     const n = Math.round(wide / step) + 1, P = new Float32Array(n * n * 3), M = new Float32Array(n * n * 3), index = [], pu = POOLS.x - X, pv = POOLS.z - Z;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const u = u0 + i * step, v = v0 + j * step, k = (j * n + i) * 3, y = lie(u, v, own), inner = Math.max(Math.abs(u - pu), Math.abs(v - pv));
-      P[k] = u; P[k + 1] = y - (!fine && inner < 11 ? 0.6 : 0); P[k + 2] = v; // the pools have a finer sheet of their own
+      P[k] = u; P[k + 1] = y - (!inset && inner < 11 ? 0.6 : 0); P[k + 2] = v; // the pools have a finer sheet of their own
       M[k] = own.green; M[k + 1] = own.rock; M[k + 2] = 1;
       if (i < n - 1 && j < n - 1) { const a = j * n + i; index.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
     }
@@ -29,32 +29,45 @@ function land(tex) {
     parts.push(g);
   };
   sheet(-ISLE.half, -ISLE.half, ISLE.half * 2, 1);
-  sheet(POOLS.x - X - 12, POOLS.z - Z - 12, 24, 0.25, true);
+  sheet(POOLS.x - X - 12, POOLS.z - Z - 12, 24, fine ? 0.125 : 0.25, true);
   const material = patch(new THREE.MeshStandardMaterial({ roughness: 0.95 }), 'isle-ground', shader => {
-    Object.assign(shader.uniforms, { t_cliff: { value: tex.cliff }, t_moss: { value: tex.moss }, uTide: tide });
+    Object.assign(shader.uniforms, { t_cliff: { value: tex.cliff }, t_cliff_n: { value: tex.cliff_n }, t_moss: { value: tex.moss }, uTide: tide });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aMade; varying vec3 vMade, vLie;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMade = aMade; vLie = position;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vMade, vLie; uniform sampler2D t_cliff, t_moss; uniform float uTime, uTide, uNight, uDusk; ${NOISE_GLSL} ${NET_GLSL}
-      float sandHigh(vec2 p){ float s = p.x * .8 + p.y * .45 + 2.2 * vnoise(p * .35) + .5 * vnoise(p * 1.7); return .5 + .5 * sin(s * 11.); }`)
+      varying vec3 vMade, vLie; uniform sampler2D t_cliff, t_cliff_n, t_moss; uniform float uTime, uTide, uNight, uDusk; ${NOISE_GLSL} ${NET_GLSL}
+      // One line of bare footprints along the lagoon: how deep (x), and which way its walls lean (yz).
+      vec3 footprints(vec2 p, float y){ float on = -log(max(1. - y / 1.9, .02)) / .075, a = atan(p.x, p.y), s = a * 54., n = floor(s / .62), side = mod(n, 2.) * 2. - 1.;
+        vec2 q = vec2(on - 2.9 - .3 * sin(s * .21) - .2 * sin(s * .083), (s / .62 - n - .5) * .62) + vec2(side * .1 + .03 * (hash21(vec2(n, 3.)) - .5), .08 * (hash21(vec2(n, 7.)) - .5));
+        vec2 ball = vec2(q.x, q.y - .06) / vec2(.052, .075), heel = vec2(q.x, q.y + .075) / vec2(.036, .046); float b = dot(ball, ball), h = dot(heel, heel); vec2 w = b < h ? ball : heel; float d = min(b, h), much = step(length(p), 60.);
+        vec2 out2 = normalize(p + 1e-4), way = vec2(out2.y, -out2.x), lean = (out2 * w.x + way * w.y) * smoothstep(.25, .9, d) * smoothstep(2.1, 1.1, d); return vec3(smoothstep(1.2, .5, d) - .4 * smoothstep(1., 1.5, d) * smoothstep(2.6, 1.6, d), lean) * much; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      vec2 p_ = vLie.xz; float off_ = length(vViewPosition), high_ = vLie.y - uTide, wide_ = fbm2(p_ * .09), fine_ = vnoise(p_ * 34.) * smoothstep(9., 2., off_), grain_ = vnoise(p_ * 5.3);
-      vec3 sand_ = mix(vec3(.62, .49, .335), vec3(.72, .62, .475), wide_) * (.93 + .1 * grain_ + .14 * (fine_ - .5));
-      float shells_ = step(.965, hash21(floor(p_ * 9.))) * smoothstep(.34, .2, length(fract(p_ * 9.) - .5)) * smoothstep(14., 5., off_) * smoothstep(1.7, .5, high_); sand_ = mix(sand_, vec3(.97, .86, .8), shells_);
-      float line_ = exp(-pow((high_ - .42 - .16 * (wide_ - .5) - .1 * grain_) * 13., 2.)) * step(.42, vnoise(p_ * 3.1 + 4.)); sand_ = mix(sand_, vec3(.27, .2, .12), line_ * .55); // what the last high water left behind
-      float damp_ = smoothstep(.34, .04, high_ + .07 * (grain_ - .5)); sand_ *= mix(vec3(1.), vec3(.56, .52, .5), damp_ * smoothstep(-.5, .0, high_));
-      float tuft_ = dot(texture2D(t_moss, p_ * .31).rgb, vec3(.5)) * .7 + dot(texture2D(t_moss, p_ * .083 + .3).rgb, vec3(.5)) * .5; vec3 turf_ = mix(vec3(.085, .125, .03), vec3(.20, .215, .062), smoothstep(.3, .7, wide_ + .3 * (grain_ - .5))) * (.35 + 2.1 * tuft_); turf_ = mix(turf_, sand_ * .8, .55 * smoothstep(.62, .8, vnoise(p_ * .7 + 3.)));
-      vec3 stone_ = mix(texture2D(t_cliff, p_ * .17).rgb, texture2D(t_cliff, vec2(p_.x + p_.y, vLie.y * 1.4) * .17).rgb, smoothstep(.86, .6, normalize(vNormal * mat3(viewMatrix)).y)); float near2_ = dot(texture2D(t_cliff, p_ * .71 + .37).rgb, vec3(.33)), fine2_ = dot(texture2D(t_cliff, p_.yx * 1.9 + .11).rgb, vec3(.33)); stone_ = (.32 + 1.5 * dot(stone_, vec3(.33))) * (.45 + .9 * near2_ + .7 * fine2_) * mix(vec3(.62, .56, .48), vec3(.72, .69, .63), grain_);
-      stone_ = mix(stone_, vec3(.10, .115, .075) * (.5 + 1.2 * near2_), smoothstep(.42, .08, high_ + .4 * (grain_ - .5)) * .7); // weed at the waterline
-      float green_ = smoothstep(.35, .62, vMade.x + .5 * (vnoise(p_ * 2.3) - .5)), rock_ = smoothstep(.3, .6, vMade.y + .35 * (grain_ - .5));
+      vec2 p_ = vLie.xz; float off_ = length(vViewPosition), high_ = vLie.y - uTide, wide_ = fbm2(p_ * .09), fine_ = vnoise(p_ * 34.) * smoothstep(9., 2., off_), grain_ = vnoise(p_ * 5.3), steep_ = smoothstep(.86, .6, normalize(vNormal * mat3(viewMatrix)).y);
+      float near1_ = dot(texture2D(t_cliff, mix(p_, vec2(p_.x + p_.y, vLie.y * 1.4), step(.5, steep_)) * .71 + .37).rgb, vec3(.33)), tuft_ = dot(texture2D(t_moss, p_ * .31).rgb, vec3(.5)) * .7 + dot(texture2D(t_moss, p_ * .083 + .3).rgb, vec3(.5)) * .5;
+      vec3 sand_ = mix(vec3(.50, .375, .235), vec3(.60, .485, .335), wide_) * (.93 + .1 * grain_ + .2 * (fine_ - .5 * smoothstep(9., 2., off_)));
+      // Wind has combed the dry sand in places; elsewhere it is trodden.
+      float comb_ = dot(p_, vec2(.87, .49)) * 40. + 9. * vnoise(p_ * .55) + 2.2 * vnoise(p_ * 2.1), dry_ = smoothstep(.42, .7, high_), combed_ = dry_ * smoothstep(.38, .62, vnoise(p_ * .19 + 6.)) * smoothstep(22., 6., off_); sand_ *= 1. + .13 * sin(comb_) * combed_;
+      vec3 print_ = footprints(p_, vLie.y) * smoothstep(26., 12., off_); sand_ *= 1. - .42 * print_.x;
+      float shells_ = step(.972, hash21(floor(p_ * 13.))) * smoothstep(.34, .2, length((fract(p_ * 13.) - .5) * vec2(1., 1.5))) * smoothstep(11., 4., off_) * smoothstep(1.5, .5, high_); sand_ = mix(sand_, mix(vec3(.84, .72, .64), vec3(.33, .25, .19), step(.5, hash21(floor(p_ * 13.) + 5.))), shells_);
+      float weed_ = vnoise(p_ * vec2(33., 21.)) * .45 + vnoise(p_.yx * vec2(83., 47.) + 5.) * .35 + vnoise(p_ * 4.3) * .2, line_ = exp(-pow((high_ - .46 - .2 * (wide_ - .5) - .1 * vnoise(p_ * 1.3)) * 21., 2.)); sand_ = mix(sand_, vec3(.13, .085, .045), smoothstep(.47, .38, weed_ + .22 * (1. - line_)) * smoothstep(.12, .5, line_) * .8); // what the last high water left behind
+      float damp_ = smoothstep(.30, .03, high_ + .05 * (vnoise(p_ * .8) - .5) + .02 * (grain_ - .5)); sand_ *= mix(vec3(1.), vec3(.52, .47, .44), damp_ * smoothstep(-.6, .0, high_));
+      // Turf and stone end where their own tufts and cracks say, not in a haze.
+      float edge_ = vMade.x + .34 * (vnoise(p_ * 1.3) - .5) + .2 * (vnoise(p_ * 7.) - .5) + .95 * (tuft_ - .40) - .62 * smoothstep(.56, .9, vnoise(p_ * .7 + 3.) * .8 + .2 * vnoise(p_ * 3.1)), green_ = smoothstep(.42, .53, edge_), rock_ = smoothstep(.42, .54, vMade.y + .16 * (grain_ - .5) + 1.5 * (near1_ - .115));
+      sand_ *= mix(vec3(1.), vec3(.72, .69, .6), smoothstep(.02, .42, edge_) * dry_);
+      vec3 turf_ = mix(vec3(.085, .125, .03), vec3(.20, .215, .062), smoothstep(.3, .7, wide_ + .3 * (grain_ - .5))) * (.35 + 2.1 * tuft_) * mix(.55, 1., smoothstep(.45, .75, edge_));
+      vec3 stone_ = mix(texture2D(t_cliff, p_ * .17).rgb, texture2D(t_cliff, vec2(p_.x + p_.y, vLie.y * 1.4) * .17).rgb, steep_); float fine2_ = dot(texture2D(t_cliff, p_.yx * 1.9 + .11).rgb, vec3(.33)); stone_ = (.32 + 1.5 * dot(stone_, vec3(.33))) * (.35 + 1.1 * near1_ + 1.1 * fine2_) * mix(vec3(.60, .53, .44), vec3(.70, .66, .59), wide_);
+      stone_ = mix(stone_, vec3(.10, .115, .06) * (.4 + 2. * near1_), smoothstep(.42, .08, high_ + 1.2 * (near1_ - .115)) * .75); // weed at the waterline
       diffuseColor.rgb = mix(mix(sand_, turf_, green_), stone_, rock_);
       float under_ = smoothstep(.02, -.12, high_);
-      diffuseColor.rgb *= mix(vec3(1.), vec3(.9, 1., .98), under_); 
+      diffuseColor.rgb *= mix(vec3(1.), vec3(.8, .95, .92) * exp(min(high_, 0.) * vec3(.85, .10, .13)), under_); // the red goes first
       float damper_ = max(damp_ * (1. - under_) * (1. - green_), 0.);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .22, damper_ * .85);')
-      .replace('#include <normal_fragment_maps>', `{ vec2 e = vec2(.04, 0.); float h0 = sandHigh(p_), near_ = smoothstep(15., 4., off_) * (1. - green_) * (1. - rock_) * smoothstep(.95, .8, damper_ + .05); vec2 l = vec2(sandHigh(p_ + e) - h0, sandHigh(p_ + e.yx) - h0) * .10;
-        vec2 g = vec2(vnoise(p_ * 21. + 3.), vnoise(p_ * 21. + 9.)) - .5; l += g * .16 * smoothstep(7., 2., off_) * (1. - damper_); l *= near_ * (.35 + .65 * wide_) ;
-        vec2 s = (vec2(vnoise(p_ * 2.7 + .1) , vnoise(p_ * 2.7 + 7.)) - .5) * 1.1 + (vec2(vnoise(p_ * 8. + .1), vnoise(p_ * 8. + 7.)) - .5) * .8; l = mix(l, s, rock_ * smoothstep(40., 8., off_));
-        normal = normalize(normal - mat3(viewMatrix) * vec3(l.x, 0., l.y)); }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(.24, .55 + near1_, rock_), damper_ * .85);')
+      .replace('#include <normal_fragment_maps>', `{ float bare_ = (1. - green_) * (1. - rock_); vec3 l = vec3(0.);
+        vec2 g = vec2(vnoise(p_ * 21. + 3.), vnoise(p_ * 21. + 9.)) - .5, lump = vec2(vnoise(p_ * 6.1 + 3.), vnoise(p_ * 6.1 + 9.)) - .5;
+        l.xz -= (vec2(.87, .49) * cos(comb_) * .34 * combed_ + (g * .5 * smoothstep(8., 2., off_) + lump * .55 * smoothstep(30., 6., off_) * (1. - .7 * combed_)) * dry_) * bare_;
+        l.xz -= print_.yz * .55 * bare_;
+        vec2 wall = vec2(p_.x + p_.y, vLie.y * 1.4), a = mix(texture2D(t_cliff_n, p_ * .43).xy, texture2D(t_cliff_n, wall * .43).xy, steep_) * 2. - 1., b = mix(texture2D(t_cliff_n, p_ * 1.6 + .4).xy, texture2D(t_cliff_n, wall * 1.6 + .4).xy, steep_) * 2. - 1.; a = a * 1.1 + b * .8 * smoothstep(22., 5., off_);
+        l += mix(vec3(a.x, 0., a.y), vec3(a.x * .7, a.y, a.x * .7), steep_) * rock_;
+        normal = normalize(normal + mat3(viewMatrix) * l); }`)
       .replace('#include <opaque_fragment>', `if (high_ < 0.) { float deep = -high_; outgoingLight *= 1. + (lightNet(p_ * 1.15, uTime) - .22) * 1.5 * smoothstep(0., .5, deep) * smoothstep(5., 1.2, deep) * (1. - .8 * uDusk) * smoothstep(60., 15., off_);
         outgoingLight += vec3(.02, .5, .55) * uNight * vMade.y * pow(vnoise(p_ * 3.3 + uTime * .06), 5.) * 2.2 * smoothstep(0., .1, deep); }
       #include <opaque_fragment>`);
@@ -67,22 +80,27 @@ function sea() {
   const half = new Uint16Array(BED * BED), h = bed();
   for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(h[i]);
   const map = new THREE.DataTexture(half, BED, BED, THREE.RedFormat, THREE.HalfFloatType); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
+  // The pools have a closer map of their own, or their edges would be cut in steps.
+  const PN = 193, pool = new Uint16Array(PN * PN); for (let j = 0; j < PN; j++) for (let i = 0; i < PN; i++) pool[j * PN + i] = THREE.DataUtils.toHalfFloat(lie(POOLS.x - X - 12 + i / 8, POOLS.z - Z - 12 + j / 8));
+  const close = new THREE.DataTexture(pool, PN, PN, THREE.RedFormat, THREE.HalfFloatType); close.magFilter = close.minFilter = THREE.LinearFilter; close.needsUpdate = true;
   const g = new THREE.CircleGeometry(880, 90).rotateX(-TAU / 4);
   const material = patch(new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.1, depthWrite: false, envMapIntensity: 1.15 }), 'isle-sea', shader => {
-    Object.assign(shader.uniforms, { uBed: { value: map }, uTide: tide });
+    Object.assign(shader.uniforms, { uBed: { value: map }, uPool: { value: close }, uTide: tide });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTide; varying vec2 vSea;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSea = position.xz; transformed.y += uTide;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 vSea; uniform sampler2D uBed; uniform float uTime, uTide, uDusk, uNight; ${NOISE_GLSL}
+      varying vec2 vSea; uniform sampler2D uBed, uPool; uniform float uTime, uTide, uDusk, uNight; ${NOISE_GLSL}
       float swell(vec2 p){ float t = uTime; return vnoise(p * .34 + vec2(t * .32, t * .5)) * 1.1 + vnoise(p * .9 - vec2(t * .55, -t * .4)) * .5 + vnoise(p * 2.3 + vec2(-t * .8, t * .9)) * .2; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       float off_ = length(vViewPosition); vec2 b_ = (vSea + ${ISLE.half.toFixed(1)}) / ${(ISLE.half * 2).toFixed(1)}; float land_ = texture2D(uBed, clamp(b_, .002, .998)).r, far_ = max(max(abs(vSea.x), abs(vSea.y)) - ${(ISLE.half - 1).toFixed(1)}, 0.);
-      float deep_ = max(uTide - land_, 0.) + far_ * .3, still_ = smoothstep(68., 50., length(vSea));
+      vec2 pool_ = vSea - vec2(${(POOLS.x - X).toFixed(1)}, ${(POOLS.z - Z).toFixed(1)}); float calm_ = smoothstep(9.2, 7.6, length(pool_ - vec2(0., .6))); land_ = mix(land_, texture2D(uPool, clamp((pool_ + 12.) / 24., .003, .997)).r, step(max(abs(pool_.x), abs(pool_.y)), 11.8));
+      float deep_ = max(uTide - land_ + .03 * calm_, 0.) + far_ * .3, still_ = max(smoothstep(68., 50., length(vSea)), calm_);
       float wob_ = vnoise(vSea * .55 + uTime * .05), lace_ = vnoise(vSea * 3.4 + vec2(uTime * .22, -uTime * .17)) * .6 + vnoise(vSea * 8.5 - uTime * .3) * .4;
-      vec3 body_ = mix(vec3(.05, .62, .60), vec3(.012, .33, .47), smoothstep(.6, 3.2, deep_)); body_ = mix(body_, vec3(.006, .10, .24), smoothstep(3., 10., deep_ + wob_)); body_ *= .9 + .2 * fbm2(vSea * .03 + uTime * .01);
-      float thick_ = 1. - exp(-deep_ * mix(.42, .75, smoothstep(1., 4., deep_)));
+      vec3 body_ = mix(vec3(.035, .50, .47), vec3(.008, .27, .42), smoothstep(.5, 2.8, deep_)); body_ = mix(body_, vec3(.006, .10, .24), smoothstep(3., 10., deep_ + wob_)); body_ *= .9 + .2 * fbm2(vSea * .03 + uTime * .01);
+      float thick_ = 1. - exp(-deep_ * mix(.5, .85, smoothstep(.6, 3., deep_)));
       float beat_ = sin(deep_ * mix(5.2, 9., still_) + uTime * .95 - wob_ * 5.), run_ = smoothstep(.72, 1., beat_) * smoothstep(1.5, .25, deep_) * mix(1., .35, still_);
       float edge_ = smoothstep(.13 + .06 * wob_, .0, deep_), foam_ = clamp(edge_ * smoothstep(.2, .52, lace_ + edge_ * .3) + run_ * smoothstep(.42, .66, lace_), 0., 1.);
       foam_ = max(foam_, (1. - still_) * smoothstep(.8, .95, vnoise(vSea * .21 + vec2(uTime * .13, uTime * .2))) * smoothstep(.45, .8, lace_) * smoothstep(2., 5., deep_) * .5 * smoothstep(90., 30., off_));
+      foam_ = mix(foam_, smoothstep(.09, .02, deep_) * smoothstep(.45, .75, lace_) * .22, calm_); body_ = mix(body_, vec3(.03, .20, .19), calm_ * .8);
       diffuseColor.rgb = mix(body_, vec3(.94, .98, .97), foam_);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(.07, .26, smoothstep(20., 260., off_)), .8, foam_);')
       .replace('#include <normal_fragment_maps>', `vec2 e_ = vec2(.06 + off_ * .004, 0.); float s0_ = swell(vSea); vec2 lean_ = vec2(swell(vSea + e_) - s0_, swell(vSea + e_.yx) - s0_) / e_.x * mix(.13, .055, still_) * smoothstep(0., .5, deep_) / (1. + off_ * .006);
@@ -143,13 +161,17 @@ function tuft(seed, { count, tall, wide, droop, hue, flower }) {
   for (let i = 0; i < count; i++) {
     const a = i * 2.4 + rnd(), h = tall * (0.55 + 0.6 * rnd()), out = vec(Math.cos(a), 0, Math.sin(a)), side = vec(-Math.sin(a), 0, Math.cos(a)), from = out.clone().multiplyScalar(0.05 + 0.1 * rnd() * wide * 6), lean = 0.35 + 0.9 * i / count, tone = 0.75 + 0.45 * rnd(), rows = 4;
     const spot = k => from.clone().addScaledVector(out, h * lean * k * k * droop + h * 0.15 * k).add(vec(0, h * (k - 0.42 * lean * droop * k * k), 0)), w = k => wide * (0.7 + 0.5 * rnd() * 0) * Math.sin(Math.PI * Math.min(1, 0.12 + 0.88 * k)) ** 0.8;
-    for (let r = 0; r < rows; r++) { const k0 = r / rows, k1 = (r + 1) / rows, p0 = spot(k0), p1 = spot(k1), n = side.clone().cross(p1.clone().sub(p0)).normalize(); if (n.y < 0) n.negate(); n.add(vec(0, 0.5, 0)).normalize();
+    for (let r = 0; r < rows; r++) { const k0 = r / rows, k1 = (r + 1) / rows, p0 = spot(k0), p1 = spot(k1), up = k => { const n = side.clone().cross(spot(Math.min(1, k + 0.06)).sub(spot(k - 0.06))).normalize(); if (n.y < 0) n.negate(); return n.add(vec(0, 0.5, 0)).normalize(); }, n0 = up(k0), n1 = up(k1);
       const l0 = p0.clone().addScaledVector(side, w(k0)), r0 = p0.clone().addScaledVector(side, -w(k0)), l1 = p1.clone().addScaledVector(side, w(k1)), r1 = p1.clone().addScaledVector(side, -w(k1)), c0 = hue.map(q => q * tone * (0.45 + 0.65 * k0)), c1 = hue.map(q => q * tone * (0.45 + 0.65 * k1));
-      for (const [p, c, b] of [[l0, c0, k0], [r0, c0, k0], [l1, c1, k1], [l1, c1, k1], [r0, c0, k0], [r1, c1, k1]]) push(p, n, c, b * 0.6); }
+      const e = wide > 0.05 ? 0.34 : 0, L0 = n0.clone().addScaledVector(side, e), R0 = n0.clone().addScaledVector(side, -e), L1 = n1.clone().addScaledVector(side, e), R1 = n1.clone().addScaledVector(side, -e); // broad leaves are rounded across
+      for (const [p, n, c, b] of [[l0, L0, c0, k0], [r0, R0, c0, k0], [l1, L1, c1, k1], [l1, L1, c1, k1], [r0, R0, c0, k0], [r1, R1, c1, k1]]) push(p, n, c, b * 0.6); }
   }
   if (flower) for (let i = 0; i < 5; i++) { const a = i * 2.2 + rnd(), c = vec(Math.cos(a) * tall * 0.42, tall * (0.62 + 0.2 * rnd()), Math.sin(a) * tall * 0.42), face = c.clone().setY(c.y * 0.6).normalize(), u = face.clone().cross(vec(0, 1, 0)).normalize(), v = u.clone().cross(face);
-    for (let k = 0; k < 5; k++) { const t0 = k / 5 * TAU, e = q => c.clone().addScaledVector(u, Math.cos(q) * 0.1).addScaledVector(v, Math.sin(q) * 0.1).addScaledVector(face, 0.05), m = c.clone().addScaledVector(u, Math.cos(t0) * 0.14).addScaledVector(v, Math.sin(t0) * 0.14).addScaledVector(face, 0.02), dark = flower.map(q => q * 0.55);
-      push(c, face, dark, 0.5); push(e(t0 - 0.55), face, flower, 0.5); push(m, face, flower, 0.5); push(c, face, dark, 0.5); push(m, face, flower, 0.5); push(e(t0 + 0.55), face, flower, 0.5); } }
+    for (let k = 0; k < 5; k++) { // petals: narrow at the throat, round and a little curled at the end
+      const t0 = k / 5 * TAU, e = (r, q, lift) => c.clone().addScaledVector(u, Math.cos(t0 + q) * r).addScaledVector(v, Math.sin(t0 + q) * r).addScaledVector(face, lift), m = q => face.clone().addScaledVector(u, -Math.cos(t0 + q) * 0.45).addScaledVector(v, -Math.sin(t0 + q) * 0.45).normalize(), deep = [flower[0] * 0.45, flower[1] * 0.18, flower[2] * 0.3], pale = flower.map(q => Math.min(1, q * 0.85 + 0.12));
+      const l = e(0.085, -0.6, 0.045), r = e(0.085, 0.6, 0.045), a = e(0.145, -0.36, 0.035), b = e(0.145, 0.36, 0.035), t = e(0.152, 0, 0.012);
+      for (const [p, q, h] of [[c, 0, deep], [l, -0.6, flower], [r, 0.6, flower], [l, -0.6, flower], [a, -0.36, pale], [t, 0, pale], [l, -0.6, flower], [t, 0, pale], [r, 0.6, flower], [r, 0.6, flower], [t, 0, pale], [b, 0.36, pale]]) push(p, m(q), h, 0.5); }
+    { const top = c.clone().addScaledVector(face, 0.13), gold = [1, 0.75, 0.2]; push(c.clone().addScaledVector(u, 0.012), u, gold, 0.5); push(top, face, gold, 0.5); push(c.clone().addScaledVector(u, -0.012), u, gold, 0.5); } }
   const g = new THREE.BufferGeometry(); for (const [name, list, size] of [['position', P, 3], ['normal', N, 3], ['color', C, 3], ['aBend', B, 1]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
   return g;
 }
@@ -175,23 +197,27 @@ function growing(fine) {
 
 // -- stone, coral and what the sea leaves --------------------------------------------------------------
 function boulder(seed, detail, dent = 0.32) {
-  const g = new THREE.IcosahedronGeometry(1, detail), P = g.attributes.position, p = vec(), rnd = seed * 13.7;
+  let g = new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g); // one skin, so that the light runs over it without facets
+  const P = g.attributes.position, p = vec(), rnd = seed * 13.7;
   for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i); const w = noise(p.x * 1.4 + rnd, p.y * 1.4 + p.z * 1.7) * 0.6 + noise(p.x * 3.7 + p.y * 2 + rnd, p.z * 3.7 - p.y) * 0.28 + noise(p.x * 9 + p.y * 5, p.z * 9 + rnd - p.y * 4) * 0.12; p.multiplyScalar(1 - dent + dent * 2 * w); P.setXYZ(i, p.x, p.y, p.z); }
   g.computeVertexNormals(); return g;
 }
 const stony = tex => patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, flatShading: false }), 'isle-stone', shader => {
-  Object.assign(shader.uniforms, { t_cliff: { value: tex.cliff }, uTide: tide });
+  Object.assign(shader.uniforms, { t_cliff: { value: tex.cliff }, t_cliff_n: { value: tex.cliff_n }, uTide: tide });
   shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vOut;').replace('#include <project_vertex>', `#include <project_vertex>
     { vec4 w_ = vec4(transformed, 1.); vec3 n_ = normal;
     #ifdef USE_INSTANCING
       w_ = instanceMatrix * w_; n_ = mat3(instanceMatrix) * n_;
     #endif
-      vAt = (modelMatrix * w_).xyz; vOut = normalize(mat3(modelMatrix) * n_); }`);
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt, vOut; uniform sampler2D t_cliff; uniform float uTide; ${NOISE_GLSL}`)
+      vAt = (modelMatrix * w_).xyz - vec3(1500., 0., 0.); vOut = normalize(mat3(modelMatrix) * n_); }`);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt, vOut; uniform sampler2D t_cliff, t_cliff_n; uniform float uTide; ${NOISE_GLSL}`)
     .replace('#include <color_fragment>', `#include <color_fragment>
-      { vec3 k = pow(abs(vOut), vec3(4.)); k /= k.x + k.y + k.z; vec3 q = vAt * .23; vec3 t = texture2D(t_cliff, q.zy).rgb * k.x + texture2D(t_cliff, q.xz).rgb * k.y + texture2D(t_cliff, q.xy).rgb * k.z; float m = dot(t, vec3(.33)), pit = vnoise(vAt.xz * 4.1 + vAt.y * 3.);
-        diffuseColor.rgb *= (.3 + 1.7 * m) * (.75 + .4 * smoothstep(.2, .6, pit)); float high = vAt.y - uTide; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.075, .1, .05), smoothstep(.75, .1, high + .5 * (pit - .5)) * .85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .2, .07) * (.6 + m), .7 * smoothstep(.8, .97, vOut.y) * smoothstep(5., 7., vAt.y) * smoothstep(.45, .7, pit)); }`)
-    .replace('#include <normal_fragment_maps>', `{ vec3 p = vAt * 5.; vec3 l = vec3(vnoise(p.yz) + .5 * vnoise(p.yz * 2.7), vnoise(p.zx) + .5 * vnoise(p.zx * 2.7), vnoise(p.xy) + .5 * vnoise(p.xy * 2.7)) - .75; normal = normalize(normal + mat3(viewMatrix) * l * .4 * smoothstep(40., 6., length(vViewPosition))); }`);
+      vec3 k_ = pow(abs(vOut), vec3(4.)); k_ /= k_.x + k_.y + k_.z; vec3 lean_ = vec3(0.); float off_ = length(vViewPosition);
+      { vec3 k = k_, q = vAt * .23; vec3 t = texture2D(t_cliff, q.zy).rgb * k.x + texture2D(t_cliff, q.xz).rgb * k.y + texture2D(t_cliff, q.xy).rgb * k.z; float m = dot(t, vec3(.33)), pit = vnoise(vAt.xz * 4.1 + vAt.y * 3.);
+        for (int i = 0; i < 2; i++) { float s = i == 0 ? .37 : 1.45, much = i == 0 ? 1. : smoothstep(24., 5., off_); vec3 p = vAt * s + .3; vec2 a = texture2D(t_cliff_n, p.zy).xy * 2. - 1., b = texture2D(t_cliff_n, p.xz).xy * 2. - 1., c = texture2D(t_cliff_n, p.xy).xy * 2. - 1.; lean_ += (vec3(0., a.y, a.x) * k.x + vec3(b.x, 0., b.y) * k.y + vec3(c, 0.) * k.z) * much; }
+        float grit = dot(texture2D(t_cliff, vAt.zy * 1.45 + .3).rgb * k.x + texture2D(t_cliff, vAt.xz * 1.45 + .3).rgb * k.y + texture2D(t_cliff, vAt.xy * 1.45 + .3).rgb * k.z, vec3(.33)); // close to, the same stone again and smaller
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.33))), .35) * (.3 + 1.7 * m) * (.8 + .25 * smoothstep(.2, .6, pit)) * mix(1., .5 + 4.3 * grit, smoothstep(30., 6., off_)); float high = vAt.y - uTide; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.075, .1, .05), smoothstep(.75, .1, high + .5 * (pit - .5) + 1.4 * (grit - .115)) * .85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .2, .07) * (.4 + 3. * grit), .8 * smoothstep(.45, .8, vOut.y + 1.2 * (grit - .115)) * smoothstep(4., 6., vAt.y) * smoothstep(.4, .55, vnoise(vAt.xz * 1.3) * .7 + .3 * pit)); }`)
+    .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * lean_ * .75);');
 });
 function rocks(tex, fine) {
   const rnd = random(77), stone = stony(tex), lists = [[], [], []], own = {}, tone = [1.0, 0.86, 0.69], detail = fine ? 12 : 7;
@@ -231,9 +257,31 @@ function reef(fine) {
 // -- the lighthouse, the shell and the pier ----------------------------------------------------------
 /** Mother-of-pearl and worn shell: `aSheen` in the green of the uv. */
 const shelly = (key, inside) => patch(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: inside ? 0.22 : 0.5, clearcoat: inside ? 0.6 : 0.25, clearcoatRoughness: 0.3, iridescence: inside ? 1 : 0, iridescenceIOR: 1.7, side: inside ? THREE.BackSide : THREE.FrontSide }), key, shader => {
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt; uniform float uNight, uDusk, uTime; ${NOISE_GLSL}`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= .84 + .3 * fbm2(vec2(vAt.x + vAt.z, vAt.y) * 1.7) - .1 * smoothstep(.55, .8, vnoise(vAt.xy * 7. + vAt.z * 5.));')
+  const tower = key === 'isle-tower';
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vOut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vOut = normal;');
+  // How it grew: on the tower in bands that climb with the ramp, on the shell in rings round the coil.
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt, vOut; uniform mat3 normalMatrix; uniform float uNight, uDusk, uTime; ${NOISE_GLSL}
+      ${tower ? `float grew(vec3 p){ float a = atan(p.z, p.x), s = (p.y / ${LIGHT.climb.toFixed(2)} - (a - ${LIGHT.start.toFixed(2)}) / 6.28319) * 24.; return .5 + .5 * sin(s * 6.28319); }` : `float grew(vec3 p){ float a = atan(p.y, p.z); return .5 + .5 * sin(a * ${inside ? '46' : '92'}. + 2.5 * vnoise(p.xy * 1.3 + p.z)); }`}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      float off_ = length(vViewPosition), ring_ = grew(vAt), wear_ = fbm2(vec2(vAt.x + vAt.z, vAt.y) * 1.7), speck_ = vnoise(vec2(vAt.x - vAt.z, vAt.y) * 31.);
+      diffuseColor.rgb *= .8 + .3 * wear_ + ${inside ? '.05' : tower ? '.06' : '.12'} * (ring_ - .5) * smoothstep(45., 12., off_) + .1 * (speck_ - .5) * smoothstep(12., 3., off_);
+      ${tower ? `{ float foot = vAt.y + 1.1 * (wear_ - .5) + .35 * (vnoise(vec2(vAt.x + vAt.z, vAt.y) * 6.) - .5), rain = vnoise(vec2(atan(vAt.z, vAt.x) * 46., vAt.y * .35)), side = smoothstep(.8, .3, abs(vOut.y)); // moss from the ground, and where the rain runs down
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13, .155, .05) * (.5 + .9 * speck_), smoothstep(.75, .05, foot) * .85); diffuseColor.rgb *= 1. - .2 * side * smoothstep(.5, .95, rain) * smoothstep(.3, .6, vnoise(vec2(atan(vAt.z, vAt.x) * 5., vAt.y * .5))); diffuseColor.rgb *= 1. - .22 * smoothstep(.5, .9, vOut.y) * smoothstep(.35, .65, wear_); }` : ''}`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{ float w = .012; vec3 l = vec3(grew(vAt + vec3(w, 0., 0.)), grew(vAt + vec3(0., w, 0.)), grew(vAt + vec3(0., 0., w))) - ring_; normal = normalize(normal - normalMatrix * l * ${inside ? '-.25' : tower ? '.42' : '.75'} * smoothstep(38., 8., off_)); }`)
     .replace('#include <opaque_fragment>', `${inside ? 'outgoingLight += (diffuseColor.rgb * vec3(1., .72, .62) * .16 + vec3(.16, .5, .56) * uNight * .55 * (.7 + .3 * sin(uTime * .7 + vAt.y))) ;' : ''}\n#include <opaque_fragment>`); });
+/** A spot on the tower's wall: `q` how far round, `y` how high above its foot, `lift` how far out from it. */
+function wall(q, y, lift = 0) {
+  const foot = q > TAU ? ramp.rise(q - TAU) - 0.1 : -1.6, k = clamp((y - foot) / (ramp.rise(q) + 0.42 - foot)), r = ramp.out(q) + (Math.sin(k * Math.PI) ** 0.8 * 0.34) + 0.05 * Math.sin(q * 22) ** 2 * Math.sin(k * Math.PI) + lift, a = LIGHT.start + q;
+  return vec(Math.cos(a) * r, y, Math.sin(a) * r);
+}
+const PORTS = [[4.0, 1.75], [5.3, 2.1], [TAU + 1.75, 3.75], [TAU + 3.1, 4.75], [TAU + 4.6, 5.85], [TAU * 2 + 0.2, 7.2], [TAU * 2 + 1.9, 8.4], [TAU * 2 + 3.6, 9.7]], DOOR = { q: TAU + 0.62, y: 0.42, half: 0.58, high: 1.62 };
+const arched = x => DOOR.high + 0.52 * Math.sqrt(Math.max(0, 1 - x * x));
+/** What is of wood on the tower: a boarded door, and shutters. It goes into the pier's own mesh. */
+function towerWood(kit) {
+  const o = vec(LIGHT.x, LIGHT.y, LIGHT.z), boards = 7, patchOf = (corner, colour, m, uv) => { const p = (i, j) => corner(i, j).add(o), n = 5; for (let j = 0; j < n; j++) kit.quad(p(1, j / n), p(0, j / n), p(0, (j + 1) / n), p(1, (j + 1) / n), [uv, j / n * m, uv + 0.12, (j + 1) / n * m], colour); };
+  for (let b = 0; b < boards; b++) { const x0 = b / boards * 2 - 1 + 0.02, x1 = (b + 1) / boards * 2 - 1 - 0.02, v = 0.85 + 0.35 * noise(b * 3.3, 1); patchOf((i, j) => { const x = mix(x0, x1, i); return wall(DOOR.q + x * DOOR.half / 8.3, DOOR.y - 0.15 + j * (arched(x) + 0.15), 0.05 + 0.015 * (b % 2)); }, [0.5 * v, 1.25 * v, 1.3 * v], 1.6, b * 0.13); }
+  for (const y of [0.42, 1.4]) kit.pole(Array.from({ length: 6 }, (_, i) => wall(DOOR.q + (i / 5 * 1.7 - 0.85) * DOOR.half / 8.3, DOOR.y + y, 0.08).add(o)), 0.035, 5, [0.22, 0.2, 0.18]); // iron bands
+}
 function lighthouse(fine) {
   const P = [], C = [], I = [], steps = Math.round(ramp.end / TAU * (fine ? 84 : 48)), prof = [[0, 0.42], [-0.02, 0.62], [-0.13, 0.7], [-0.24, 0.62], [-0.27, 0.42], [-0.3, 0.02], [-LIGHT.way - 0.12, 0]], bulge = 9, across = bulge + prof.length, tail = 0.35;
   for (let i = 0; i <= steps; i++) { const q = i / steps * ramp.end, a = LIGHT.start + q, out = ramp.out(q), h = ramp.rise(q), below = Math.max(q - TAU, -1), foot = q > TAU ? ramp.rise(below) - 0.1 : -1.6, inner = 0;
@@ -241,34 +289,67 @@ function lighthouse(fine) {
     for (let j = 0; j < bulge; j++) { const k = j / (bulge - 1), belly = Math.sin(k * Math.PI) ** 0.8 * 0.34, y = mix(foot, h + 0.42, k), band = Math.sin(k * 9 + q * 0.5) > 0.35 ? CORAL : CREAM; put(out - inner + belly + flute * Math.sin(k * Math.PI), y, band.map((v, n) => mix(v, PEARL[n], 0.25) * (0.72 + 0.28 * k))); }
     for (const [r, y] of prof) put(out + r, h + y, r > -0.28 ? [1, 0.9, 0.8] : [0.86, 0.72, 0.6].map(v => v * (0.94 + 0.06 * Math.sin(q * 40)))); }
   for (let i = 0; i < steps; i++) for (let j = 0; j < across - 1; j++) { const a = i * across + j, b = a + across; I.push(a, a + 1, b, a + 1, b + 1, b); }
+  for (const i of [0, steps]) { const at = P.length / 3, ends = [...Array(bulge).keys()].map(j => i * across + j), low = (i * across + bulge + 4) * 3; // both ends of the wall are closed
+    for (const e of ends) { P.push(P[e * 3], P[e * 3 + 1], P[e * 3 + 2], P[low], P[e * 3 + 1], P[low + 2]); C.push(1, 0.88, 0.76, 1, 0.88, 0.76); }
+    for (let j = 0; j < bulge - 1; j++) { const a = at + j * 2; I.push(...(i ? [a, a + 2, a + 1, a + 1, a + 2, a + 3] : [a, a + 1, a + 2, a + 1, a + 3, a + 2])); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals();
   const flat = g.toNonIndexed(), kit = new Kit(12), H = ramp.high, T = LIGHT.top;
   kit.lathe([[T + 0.12, H - 7], [T + 0.12, H - 0.7], [T + 0.24, H - 0.4], [T + 0.2, H - 0.12], [T + 0.1, H], [0, H]], fine ? 48 : 28, [0.9, 0.78, 0.66]); // the floor at the top
   { const end = LIGHT.start + ramp.end, gap = 0.62; const rail = r => Array.from({ length: 31 }, (_, k) => { const a = end + 0.12 + (TAU - gap - 0.12) * k / 30; return vec(Math.cos(a) * (T - 0.1), H + r, Math.sin(a) * (T - 0.1)); }); kit.pole(rail(0.95), 0.045, 8, [1, 0.86, 0.72]); kit.pole(rail(0.5), 0.025, 6, [0.93, 0.5, 0.4]); for (let k = 0; k <= 10; k++) { const p = rail(0)[k * 3]; kit.pole([p, p.clone().setY(H + 0.95)], 0.032, 6, [1, 0.86, 0.72]); } }
   for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + 0.3, n = 9; kit.pole(Array.from({ length: n + 1 }, (_, i) => { const t = i / n, r = 1.15 * (1 - t * t) + 0.35 * Math.sin(t * Math.PI); return vec(Math.cos(a + t * 1.3) * r, H + 0.05 + t * 3.6, Math.sin(a + t * 1.3) * r); }), Array.from({ length: n + 1 }, (_, i) => 0.11 - 0.07 * i / n), 7, [1, 0.88, 0.76]); } // twisted ribs hold the light
   kit.lathe([[1.2, H], [1.05, H + 0.35], [0.5, H + 0.6], [0.42, H + 1.05], [0.62, H + 1.12]], 24, [0.93, 0.56, 0.44]);
+  const panes = [], SHELL = [1, 0.84, 0.7], ROSE = [0.93, 0.5, 0.4];
+  for (const [q, end] of [[0.02, 0], [ramp.end - 0.02, 1]]) { const a = LIGHT.start + q, r = ramp.out(q) + 0.02, h = ramp.rise(q), x = Math.cos(a) * r, z = Math.sin(a) * r, from = kit.count; // a post with a pearl on it where the wall begins and ends
+    kit.lathe([[0.34, h - (end ? 0.9 : 1.6)], [0.33, h - 0.1], [0.27, h], [0.25, h + 0.62], [0.36, h + 0.7], [0.36, h + 0.78], [0.14, h + 0.82], ...Array.from({ length: 10 }, (_, i) => { const a = 0.45 + i / 9 * (Math.PI - 0.45); return [Math.sin(a) * 0.31, h + 1.1 - Math.cos(a) * 0.31]; })], fine ? 28 : 16, SHELL);
+    for (let i = from; i < kit.count; i++) { kit.position[i * 3] += x; kit.position[i * 3 + 2] += z; } }
+  for (const [q, y] of PORTS) { // round windows, each in a ring of shell
+    const w = 0.4, r = Math.hypot(wall(q, y).x, wall(q, y).z), spot = (a, m, lift) => wall(q + Math.cos(a) * m / r, y + Math.sin(a) * m, lift), P = [], n = 18;
+    kit.pole(Array.from({ length: n }, (_, i) => spot(i / n * TAU, w + 0.05, 0.03)), 0.085, fine ? 8 : 6, ROSE, { closed: true }); for (const a of [0, TAU / 4]) kit.pole([-1, -0.33, 0.33, 1].map(m => spot(a, m * w, 0.045)), 0.022, 5, SHELL);
+    kit.pole([-1.2, -0.4, 0.4, 1.2].map(m => wall(q + m * w / r, y - w - 0.12, 0.07)), 0.075, 6, SHELL);
+    for (let i = 0; i < n; i++) for (const p of [spot(0, 0, 0.02), spot((i + 1) / n * TAU, w, 0.02), spot(i / n * TAU, w, 0.02)]) P.push(p.x, p.y, p.z);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); paint(g, [0.17, 0.29, 0.31]); panes.push(g); }
+  { const rim = m => Array.from({ length: 21 }, (_, i) => { const k = i / 20, x = -Math.cos(clamp((k - 0.28) / 0.44) * Math.PI), y = k < 0.28 ? DOOR.high * k / 0.28 : k > 0.72 ? DOOR.high * (1 - k) / 0.28 : arched(x); return wall(DOOR.q + x * (DOOR.half + m) / 8.3, DOOR.y - 0.12 + y + m, 0.06); }); kit.pole(rim(0.07), 0.1, 8, ROSE); kit.pole(rim(0.21), 0.06, 6, SHELL);
+    for (let i = -3; i <= 3; i++) { const a = i * 0.36, c = (m, l) => wall(DOOR.q + Math.sin(a) * m / 8.3, DOOR.y + arched(0) + 0.12 + Math.cos(a) * m, l); kit.pole([c(0.05, 0.1), c(0.3, 0.17), c(0.52 - 0.03 * Math.abs(i), 0.09)], [0.04, 0.09, 0.05], 6, i % 2 ? SHELL : ROSE); } // a scallop over the door
+    for (const e of [-1, 1]) { const p = wall(DOOR.q + e * 1.02 / 8.3, DOOR.y + 1.72, 0.17), b = wall(DOOR.q + e * 1.02 / 8.3, DOOR.y + 1.98, 0); kit.pole([b, p.clone().setY(b.y + 0.04), p.clone().setY(p.y + 0.13)], 0.018, 5, [0.3, 0.27, 0.22]); const g = new THREE.SphereGeometry(0.11, 12, 9).scale(1, 1.25, 1).translate(p.x, p.y, p.z).toNonIndexed(); panes.push(paint(g, [0.95, 0.72, 0.42])); } }
   const body = kit.geometry(); body.deleteAttribute('uv'); const whole = mergeGeometries([flat, body.toNonIndexed()]);
   const mesh = new THREE.Mesh(whole, shelly('isle-tower')); mesh.position.set(LIGHT.x, LIGHT.y, LIGHT.z); mesh.castShadow = mesh.receiveShadow = true;
+  const glass = new THREE.Mesh(mergeGeometries(panes), new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffb060, roughness: 0.12 })); glass.position.copy(mesh.position); byHour(k => { glass.material.emissiveIntensity = mix(0.03, 1.9, k); });
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.52, 28, 18), new THREE.MeshStandardMaterial({ color: 0xfff1da, emissive: 0xffc983, roughness: 0.2 })); lamp.position.set(LIGHT.x, LIGHT.y + H + 1.68, LIGHT.z);
   const beam = new THREE.Mesh(mergeGeometries([0, Math.PI].map(a => new THREE.CylinderGeometry(0.45, 7.5, 95, 26, 1, true).translate(0, -47.5, 0).rotateZ(Math.PI / 2 + 0.035).rotateY(a))), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uMuch: { value: 0 } },
     vertexShader: 'varying float vFar; varying vec3 vN, vV; void main(){ vFar = length(position.xz) / 95.; vec4 p = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }',
     fragmentShader: 'varying float vFar; varying vec3 vN, vV; uniform float uMuch; void main(){ float e = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vec3(1., .8, .52) * uMuch * pow(e, 2.2) * pow(1. - vFar, 2.2) * smoothstep(0., .04, vFar) * .34, 1.); }' }));
   beam.position.copy(lamp.position); beam.renderOrder = 4;
   byHour((k, n) => { lamp.material.emissiveIntensity = mix(0.5, 5, k); beam.material.uniforms.uMuch.value = k * (0.5 + 0.5 * n); beam.visible = k > 0.03; });
-  return { all: [mesh, lamp, beam], beam };
+  return { all: [mesh, glass, lamp, beam], beam };
 }
 function nautilus(fine) {
   const S = NAUTILUS.size, grow = 3, b = Math.log(grow) / TAU, turns = 2.6, long = fine ? 170 : 96, sides = fine ? 34 : 22, build = (thin, dark) => {
     const P = [], C = [], I = [];
     for (let i = 0; i <= long; i++) { const q = i / long * turns * TAU, e = Math.exp(-b * q), outer = S * e, tube = outer * (1 - 1 / grow) / 2 * 1.12, mid = outer - tube / 1.12, a = -Math.PI / 2 - 0.0 - q; // opens at the bottom and goes up behind
-      for (let j = 0; j <= sides; j++) { const t = j / sides * TAU, r = tube * thin * (1 + 0.035 * Math.sin(q * 26) * (dark ? 0 : 1)), n = mid + Math.cos(t) * r, w = Math.sin(t) * r * 1.12; P.push(w, Math.sin(a) * n, Math.cos(a) * n);
+      for (let j = 0; j < sides; j++) { const t = j / sides * TAU, r = tube * thin * (1 + 0.035 * Math.sin(q * 26) * (dark ? 0 : 1)), n = mid + Math.cos(t) * r, w = Math.sin(t) * r * 1.12; P.push(w, Math.sin(a) * n, Math.cos(a) * n);
         const stripe = smooth(0.1, 0.45, Math.sin(q * 7 + 2.4 * Math.cos(t * 1)) * (0.5 + 0.5 * Math.cos(t))) * smooth(0.05, 0.9, q); C.push(...(dark ? [1, 0.80, 0.74].map((v, k) => v * (0.12 + 0.88 * Math.exp(-q * (1.5 + 0.35 * k)))) : CREAM.map((v, k) => mix(v, [0.62, 0.24, 0.14][k], stripe)))); } }
-    for (let i = 0; i < long; i++) for (let j = 0; j < sides; j++) { const p = i * (sides + 1) + j, q = p + sides + 1; I.push(p, q, p + 1, p + 1, q, q + 1); }
+    for (let i = 0; i < long; i++) for (let j = 0; j < sides; j++) { const p = i * sides + j, e = i * sides + (j + 1) % sides; I.push(p, p + sides, e, e, p + sides, e + sides); } // round and closed: no seam
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g; };
   const out = new THREE.Mesh(build(1), shelly('isle-shell')), inn = new THREE.Mesh(build(0.955, true), shelly('isle-pearl', true)), lip = new Kit(3), group = new THREE.Group(), tube = S / 3 * 1.12, mid = S - S / 3;
   lip.pole(Array.from({ length: 40 }, (_, j) => { const t = j / 40 * TAU, r = tube * 0.985; return vec(Math.sin(t) * r * 1.12, -(mid + Math.cos(t) * r), 0); }), 0.11, 9, [1, 0.88, 0.78], { closed: true }); const rim = lip.geometry(); rim.deleteAttribute('uv');
   group.add(out, inn, new THREE.Mesh(rim, out.material)); for (const m of group.children) m.castShadow = m.receiveShadow = true;
   group.position.set(NAUTILUS.x + Math.sin(NAUTILUS.yaw) * 1.6, isleHeight(NAUTILUS.x, NAUTILUS.z) + S - 0.42, NAUTILUS.z + Math.cos(NAUTILUS.yaw) * 1.6); group.rotation.y = NAUTILUS.yaw; return group;
+}
+/** Along the high water line: bleached branches (in the pier's mesh), and shells one can see from standing height. */
+const beach = (rnd, least, most, inside) => { const own = {}; for (let i = 0; i < 80; i++) { const a = rnd() * TAU, r = 38 + rnd() * 46, u = Math.sin(a) * r, v = -Math.cos(a) * r, y = lie(u, v, own); if (y > least && y < most && own.rock < 0.05 && own.green < 0.2 && (!inside || r < 60) && clearOf(u, v, -1.5)) return [u, y, v, a]; } return null; };
+function driftwood(kit) {
+  const rnd = random(616);
+  for (let i = 0; i < 13; i++) { const p = beach(rnd, 0.5, 0.95, i % 3); if (!p) continue; const [u, , v, a] = p, long = 0.9 + 1.9 * rnd(), r = 0.035 + 0.03 * long, way = TAU / 4 - a + TAU / 4 + (rnd() - 0.5) * 0.9, t = 0.95 + 0.4 * rnd(), c = [2.9 * t, 2.8 * t, 2.7 * t], b = rnd() * 6, ground = (s, o, up) => { const x = X + u + Math.cos(way) * s - Math.sin(way) * o, z = Z + v + Math.sin(way) * s + Math.cos(way) * o; return vec(x, isleHeight(x, z) + up, z); };
+    const line = Array.from({ length: 9 }, (_, k) => { const s = (k / 8 - 0.5) * long; return ground(s, 0.09 * long * Math.sin(k * 0.6 + b), r * 0.55 + 0.05 * long * Math.max(0, Math.sin(k * 0.5 + b))); }); kit.pole(line, line.map((_, k) => r * [0.05, 0.85, 1.12, 1, 0.92, 0.84, 0.7, 0.5, 0.05][k] * (0.92 + 0.16 * rnd())), 8, c);
+    for (let j = 0; j < 2; j++) { const from = line[3 + j * 2], e = j ? 1 : -1, s = (3 + j * 2) / 8 * long - long / 2; kit.pole([from, ground(s + 0.16 * long, e * 0.12 * long, r + 0.07 * long), ground(s + 0.27 * long, e * 0.26 * long, r + (0.05 + 0.13 * rnd()) * long)], [r * 0.6, r * 0.42, r * 0.06], 6, c); } }
+}
+function flotsam(fine) {
+  const rnd = random(5150), P = [], C = [], I = [], across = 14, up = 4;
+  for (let j = 0; j <= up; j++) for (let i = 0; i <= across; i++) { const a = (i / across - 0.5) * 2.5, k = j / up, rib = 1 + 0.07 * Math.cos(i * Math.PI), r = k * (0.96 + 0.04 * Math.cos(i * Math.PI)); P.push(Math.sin(a) * r, 0.42 * Math.sin(k * 2.6 + 0.12) * Math.cos(a * 0.75) * rib, Math.cos(a) * r - 0.45); const t = (0.74 + 0.26 * Math.abs(Math.sin(k * 9))) * rib; C.push(t, t * 0.96, t * 0.9); }
+  for (let j = 0; j < up; j++) for (let i = 0; i < across; i++) { const a = j * (across + 1) + i, b = a + across + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals();
+  const spots = []; for (let i = 0; i < (fine ? 260 : 130); i++) { const p = beach(rnd, 0.16, 0.8, i % 4); if (p) spots.push([p[0], p[1] - 0.004, p[2], rnd() * TAU, 0.035 + 0.055 * rnd() ** 2, (rnd() - 0.5) * 0.7]); }
+  const mesh = strew(g, patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: THREE.DoubleSide }), 'isle-bits', () => {}), spots, false), hues = [[0.95, 0.85, 0.74], [0.9, 0.55, 0.42], [0.86, 0.68, 0.72], [0.6, 0.42, 0.3], [0.96, 0.93, 0.88]], c = new THREE.Color(); spots.forEach((_, i) => mesh.setColorAt(i, c.setRGB(...hues[Math.floor(rnd() * 5)]))); return mesh;
 }
 function pier(tex) {
   const kit = new Kit(21), thatch = new Kit(22), lamps = [], rnd = random(5), D = PIER.deck, y = PIER.y, WOOD = [0.62, 0.5, 0.38], tone = () => { const v = 0.8 + rnd() * 0.35; return WOOD.map(c => c * v); }, from = PIER.z + 1.5, post = (x, z, up) => { const low = isleHeight(x, z) - 0.6; kit.pole([vec(x, low, z), vec(x + 0.03, (low + up) / 2, z), vec(x, up, z)], [0.12, 0.11, 0.1], 9, tone()); };
@@ -285,6 +366,7 @@ function pier(tex) {
   { const a = corner(1, hut.r - 0.05, y + 1.5), b = corner(3, hut.r - 0.05, y + 1.5); kit.sheet((u, v) => { const c = a.clone().lerp(b, u), e = Math.sin(u * Math.PI); return c.add(vec(0, -0.85 * e + 0.14 * e * (2 * v - 1) ** 2, (v - 0.5) * 0.85 * (0.08 + e))); }, 26, 8, [0.9, 0.42, 0.32], { pattern: u => (Math.floor(u * 26) % 6 < 2 ? [0.95, 0.88, 0.74] : Math.floor(u * 26) % 6 === 4 ? [0.2, 0.5, 0.52] : [0.86, 0.38, 0.28]) }); } // a hammock
   const floats = [], glassy = []; for (let k = 0; k < 7; k++) { const p = corner(k + 0.5, hut.r + 0.1, hut.up - 0.55 - 0.18 * (k % 3)); kit.pole([vec(p.x, hut.up, p.z), p], 0.008, 4, [0.7, 0.6, 0.45]); floats.push(p); } for (let k = 1; k < 13; k += 3) floats.push(round(D.r - 0.08, Math.PI / 2 + gate + (TAU - gate * 2) * k / 13, y + 1.17));
   for (const p of floats) glassy.push(new THREE.SphereGeometry(0.15, 18, 12).translate(p.x, p.y, p.z));
+  towerWood(kit); driftwood(kit);
   const wood = new THREE.Mesh(kit.geometry(), new THREE.MeshStandardMaterial({ map: tex.timber, normalMap: tex.timber_n, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })), roof = new THREE.Mesh(thatch.geometry(), new THREE.MeshStandardMaterial({ map: tex.weave || tex.timber, vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
   patch(wood.material, 'isle-wood', () => {}); patch(roof.material, 'isle-thatch', () => {});
   const glass = new THREE.Mesh(mergeGeometries(glassy), new THREE.MeshStandardMaterial({ color: 0x2f8d88, emissive: 0x37d8c8, roughness: 0.08, metalness: 0.1 })); byHour(k => { glass.material.emissiveIntensity = mix(0.02, 1.5, k); });
@@ -337,9 +419,9 @@ function puffer(count) {
 export async function addIsle(tex, quality, pause) {
   const fine = quality.town === 1, group = new THREE.Group(); group.userData.stay = true; group.visible = false;
   const add = list => { for (const o of [list].flat()) { o.traverse(q => { q.layers.enable(1); q.matrixAutoUpdate = q.matrixAutoUpdate && (q.isGroup || q.isLight || false); q.updateMatrix(); }); group.add(o); } };
-  bed(); await pause(); add(land(tex)); await pause(); add(sea()); await pause();
+  bed(); await pause(); add(land(tex, fine)); await pause(); add(sea()); await pause();
   const green = growing(fine); add(green.all); await pause(); add(rocks(tex, fine)); await pause(); add(reef(fine)); await pause();
-  const tower = lighthouse(fine), hut = pier(tex); add(tower.all); add(hut.all); tower.beam.matrixAutoUpdate = true; await pause();
+  const tower = lighthouse(fine), hut = pier(tex); add(tower.all); add(hut.all); add(flotsam(fine)); tower.beam.matrixAutoUpdate = true; await pause();
   const shell = nautilus(fine), swim = turtles(), fish = shoals(fine ? 130 : 70), birds = gulls(), spout = puffer(fine ? 190 : 100);
   add(shell); add(swim.map(q => q.g)); add([fish.mesh, birds.mesh, spout.mesh]);
   for (const q of swim) q.g.traverse(o => { o.matrixAutoUpdate = true; }); shell.traverse(o => { o.matrixAutoUpdate = true; });

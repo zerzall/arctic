@@ -2,10 +2,12 @@
 // motion.js; standing, jumping, looking and gestures are worked out here.
 import * as THREE from 'three';
 import { drape, trueColour } from './cloth.js';
+import { GAITS } from './gait.js';
+import { clothe } from './outfit.js';
 import { along, createLegs, turnBy } from './motion.js';
 import { NOISE_GLSL, SUN, patch, time, wind } from './shading.js';
 import { slack } from './light.js';
-import { clamp, mix, smooth } from './world.js';
+import { clamp, mix, random, smooth } from './world.js';
 
 const RAD = Math.PI / 180, TAU = Math.PI * 2;
 const Y = new THREE.Vector3(0, 1, 0);
@@ -37,7 +39,7 @@ const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
 
 // Her hair is woven of pale thread and takes its colour here: `far` out of doors, `near` in a portrait; `curve` holds the threads apart;
 // `shine` is how bright the light on it is, of its own and by how pale a thread is; `glint` and `glow` colour the narrow and the wide shine; `gloss` is how much sky it mirrors out of doors.
-const BLACK = { curve: 2.1, far: [0.0265, 0.0243, 0.0235], near: [0.034, 0.032, 0.036], shine: [0.12, 0.75], glint: [0.86, 0.94, 1.08], glow: [0.1, 0.082, 0.078], inside: [0.42, 0.41, 0.43], rim: [0.4, 0.46, 0.56], lit: [1.3, 1.43] };
+const BLACK = { curve: 2.1, far: [0.0265, 0.0243, 0.0235], near: [0.034, 0.032, 0.036], shine: [0.12, 0.75], glint: [0.95, 0.96, 1.0], glow: [0.1, 0.082, 0.078], inside: [0.42, 0.41, 0.43], rim: [0.4, 0.46, 0.56], lit: [1.3, 1.43] };
 const rgb = list => `vec3(${list.map(v => v.toFixed(3)).join(', ')})`;
 
 // Where the bands of her sweatpants begin (tools/sweats.py), and what is stitched on their hip.
@@ -98,10 +100,60 @@ const browHairs = edge => {
 /** GLSL: how wet cloth is from wading; the water creeps up a little unevenly in it. */
 const WADED = 'smoothstep(.034, -.022, vCut.y - uWaded - .009 * sin(vCut.x * 23. + 3. * sin(vCut.z * 19. + vCut.x * 7.)) - .006 * sin(vCut.x * 61. - vCut.z * 43. + 2. * sin(vCut.x * 29. + 1.)) - .004 * sin(vCut.x * 157. + vCut.z * 131.)) * step(0., uWaded)';
 
+/** GLSL for her skin, seen close: what is known of her face by where it lies (`vRest`). */
+const SKIN_GLSL = /* glsl */`
+float vnoise_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233))) + vec4(0., 12.9898, 78.233, 91.2228)) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
+float hill(vec2 p, vec2 at, vec2 wide){ p = (p - at) / wide; return exp(-dot(p, p)); }
+/** Where her skin is a little oily and takes the light: down her nose, on her brow, along her cheekbones, on her chin. */
+float oily(vec3 p){ float x = abs(p.x), nose = exp(-x * x / .000075) * smoothstep(1.464, 1.474, p.y) * smoothstep(1.535, 1.515, p.y);
+  return smoothstep(.03, .07, p.z) * max(max(nose, .75 * hill(vec2(x, p.y), vec2(.006, 1.553), vec2(.034, .017))), max(.8 * hill(vec2(x, p.y), vec2(.046, 1.491), vec2(.016, .0085)), .55 * hill(vec2(x, p.y), vec2(0., 1.419), vec2(.013, .009)))); }
+/** Her lips, told from the skin round them by their colour as well as by their place. */
+float lips(vec3 p, vec3 c){ return smoothstep(.535, .47, c.g / max(c.r, .02)) * smoothstep(.034, .028, abs(p.x)) * smoothstep(1.428, 1.434, p.y) * smoothstep(1.468, 1.462, p.y) * step(.09, p.z); }`;
+/** GLSL: the shade of her lids on the ball, the bowl of the iris, and what the wet eye mirrors. The bright window stays where the light is, wherever she looks. */
+const WET_EYES = who => `
+            vec2 at = vec2(vBall.x - sign(vBall.x) * ${who.eye.toFixed(4)}, vBall.y - 1.5149); float r_ = length(at), in_ = smoothstep(.0063, .0052, r_), across_ = abs(at.x);
+            outgoingLight = totalDiffuse + totalEmissiveRadiance; // the mirror image is laid on last
+            outgoingLight *= 1. + in_ * (.8 * smoothstep(.0012, -.0046, at.y + at.x * sign(vBall.x) * .25) + .25 * smoothstep(.0034, .0021, r_));
+            float lum_ = dot(outgoingLight, vec3(.3, .55, .15)); outgoingLight = mix(mix(outgoingLight, lum_ * vec3(1.36, 1.24, 1.17), .6), mix(outgoingLight, lum_ * ${who.iris}), in_);
+            outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.14, .93, .87), (1. - in_) * smoothstep(.007, .0125, across_)); // redder towards the corners
+            float under_ = smoothstep(1.5118, 1.5212, vBall.y); // the upper lid and its lashes throw a soft shade
+            outgoingLight *= mix(vec3(1.), vec3(.32, .27, .26), under_) * mix(1., .55, smoothstep(.0065, .0155, across_)) * mix(1., .74, smoothstep(1.5108, 1.5072, vBall.y));
+            { vec3 out_ = normalize(vViewPosition), n_ = normalize(vRound), back_ = reflect(-out_, n_); const vec3 lamp_ = vec3(-.2, .215, .956); vec3 u_ = normalize(cross(vec3(0., 1., 0.), lamp_)), v_ = cross(lamp_, u_);
+              vec2 q_ = vec2(dot(back_, u_), dot(back_, v_)), pane_ = abs(q_) - vec2(.06, .085); float d_ = length(max(pane_, 0.)) + min(max(pane_.x, pane_.y), 0.), e_ = clamp(fwidth(d_), .02, .3), on_ = step(0., dot(back_, lamp_));
+              float bar_ = 1. - .45 * smoothstep(.02, .0, abs(q_.x)) * smoothstep(.2, .05, e_), spot_ = smoothstep(e_, -e_, d_ - .03) * on_ * bar_, low_ = smoothstep(.55, .1, length((back_.xy - vec2(.34, -.42)) * vec2(1., 1.5)));
+              float shine_ = mix(1., .7, uNight), wet_ = 1. - .75 * under_;
+              outgoingLight += vec3(.95, .97, 1.) * spot_ * (.35 + .65 * wet_) * shine_ + vec3(.5, .52, .54) * low_ * .035 * wet_ * shine_ + min(totalSpecular, vec3(.08)) * wet_; }
+            #include <opaque_fragment>`;
+/** Light goes a little way round a curve under the skin, red the farthest, and evens out the pores. */
+const underSkin = () => THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * diffuseBRDF', `{ const vec3 round_ = vec3(.045, .027, .021); float at_ = mix(dot(geometryNormal, directLight.direction), dot(normalize(vNormal), directLight.direction), .5); irradiance = clamp((at_ + round_) / (1. + round_), 0., 1.) * directLight.color; }
+	reflectedLight.directDiffuse += irradiance * diffuseBRDF`);
+/** Single hairs that stand off her crown and the sides of her hair, each a thin ribbon that turns to the eye and fades instead of breaking up when it is finer than a dot of the screen. */
+function strayHairs(lock, count = 340) {
+  const g = lock.geometry, at = g.attributes.position, way = g.attributes._along, rnd = random(77), P = [], D = [], S = [], I = [], W = [], index = [], p = new THREE.Vector3(), d = new THREE.Vector3(), out = new THREE.Vector3(), q = new THREE.Vector3(), was = new THREE.Vector3(), STEPS = 8;
+  for (let k = 0, tries = 0; k < count && tries < 60000; tries++) {
+    const i = Math.floor(rnd() * at.count); p.fromBufferAttribute(at, i); d.set(way.getX(i), way.getY(i), way.getZ(i)).normalize();
+    out.set(p.x, p.y - 1.5, p.z - 0.02); if (p.y < 1.5) out.y *= 0.15;
+    const r = out.length(), crown = p.y > 1.53; out.normalize();
+    if (!(d.lengthSq() > 0.5) || p.y < 1.3 || (crown ? r < 0.098 : r < 0.085) || !crown && (rnd() < 0.55 || p.z > 0.05) || p.z > 0.1 || Math.abs(d.dot(out)) > 0.5) continue; // from the outside only, and none across her face
+    const long = 0.03 + 0.075 * rnd() ** 1.6, lift = 0.0015 + 0.0085 * rnd() ** 2.2, bend = (crown ? 5.2 : 1.6) * long * long, side = (rnd() - 0.5) * 0.022, base = P.length / 3, thick = 0.6 + 0.6 * rnd();
+    d.addScaledVector(out, -d.dot(out)).normalize(); q.crossVectors(d, out);
+    for (let s = 0; s <= STEPS; s++) { const t = s / STEPS, here = new THREE.Vector3().copy(p).addScaledVector(d, long * t).addScaledVector(out, -0.001 + lift * Math.sin(Math.min(1, t * 1.25) * 2.2) - bend * t * t).addScaledVector(q, side * t * t);
+      was.copy(d).multiplyScalar(long).addScaledVector(out, lift * 2 * (1 - t) - 2 * bend * t).normalize();
+      for (const e of [-1, 1]) { P.push(here.x, here.y, here.z); D.push(was.x, was.y, was.z); S.push(e, thick * Math.min(1, t * 6 + 0.2) * (1 - 0.85 * t * t)); for (let b = 0; b < 4; b++) { I.push(g.attributes.skinIndex.getComponent(i, b)); W.push(g.attributes.skinWeight.getComponent(i, b)); } }
+      if (s) { const a = base + s * 2; index.push(a - 2, a - 1, a, a, a - 1, a + 1); } }
+    k++;
+  }
+  const fine = new THREE.BufferGeometry(), put = (name, list, n, Kind = Float32Array) => fine.setAttribute(name, new THREE.BufferAttribute(new Kind(list), n));
+  put('position', P, 3); put('normal', D, 3); put('across', S, 2); put('skinIndex', I, 4, Uint16Array); put('skinWeight', W, 4); fine.setIndex(index);
+  const m = new THREE.MeshStandardMaterial({ name: 'stray', color: 0x000000, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1 }), mesh = new THREE.SkinnedMesh(fine, m);
+  mesh.bind(lock.skeleton, lock.bindMatrix); mesh.position.copy(lock.position); mesh.quaternion.copy(lock.quaternion); mesh.scale.copy(lock.scale); mesh.name = 'stray'; mesh.renderOrder = 2;
+  return mesh;
+}
+
 const TAMSIN = { tag: '', edge: EDGE, tucked: true, hair: BLACK, eye: 0.0305, iris: 'vec3(.93, 1.02, 1.1), .62', lips: 0, bones: [1, 0], rim, sheen, veil, soak, strands };
 
 export function dressUp(root, sway, stride, who = TAMSIN) {
-  const { hair: HAIR, strands, rim, sheen, veil, soak } = who, high = y => (y + who.lips).toFixed(4);
+  const { hair: HAIR, strands, rim, sheen, veil, soak } = who, high = y => (y + who.lips).toFixed(4), real = !who.tag;
   // The finest ends and edges of her hair are drawn a second time, softly, over what lies behind them.
   const locks = [];
   root.traverse(o => { if (o.isMesh && o.material.name === 'hair') locks.push(o); });
@@ -114,12 +166,16 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
     o.parent.add(soft);
     strands.push(soft);
   }
+  if (real && locks[0]) locks[0].parent.add(strayHairs(locks.reduce((a, b) => b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a)));
+  let canopy = false; // the canopy dress is known by its leggings
+  root.traverse(o => { if (o.isMesh && o.material.name === 'leggings') canopy = true; });
   root.traverse(o => {
     if (!o.isMesh) return;
     o.frustumCulled = false;
     o.castShadow = o.receiveShadow = true;
     const m = o.material;
     if (m.map) m.map.anisotropy = 8;
+    if (canopy && clothe(o, m, { sway, stride, lights: { rim, sheen, soak, waded, lantern, WADED } })) return;
     if (m.name === 'hair' || m.name === 'hair-under') {
       m.map.wrapT = THREE.ClampToEdgeWrapping;
       m.envMapIntensity = 0.65;
@@ -147,6 +203,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             vec2 off_ = normalize(position.xz - vec2(0., .02) + 1e-5); float low_ = smoothstep(1.42, 1.34, position.y); // what lies on her shoulders cannot swing into them
             ${HAIR.long ? `loose *= 1. + ${HAIR.long.toFixed(2)} * smoothstep(1.32, 1.08, position.y);` : ''} vec3 swing_ = uSway + vec3(.006, .002, .006) * flutter; swing_.xz -= off_ * min(dot(swing_.xz, off_), 0.) * low_; transformed += loose * swing_ * (1. - .35 * low_);
             vLock = position; vTurn = .3 + 2.84 * _along.w; // which strand of her hair it is, as the way round her head from her face`);
+        const top = m.name === 'hair';
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock, vAlong; varying float vTurn, vDeep; uniform vec3 uRim;\n#define vFall (vLock.x > 0. ? vTurn : 6.28 - vTurn)\n uniform float uSheen, uVeil, uSoak; float thread_ = .7, part_ = 1., scalp_ = 0.; ${NOISE_GLSL}`)
           // Every hair of a lock lies a little higher or lower than the next, so that where two locks pass through one another they mingle and neither ends in a cut.
           .replace('#include <alphatest_fragment>', `${m.name === 'hair' ? `gl_FragDepth = gl_FragCoord.z + vDeep * 1.25 * (vnoise(vec2(vMapUv.x * 900., vMapUv.y * 3. + vFall * 40.)) - .5) * 2. * clamp(.0014 / max(fwidth(vMapUv.x), 1e-6), 0., 1.);\n` : ''}#include <alphatest_fragment>`)
@@ -160,7 +217,8 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(${HAIR.curve})) * mix(${rgb(HAIR.far)}, ${rgb(HAIR.near)}, near_); thread_ = pale.g; part_ = mix(1., .42 + .58 * smoothstep(.001, .022, abs(vLock.x)), smoothstep(1.56, 1.6, vLock.y)); // the two sides meet in the dark
               { // the parting: a thin line of scalp, and hairs that begin at either side of it, none quite where its neighbour does
                 float on_ = smoothstep(1.585, 1.6, vLock.y) * (.35 * smoothstep(-.02, .03, vLock.z) + .65 * smoothstep(.04, .105, vLock.z)), side_ = abs(vLock.x - .0007 * sin(vLock.z * 70.) - .0004 * sin(vLock.z * 190.)), slant_ = vLock.z + .22 * abs(vLock.x), ragged = vnoise(vec2(slant_ * 3100., vLock.x > 0. ? 3. : 9.)) * .8 + vnoise(vec2(slant_ * 600., vLock.x > 0. ? 5. : 1.)) * .2;
-                ${m.name === 'hair' ? `if (side_ < (.0011 + .0046 * ragged * ragged) * on_) discard;` : 'float brow_ = smoothstep(.1215, .1285, vLock.z); scalp_ = on_ * (1. - smoothstep(ragged, ragged + .3, 1.25 * smoothstep(.0006, .0046 - .0024 * brow_, side_))); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.23, .14, .11), vec3(.34, .21, .165), brow_), .8 * scalp_); part_ *= (1. - scalp_) * (1. - .85 * brow_);'} }
+                ${top && real ? `ragged = mix(ragged, .42, smoothstep(.6, 1.8, fwidth(slant_) * 2000.)); float off_ = side_ - (.0004 + .0034 * ragged * ragged) * on_; diffuseColor.a *= clamp(off_ / max(fwidth(off_), 1e-5) + .5, 0., 1.);` : top ? `if (side_ < (.0011 + .0046 * ragged * ragged) * on_) discard;` : real ? `ragged = mix(ragged, .42, smoothstep(.6, 1.8, fwidth(slant_) * 2000.)); float brow_ = smoothstep(.1215, .1285, vLock.z); scalp_ = on_ * (1. - smoothstep(ragged * .8, ragged * .8 + .35, 1.3 * smoothstep(.0002, .0034 - .0016 * brow_, side_)));
+                float over_ = mix(vnoise(vec2(slant_ * 2300., side_ * 260.)), .5, smoothstep(.3, .8, fwidth(slant_) * 2300.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.47, .3, .24) * (.45 + .75 * smoothstep(.3, .75, over_)), .85 * scalp_); part_ *= (1. - scalp_) * (1. - .8 * smoothstep(.055, .09, vLock.z)); /* single hairs cross it; what lies under her locks at her brow is in their shade */` : 'float brow_ = smoothstep(.1215, .1285, vLock.z); scalp_ = on_ * (1. - smoothstep(ragged, ragged + .3, 1.25 * smoothstep(.0006, .0046 - .0024 * brow_, side_))); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.23, .14, .11), vec3(.34, .21, .165), brow_), .8 * scalp_); part_ *= (1. - scalp_) * (1. - .85 * brow_);'} }
               diffuseColor.rgb *= mix(${rgb(HAIR.inside)}, vec3(1.), smoothstep(-.35, .1, dot(normalize(vNormal), normalize(vViewPosition))));
               if (uSoak > 0.) { float turn_ = vFall, clump = vnoise(vec2(turn_ * 14., vLock.y * 5.)) * .6 + vnoise(vec2(turn_ * 41., vLock.y * 9.)) * .4; // rain draws it together into darker strands
                 diffuseColor.rgb *= mix(vec3(1.), vec3(.8, .77, .73) * (.72 + .56 * clump), uSoak * (1. - near_)); } }`) // in a portrait she has dried it // the inside of it, behind her neck, lies in the dark
@@ -172,11 +230,11 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             // The light lies on it in thin streaks, along threads and between locks, and hardly at all on the inside.
             float turned_ = vFall, streak_ = vnoise(vec2(turned_ * 34. + vLock.y * 4., vLock.y * 3.)) * .55 + vnoise(vec2(turned_ * 90., vLock.y * 6.)) * .45;
             float pale_ = part_ * smoothstep(.02, .25, thread_) * (.12 + 1.1 * smoothstep(.25, .8, thread_)) * (.25 + 1.2 * smoothstep(.3, .75, streak_)) * .42 * smoothstep(-.1, .35, dot(normalize(vNormal), normalize(vViewPosition)))${m.name === 'hair' ? '' : ' * .3'}; // the sheet beneath has no strands to shine
-            reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, vec3(.3333)) * vec3(1.02, 1., .98), .7) * pale_ * .8 * (1.5 - uSheen) * (1.7 - 1.4 * uSheen) * (1. + .5 * uSoak * clamp((1. - uSheen) * 2., 0., 1.)); reflectedLight.indirectSpecular = dot(reflectedLight.indirectSpecular, vec3(.33)) * vec3(.97, .99, 1.04) * pale_ * 2.2;
+            reflectedLight.directSpecular = mix(reflectedLight.directSpecular, dot(reflectedLight.directSpecular, vec3(.3333)) * vec3(1.02, 1., .98), .7) * pale_ * ${real ? '.6 * (.3 + 1.2 * hairs_)' : '.8'} * (1.5 - uSheen) * (1.7 - 1.4 * uSheen) * (1. + .5 * uSoak * clamp((1. - uSheen) * 2., 0., 1.)); reflectedLight.indirectSpecular = dot(reflectedLight.indirectSpecular, vec3(.33)) * vec3(.97, .99, 1.04) * pale_ * ${real ? '1.6 * (.4 + 1.2 * hairs_)' : '2.2'};
             // Out of doors sky and lamps lie on it as a soft band round her crown, and in long glints where the locks bend towards one.
             float open_ = clamp((1. - uSheen) * 2., 0., 1.);
             if (open_ > 0.) { vec3 sky_ = normalize(vec3(.1, .85, .55)); float bend_ = .2 + (vnoise(vec2(vFall * 7., vLock.y * 9. + vFall * 3.)) - .5) * .85 + (vnoise(vec2(vFall * 31., vLock.y * 5.)) - .5) * .32 + own * .5;
-              float a3 = dot(normalize(thread + n * bend_), normalize(toEye + sky_)), band_ = pow(max(1. - a3 * a3, 0.), 22.) * smoothstep(-.1, .6, dot(n, sky_)) * (.3 + 1.1 * smoothstep(.3, .75, streak_)) * smoothstep(.02, .25, thread_) * (.35 + .65 * part_);
+              float a3 = dot(normalize(thread + n * bend_), normalize(toEye + sky_)), band_ = pow(max(1. - a3 * a3, 0.), 22.) * smoothstep(-.1, .6, dot(n, sky_)) * ${real ? '(.35 + .75 * smoothstep(.3, .75, streak_)) * (.12 + .8 * smoothstep(.3, .85, hairs_))' : '(.3 + 1.1 * smoothstep(.3, .75, streak_))'} * smoothstep(.02, .25, thread_) * (.35 + .65 * part_);
               float falls2_ = dot((reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * .5) / max(diffuseColor.rgb, vec3(.02)), vec3(.3, .59, .11));
               reflectedLight.indirectSpecular += ${rgb(HAIR.glint)} * band_ * open_ * ${(HAIR.gloss ?? 1).toFixed(2)} * (.01 + .21 * falls2_)${m.name === 'hair' ? '' : ' * .5'};
               float by_ = open_ * (1. - exp(-lampHue.r * 1.4)); if (by_ > 0.) { // in the evening lantern light runs down it, warm and thin
@@ -196,8 +254,9 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             diffuseColor.rgb *= mix(1., (.62 + .62 * lock) * mix(.8, 1.04, smoothstep(1.37, 1.5, vLock.y)), parted * .8);
             // Each hair is a thin round thread: a pale glint where it lies across the light, and a wider warm one nearer the root.
             vec3 n = normalize(vNormal), thread = normalize(vAlong + vec3(0., -1e-4, 0.)), from = normalize(vec3(-.25, .75, .6)), half_ = normalize(toEye + from);
-            float own = (sampledDiffuseColor.g - .7) * clamp(.0011 / max(fwidth(vMapUv.x), 1e-6), 0., 1.) + (lock - .5) * .3 * parted, a1 = dot(normalize(thread + n * (own * .34 - .1)), half_), a2 = dot(normalize(thread + n * (own * .5 + .16)), half_), lum = (${HAIR.shine[0].toFixed(3)} + ${HAIR.shine[1].toFixed(3)} * thread_ * thread_) * part_ * smoothstep(.02, .25, thread_) * mix(.35, 1., smoothstep(${HAIR.lit[0].toFixed(2)}, ${HAIR.lit[1].toFixed(2)}, vLock.y));
-            totalEmissiveRadiance += mix(vec3(.0125, .0121, .0119), vec3(.0195, .0184, .0205), uSheen * 2. - 1.) * thread_ * thread_ * (.12 + 1.7 * pow(vnoise(vec2(vFall * 60., vLock.y * 5.)) * .6 + vnoise(vec2(vFall * 17., vLock.y * 3.)) * .4, 1.6)) * part_${m.name === 'hair' ? '' : ' + vec3(.0085, .0072, .0072) * part_ * smoothstep(.3, .8, vnoise(vec2(vFall * 150., vLock.y * 4.)) * .5 + vnoise(vec2(vFall * 420., vLock.y * 7.)) * .5)'}; // even in its deepest shade one sees that it is hair
+            ${real ? `float hairs_ = mix(vnoise(vec2(vFall * 120., vLock.y * 5.)), .5, smoothstep(.3, .9, fwidth(vFall) * 120.)) * .5 + mix(vnoise(vec2(vFall * 310. + 5., vLock.y * 8.)), .5, smoothstep(.3, .9, fwidth(vFall) * 310.)) * .5; // no two hairs shine at quite the same place` : ''}
+            float own = ${real ? '(hairs_ - .5) * .9 + ' : ''}(sampledDiffuseColor.g - .7) * clamp(.0011 / max(fwidth(vMapUv.x), 1e-6), 0., 1.) + (lock - .5) * .3 * parted, a1 = dot(normalize(thread + n * (own * .34 - .1)), half_), a2 = dot(normalize(thread + n * (own * .5 + .16)), half_), lum = ${real ? '(.25 + 1.35 * smoothstep(.22, .78, hairs_)) * ' : ''}(${HAIR.shine[0].toFixed(3)} + ${HAIR.shine[1].toFixed(3)} * thread_ * thread_) * part_ * smoothstep(.02, .25, thread_) * mix(.35, 1., smoothstep(${HAIR.lit[0].toFixed(2)}, ${HAIR.lit[1].toFixed(2)}, vLock.y));
+            totalEmissiveRadiance += mix(vec3(.0125, .0121, .0119), vec3(.0195, .0184, .0205), uSheen * 2. - 1.) * thread_ * thread_ * (.12 + 1.7 * pow(vnoise(vec2(vFall * 60., vLock.y * 5.)) * .6 + vnoise(vec2(vFall * 17., vLock.y * 3.)) * .4, 1.6)) * part_${real ? ' * (1.45 - .45 * uSheen)' : ''}${m.name === 'hair' ? '' : ' + vec3(.0085, .0072, .0072) * part_ * smoothstep(.3, .8, vnoise(vec2(vFall * 150., vLock.y * 4.)) * .5 + vnoise(vec2(vFall * 420., vLock.y * 7.)) * .5)'}; // even in its deepest shade one sees that it is hair
             { float in_ = smoothstep(.25, -.15, dot(normalize(vNormal), toEye)), fine_ = vnoise(vec2(vFall * 150., vLock.y * 3.)) * .55 + vnoise(vec2(vFall * 330. + 7., vLock.y * 6.)) * .45, y_ = smoothstep(1.3, 1.42, vLock.y) * smoothstep(1.585, 1.5, vLock.y); // behind her neck a little warm light comes back from her skin
               totalEmissiveRadiance += diffuseColor.rgb * vec3(1.25, 1.02, .92) * (.05 + 1.5 * smoothstep(.38, .8, fine_)) * in_ * y_ * uSheen; }
             float lit = smoothstep(-.25, .55, dot(n, from)), glint = pow(max(1. - a1 * a1, 0.), 42.), warm = pow(max(1. - a2 * a2, 0.), 14.);
@@ -209,32 +268,52 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
       patch(m, m.name + who.tag, shader => {
         shader.uniforms.uSheen = sheen;
         shader.uniforms.uSoak = soak;
-        trueColour(shader, 0.35, '1.05, 1., .97', '4. * clamp((1. - uSheen) * 2., 0., 1.)');
+        trueColour(shader, 0.35, '1.05, 1., .97', `${real ? '2.1' : '4.'} * clamp((1. - uSheen) * 2., 0., 1.)`);
+        if (real) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', underSkin);
         // Outdoors her skin stays as fair as it is up close.
         // On her neck, where the picture of her face ends, its fine grain fades into the smoother skin of her body.
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSheen, uSoak; float facial_ = 1.;')
           .replace('#include <map_fragment>', m.name === 'face' ? `facial_ = smoothstep(${high(1.41)}, ${high(1.445)}, vRest.y - .35 * max(.07 - vRest.z, 0.)) * smoothstep(-.03, .02, vRest.z);\n#include <map_fragment>` : m.name === 'skin' ? `facial_ = 1. - smoothstep(${high(1.35)}, ${high(1.385)}, vRest.y);\n#include <map_fragment>` : '#include <map_fragment>')
-          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);')
-          .replace('#include <map_fragment>', '#include <map_fragment>\n' + (m.name !== 'arm' ? 'diffuseColor.rgb *= mix(max(texture2D(map, vMapUv, 3.2).rgb, vec3(.02)) / max(sampledDiffuseColor.rgb, vec3(.02)), vec3(1.), facial_);\n' : '') + 'diffuseColor.rgb = mix(diffuseColor.rgb * vec3(.94, 1., 1.08), pow(diffuseColor.rgb, vec3(.93, .9, .89)) * vec3(.95, .93, .92), (1. - uSheen) * 2.);' + (m.name === 'face' && who.edge ? '\n' + browHairs(who.edge) : ''));
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);' + (real ? ' roughnessFactor *= mix(mix(1.08, .72, oil_), .68, lip_) * (.94 + .12 * grain_(floor(vRest * 900.)));' : ''))
+          .replace('#include <map_fragment>', '#include <map_fragment>\n' + (m.name !== 'arm' ? 'diffuseColor.rgb *= mix(max(texture2D(map, vMapUv, 3.2).rgb, vec3(.02)) / max(sampledDiffuseColor.rgb, vec3(.02)), vec3(1.), ' + (who.tag ? 'facial_' : m.name === 'face' ? 'smoothstep(-.03, .02, vRest.z)' : '1.') + ');\n' : '') + 'diffuseColor.rgb = mix(diffuseColor.rgb * vec3(.94, 1., 1.08), pow(diffuseColor.rgb, vec3(.93, .9, .89)) * vec3(.95, .93, .92), (1. - uSheen) * 2.);' + (m.name === 'face' && who.edge ? '\n' + browHairs(who.edge) : '') + (real ? `
+            float lip_ = 0., oil_ = 0.;
+            { vec3 own_ = max(sampledDiffuseColor.rgb, vec3(.01)); float l_ = dot(diffuseColor.rgb, vec3(.3, .59, .11));
+              ${m.name === 'face' ? `lip_ = lips(vRest, own_); oil_ = oily(vRest) * facial_;
+              float brow_ = smoothstep(1.522, 1.527, vRest.y) * smoothstep(1.562, 1.555, vRest.y) * smoothstep(.068, .062, abs(vRest.x)) * step(.05, vRest.z) * smoothstep(.75, .45, own_.r / .62); // her brows are hairs over skin, not paint
+              diffuseColor.rgb = mix(diffuseColor.rgb, mix(l_ * vec3(1.24, .925, .85) * mix(.72, 1., clamp(uSheen * 2. - 1., 0., 1.)), vec3(.6, .36, .28), .035), brow_);
+              float cheek_ = hill(vec2(abs(vRest.x), vRest.y), vec2(.05, 1.475), vec2(.028, .03)); diffuseColor.rgb = mix(diffuseColor.rgb, l_ * vec3(1.43, .845, .67), .6 * cheek_ * (1. - lip_)); // no more colour in her cheeks than a walk gives
+              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.03, .93, .93), lip_ * .6);` : ''} }` : ''));
         // The inner edge of her lower lip lies in the shade of the upper one, however low the sun.
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInner = smoothstep(.35, .75, normal.y) * smoothstep(.0265, .0235, abs(position.x)) * smoothstep(' + high(1.438) + ', ' + high(1.443) + ', position.y) * smoothstep(' + high(1.459) + ', ' + high(1.454) + ', position.y) * step(.105, position.z);\nvLid = smoothstep(.6, .8, normal.y) * step(.016, abs(position.x)) * smoothstep(.049, .046, abs(position.x)) * smoothstep(1.505, 1.508, position.y) * smoothstep(1.517, 1.514, position.y) * step(.105, position.z);');
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
-          .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.13, .07, .06)), clamp(vLid, 0., 1.)); outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.105, .04, .034)), clamp(vInner, 0., 1.));\n#include <opaque_fragment>');
+          .replace('#include <opaque_fragment>', (real ? 'outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.24, .125, .11)) + min(totalSpecular * 2.5, vec3(.3)), clamp(vLid, 0., 1.));' : 'outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.13, .07, .06)), clamp(vLid, 0., 1.));') + ' outgoingLight = mix(outgoingLight, min(outgoingLight, vec3(.105, .04, .034)), clamp(vInner, 0., 1.));\n#include <opaque_fragment>');
         // Light that has wandered through skin comes back warm, most of all at the edges.
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
             vec3 toEye = normalize(vViewPosition);
             float rim = pow(1. - max(dot(normalize(vNormal), toEye), 0.), 2.);
-            totalEmissiveRadiance += diffuseColor.rgb * (vec3(.15, .11, .092) + mix(vec3(.2, .085, .05), vec3(.15, .085, .062), clamp(uSheen * 2. - 1., 0., 1.)) * rim);`)
+            totalEmissiveRadiance += diffuseColor.rgb * (vec3(.15, .11, .092) + mix(vec3(.2, .085, .05), ${real ? 'vec3(.12, .076, .06)' : 'vec3(.15, .085, .062)'}, clamp(uSheen * 2. - 1., 0., 1.)) * rim);`)
           // In a portrait the lamp behind her must not get through between her hair and her ear.
-          .replace('#include <aomap_fragment>', `${lantern(0.36, 0.65)}{ float shut_ = max(vHid, smoothstep(1.572, 1.58, vRest.y) * .97) * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directDiffuse *= 1. - .8 * shut_; reflectedLight.directSpecular *= 1. - .95 * shut_; reflectedLight.indirectSpecular *= 1. - .6 * shut_;${who.tucked ? ' float strip_ = smoothstep(.112, .085, vRest.z) * smoothstep(.042, .062, vRest.z) * smoothstep(.03, .05, vRest.x) * smoothstep(1.4, 1.44, vRest.y) * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directSpecular *= 1. - .92 * strip_; reflectedLight.indirectSpecular *= 1. - .6 * strip_; reflectedLight.directDiffuse *= 1. - .3 * strip_;' : ''}${m.name === 'face' ? ` float ear_ = smoothstep(.07, .058, vRest.z) * smoothstep(.061, .066, abs(vRest.x) + max(.035 - vRest.z, 0.) * .4) * smoothstep(${high(1.43)}, ${high(1.45)}, vRest.y) * clamp((1. - uSheen) * 2., 0., 1.); reflectedLight.directDiffuse *= 1. - .6 * ear_; reflectedLight.directSpecular *= 1. - .85 * ear_; /* out of doors her hair and the shell of her ear keep the sun from most of it */` : ''} }\n#include <aomap_fragment>`)
+          .replace('#include <aomap_fragment>', `${lantern(0.36, 0.65)}{ float shut_ = max(vHid, smoothstep(1.572, 1.58, vRest.y) * .97) * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directDiffuse *= 1. - .8 * shut_; reflectedLight.directSpecular *= 1. - .95 * shut_; reflectedLight.indirectSpecular *= 1. - .6 * shut_;${who.tucked ? ' float strip_ = smoothstep(.112, .085, vRest.z) * smoothstep(.042, .062, vRest.z) * smoothstep(.03, .05, vRest.x) * smoothstep(1.4, 1.44, vRest.y) * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directSpecular *= 1. - .92 * strip_; reflectedLight.indirectSpecular *= 1. - .6 * strip_; reflectedLight.directDiffuse *= 1. - .3 * strip_;' : ''}${m.name === 'face' ? ` float ear_ = smoothstep(.07, .058, vRest.z) * smoothstep(.061, .066, abs(vRest.x) + max(.035 - vRest.z, 0.) * .4) * smoothstep(${high(1.43)}, ${high(1.45)}, vRest.y) * clamp((1. - uSheen) * 2., 0., 1.); reflectedLight.directDiffuse *= 1. - .6 * ear_; reflectedLight.directSpecular *= 1. - .85 * ear_; /* out of doors her hair and the shell of her ear keep the sun from most of it */` : ''} }\n${real ? `{ // what the pressed-down sun lost in strength it keeps in shape; and where she is thin, at her ear and the wings of her nose, light from behind shines through red
+              reflectedLight.directDiffuse *= mix(1., .8, clamp((1. - uSheen) * 2., 0., 1.)); ${m.name === 'face' ? `
+              #if NUM_DIR_LIGHTS > 0
+              float shell_ = smoothstep(.07, .058, vRest.z) * smoothstep(.061, .068, abs(vRest.x) + max(.035 - vRest.z, 0.) * .4) * smoothstep(1.45, 1.465, vRest.y) * smoothstep(1.56, 1.545, vRest.y), wing_ = hill(vec2(abs(vRest.x), vRest.y), vec2(.0155, 1.475), vec2(.005, .006)) * step(.1, vRest.z);
+              vec3 from_ = directionalLights[0].direction; float back_ = smoothstep(.1, .9, -dot(normalize(vViewPosition), from_)), away_ = smoothstep(.35, -.5, dot(normalize(vNormal), from_)), near_ = clamp(uSheen * 2. - 1., 0., 1.);
+              reflectedLight.directDiffuse *= mix(vec3(1.), vec3(.6, .33, .27), shell_ * near_); reflectedLight.directSpecular *= 1. - .7 * shell_ * near_;
+              reflectedLight.directDiffuse += directionalLights[0].color * vec3(.016, .0042, .0025) * (shell_ + .22 * wing_) * (.25 + .75 * away_) * back_ * mix(.3, 1., near_);
+              #endif
+` : ''} }` : ''}\n#include <aomap_fragment>`)
           .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${m.name === 'arm' ? 'roughnessFactor = mix(roughnessFactor, .2, clamp(vNail, 0., 1.)); // her nails shine' : ''}`)
           // Pores, seen only from close by.
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
             { vec3 at = vRest * ${m.name === 'face' ? '1500.' : '1300.'}, wide_ = fwidth(at); float seen_ = smoothstep(1.1, .3, max(max(wide_.x, wide_.y), wide_.z));
               if (seen_ > 0.) { // the same grain all over her, however her pictures are laid out
                 vec3 up_ = pores(at) * .6 + pores(at * 2.3 + 7.) * .92, px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection;
-                normal = normalize(normal - ${m.name === 'face' ? 'mix(.00006, .000085, facial_)' : '.00006'} * seen_ * smoothstep(.12, .5, dot(normal, normalize(vViewPosition))) * sign(det) / max(abs(det), 1e-12) * (dot(up_, dFdx(at)) * r1 + dot(up_, dFdy(at)) * r2)); } }`)
+                normal = normalize(normal - ${m.name === 'face' ? (real ? 'mix(.00006, .000105, facial_ * (1. - .3 * oil_)) * (1. - .92 * lip_)' : 'mix(.00006, .000085, facial_)') : '.00006'} * seen_ * smoothstep(.12, .5, dot(normal, normalize(vViewPosition))) * sign(det) / max(abs(det), 1e-12) * (dot(up_, dFdx(at)) * r1 + dot(up_, dFdy(at)) * r2)); } }`)
+          .replace('#include <normal_fragment_maps>', !real || m.name !== 'face' ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
+            { // the fine lines of her lips
+              float u_ = vRest.x * 900. + 26. * (vRest.y - 1.448) * vRest.x * 900. * .4, wide_ = fwidth(u_), seen_ = lip_ * smoothstep(1.1, .35, wide_), h_ = (vnoise_(vec2(u_, vRest.y * 260.)) * .65 + vnoise_(vec2(u_ * 2.1, vRest.y * 420.)) * .35) * .00008 * seen_;
+              vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection; normal = normalize(normal - sign(det) / max(abs(det), 1e-12) * (dFdx(h_) * r1 + dFdy(h_) * r2)); }`)
           // Under the skin of her neck and chest: the two cords from behind her ears to the pit of her throat, her collarbones and the hollows above them.
           .replace('#include <normal_fragment_maps>', m.name !== 'skin' ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
             if (vRest.y > 1.27 && vRest.z > -.02) {
@@ -247,7 +326,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               normal = normalize(normal - sign(det) / max(abs(det), 1e-12) * (dot(up_, dFdx(vRest)) * r1 + dot(up_, dFdy(vRest)) * r2));
               diffuseColor.rgb *= pow(vec3(clamp(1. + 62. * high, .8, 1.06)), vec3(.7, 1.1, 1.2));
             }`)
-          .replace('#include <common>', `#include <common>\nvarying vec3 vRest; varying float vHid, vNail;
+          .replace('#include <common>', `#include <common>\nvarying vec3 vRest; varying float vHid, vNail;${real ? SKIN_GLSL : ''}
             vec3 ridge(vec3 p, vec3 a, vec3 b, float w, float h, inout float high){ vec3 ab = b - a, v = p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0., 1.); h *= exp(-dot(v, v) / (w * w)); high += h; return -2. * h / (w * w) * v; } // which way it rises
             float grain_(vec3 p){ p = fract(p * vec3(.1031, .1103, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
             vec3 pores(vec3 p){ // which way small hills rise
@@ -369,9 +448,9 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
       m.envMapIntensity = 0.45;
       patch(m, 'eyes' + who.tag, shader => {
         // The upper lid and its lashes shade the ball beneath them.
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = position;');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;')
-          .replace('#include <opaque_fragment>', `vec2 iris = vec2(abs(vBall.x) - ${who.eye.toFixed(4)}, vBall.y - 1.5149);
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;' + (real ? ' varying vec3 vRound;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = position;' + (real ? ` vRound = normalMatrix * (skinMatrix * vec4(position - vec3(sign(position.x) * ${who.eye.toFixed(4)}, 1.5149, .1102), 0.)).xyz; // the round of the ball, which the hollow of the iris must not break` : ''));
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;' + (real ? ' varying vec3 vRound; uniform float uNight;' : ''))
+          .replace('#include <opaque_fragment>', real ? WET_EYES(who) : `vec2 iris = vec2(abs(vBall.x) - ${who.eye.toFixed(4)}, vBall.y - 1.5149);
             outgoingLight *= mix(vec3(1.), vec3(.4, .34, .32), smoothstep(1.5135, 1.5205, vBall.y)) * mix(1., .72, smoothstep(.007, .0155, abs(iris.x)));
             { // a bright window high on each iris, and a fainter one low on the other side
               vec2 at = vec2(vBall.x - sign(vBall.x) * ${who.eye.toFixed(4)}, vBall.y - 1.5149); float e = max(fwidth(at.y), 1e-5);
@@ -387,18 +466,40 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * .1;');
       });
     } else if (m.name === 'teeth' || m.name === 'tongue' || m.name === 'mouth') {
-      m.envMapIntensity = 0.12;
-      m.roughness = 0.75;
-      insideMouth(o, 'mix(vec3(.5, .4, .36), vec3(.16, .075, .06), smoothstep(.006, .017, vSide))', 'outgoingLight = mix(outgoingLight, vec3(.2, .095, .075), smoothstep(.0195, .0225, vSide));'); // where the lips meet it is only a soft shade
+      m.envMapIntensity = real && m.name !== 'mouth' ? 0.4 : 0.12;
+      m.roughness = real && m.name !== 'mouth' ? 0.32 : 0.75; // wet
+      insideMouth(o, (real && m.name === 'teeth' ? 'mix(vec3(.78, .71, .65)' : 'mix(vec3(.5, .4, .36)') + ', vec3(.16, .075, .06), smoothstep(.006, .017, vSide))', 'outgoingLight = mix(outgoingLight, vec3(.2, .095, .075), smoothstep(.0195, .0225, vSide));'); // where the lips meet it is only a soft shade
     } else if (m.name === 'lashes' || m.name === 'brows') {
       o.castShadow = false;
       m.depthWrite = false;
+      if (real) { m.color.setRGB(0.5, 0.44, 0.42); m.envMapIntensity = 0.5; } // dark, as her hair is
+    } else if (m.name === 'stray') {
+      o.castShadow = o.receiveShadow = false;
+      patch(m, 'stray', shader => {
+        Object.assign(shader.uniforms, { uSway: sway, uVeil: veil, uSheen: sheen, uRim: rim });
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 across; varying vec3 vThread; varying vec2 vThin; varying float vTall; uniform vec3 uSway; uniform float uTime;')
+          .replace('#include <begin_vertex>', `#include <begin_vertex>
+            float loose = smoothstep(1.53, 1.34, position.y), tip_ = 1. - min(across.y, 1.); vec2 off_ = normalize(position.xz - vec2(0., .02) + 1e-5); vTall = position.y;
+            vec3 swing_ = uSway + vec3(.006, .002, .006) * (sin(uTime * 2.3 + position.x * 14. + position.y * 9.) * .5 + sin(uTime * 4.1 + position.z * 21.) * .25); swing_.xz -= off_ * min(dot(swing_.xz, off_), 0.) * smoothstep(1.42, 1.34, position.y); transformed += loose * loose * swing_ + (uSway * .06 + vec3(.0009, .0004, .0009) * sin(uTime * 2.7 + position.x * 90.)) * tip_;`)
+          .replace('#include <project_vertex>', `#include <project_vertex>
+            { vThread = normalize(normalMatrix * (skinMatrix * vec4(normal, 0.)).xyz); vec3 beside_ = normalize(cross(vThread, normalize(-mvPosition.xyz)) + 1e-6); float dot_ = -mvPosition.z / projectionMatrix[1][1] / 520., thick_ = .00005 * across.y, half_ = max(thick_, dot_); // never thinner than a dot, but paler
+              mvPosition.xyz += beside_ * across.x * half_; gl_Position = projectionMatrix * mvPosition; vThin = vec2(across.x, thick_ / half_); }`);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vThread; varying vec2 vThin; varying float vTall; uniform vec3 uRim; uniform float uVeil, uSheen;')
+          .replace('#include <opaque_fragment>', `if (vTall > uVeil) discard;
+            { vec3 out_ = normalize(vViewPosition), l_ = vec3(0., 1., 0.), c_ = vec3(0.);
+              #if NUM_DIR_LIGHTS > 0
+              l_ = directionalLights[0].direction; c_ = directionalLights[0].color;
+              #endif
+              float a_ = dot(vThread, normalize(out_ + l_)), glint_ = pow(max(1. - a_ * a_, 0.), 24.), through_ = pow(max(-dot(out_, l_), 0.), 4.);
+              outgoingLight = vec3(.012, .0112, .011) + c_ * (.004 + .03 * glint_ + .02 * through_); diffuseColor.a = vThin.y * .85 * smoothstep(1., .3, abs(vThin.x)); if (diffuseColor.a < .01) discard; }
+            #include <opaque_fragment>`);
+      });
     }
   });
 }
 
-/** How Tamsin stands: arms loose, and now and then a hand on her waist. */
-export const TAMSIN_STANDS = { hang: [9, 17], waist: [0.186, 0.99, -0.05] };
+/** How Tamsin stands: arms loose, and now and then a hand on her waist; `live`: she shifts, glances, breathes and lands as a living person does. */
+export const TAMSIN_STANDS = { hang: [9, 17], waist: [0.186, 0.99, -0.05], live: 1 };
 
 /** Behind the lips it is dim: towards the corners, and more and more the farther back. Teeth, tongue and the hollow itself share this. */
 export function insideMouth(mesh, sides = 'vec3(1.)', last = '') {
@@ -427,7 +528,7 @@ function jaw(model) {
   tongue.geometry.userData.jaw = true;
 }
 
-/** `dress` sets up the materials; `style`: how wide and long the steps are, how much the hips and arms move, how far out and how bent the arms hang, and where (if anywhere) a hand may rest on her waist. */
+/** `dress` sets up the materials; `style`: how wide and long the steps are, how much the hips and arms move, how far out and how bent the arms hang, where (if anywhere) a hand may rest on her waist, and how `live` she is (0: only the recorded walk and a quiet stance). */
 export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = {}) {
   const group = new THREE.Group(), model = gltf.scene, bone = {}, sway = { value: new THREE.Vector3() }, stride_ = { value: 0 };
   group.add(model);
@@ -441,8 +542,8 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
   dress(model, sway, stride_);
   model.traverse(o => { if (o.isMesh) o.material.defines = { ...o.material.defines, OWN_LIGHT: '' }; });
 
-  const { width = 0.6, step = 1, hips = 1.12, arms = 1, kick = 1, stride: run = 1, hang = [10.5, 12], waist = null } = style;
-  const legs = createLegs(bone, { width, step, kick, stride: run }), IS = legs.is;
+  const { width = 0.6, step = 1, hips = 1.12, arms = 1, kick = 1, stride: run = 1, hang = [10.5, 12], waist = null, live = 0 } = style;
+  const legs = createLegs(bone, { width, step, kick, stride: run, live }), IS = legs.is;
   const hipsRest = bone.hips.position.clone();
   const rest = {};
   for (const s of 'LR') {
@@ -467,6 +568,42 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
   const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3(), place = new THREE.Vector3(), tilt = new THREE.Euler(0, 0, 0, 'YXZ');
   const state = { air: 0, lean: 0, crouch: 0, look: new THREE.Vector2(), sway: new THREE.Vector3(), swayV: new THREE.Vector3(), lag: { L: 0, R: 0 }, still: 0, hold: 0, hand: 'L' };
   const lastV = new THREE.Vector3();
+  const alive = { over: 1, overV: 0, up: 1, side: 0, set: 0, breath: seed, puff: 0, pitch: 0, pitchV: 0, dip: 0, dipV: 0, give: 0, fell: 0, fly: 0, legs: 0, arms: 0, wait: 2, to: [0, 0], v: [0, 0], dice: 48271 + Math.floor(seed * 1301) };
+  const chance = () => (alive.dice = (alive.dice * 16807) % 2147483647) / 2147483647;
+  /** What a recording of steps does not hold: where her weight is, how she breathes, looks about, leans into a start and gives way as she lands. */
+  function live_(dt, t, { speed, velocity, yaw, grounded, rise, ground, gaze, idle, run }) {
+    const a = alive, st = state, h = Math.min(dt, 0.05), ease = k => 1 - Math.exp(-k * dt);
+    // Her weight goes from one leg to the other every few seconds, never evenly; the shoulders follow the hips.
+    const wave = Math.sin(t * 0.61 + 0.5) + 0.65 * Math.sin(t * 0.37 + 2) + 0.12, goal = st.hold > 0 ? (st.hand === 'L' ? 1 : -1) : clamp(wave * 5, -1, 1);
+    a.overV += (12 * (goal - a.over) - 6.6 * a.overV) * h;
+    a.over += a.overV * h;
+    a.up += (a.over - a.up) * ease(3.2);
+    // Once a leg is free she may set that foot a little differently.
+    const side = a.over > 0.9 ? 1 : a.over < -0.9 ? -1 : 0;
+    a.set = side && side === a.side ? a.set + dt : 0;
+    if (side) a.side = side;
+    if (idle > 0.99 && a.set > 0.7 && a.set - dt <= 0.7 && chance() < 0.7) legs.shuffle(side > 0 ? 'R' : 'L', 0.03 * chance() - 0.006, 0.07 * chance() - 0.025);
+    // Breath: in faster than out, and deeper for a while after a run.
+    a.puff += (run - a.puff) * ease(run > a.puff ? 0.16 : 0.12);
+    a.breath += dt * (1.4 + 2 * a.puff);
+    // Forward as she sets off, back as she stops, and forward up a stair.
+    const push = grounded && dt > 1e-4 ? ((velocity.x - lastV.x) * Math.sin(yaw) + (velocity.z - lastV.z) * Math.cos(yaw)) / dt : 0, steep = legs.state.steep * legs.state.moving;
+    const lean = clamp(push * 0.75, -4.5, 6) + (steep > 0 ? 9 : 3) * steep;
+    a.pitchV += (64 * (lean - a.pitch) - 10.5 * a.pitchV) * h;
+    a.pitch += a.pitchV * h;
+    // Coming down, her knees and hips take the weight.
+    if (!grounded) a.fly = a.fell = rise; // kept on the ground, so that her flying pose fades without a jump
+   
+    else if (a.fell < -1) { a.dipV += Math.min(-a.fell, 8) * mix(0.5, 0.3, smooth(0.5, 3, speed)); a.fell = 0; }
+    a.dipV += (-100 * a.dip - 20 * a.dipV) * h;
+    a.dip = Math.max(0, a.dip + a.dipV * h);
+    a.give += (a.dip - a.give) * ease(11);
+    const soon = !grounded && rise < 0 && ground ? (group.position.y - ground(group.position.x, group.position.z)) / -rise : 9;
+    a.legs += ((grounded ? 0 : smooth(0.03, 0.17, soon)) - a.legs) * ease(grounded ? 26 : soon < 0.2 ? 20 : 10);
+    // Quick looks at this and that, and a while of rest between them.
+    a.wait -= dt;
+    if (a.wait < 0) { a.wait = 1.5 + 3.4 * chance(); const wide = mix(10, 23, idle); if (chance() < 0.4) a.to[0] = a.to[1] = 0; else { a.to[0] = (chance() * 2 - 1) * wide; a.to[1] = (chance() * 2 - 1.1) * 6; } }
+  }
   const spin = (name, x = 0, y = 0, z = 0) => bone[name].rotation.set(x * RAD, y * RAD, z * RAD, 'YXZ');
   const turned = (x, y, z, out) => out.setFromEuler(tilt.set(x * RAD, y * RAD, z * RAD));
 
@@ -488,12 +625,12 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
   const parent = { spine: 'hips', chest: 'spine', upperChest: 'chest', neck: 'upperChest', head: 'neck' };
 
   /** Her body as it was in the recording, mixed over how she stands by `m`. */
-  function walkingTrunk(m, lean, run) {
+  function walkingTrunk(m, lean, run, bent = 0) {
     const c = legs.state.centre, g = legs.gait, big = mix(0.35, 1, clamp(g.reach));
     for (const [name, part] of TRUNK) {
       const wide = name === 'hips' ? hips : 1, along_ = { hips: 0.25, spine: 0.5, chest: 0.8, upperChest: 1 }[name];
       // She holds herself straighter than the runner did.
-      const forward = mix(4.5, g.lean.upper * 0.7, run) * along_ + (name === 'hips' ? 3 : 0);
+      const forward = mix(4.5, g.lean.upper * 0.7, run) * along_ + bent * along_ + (name === 'hips' ? 3 : 0);
       turnBy(c[IS[part + 'x']] * big + forward, c[IS[part + 'y']] * big, c[IS[part + 'z']] * big * wide - lean / RAD * mix(0.55, 1, along_), facing[name]);
     }
     const lookX = state.look.y, lookY = state.look.x;
@@ -532,10 +669,13 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     bone[`upperArm${side}`].quaternion.slerp(H.up.premultiply(H.turn.invert()), k);
   }
 
+  const usually = name => mix(GAITS[legs.armGait.i].waves[name][0], GAITS[legs.armGait.i + 1].waves[name][0], legs.armGait.k);
   function walkingArm(side, m, run, dt) {
-    const s = side === 'L' ? 1 : -1, r = rest[side], p = legs.sides[side].pose, big = mix(0.3, 1, clamp(legs.gait.reach)) * arms;
+    const s = side === 'L' ? 1 : -1, r = rest[side], p = legs.sides[side][live ? 'arm' : 'pose'], big = mix(0.3, 1, clamp(legs.armGait.reach)) * arms;
     const upper = bone[`upperArm${side}`], fore = bone[`foreArm${side}`], hand = bone[`hand${side}`];
-    turnBy(p[IS.armx] * mix(big, 1, run), p[IS.army] * mix(0.6, 1, run), p[IS.armz] * mix(0.8, 0.8, run), q);
+    // No two arms swing alike: one goes a little wider, and how far changes from step to step.
+    const own = live ? 1 + live * ((s > 0 ? 0.07 : -0.13) + 0.08 * Math.sin(time.value * 0.83 + s) + 0.05 * Math.sin(time.value * 1.37 + 2 * s)) * (1 - 0.5 * run) : 1, usual = live ? usually('armx') : 0;
+    turnBy((usual + (p[IS.armx] - usual) * own) * mix(big, 1, run), p[IS.army] * mix(0.6, 1, run) * own, p[IS.armz] * (0.8 - 0.2 * live * (1 - run)), q);
     reach.set(0, -1, 0).applyQuaternion(q);
     axis.set(-1, 0, 0).applyQuaternion(q);
     along(reach, axis, q2).multiply(r.hang);
@@ -566,48 +706,70 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     st.lean += (clamp(turn * speed * 0.03, -0.15, 0.15) - st.lean) * ease(5);
     const steps = legs.step(dt, { at: group.position, yaw, speed, grounded, ground: sit > 0.5 ? null : ground }) && speed > 0.3;
 
+    if (!live) alive.legs = st.air;
     const free = (1 - st.air) * (1 - sit), m = legs.state.moving * free, idle = 1 - m - st.air * (1 - m), air = st.air;
-    const run = smooth(1.75, 2.6, legs.state.pace) * legs.state.moving, breath = Math.sin(t * 1.55), shift = Math.sin(t * 0.33);
+    const run = smooth(1.75, 2.6, live ? legs.state.easy : legs.state.pace) * legs.state.moving;
+    if (live) live_(dt, t, { speed, velocity, yaw, grounded, rise, ground, gaze, idle, run });
+    const breath = live ? Math.sin(alive.breath + 0.4 * Math.sin(alive.breath)) * (1.5 + 0.2 * Math.sin(t * 0.11) + 1.1 * alive.puff) : Math.sin(t * 1.55);
+    const shift = live ? 0.9 * Math.sin(t * 0.71) + 0.6 * Math.sin(t * 1.13 + 1) : Math.sin(t * 0.33);
     // Standing, she rests on one leg, that hip high and the shoulder above it low, and changes over now and then: 1 on the left, -1 on the right.
-    const over = clamp((Math.sin(t * 0.19 + 0.5) + 0.3) * 6, -1, 1), on = over * (1.5 - 0.5 * over * over) * (over < 0 ? 0.72 : 1), poise = hips * free * (1 - 0.55 * portrait) * (act ? 0.5 : 1), lie = on * poise;
+    const over = clamp((Math.sin(t * 0.19 + 0.5) + 0.3) * 6, -1, 1), even = k => k * (k < 0 ? 0.72 : 1), on = live ? even(alive.over) : over * (1.5 - 0.5 * over * over) * (over < 0 ? 0.72 : 1), poise = hips * free * (1 - 0.55 * portrait) * (act ? 0.5 : 1), lie = on * poise, high = live ? even(alive.up) * poise : lie;
+    const pitch = live * (alive.pitch + 170 * alive.give) * (1 - sit) * (act ? 0 : 1), about = live * st.look.x * 0.16 * idle * (1 - 0.7 * portrait); // her shoulders turn a little with a look
 
     // Standing, sitting and jumping: the trunk.
-    spin('hips', -5 * sit + bow * 0.4, 4 * lie, 4 * lie + shift * 0.5);
-    spin('spine', -6 * air + 7 * sit + bow * 0.3, 0, -3.1 * lie - shift * 0.4);
-    spin('chest', breath * 0.5 + bow * 0.3, -2.4 * lie, -2.2 * lie - shift * 0.4);
-    spin('upperChest', -breath * 0.7 - 1.6 * poise, -2.4 * lie, -1.1 * lie);
+    spin('hips', -5 * sit + bow * 0.4 + 0.3 * pitch, 4 * lie, (4 + 1.2 * live) * lie + shift * 0.5);
+    spin('spine', (live ? mix(-7, 9, smooth(2.6, -2.4, alive.fly)) : -6) * air + 7 * sit + bow * 0.3 + 0.35 * pitch, about * 0.3, -3.1 * lie - shift * 0.4);
+    spin('chest', breath * 0.5 + bow * 0.3 + 0.2 * pitch, -2.4 * high + about * 0.3, -2.2 * high - shift * 0.4);
+    spin('upperChest', -breath * 0.7 - 1.6 * poise + 0.15 * pitch, -2.4 * high + about * 0.4, -1.1 * high);
 
     // Her head stays level and drifts towards whatever has her attention.
     let lookY = Math.sin(t * 0.21) * mix(16, 7, m) * smooth(-0.2, 0.7, Math.sin(t * 0.13 + 1)), lookX = Math.sin(t * 0.17 + 2) * mix(4, 2, m);
+    if (live) { lookY = alive.to[0]; lookX = alive.to[1]; }
     if (gaze) {
       v.copy(gaze).sub(group.position).applyAxisAngle(Y, -yaw);
       lookY = clamp(Math.atan2(v.x, v.z) / RAD, -58, 58);
       lookX = clamp(-Math.atan2(v.y - 1.5, Math.hypot(v.x, v.z)) / RAD, -24, 24);
     } else lookY += clamp(turn * 9, -22, 22) * m; // looks into a turn
-    st.look.x += (lookY - st.look.x) * ease(4);
-    st.look.y += (lookX - st.look.y) * ease(4);
-    spin('neck', st.look.y * 0.4 - bow * 0.3 + 0.8 * poise, st.look.x * 0.4, 1.1 * lie - 2.5 * portrait);
-    spin('head', st.look.y * 0.6 + 1.5 * idle + 3.5 * portrait, st.look.x * 0.6, 0.7 * lie + shift * 0.7 - 6 * portrait);
-    walkingTrunk(m, st.lean, run);
+    if (live) { // a head sets off and comes to rest softly
+      const h = Math.min(dt, 0.05), v2 = alive.v;
+      v2[0] += (40 * (lookY - st.look.x) - 12.6 * v2[0]) * h; st.look.x += v2[0] * h;
+      v2[1] += (40 * (lookX - st.look.y) - 12.6 * v2[1]) * h; st.look.y += v2[1] * h;
+    } else {
+      st.look.x += (lookY - st.look.x) * ease(4);
+      st.look.y += (lookX - st.look.y) * ease(4);
+    }
+    spin('neck', st.look.y * 0.4 - bow * 0.3 + 0.8 * poise - 0.4 * pitch, st.look.x * 0.4 - about * 0.5, 1.1 * high - 2.5 * portrait);
+    spin('head', st.look.y * 0.6 + 1.5 * idle + 3.5 * portrait - 0.35 * pitch, st.look.x * 0.6 - about * 0.5, 0.7 * high + shift * 0.7 + about * 0.35 - 6 * portrait);
+    walkingTrunk(m, st.lean, run, pitch);
+    // Her arms take up the swing with her steps, but when she stops they come to rest later than she does.
+    alive.arms = live ? Math.min(free, alive.arms + (m - alive.arms) * ease(m > alive.arms ? 14 : 5.5)) : m;
+    if (alive.arms < 2e-3) alive.arms = 0;
+    const mArm = alive.arms, lead = Math.abs(legs.state.land % 1) < 0.25 ? 1 : -1, leaps = smooth(0.6, 2.6, speed), rising = clamp(alive.fly / 4.7, -1, 1);
 
     // After a while of standing she lays a hand on her waist, on the side she rests on, and later lets it fall again.
     st.still = waist && ease_ && !act && grounded && idle > 0.98 && portrait < 0.5 ? st.still + dt : 0;
-    const wants = st.still > 4 && (st.still - 4) % 21 < 9;
+    const wants = st.still > 4 && (st.still - 4) % 21 < (live ? 7 : 9);
     if (wants && st.hold === 0) st.hand = on > 0 ? 'L' : 'R';
     st.hold = clamp(st.hold + (wants ? dt / 1.15 : -dt / 0.9));
     for (const side of 'LR') {
       const s = side === 'L' ? 1 : -1, p = legs.sides[side].pose;
       const loose = (0.5 - 0.5 * s * on) * poise; // the arm over her resting leg hangs a little forward and bent
-      const swing = (0.5 + 4.5 * loose) * idle + (side === 'L' ? -18 : 26) * air;
+      const flies = live ? mix(mix(10, 26, smooth(-0.8, 0.6, rising)), s === lead ? -26 : 34, leaps) : side === 'L' ? -18 : 26; // the arm across from the leading leg goes forward
+      const swing = (0.5 + 4.5 * loose) * idle + flies * air;
       const [forward, out, elbow, held] = act?.[side] || [0, 0, 0, 0];
-      spin(`clavicle${side}`, 0, p[IS.shouldery] * 0.6 * m, s * (-7 + breath * 0.5 * idle) + p[IS.shoulderz] * 0.6 * m);
-      arm(side, mix(swing, forward, held), mix(hang[0] + 3.2 * s * lie * idle + 26 * air + breath * 0.4, out, held), mix((hang[1] + 11 * loose) * idle + 46 * air, elbow, held));
-      if (m > 0) walkingArm(side, m * (1 - held), run, dt);
+      if (live) { // the shoulder goes with its arm, forward and back, and up with her breath; the recordings do not hold this
+        const fore = (usually('armx') - legs.sides[side].arm[IS.armx]) * mArm;
+        spin(`clavicle${side}`, 0, -s * clamp(fore * 0.26, -5, 5), s * (-7 + breath * 0.9 + 0.07 * Math.abs(fore) + 4 * air + 50 * alive.give));
+      } else spin(`clavicle${side}`, 0, p[IS.shouldery] * 0.6 * m, s * (-7 + breath * 0.5 * idle) + p[IS.shoulderz] * 0.6 * m);
+      arm(side, mix(swing, forward, held), mix(hang[0] + 3.2 * s * lie * idle + (live ? mix(18, 32, smooth(0.5, -0.8, rising)) + 60 * alive.give : 26) * air + breath * 0.4 + live * 150 * alive.give * (1 - air), out, held), mix((hang[1] + 11 * loose) * idle + 46 * air, elbow, held));
+      if (mArm > 0) walkingArm(side, mArm * (1 - held), run, dt);
       const rests = side === st.hand ? smooth(0, 1, st.hold) * idle : 0;
       if (rests > 0) handOnHip(side, rests);
-      const curl = mix(mix(20, 46, run * m) + breath * 1.2, 3, rests);
+      const curl = mix(mix(20, live ? 42 : 46, run * m) + breath * (live ? 0.5 : 1.2), 3, rests), trail = live * state.lag[side] * mArm * 5, loosely = live * (1 - rests) * (1 - 0.6 * run);
       for (const { b, f, k, axis, gather } of rest[side].fingers) {
-        b.quaternion.setFromAxisAngle(axis, (f === 1 ? curl * 0.35 : curl * (0.7 + f * 0.12) * (k === 1 ? 0.75 : 1)) * RAD).premultiply(gather);
+        // Each finger has its own way, a little open or closed as time goes by, and trails behind the swinging hand.
+        const own = loosely ? loosely * ((f === 2 ? -5 : f === 5 ? 3 : 0) + s * 1.5 + 4 * Math.sin(t * (0.31 + 0.07 * f) + f * 1.9 + s * 1.3) + trail * (0.5 + 0.14 * f)) * (f === 1 ? 0.5 : 1) : 0;
+        b.quaternion.setFromAxisAngle(axis, (f === 1 ? curl * 0.35 + own : (curl + own) * (0.7 + f * 0.12) * (k === 1 ? 0.75 : 1)) * RAD).premultiply(gather);
       }
     }
 
@@ -616,10 +778,11 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     model.position.set(0, 0, 0);
     legs.sway(place);
     place.x -= Math.sin(st.lean) * place.y * 0.35;
-    v.set(0.03 * lie + shift * 0.003, legs.stand + 0.01 * poise - 0.003, 0.012 - 0.018 * lie);
+    v.set((0.03 + 0.012 * live) * lie + shift * 0.003, legs.stand + 0.01 * poise - 0.003, 0.012 - 0.018 * lie + live * 0.004 * Math.sin(t * 0.83 + 2));
     place.lerpVectors(v, place, legs.state.moving);
+    place.y -= live * alive.dip; place.z -= live * alive.dip * 0.35 * idle; // the knees give, the hips go back
     legs.bend(dt, group.position, yaw, place);
-    const ride = act?.astride || 0, loose = Math.max(air, sit, ride);
+    const ride = act?.astride || 0, loose = Math.max(alive.legs, sit, ride);
     if (loose > 0.001) { // sitting or in the air, the legs follow the body instead of the ground
       bone.hips.position.lerp(v.copy(hipsRest), loose);
       for (const side of 'LR') {
@@ -628,6 +791,13 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
         if (act?.hang > 0 && !sit) { pose('thigh', left ? 6 : 15, s * 2); pose('shin', left ? 16 : 34); pose('foot', 38); continue; } // hanging from her hands, legs trailing
         if (ride) { pose('thigh', -62, s * 6, s * 30); pose('shin', 72); pose('foot', 4); continue; } // astride a broad back
         if (act?.floor) { pose('thigh', -80, s * 7); pose('shin', 150); pose('foot', 42); continue; } // on the heels
+        if (live && !sit) { // off the ground: a push, a tuck, and legs that reach for the ground again
+          const ahead = s === lead, up = smooth(0.25, 1, rising), down = smooth(0.1, -0.75, rising), way = (a, b, c) => mix(mix(b, a, up), c, down);
+          pose('thigh', mix(ahead ? way(-10, -36, -20) : way(-3, -27, -13), ahead ? way(-46, -50, -30) : way(20, 8, 2), leaps), s * 3);
+          pose('shin', mix(ahead ? way(16, 60, 32) : way(10, 50, 25), ahead ? way(70, 56, 20) : way(18, 46, 42), leaps));
+          pose('foot', mix(way(38, 24, 10), ahead ? way(18, 10, -2) : way(36, 26, 16), leaps));
+          continue;
+        }
         pose('thigh', sit ? (left ? -87 : -84) : (left ? -42 : 4), sit ? s * 9 : 0);
         pose('shin', sit ? (left ? 78 : 88) : (left ? 62 : 30));
         pose('foot', sit ? (left ? 9 : -4) : 22);
@@ -642,7 +812,7 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
       }
     }
     stride_.value = mix(legs.stride, bone.thighR.rotation.x - bone.thighL.rotation.x, loose);
-    st.crouch += ((grounded ? 0 : rise > 0 ? 0 : -0.02) - st.crouch) * ease(12);
+    st.crouch += ((grounded || live || rise > 0 ? 0 : -0.02) - st.crouch) * ease(12);
     model.position.y += st.crouch;
 
     nextBlink -= dt;

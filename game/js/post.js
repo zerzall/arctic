@@ -50,7 +50,8 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
     span: { value: new THREE.Vector2() }, clip: { value: new THREE.Vector2() }, uDusk: dusk, uHour: hour, uWeather: weather, power: { value: 1 }, seed: { value: 0 } });
   // What the water will mirror in the next picture.
   const keep = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform highp sampler2D depth; uniform vec2 clip;
-    void main(){ float z = texture2D(depth, vUv).r * 2. - 1.; vec3 c = texture2D(t, vUv).rgb; c = all(lessThan(c, vec3(1e3))) ? clamp(c, vec3(0.), vec3(12.)) : vec3(0.);
+    void main(){ ivec2 at = ivec2(gl_FragCoord.xy) * 2, end = textureSize(depth, 0) - 1; // of the four dots it stands for the nearest, so that thin things do not come and go
+      float z = min(min(texelFetch(depth, min(at, end), 0).r, texelFetch(depth, min(at + ivec2(1, 0), end), 0).r), min(texelFetch(depth, min(at + ivec2(0, 1), end), 0).r, texelFetch(depth, min(at + 1, end), 0).r)) * 2. - 1.; vec3 c = texture2D(t, vUv).rgb; c = all(lessThan(c, vec3(1e3))) ? clamp(c, vec3(0.), vec3(12.)) : vec3(0.);
       gl_FragColor = vec4(c, 2. * clip.x * clip.y / (clip.y + clip.x - z * (clip.y - clip.x))); }`,
   { t: { value: null }, depth: { value: null }, clip: { value: new THREE.Vector2() } }), last = target(4, 4);
   const melt = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform vec2 px;
@@ -92,10 +93,10 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
       x = a * x; x = (x * (x + .0245786) - .000090537) / (x * (.983729 * x + .432951) + .238081); return clamp(b * x, 0., 1.); }
     void main(){
       vec3 c = max(texture2D(t, vUv).rgb, vec3(0.));
-      if (mood < 1.) { // crisper: what differs from its neighbours a little more so, never past the brightest or darkest of them
+      { // crisper: what differs from its neighbours a little more so, never past the brightest or darkest of them
         vec2 px = 1. / vec2(textureSize(t, 0)); vec3 n = tame(vUv + vec2(0., px.y)), s = tame(vUv - vec2(0., px.y)), e = tame(vUv + vec2(px.x, 0.)), w = tame(vUv - vec2(px.x, 0.)), m = c / (1. + c);
         vec3 low = min(m, min(min(n, s), min(e, w))), high = max(m, max(max(n, s), max(e, w)));
-        m = clamp(m + (m - (n + s + e + w) * .25) * .55 * (1. - mood), low, high); c = m / max(1. - m, vec3(.02)); }
+        m = clamp(m + (m - (n + s + e + w) * .25) * mix(.55, .3, mood), low, high); c = m / max(1. - m, vec3(.02)); }
       if (dot2.x > 0.) { float open = 0.; for (int i = 0; i < 9; i++) open += texture2D(nooks, vUv + vec2(float(i % 3) - 1., float(i / 3) - 1.) * dot2).r;
         float leafy = smoothstep(mix(1.02, .96, uDusk), mix(1.3, 1.1, uDusk), c.g / max(max(c.r, c.b), 1e-3)); // blades and leaves are shaded where they grow
         c *= mix(vec3(open / 9.), vec3(1.), max(.35 * smoothstep(.6, 1.6, max(c.r, c.g)), .72 * leafy)) + (1. - open / 9.) * c * vec3(.03, .07, .08); }
@@ -172,6 +173,30 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
   };
   const v = new THREE.Vector3();
 
+  // Figures move their limbs, so nobody but the graphics card knows where all of them is, and they were drawn even behind one's back.
+  // Here each gets a ball that surely holds it: round all of its bones, and an arm's length wider for hair and hems.
+  const figures = [], put = [], where = new THREE.Vector3(), heart = new THREE.Vector3(), size = new THREE.Vector3(), balls = new Map(), FINE = { lashes: 25, brows: 25, teeth: 20, mouth: 20 };
+  let counted = 0;
+  function outline(world, eye) {
+    if (counted-- <= 0) { counted = 90; figures.length = 0; world.traverse(o => { if (o.isSkinnedMesh && (!o.frustumCulled || o.userData.balled)) { o.userData.balled = true; figures.push(o); } }); }
+    balls.clear();
+    for (const o of figures) {
+      const { bones } = o.skeleton, root = bones[0];
+      let r = balls.get(root);
+      heart.setFromMatrixPosition(root.matrixWorld);
+      if (r === undefined) { r = 0; for (const b of bones) r = Math.max(r, heart.distanceToSquared(where.setFromMatrixPosition(b.matrixWorld))); balls.set(root, r = Math.sqrt(r)); }
+      if (!o.boundingSphere) o.computeBoundingSphere();
+      where.copy(o.boundingSphere.center).applyMatrix4(o.matrixWorld);
+      size.setFromMatrixScale(o.matrixWorld);
+      o.boundingSphere.radius = (r + 1.2 + where.distanceTo(heart)) / Math.max(1e-6, Math.min(size.x, size.y, size.z)); // its middle stays where it was: things one can see through are sorted by it
+      o.frustumCulled = Number.isFinite(o.boundingSphere.radius);
+      const far = heart.distanceTo(eye.position), kind = o.material.name;
+      if (o.visible && far > (FINE[kind] || 1e9)) { o.visible = false; put.push(o, 'visible'); } // smaller than a dot from here
+      if (o.castShadow && far > 14 && kind === 'hair') { o.castShadow = false; put.push(o, 'castShadow'); } // the head beneath it casts the same shade
+    }
+  }
+  const back = () => { for (let i = 0; i < put.length; i += 2) put[i][put[i + 1]] = true; put.length = 0; };
+
   let nooks = false;
   return {
     fade: finish.uniforms.fade, eyes,
@@ -205,8 +230,13 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
     render(world, eye, closeUp, mood) {
       if (closeUp > 0) portrait(world, eye, closeUp, mood); // 0 to 1: how far the lens is open
       else {
+        world.updateMatrixWorld(); // now rather than while drawing, so that the balls below are of this moment
+        outline(world, eye);
+        world.matrixWorldAutoUpdate = false;
         renderer.setRenderTarget(frame);
         renderer.render(world, eye);
+        world.matrixWorldAutoUpdate = true;
+        back();
       }
       const dark = nooks && closeUp === 0;
       if (dark) {

@@ -77,24 +77,29 @@ export function addWater(scene, steps, falls) {
         ${NOISE_GLSL} ${HEIGHT_GLSL} ${STEPS_GLSL} ${ROOF.glsl} ${RINGS_GLSL} uniform vec4 uWeather;
         vec3 ripple, alight = vec3(0.); float foam, deepness, calm;
         vec3 pictured(samplerCube day, samplerCube late, vec3 way, float lod){ return uHour.x <= 0. ? textureLod(day, way, lod).rgb : uHour.x >= 1. ? textureLod(late, way, lod).rgb : mix(textureLod(day, way, lod).rgb, textureLod(late, way, lod).rgb, uHour.x); }
-        float swell(vec2 p){ return vnoise(p) * .55 + vnoise(p * 2.3 + 4.) * .3 + vnoise(p * 5.3 + 9.) * .15; }
-        vec3 slope(vec2 p){ float e = .11, a = swell(p); return vec3(a - swell(p + vec2(e, 0.)), a - swell(p + vec2(0., e)), a); }
+        float kept(float often, float dot_){ return 1. - smoothstep(.16, .5, often * dot_); } // how much shows of waves that come so often in a metre, in a dot that covers so many metres
+        float swell(vec2 p, vec2 k){ float h = .5 + (vnoise(p) - .5) * .55; if (k.x > 0.) h += (vnoise(p * 2.3 + 4.) - .5) * .3 * k.x; if (k.y > 0.) h += (vnoise(p * 5.3 + 9.) - .5) * .15 * k.y; return h; }
+        /** Waves finer than a dot of the picture are left out: from afar they would only sparkle. d: how much of the pattern one dot covers. */
+        vec3 slope(vec2 p, float d){ float all_ = kept(1., d); if (all_ <= 0.) return vec3(0., 0., .5); vec2 k = vec2(kept(2.3, d), kept(5.3, d)); float e = .11, a = swell(p, k); return vec3((a - swell(p + vec2(e, 0.), k)) * all_, (a - swell(p + vec2(0., e), k)) * all_, mix(.5, a, all_)); }
         float lastFar(vec2 uv){ return texelFetch(uLast, ivec2(uv * vec2(textureSize(uLast, 0))), 0).a; }
+        /** Over the water, how high is what the last picture shows on the way to a spot? */
+        float standing(vec3 spot, float off, float seenOff){ return cameraPosition.y + (spot.y - cameraPosition.y) * seenOff / off; }
         /** Follow the mirrored line of sight through the last picture until it goes behind something. Fourth: how sure. */
         vec4 mirrored(vec3 from, vec3 way, float away){
-          float t = .12 + away * .012, before = 0., grow = pow(170. / t, 1. / float(REACH));
+          float blur = clamp(log2(away * .06), 0., 3.), t = .12 + away * .012, before = 0., grow = pow(170. / t, 1. / float(REACH));
           for (int i = 0; i < REACH; i++) {
             vec4 q = uLastEye * vec4(from + way * t, 1.);
             if (q.w < .1) break;
             vec2 uv = q.xy / q.w * .5 + .5;
             if (uv != clamp(uv, .002, .998)) break;
-            float gap = q.w - lastFar(uv);
-            if (gap > 0. && gap < (t - before) * 1.3 + .35) {
+            float there = lastFar(uv), gap = q.w - there;
+            if (gap > 0. && gap < (t - before) * 1.3 + .35 && standing(from + way * t, q.w, there) > .11) { // lily pads and the bed itself mirror nothing: they lie in the water's own plane
               float lo = before, hi = t, rest = gap;
               for (int k = 0; k < 5; k++) { float m = (lo + hi) * .5; q = uLastEye * vec4(from + way * m, 1.); vec2 at = q.xy / q.w * .5 + .5; float g = q.w - lastFar(at); if (g > 0.) { hi = m; uv = at; rest = g; } else lo = m; }
               vec2 rim = smoothstep(vec2(0.), vec2(.1, .16), min(uv, 1. - uv));
-              float slack = (hi - lo) * 1.5 + .02 + .006 * away, sure = mix(1. - smoothstep(slack * .6, slack * 1.6, rest), 1., smoothstep(.5, 1.6, t)); // small things close by, whose far side the picture does not hold, are mirrored softly
-              return vec4(textureLod(uLast, uv, 0.).rgb, rim.x * rim.y * sure);
+              float slack = (hi - lo) * 1.5 + .02 + .006 * away, sure = mix(1. - smoothstep(slack * .6, slack * 1.6, rest), 1., smoothstep(.5, 1.6, t)) * smoothstep(.11, .19, standing(from + way * hi, lastFar(uv) + rest, lastFar(uv))); // small things close by, whose far side the picture does not hold, are mirrored softly
+              vec2 px = exp2(blur) * .5 / vec2(textureSize(uLast, 0)); vec3 c = textureLod(uLast, uv, 0.).rgb * .28; for (int k = -2; k <= 2; k++) if (k != 0) c += min(textureLod(uLast, uv + vec2(k & 1, k) * px, 0.).rgb, vec3(3.)) * .18; // drawn out upwards, more so from afar, as ripples do it
+              return vec4(c, rim.x * rim.y * sure);
             }
             before = t; t *= grow;
           }
@@ -105,6 +110,7 @@ export function addWater(scene, steps, falls) {
         vec2 web(vec2 p){ vec2 a = texture2D(tFoam, p * .2).rg, b = texture2D(tFoam, mat2(.62, .78, -.78, .62) * p * .47 + .3).rg; return vec2(a.x * .68 + b.x * .42 - .03, a.y * .55 + b.y * .45); } // foam, with the bubbles that wear it thin; and its light
         float streaks(vec2 p, vec2 way){ float q = 0.; for (int k = 0; k < 5; k++) q += vnoise((p + way * (float(k) - 2.) * .3) * 3.4); return clamp((q / 5. - .5) * 1.9 + .5, 0., 1.); } // smeared along the current`)
       .replace('#include <map_fragment>', `
+        float dot_; { vec2 a = dFdx(vAt), b = dFdy(vAt); dot_ = max(length(a), length(b)); dot_ = mix(dot_, sqrt(dot_ * min(length(a), length(b))), .35); } // how many metres of water one dot of the picture covers
         float land = landHeight(vAt), depth = -land;
         float lap = .015 + .1 * vnoise(vAt * 1.15) + .045 * vnoise(vAt * 4.3 + 3.) + .016 * sin(uTime * .85 + 7. * vnoise(vAt * .3)), wet = depth - lap; // its edge wanders along the bank, and laps a little
         if (wet < 0. || distance(vAt, vec2(${RUIN.x.toFixed(1)}, ${RUIN.z.toFixed(1)})) < ${(RUIN.r - 0.6).toFixed(2)}) discard;
@@ -116,14 +122,14 @@ export function addWater(scene, steps, falls) {
         // Ripples ride the current, drawn out along it; a second set of slow swells keeps them from repeating.
         // Everything that drifts does so in two short runs that fade into each other: the current differs from place to place and would tear a pattern apart in time.
         float p0 = fract(uTime * .055), p1 = fract(uTime * .055 + .5), w = abs(p0 * 2. - 1.);
-        vec3 s = mix(slope(vAt * 1.05 - drift * (p0 - .5) * 6.), slope(vAt * 1.05 + 31. - drift * (p1 - .5) * 6.), w);
-        s.xy += slope(vAt * .23 + uTime * vec2(.045, .03)).xy * .9 + slope(vAt * 2.6 + vec2(0., -uTime * 1.6)).xy * churn * 1.4;
+        vec3 s = mix(slope(vAt * 1.05 - drift * (p0 - .5) * 6., dot_ * 1.05), slope(vAt * 1.05 + 31. - drift * (p1 - .5) * 6., dot_ * 1.05), w);
+        s.xy += slope(vAt * .23 + uTime * vec2(.045, .03), dot_ * .23).xy * .9; if (churn > 0.) s.xy += slope(vAt * 2.6 + vec2(0., -uTime * 1.6), dot_ * 2.6).xy * churn * 1.4;
         // Small quick wavelets where one stands close enough to see them.
         float near = smoothstep(26., 3., away);
-        if (near > 0.) s.xy += mix(slope(vAt * 4.3 - drift * (p0 - .5) * 5.5 + vec2(uTime * .12, 0.)).xy, slope(vAt * 3.4 - drift * (p1 - .5) * 4.4 - vec2(0., uTime * .14) + 11.).xy, w) * .55 * near;
+        if (near > 0.) s.xy += mix(slope(vAt * 4.3 - drift * (p0 - .5) * 5.5 + vec2(uTime * .12, 0.), max(dot_ * 4.3, .12)).xy, slope(vAt * 3.4 - drift * (p1 - .5) * 4.4 - vec2(0., uTime * .14) + 11., max(dot_ * 3.4, .12)).xy, w) * .55 * near; // without their finest layer, which looks like sand
         float struck = uWeather.x > 0. ? uWeather.x * smoothstep(34., 12., away) * step(roofAt(vAt), 3.) : 0.; // raindrops
         if (struck > 0.) s.xy += dropRings(vAt, struck * .95, uTime);
-        s.xy += (vec2(vnoise(vAt * 7. + uTime * 3.), vnoise(vAt * 7. - uTime * 2.7 + 9.)) - .5) * uWeather.x * .14;
+        { float k = uWeather.x * kept(7., dot_); if (k > 0.) s.xy += (vec2(vnoise(vAt * 7. + uTime * 3.), vnoise(vAt * 7. - uTime * 2.7 + 9.)) - .5) * k * .14; }
         float wash = 0., stir = 0.;
         for (int k = 0; k < ${BOATS}; k++) { // soft rings round a boat, and two long folds that spread behind it
           vec2 q = vAt - uBoats[k * 2].xy; float d2 = dot(q, q);
@@ -165,8 +171,8 @@ export function addWater(scene, steps, falls) {
           alight = mix(vec3(.02,.42,.6), vec3(.06,.95,.72), clamp(stir + step1, 0., 1.)) * (min(stir, 1.) * (.12 + 1.15 * veil) * .72 + step1 * 1.6 + dream * (.1 + .5 * veil * veil) + motes * (.35 + dream * 1.6 + stir * 2.) + edge * lace * .3 + churn * smoothstep(.45, .8, s.z * .5 + threads * .5) * .55) * uHour.y * smoothstep(-.03, .12, depth); }
         diffuseColor.rgb = mix(vec3(.06,.12,.085), vec3(.008,.045,.043), deepness);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.66,.7,.67) * mix(1., .5 + .8 * bubbles.y, .5 + .5 * churn) * mix(1., .72 + .5 * smoothstep(.2, .7, s.z), churn), foam);
-        diffuseColor.a = max(smoothstep(0., .09, wet) * mix(.3, .93, deepness), foam * .85);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .9, foam);')
+        diffuseColor.a = max(smoothstep(0., .09, wet) * mix(mix(.3, .93, deepness), .985, smoothstep(.45, .9, depth)), foam * .85); // the bed is lost to sight where it is deep: its grain would lie on the water like sand`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness + .16 * (1. - kept(4., dot_)), .9, foam);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * ripple);')
       .replace('#include <opaque_fragment>', `
         outgoingLight += reflectedLight.directSpecular / (1. + reflectedLight.directSpecular * 1.5) - reflectedLight.directSpecular; // glints that fade at their edges
@@ -183,7 +189,7 @@ export function addWater(scene, steps, falls) {
         float gold = abs(uHour.z);
         if (gold > 0.) { // the low sun lays its road over the ripples
           vec3 bent = normalize(back + vec3(ripple.x, 0., ripple.z) * .5); float toSun = max(dot(normalize(bent.xz + 1e-5), normalize(uSunAt.xz)), 0.), flatly = smoothstep(.75, .05, back.y);
-          outgoingLight += mix(vec3(1.,.42,.1), vec3(1.,.5,.36), step(uHour.z, 0.)) * gold * (1. - foam) * flatly * (.025 + pow(toSun, 5.) * .1 + pow(toSun, 30.) * smoothstep(.6, .8, vnoise(vAt * 9. + uTime * .5) * .5 + vnoise(vAt * 17. - uTime * .7) * .5) * mix(.05, .8, smoothstep(8., 45., away))); }
+          outgoingLight += mix(vec3(1.,.42,.1), vec3(1.,.5,.36), step(uHour.z, 0.)) * gold * (1. - foam) * flatly * (.025 + pow(toSun, 5.) * .1 + pow(toSun, 30.) * mix(.16, smoothstep(.6, .8, vnoise(vAt * 9. + uTime * .5) * .5 + vnoise(vAt * 17. - uTime * .7) * .5), kept(11., dot_)) * mix(.05, .8, smoothstep(8., 45., away))); }
         outgoingLight += alight;
         diffuseColor.a = max(diffuseColor.a, shine * smoothstep(0., .07, wet));
         #include <opaque_fragment>`);

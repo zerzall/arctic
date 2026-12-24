@@ -2,8 +2,9 @@
 """Build the heroine, Tamsin Vale, as a skinned GLB.
 
 Body, face parts, base hair and shoes come from CC0 MakeHuman data. Her face
-shape, colouring, clothes and skeleton layout are defined here. `--outfit dress` puts
-her back in the white dress, pearls and boots.
+shape, colouring, clothes and skeleton layout are defined here. She wears the Canopy Dress
+(tools/canopy.py, tools/boots.py); `--outfit sport` puts her back in tee, sweatpants and
+trainers, `--outfit dress` in the white dress, pearls and boots.
 
     python3 game/tools/build_heroine.py [--cache DIR] [--out game/assets/heroine.glb]
 """
@@ -17,6 +18,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from arms import Arms
+from fine import Neck, in_socket, rounded, sharper, sharper_arms
+from boots import make_boots as make_leg_boots, make_leg_socks
+from canopy import covered as under_canopy, make_canopy
 from glbwrite import Glb
 from hair import make_hair
 from meshops import catmull_clark, hull, icosphere, nearest, ray_to_hull, ribbon, split_by_uv, tube, vertex_normals
@@ -255,7 +259,7 @@ class Heroine:
     def texture(self, image, fmt="JPEG", name="t"):
         out = io.BytesIO()
         if fmt == "JPEG":
-            image.convert("RGB").save(out, "JPEG", quality=91, optimize=True, subsampling=0 if name in ("face", "arm") else -1)
+            image.convert("RGB").save(out, "JPEG", quality=91, optimize=True, subsampling=0 if name in ("face", "arm", "neck") else -1)
         else:
             image.save(out, "PNG", optimize=True)
         return self.glb.texture(out.getvalue(), f"image/{fmt.lower()}", name)
@@ -997,9 +1001,13 @@ def make_gold(hero, material):
     """Two thin bangles on her right wrist and a small ring in each ear."""
     b, pos, nrm, wgt, tris = hero.body, [], [], [], []
 
-    def ring(path, thick, owner, sides=6):
+    def ring(path, thick, owner, sides=8):
         """A closed wire through the points of `path`."""
         first, n, middle = len(pos), len(path), path.mean(axis=0)
+        t = np.arange(0, n, 0.5)  # twice as many corners, on the curve through those it is measured at
+        i, f = t.astype(int), (t % 1)[:, None]
+        p, q, u, v = (path[(i + k) % n] for k in (-1, 0, 1, 2))
+        path, n = 0.5 * (2 * q + (u - p) * f + (2 * p - 5 * q + 4 * u - v) * f ** 2 + (3 * q - p - 3 * u + v) * f ** 3), 2 * n
         ahead = np.roll(path, -1, axis=0) - np.roll(path, 1, axis=0)
         ahead /= np.linalg.norm(ahead, axis=1, keepdims=True)
         out = path - middle
@@ -1471,13 +1479,13 @@ def add_teeth(hero):
         hero.add_proxy(name, part, hero.glb.material(name, hero.texture(picture, name=name), roughness=0.35))
 
 
-def build(assets, out, outfit="sport"):
+def build(assets, out, outfit="canopy"):
     hero = Heroine(assets)
     b, glb, joint = hero.body, hero.glb, hero.joint
     y = b.pos[:, 1]
 
-    sport = outfit == "sport"
-    shoes = hero.proxy(f"proxies/shoes_shoes0{6 if sport else 2}.pack")
+    sport, canopy = outfit == "sport", outfit == "canopy"
+    shoes = hero.proxy(f"proxies/shoes_shoes0{6 if sport or canopy else 2}.pack")
     boot_top = joint["foot.L"][1] + 0.105
 
     # Skin, leaving out what the clothes hide for good.
@@ -1497,6 +1505,8 @@ def build(assets, out, outfit="sport"):
         trunk = b.share("head", "hand", "finger", "foreArm") < 0.5
         hidden = (trunk & (np.minimum(edge, collar) > 0.05)) | (trunk & (np.minimum(ankle, waist) > 0.02))
         boot_top = 0.17
+    elif canopy:
+        hidden, boot_top = under_canopy(b, joint), 0.17
     hidden |= covered | ((b.share("shin", "foot", "toe") > 0.5) & (y < boot_top - 0.03))
     keep = np.flatnonzero(~hidden[b.faces].all(axis=1))
     left, right, top_v, bottom_v = FACE_UV
@@ -1506,25 +1516,33 @@ def build(assets, out, outfit="sport"):
     # Behind the lips: a part of its own, so that only the head needs moving shapes.
     in_mouth = ~on_head & (b.share("head")[b.faces[keep]] > 0.9).all(axis=1) & (np.abs(b.moves["open"][b.faces[keep]]).max(axis=(1, 2)) > 1e-6)
     arms = Arms(b, keep[~on_head & ~in_mouth])
-    follows = settle_neck(b, joint) if sport else b.weights
+    eyes = hero.proxy("proxies/eyes_high-poly.pack")
+    arms.rest = arms.rest[~in_socket(b, arms.rest, eyes["pos"])]
+    follows = settle_neck(b, joint) if sport or canopy else b.weights
     vertex, coords, tris, extra = arms.corners()
-    hero.add("arms", b.pos[vertex], b.normals[vertex], coords, follows[vertex], tris,
-             glb.material("arm", hero.texture(arms.picture(), name="arm"), roughness=0.5), along=extra)
-    body_picture, face_picture = complexion(hero).resize((1024, 1024), Image.LANCZOS), face_skin(hero)
+    pos, normals, tris, (coords, weights, extra) = rounded(b.pos[vertex], b.normals[vertex], tris, [coords, follows[vertex], extra], 0.00012)
+    hero.add("arms", pos, normals, coords, weights, tris,
+             glb.material("arm", hero.texture(sharper_arms(arms, arms.picture()), name="arm"), roughness=0.5), along=extra)
+    whole = complexion(hero)
+    body_picture, face_picture = whole.resize((1024, 1024), Image.LANCZOS), face_skin(hero)
     face_picture = onto_neck(b, keep[on_head], arms.rest, face_picture, body_picture)
-    plain = hero.texture(body_picture, name="body")
+    throat = Neck(b, arms.rest, joint)
     in_face = lambda at: np.stack([np.interp((at[..., 0] - left) / (right - left), *roomier(CLOSER[0])[::-1]),
                                    np.interp(1 - (at[..., 1] - (1 - bottom_v)) / (bottom_v - top_v), *roomier(CLOSER[1])[::-1])], axis=-1)
     tints = {"face": ear_light(b), "body": one_skin(b, keep[on_head], arms.rest, (face_picture, in_face(corner[on_head] * [1, -1] + [0, 1]) * [1, -1] + [0, 1]), body_picture)}
-    looks = {"body": glb.material("skin", plain, roughness=0.5), "mouth": glb.material("mouth", plain, roughness=0.5),
+    face_picture = sharper(b, keep[on_head], in_face(corner[on_head] * [1, -1] + [0, 1]) * [1, -1] + [0, 1], face_picture, b.pos[np.intersect1d(b.faces[keep[on_head]], b.faces[arms.rest]), 1].min())
+    looks = {"body": glb.material("skin", hero.texture(throat.picture(whole), name="neck"), roughness=0.5),
+             "mouth": glb.material("mouth", hero.texture(body_picture.resize((256, 256), Image.LANCZOS), name="body"), roughness=0.5),
              "face": glb.material("face", hero.texture(face_picture, name="face"), roughness=0.5)}
     for name, part in (("body", arms.rest), ("mouth", keep[in_mouth]), ("face", keep[on_head])):
-        vertex, coords, tris = split_by_uv(b.faces[part], b.face_uvs[part], b.uvs)
+        vertex, coords, tris = throat.corners() if name == "body" else split_by_uv(b.faces[part], b.face_uvs[part], b.uvs)
         if name == "face":
             coords = in_face(coords) * [1, -1] + [0, 1]
-        hero.add(name, b.pos[vertex], b.normals[vertex], coords, follows[vertex], tris, looks[name],
-                 np.column_stack([tints[name][vertex], np.ones(len(vertex))]) if name in tints else None,
-                 moves={face: m[vertex] for face, m in b.moves.items()} if name != "body" else None)
+        pos, normals, tris, (coords, weights, tint, *moved) = rounded(b.pos[vertex], b.normals[vertex], tris, [
+            coords, follows[vertex], tints[name][vertex] if name in tints else np.ones((len(vertex), 3)), *(m[vertex] for m in b.moves.values())], 1.0 if name == "mouth" else 0.00008, np.isin(vertex, b.faces[keep[in_mouth]]), above=joint["neck"][1] - 0.075)  # farther down lies cloth
+        hero.add(name, pos, normals, coords, weights, tris, looks[name],
+                 np.column_stack([tint, np.ones(len(pos))]) if name in tints else None,
+                 moves=dict(zip(b.moves, moved)) if name != "body" else None)
 
     b.weights = follows
     if sport:
@@ -1532,6 +1550,10 @@ def build(assets, out, outfit="sport"):
         make_sweats(hero, glb.material("sweats", color=(0.31, 0.316, 0.33, 1), roughness=0.92, double=True))
         make_trainers(hero, shoes)
         make_socks(hero, glb.material("sock", color=(0.72, 0.72, 0.71, 1), roughness=0.95))
+    elif canopy:
+        make_canopy(hero)
+        make_leg_boots(hero, shoes)
+        make_leg_socks(hero)
     else:
         # White strappy dress and pearls.
         white = glb.material("dress", hero.texture(fabric((238, 229, 212)), name="dress"), roughness=0.66, double=True)
@@ -1546,11 +1568,10 @@ def build(assets, out, outfit="sport"):
     make_gold(hero, glb.material("gold", color=(0.86, 0.62, 0.3, 1), roughness=0.28, metalness=0.9))
 
     # Face.
-    eyes = hero.proxy("proxies/eyes_high-poly.pack")
     eye_mat = glb.material("eyes", hero.texture(grey_blue_eyes(hero.source("eyes_blue.png"), True), "PNG", "eyes"),
                            roughness=0.1, alpha="MASK", cutoff=0.5)
     hero.add_proxy("eyes", eyes, eye_mat)
-    lash_mat = glb.material("lashes", hero.texture(lash_picture(), "PNG", "lashes"),
+    lash_mat = glb.material("lashes", hero.texture(lash_picture().resize((512, 512), Image.LANCZOS), "PNG", "lashes"),
                             alpha="BLEND", roughness=0.8, double=True)
     lashes = hero.proxy("proxies/eyelashes_eyelashes01.pack")
     fitted = len(lashes["pos"])
@@ -1572,6 +1593,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "starbough")
     parser.add_argument("--out", type=Path, default=GAME / "assets" / "heroine.glb")
-    parser.add_argument("--outfit", choices=("sport", "dress"), default="sport")
+    parser.add_argument("--outfit", choices=("canopy", "sport", "dress"), default="canopy")
     args = parser.parse_args()
     build(fetch(args.cache), args.out, args.outfit)

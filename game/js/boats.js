@@ -343,6 +343,8 @@ export function addBoats(scene, tex, quality) {
         }
         wakes.value[i * 2].set(b.x, b.z, Math.sin(b.yaw), Math.cos(b.yaw)); wakes.value[i * 2 + 1].set(b.v, b.beat, 0, 0);
       }
+      const far = player.at.x > 900 && boats.every(b => b.x < 900); // she is on the island and every boat is in the valley
+      for (const mesh of [...sets, fins, halos]) mesh.visible = !far;
       for (const mesh of [...sets, fins]) mesh.instanceMatrix.needsUpdate = true;
       g.attributes.position.needsUpdate = true;
     },

@@ -87,6 +87,9 @@ function route(...stops) {
 
 const REST = { stand: {}, sit: { sit: 1, L: [30, 9, 46, 1], R: [26, 11, 50, 1] }, rail: { bow: 17, L: [56, 14, 34, 1], R: [52, 16, 40, 1] }, tend: { bow: 25 }, read: { sit: 1, floor: 1, bow: 13, L: [27, 5, 52, 1], R: [27, 5, 52, 1] }, watch: { sit: 1, L: [26, 7, 44, 1], R: [24, 9, 46, 1] }, harp: { sit: 1, L: [62, 6, 40, 1], R: [58, -14, 52, 1] }, drums: { sit: 1, bow: 6, L: [34, 12, 62, 1], R: [34, 12, 62, 1] }, lute: { sit: 1, L: [70, 26, 66, 1], R: [10, 18, 98, 1] }, sing: { L: [20, 14, 50, 1], R: [24, 14, 60, 1] }, serve: { L: [22, 10, 62, 1], R: [20, 12, 66, 1] } };
 
+// How people stand who have nothing to do with their hands: both together before the belt, one at the belt, or the arms at rest.
+const STANCE = [{ L: [15, -6, 66, 1], R: [18, -8, 60, 1] }, { R: [8, -4, 84, 1] }, {}, { L: [10, -5, 80, 1] }];
+
 /** A close round prayer cap, sewn to someone's own head: the hair under it is pressed flat, and what sticks out below stays as it was. */
 function cap(model, [cloth, thread]) {
   model.updateMatrixWorld(true);
@@ -386,13 +389,13 @@ export function addScarf(her, veil, colour = [0.5, 0.235, 0.25], band = [0.36, 0
   };
 }
 
-/** Her running shoes: she slips them off at the door of the prayer hall, and they wait on the rack there until she comes out. */
+/** Her boots: she slips them off at the door of the prayer hall, and they wait on the rack there until she comes out. */
 export function addShoes(her, scene) {
   const worn = [], socks = [], pair = new THREE.Group(), spot = inHall(...SHOES.hers);
   her.group.traverse(o => { if (o.isMesh) { if (o.material.name === 'shoe') worn.push(o); else if (o.material.name === 'sock') socks.push(o); } });
-  for (const o of worn) { // set side by side, and empty: what goes up the leg is folded back into the shoe
+  for (const o of worn) { // set side by side, and empty: the shafts stand by themselves and sink a little
     const g = o.geometry.clone(), at = g.attributes.position = new THREE.BufferAttribute(Float32Array.from({ length: o.geometry.attributes.position.count * 3 }, (_, i) => o.geometry.attributes.position.getComponent(Math.floor(i / 3), i % 3)), 3);
-    for (let i = 0; i < at.count; i++) { const x = at.getX(i), y = at.getY(i), over = Math.max(0, y - 0.082); at.setXYZ(i, x - Math.sign(x) * 0.072, y - over * 1.7, at.getZ(i)); }
+    for (let i = 0; i < at.count; i++) { const x = at.getX(i), y = at.getY(i), z = at.getZ(i), side = Math.sign(x), sink = clamp((y - 0.1) / 0.19) ** 2; at.setXYZ(i, x + side * (sink * 0.012 - 0.084), y - Math.max(0, y - 0.1) * 0.1 - sink * (z > 0.02 ? 0.004 : 0.012), z - sink * 0.016); }
     g.boundingSphere = null;
     const m = new THREE.Mesh(g, o.material);
     m.receiveShadow = true;
@@ -596,6 +599,19 @@ function findRoots(root) {
 
 /** Hair of single strands (tools/groom.py): woven of pale thread, it takes its colour here, and the light runs along it. */
 const woven = new Map();
+/** Tight curls: each tuft is made of small rings of hair that lie over one another, open between them and at the edge of the head. */
+const COILS = /* glsl */`
+  varying float vCap;
+  vec2 hash2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+  float rings(vec2 p){ // how much of a hair lies at a spot: the nearest of the rings round about
+    vec2 i = floor(p), f = p - i; float best = 0.;
+    for (int a = -1; a < 2; a++) for (int b = -1; b < 2; b++) { vec2 c = vec2(float(a), float(b)), h = hash2(i + c); vec2 q = c + .2 + .6 * h - f; q.y *= .75 + .5 * h.x; float l = length(q), wide = .34 + .24 * h.y;
+      best = max(best, smoothstep(.26, .06, abs(l - wide)) * (.66 + .34 * h.x) * (.8 + .2 * q.y / wide)); }
+    return best; }
+  float coiled(vec2 at, float full, float seed, out float much){
+    vec2 q = vec2(at.x * 4., at.y) * 2.7 + floor(seed * 23.) * 5.; vec2 w = fwidth(q); float near_ = smoothstep(1.1, .4, max(w.x, w.y)), ring = near_ > 0. ? rings(q) : 0.;
+    much = vCap > .5 ? 1. : smoothstep(.2, .7, full + (ring - .55) * .7 * near_);
+    return mix(.55, .2 + .75 * ring, near_) * mix(1., .55, vCap); }`;
 function combed(m) {
   // Several of them carry the same picture of strands: one copy is enough.
   if (m.map.name && !woven.has(m.map.name)) woven.set(m.map.name, m.map);
@@ -603,16 +619,20 @@ function combed(m) {
   m.map.wrapS = m.map.wrapT = THREE.ClampToEdgeWrapping;
   m.map.anisotropy = 4;
   m.roughness = 0.62;
-  patch(m, 'combed', shader => {
+  const curly = m.map.name === 'curls';
+  patch(m, curly ? 'curled' : 'combed', shader => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 _along; varying vec3 vAlong;')
+      .replace('#include <common>', `#include <common>\nattribute vec3 _along; varying vec3 vAlong;${curly ? ' varying float vCap;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>${curly ? '\nvCap = step(.2, fract(uv.x * 4.)) * step(fract(uv.x * 4.), .8); // the close cap under the tufts, by its place in the picture' : ''}`)
       .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvAlong = normalMatrix * (skinMatrix * vec4(_along, 0.)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vAlong; float thread_ = .7, grey_ = 0.;')
+      .replace('#include <common>', `#include <common>\nvarying vec3 vAlong; float thread_ = .7, grey_ = 0.;${curly ? COILS : ''}`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;') // whichever side of a lock is seen, it is lit as the outside of the head
       .replace('#include <map_fragment>', `#include <map_fragment>
-        { thread_ = clamp((texture2D(map, vMapUv).g - .3) / .44, 0., 1.); // how light a thread is, and how far it lies apart from the next
+        { vec4 hairs = texture2D(map, vMapUv, -1.3 * smoothstep(3.5, 1., length(vViewPosition))); diffuseColor.a = hairs.a; // sharper from close by, so that one sees single hairs
+          thread_ = ${curly ? 'coiled(vMapUv, hairs.a, vColor.r, diffuseColor.a)' : 'clamp((hairs.g - .3) / .44, 0., 1.)'}; // how light a thread is, and how far it lies apart from the next
           vec3 own = diffuse; float pale = grey_ = smoothstep(.2, .6, dot(own, vec3(.33))); diffuseColor.rgb = own * mix(mix(.38, .5, pale), mix(1.24, .8, pale), thread_) * mix(vec3(1.), vec3(1.05, .99, .93), thread_ * (1. - pale)); }`)
+      .replace('#include <alphatest_fragment>', curly ? 'if (diffuseColor.a < .08) discard; // the rest is a matter of how much of a dot it fills' : '#include <alphatest_fragment>')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         { float much = dot(reflectedLight.directDiffuse, vec3(.333)); reflectedLight.directDiffuse *= (1. - .3 * smoothstep(.1, .6, dot(diffuse, vec3(.33)))) / (1. + 1.2 * much); // full sun does not bleach it
           reflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(1.14, 1., .84), grey_); // nor does the blue of the shade turn grey hair blue
@@ -666,15 +686,17 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
       for (const m of meshes) { points += m.geometry.attributes.position.count; corners += m.geometry.index.count; }
       const shape = { position: 3, normal: 3, uv: 2, skinIndex: 4, skinWeight: 4, color: 4 }, data = {}, index = new Uint32Array(corners);
       for (const [n, size] of Object.entries(shape)) data[n] = n === 'skinIndex' ? new Uint16Array(points * size) : new Float32Array(points * size);
-      let p = 0, c = 0;
+      let p = 0, c = 0, shaft = 0; // how high the boots reach: above them the leggings are a little wider
+      for (const m of meshes) if (m.name.startsWith('boot')) for (let i = 0, y = m.geometry.attributes.position; i < y.count; i++) shaft = Math.max(shaft, y.getY(i));
       for (const m of meshes) {
         const proud = m.name.startsWith('cape') || m.name.startsWith('mantle') ? 0.004 : 0, shy = m.name === 'tunic' ? 0.008 : 0, under = m.material.name === 'trousers'; // the cape lies over the tunic, never in it, and the legs stay inside the skirt
+        const mark = /^buckle/.test(m.name) ? 12 : ['boot', 'sole', 'belt'].includes(m.material.name) ? 10 : under ? 8 : 0; // written where the hems keep their height: what is brass, leather or leggings
         const g = m.geometry, count = g.attributes.position.count, tint = linear.copy(colours[FABRICS.indexOf(m.material.name)]).toArray();
         for (const [n, size] of Object.entries(shape)) {
           const a = g.attributes[n];
           for (let i = 0; i < count; i++) for (let k = 0; k < size; k++) {
             const v = a ? a.getComponent(i, k) : 1;
-            data[n][(p + i) * size + k] = n === 'color' && k < 3 ? v * tint[k] : n === 'position' && (proud || under || (shy && g.attributes.position.getY(i) > cut.chest - 0.2)) ? v + (under ? -0.03 * smooth(cut.hem + 0.01, cut.hem + 0.12, g.attributes.position.getY(i)) : proud - shy) * g.attributes.normal.getComponent(i, k) : v;
+            data[n][(p + i) * size + k] = n === 'color' && k < 3 ? v * tint[k] : n === 'color' && mark ? mark : n === 'position' && (proud || under || (shy && g.attributes.position.getY(i) > cut.chest - 0.2)) ? v + (under ? 0.009 * smooth(shaft, shaft + 0.05, g.attributes.position.getY(i)) - 0.039 * smooth(cut.hem - 0.05, cut.hem + 0.1, g.attributes.position.getY(i)) : proud - shy) * g.attributes.normal.getComponent(i, k) : v;
           }
         }
         // Leggings high under a long skirt are never seen, except where a stride would push them through it: leave them out.
@@ -695,10 +717,27 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
         shader.uniforms.uTrim = trim;
         drape(shader, { ...cut, sway, stride, sleeves: true, swing: 0.3 });
         trueColour(shader, 0.6, '1.05, .99, .92', '.5');
+        shader.fragmentShader = shader.fragmentShader.replace('return h; }', `
+          if (kind_ < 6.5) { // wool: drawn together by the belt it stands in small pleats above and below it; over chest and shoulders it hangs in slack folds from the points it rests on
+            float trunk = 1. - smoothstep(.17, .24, abs(p.x)), over = p.y - ${cut.waist.toFixed(4)};
+            float n1 = vnoise(d * 6.5 + vec2(p.y * 1.3, 11.)) * 2. - 1., n2 = vnoise(d * 12. + vec2(5., p.y * 2.2)) * 2. - 1., pleat = (1. - sqrt(n1 * n1 + .02)) * .6 + (1. - sqrt(n2 * n2 + .02)) * .4;
+            h += pleat * trunk * (exp(-pow((over - .05) / .085, 2.)) + .9 * exp(-pow((over + .17) / .09, 2.))) * .0085;
+            float s = abs(p.x), high = smoothstep(${(cut.chest - 0.2).toFixed(4)}, ${(cut.chest - 0.06).toFixed(4)}, p.y), bent = vnoise(vec2(p.x * 7. + 3., p.y * 6.) + d * .6);
+            h += high * (1. - sqrt(pow(vnoise(vec2((p.y + s * s * 2.2) * 15. + bent * 1.6, p.x * 7. + d.y * 2.6 + 30.)) * 2. - 1., 2.) + .03)) * .0085;
+          } else if (kind_ < 9.) h = h * 1.45 + crease(vnoise(vec2(p.y * 38. + 3. * vnoise(vec2(p.x * 20., p.z * 20.)), p.x * 11. + p.z * 6.))) * .0022;
+          else h = kind_ > 11. ? 0. : (vnoise(p.xy * 260. + p.z * 90.) + .6 * vnoise(p.zy * 420.)) * .00022 + crease(vnoise(vec2(p.y * 46. + p.z * 16., p.x * 9.))) * .0022 * smoothstep(.02, .06, p.y) * smoothstep(.2, .1, p.y); // leather: a fine grain, and creases where the foot bends
+          return h; }`)
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (vColor.a > 9.) normal = normalize(mix(normal, nonPerturbedNormal, .9)); // no weave in leather')
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vColor.a > 11. ? .36 : vColor.a > 9. ? .56 : roughnessFactor;')
+          .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (vColor.a > 11.) metalnessFactor = .75;')
+          .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nif (vColor.a < 9.) { float in_ = mix(.8, 1.06, smoothstep(.0005, .0075, lie)); reflectedLight.indirectDiffuse *= in_; reflectedLight.directDiffuse *= mix(1., in_, .6); } // less light in the folds');
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTrim; uniform float uDusk;')
+          .replace('float dent = 0.;', 'float kind_ = 0.; float dent = 0.;')
+          .replace('void main() {', 'void main() {\nkind_ = vColor.a;')
           .replace('#include <map_fragment>', `
             #include <map_fragment>
-            diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.33)) * 1.5 + .2); // the weave, without its own brown`)
+            diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.33)) * 1.5 + .2); // the weave, without its own brown
+            if (vColor.a > 9.) diffuseColor.rgb = vec3(.8 + .3 * vnoise(vCut.xy * 34. + vCut.z * 21.)); // leather, worn unevenly`)
           .replace('#include <color_fragment>', `
             #include <color_fragment>
             { // a stitched band above each hem: a stem that winds along it, a leaf in every bend, berries between, and a line on either side
@@ -752,12 +791,13 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
             totalEmissiveRadiance += (diffuseColor.rgb * 1.3 + .035) * vec3(1.2, .9, .6) * rim * (.15 + .85 * max(dot(-toEye, sunDir), 0.));`);
       });
     } else if (kind === 'brows') {
-      m.color.copy(colours[8]).multiplyScalar(0.7).lerp(new THREE.Color(0.115, 0.08, 0.06), Math.min(0.72, colours[8].g * 1.3)); // even on a white-haired head the brows keep some brown
+      m.color.copy(colours[8]).multiplyScalar(0.7).lerp(new THREE.Color(0.075, 0.056, 0.045), Math.min(0.85, colours[8].g * 1.6)); // even on a white-haired head the brows keep some brown
       if (tone > 1) m.color.lerp(new THREE.Color(0.012, 0.008, 0.006), 0.8); // on deep skin they are always darker than it
       patch(m, 'townbrows', shader => { // single hairs at the edges, dense in the middle, instead of a drawn outline
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE_GLSL}`).replace('#include <map_fragment>', `#include <map_fragment>
           { vec2 at = vMapUv, w = fwidth(at) * vec2(230., 70.); float hair_ = vnoise(at * vec2(230., 70.) + 3. * vnoise(at * 14.)) * .65 + vnoise(at * vec2(410., 90.) + 7.) * .35, near_ = smoothstep(1.4, .4, max(w.x, w.y));
-            diffuseColor.a = smoothstep(.16, .78, diffuseColor.a * 1.12 + (hair_ - .5) * mix(.1, 1.1, near_) * (1. - diffuseColor.a)) * .94; }`);
+            diffuseColor.a = smoothstep(.16, .78, diffuseColor.a * 1.12 + (hair_ - .5) * mix(.1, 1.1, near_) * (1. - diffuseColor.a)) * .94; }`)
+          .replace('#include <opaque_fragment>', '{ float bright = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (bright > .1) outgoingLight = mix(vec3(dot(outgoingLight, vec3(.33))), outgoingLight, .75) * (.1 + (bright - .1) / (1. + (bright - .1) * 5.)) / bright; } // lamplight and sun do not gild them\n#include <opaque_fragment>');
       });
     }
     else if (kind === 'skin' || kind === 'face') {
@@ -765,17 +805,32 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
       slack(m, 0.03);
       m.roughness = 0.46;
       m.color.setScalar(tone);
+      const levels = { value: new THREE.Vector2(...['eyes', 'teeth'].map(n => { const g = byKind.get(n)?.[0]?.geometry; g?.computeBoundingBox(); return g ? (g.boundingBox.min.y + g.boundingBox.max.y) / 2 : 0; })) }; // how high the eyes and the mouth lie
       const roots = { value: colours[8] }, crown = { value: mesh.geometry.userData.crown || 1.7 };
       patch(m, `town${kind}`, shader => {
         shader.uniforms.uRoots = roots; shader.uniforms.uCrown = crown;
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float rooted; varying float vRooted; varying vec3 vHead;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRooted = rooted; vHead = position;');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRoots; uniform float uCrown; varying float vRooted; varying vec3 vHead;')
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uLevels; uniform vec3 uRoots; uniform float uCrown; varying float vRooted; varying vec3 vHead;')
           .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float graze = 1. - max(dot(normalize(vNormal), normalize(vViewPosition)), 0.); reflectedLight.indirectSpecular *= (1. - .9 * vRooted) * mix(1., .35, smoothstep(.45, .9, graze)); reflectedLight.indirectDiffuse *= 1. - .3 * vRooted; reflectedLight.directSpecular *= 1. - .9 * vRooted; } // no sky shines on it beside and under the hair')
           .replace('#include <opaque_fragment>', `{ // fair skin keeps its colour in full sun
               float bright = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
               if (bright > .3) outgoingLight *= (.3 + (bright - .3) / (1. + (bright - .3) * 2.6 * (1. - uDusk))) / bright; }
             #include <opaque_fragment>`);
         trueColour(shader, 0.45, '1.03, 1., .95', '2.');
+        shader.uniforms.uLevels = levels;
+        // Blood under the skin: cheeks, the tip of the nose and the ears are warmer; brow and nose shine a little, lips more. Where sunlight ends on a cheek it goes out in red.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+            ${kind === 'face' ? `{ float x = abs(vHead.x), span = uLevels.x - uLevels.y, d = (uLevels.x - vHead.y) / span; /* 0 at the eyes, 1 at the mouth */ vec2 at_ = vec2(x, vHead.y - uLevels.y); vec3 plain = texture2D(map, vMapUv, 5.5).rgb;
+              float cheek = exp(-dot(at_ - vec2(.041, span * .5), at_ - vec2(.041, span * .5)) / .0005), tip = exp(-dot(at_ - vec2(0., span * .44), at_ - vec2(0., span * .44)) / .00016), ear = smoothstep(.066, .074, x) * smoothstep(-.4, -.1, d) * smoothstep(1.2, .9, d), fair = smoothstep(.05, .4, dot(plain, vec3(.33)));
+              diffuseColor.rgb *= mix(vec3(1.), mix(vec3(1.12, .93, .9), vec3(1.07, .83, .8), fair), clamp(cheek * .8 + tip * .7 + ear * .7, 0., 1.) * (1. - vRooted));
+              float lip = smoothstep(.03, .1, (sampledDiffuseColor.r - sampledDiffuseColor.g) / max(sampledDiffuseColor.r, .01) - (plain.r - plain.g) / max(plain.r, .01)) * smoothstep(.031, .024, x) * smoothstep(.72, .84, d) * smoothstep(1.3, 1.18, d);
+              float oil = exp(-x * x / .0009) * smoothstep(.75, .5, d) + .5 * cheek;
+              roughnessFactor = mix(roughnessFactor + .07 - .13 * min(oil, 1.), .3, lip * .8); diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.86, .7, .72), vec3(.98, .74, .72), fair), lip); }` : ''}`)
+          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+            #if NUM_DIR_LIGHTS > 0
+            reflectedLight.directDiffuse *= mix(mix(vec3(1.3, .86, .74), vec3(1.05, .97, .94), uDusk), vec3(1.), smoothstep(0., .42, dot(normal, directionalLights[0].direction)));
+            #endif
+            reflectedLight.indirectDiffuse *= 1. - .26 * smoothstep(.0, -.75, dot(normalize(vNormal), normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz))); // under chin and nose it is darker`);
         // Deep skin keeps its warmth and shape in the shade of the trees.
         shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float deep = 1. - smoothstep(.02, .3, dot(diffuseColor.rgb, vec3(.33))); diffuseColor.rgb = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(.8, .8, .8)), deep); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.4, .45, .15))) * vec3(1.12, .96, .84), deep * (.12 + .26 * uDusk)); }');
         shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
@@ -797,6 +852,11 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
             { vec2 at = vMapUv * ${kind === 'face' ? '720.' : '2100.'}, du = dFdx(at), dv = dFdy(at); float fine = max(length(du), length(dv)), seen_ = smoothstep(1.2, .3, fine), det = du.x * dv.y - du.y * dv.x;
               vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+              ${kind === 'face' ? `float lined = smoothstep(5., 1.6, fine);
+              if (lined > 0. && abs(det) > 1e-9) { // the lines and folds in the picture of the face are felt as well as seen
+                float e = max(1.1, fine) / 896., lod = log2(max(fine * 1.24, 1.)); vec3 grey = vec3(.4, .5, .1); float own = dot(textureLod(map, vMapUv, lod).rgb, grey), up_ = dot(textureLod(map, vMapUv + vec2(e, 0.), lod).rgb, grey), on_ = dot(textureLod(map, vMapUv + vec2(0., e), lod).rgb, grey);
+                vec3 T = normalize((dx * dv.y - dy * du.y) / det), B = normalize((dy * du.x - dx * dv.x) / det); vec2 tilt = clamp(vec2(own - up_, own - on_) / max(own, .03) * 1.1, -.35, .35);
+                normal = normalize(normal + (T * tilt.x + B * tilt.y) * lined * (1. - vRooted) * smoothstep(.1, .45, dot(normal, normalize(vViewPosition)))); }` : ''}
               if (seen_ > 0. && abs(det) > 1e-9) { float e = .35, h = pore(at), hx = pore(at + vec2(e, 0.)), hy = pore(at + vec2(0., e)); vec3 T = normalize((dx * dv.y - dy * du.y) / det), B = normalize((dy * du.x - dx * dv.x) / det);
                 normal = normalize(normal + (T * (h - hx) + B * (h - hy)) * .42 * seen_ * smoothstep(.12, .5, dot(normal, normalize(vViewPosition)))); } }`);
         shader.fragmentShader = 'uniform float uDusk;\n' + shader.fragmentShader;
@@ -808,10 +868,10 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
       patch(m, 'towneyes', shader => {
         // Brown eyes keep their colour, and each has a small bright window in it.
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <map_fragment>', '#include <map_fragment>\nfloat iris = max(1. - smoothstep(.16, .34, dot(diffuseColor.rgb, vec3(.33))), smoothstep(.45, .7, 1. - diffuseColor.b / max(diffuseColor.r, .004))); float red = smoothstep(.25, .8, (diffuseColor.r - diffuseColor.g) / max(diffuseColor.r, .004)); vec3 brown = mix(diffuseColor.rgb * mix(vec3(1.), vec3(.15, .115, .13), smoothstep(.02, .12, diffuseColor.g)), pow(vec3(diffuseColor.r), vec3(.95)) * vec3(.56, .27, .125), red); diffuseColor.rgb = mix(diffuseColor.rgb * vec3(.66, .635, .61), brown, iris);\n{ float lid = dot(normalize(vNormal), normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)); diffuseColor.rgb *= 1. - .55 * smoothstep(.0, .42, lid) - .2 * smoothstep(-.2, -.5, lid); }')
+          .replace('#include <map_fragment>', '#include <map_fragment>\nfloat iris = max(1. - smoothstep(.16, .34, dot(diffuseColor.rgb, vec3(.33))), smoothstep(.45, .7, 1. - diffuseColor.b / max(diffuseColor.r, .004))); float red = smoothstep(.25, .8, (diffuseColor.r - diffuseColor.g) / max(diffuseColor.r, .004)); vec3 brown = mix(diffuseColor.rgb * mix(vec3(1.), vec3(.15, .115, .13), smoothstep(.02, .12, diffuseColor.g)), pow(vec3(diffuseColor.r), vec3(.95)) * vec3(.56, .27, .125), red); diffuseColor.rgb = mix(diffuseColor.rgb * vec3(.74, .71, .685), brown * 1.12, iris);\n{ float lid = dot(normalize(vNormal), normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)); diffuseColor.rgb *= 1. - .5 * smoothstep(.1, .46, lid) - .2 * smoothstep(-.2, -.5, lid); }')
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             vec3 toEye = normalize(vViewPosition), back = reflect(-toEye, normalize(vNormal));
-            totalEmissiveRadiance += diffuseColor.rgb * iris * .22 + vec3(1., .95, .88) * smoothstep(.986, .996, dot(back, normalize(vec3(-.26, .3, .9)))) * .6;`);
+            totalEmissiveRadiance += diffuseColor.rgb * iris * .24 + vec3(1., .95, .88) * smoothstep(.98, .992, dot(back, normalize(vec3(-.26, .3, .9)))) * .75;`);
       });
       byHour(k => { m.emissiveIntensity = 0.05 + 0.1 * k; });
       mesh.receiveShadow = false;
@@ -871,7 +931,8 @@ export function addPeople(scene, tex, quality) {
     a.floor = rest.floor;
     a.bow += ((talking && (!rest.sit || rest.floor) ? 0 : (rest.bow || 0) + (rest.floor ? 2.5 * Math.sin(t * 1.1) : 0)) - a.bow) * k;
     for (const side of 'LR') {
-      let want = rest[side] || [0, 0, 0, 0];
+      let want = rest[side] || p.does === 'stand' && STANCE[(p.i * 7 + 1) % 4][side] || [0, 0, 0, 0];
+      if (p.does === 'stand' && want[3]) want = [want[0] + Math.sin(t * 0.41), want[1], want[2] + 2 * Math.sin(t * 0.33), 1];
       if (p.does === 'tend' && !talking) { // hands among the leaves
         const s = side === 'L' ? 0 : 2.1;
         want = [54 + Math.sin(t * 1.3 + s) * 10, 9 + Math.sin(t * 0.9 + s) * 5, 32 + Math.sin(t * 1.7 + s) * 14, 1];

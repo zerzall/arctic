@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 const groups = [];
-const CELL = 50;
+const CELL = 50, STOREY = 120; // cells are this tall: what stands on the mosque's terrace is not sent along with what stands in the town below it
 
 /**
  * Place many copies of a geometry.
@@ -11,7 +11,7 @@ const CELL = 50;
 export function scatter(scene, geometry, material, items, { far = 1e9, past = -1e9, cast = false, receive = true, cell = CELL, big = false, shade } = {}) {
   const cells = new Map();
   for (const item of items) {
-    const key = `${Math.floor(item.x / cell)},${Math.floor(item.z / cell)}`;
+    const key = `${Math.floor(item.x / cell)},${Math.floor(item.z / cell)},${Math.floor((item.y + 20) / STOREY)}`;
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(item);
   }
@@ -133,5 +133,6 @@ export function cullScatter(eye, reach = 1, camera) {
   for (const f of fields) if (camera) f.userData.cull(seen, camera);
   if (camera) { from.value.set(eye.x, eye.z); for (const b of beds) sortBed(b, eye); }
   for (const w of woods) sortWood(w, eye, camera ? seen : null, reach);
-  for (const g of groups) { const off = Math.hypot(g.centre.x - eye.x, g.centre.z - eye.z) - g.radius; g.mesh.visible = off < g.far * reach && !(off < g.past * reach); }
+  // far below counts as far off, once it is well beyond the height of the town
+  for (const g of groups) { const rise = Math.max(0, Math.abs(g.centre.y - (eye.y ?? g.centre.y)) - 60), off = Math.hypot(g.centre.x - eye.x, rise, g.centre.z - eye.z) - g.radius; g.mesh.visible = off < g.far * reach && !(off < g.past * reach); }
 }

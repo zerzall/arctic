@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { TAMSIN_STANDS, createHeroine, dressUp, paleHair, soak, veil, waded } from './heroine.js';
 import { createGown } from './gown.js';
+import { createSkirt } from './outfit.js';
 import { addScarf, addShoes } from './people.js';
 import { time } from './shading.js';
 import { clamp, smooth } from './world.js';
@@ -25,7 +26,7 @@ function wrap(puppet, { name, full = name, tall = 1, scarf, shoes = null, gown =
       return puppet.update(dt, { ...rest, speed: speed / tall, velocity: v.copy(velocity).divideScalar(tall), rise: rise / tall, ground: ground && ((x, z) => ground(x * tall, z * tall) / tall),
         gaze: gaze ? g.copy(gaze).divideScalar(tall) : null, act: act?.seat && tall !== 1 ? { ...act, seat: act.seat / tall } : act });
     },
-    /** Once her pose is settled: her gown. `floor(x, z)`: what the train lies on, unless it is level where she stands. */
+    /** Once her pose is settled: her gown or skirt. `floor(x, z)`: what the train lies on, unless it is level where she stands. */
     dress(dt, yaw, floor = null, air = false, rides = 0) { gown?.update(dt, puppet, yaw, floor && ((x, z) => floor(x * tall, z * tall) / tall), air, rides); },
     /** Being played, or not. */
     play(on) {
@@ -42,7 +43,7 @@ function wrap(puppet, { name, full = name, tall = 1, scarf, shoes = null, gown =
 
 export function createTamsin(gltf, scene) {
   const puppet = createHeroine(gltf, { style: TAMSIN_STANDS });
-  return wrap(puppet, { name: 'Tamsin', full: 'Tamsin Vale', scarf: addScarf(puppet, veil), shoes: addShoes(puppet, scene), wet: waded, day: { pace: 1.12, turn: 1.5, smile: 0.32,
+  return wrap(puppet, { name: 'Tamsin', full: 'Tamsin Vale', gown: createSkirt(gltf.scene, waded), scarf: addScarf(puppet, veil), shoes: addShoes(puppet, scene), wet: waded, day: { pace: 1.12, turn: 1.5, smile: 0.32,
     lines: ['Hi, Aurelia! I only just landed, and I never want to leave.', 'I ran all the way round the deck. Twice!', 'Have you been up to the nest yet? You step into the light, and it lifts you.', 'Race you to the falls? No, not in that gown.'] } });
 }
 

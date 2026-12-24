@@ -74,18 +74,19 @@ const v = new THREE.Vector3(), w = new THREE.Vector3(), d = new THREE.Vector3(),
 /**
  * Legs that walk. `bone` is the skeleton, standing straight; `width` narrows or widens the steps, `step` shortens them,
  * `kick` is how high the heels come up behind her as she runs, `stride` how long her running steps are: shorter ones come quicker.
+ * `live`: 0 to 1, how much of a living person's ease she has: arms that follow a change of pace a little later, feet that look ahead on stairs.
  * `step()` works out where the feet and hips belong; `bend()` then sets the leg bones.
  */
-export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength = 1, kick = 1, stride = 1 } = {}) {
+export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength = 1, kick = 1, stride = 1, live = 0 } = {}) {
   const thigh = bone.shinL.position.length(), shin = bone.footL.position.length(), size = thigh + shin;
   const tempo = Math.sqrt(size / GAITS[0].leg); // long legs swing more slowly
   const middle = bone.thighL.position.clone().add(bone.thighR.position).multiplyScalar(0.5);
   const stand = bone.shinL.position.clone().add(bone.footL.position).length() + SOLE; // hips above the ground, legs as straight as she was modelled
-  const gait = { lean: {} }, sides = {};
+  const gait = { lean: {} }, armGait = live ? { lean: {} } : gait, sides = {}, touch = new Float32Array(NAMES.length);
   for (const s of 'LR') {
     const t = bone[`shin${s}`].position.clone().normalize(), n = bone[`foot${s}`].position.clone().normalize();
     sides[s] = {
-      s: s === 'L' ? 1 : -1, sign: SIGN[s], pose: new Float32Array(NAMES.length), offset: s === 'L' ? 0 : 0.5,
+      s: s === 'L' ? 1 : -1, sign: SIGN[s], pose: new Float32Array(NAMES.length), arm: live ? new Float32Array(NAMES.length) : null, shift: new THREE.Vector3(), low: 1, offset: s === 'L' ? 0 : 0.5,
       thigh: bone[`thigh${s}`], shin: bone[`shin${s}`], foot: bone[`foot${s}`], toe: bone[`toe${s}`],
       thighRest: along(t, Z, new THREE.Quaternion()).invert(), shinRest: along(n, Z, new THREE.Quaternion()).invert(),
       at: new THREE.Vector3(), yaw: 0, slip: new THREE.Vector3(), turn: 0, heel: new THREE.Vector3(), ball: new THREE.Vector3(), wasDown: false,
@@ -94,10 +95,10 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
       ground: 0, tilt: 0, part: 0, roll: new THREE.Vector3(), y: SOLE, sole: new THREE.Quaternion(), load: 1, forward: 0,
     };
   }
-  const state = { phase: 0, pace: 0, going: false, grounded: true, moving: 0, quick: 0, spin: 0, drop: 0, sink: 0, last: new THREE.Vector3(1e6, 0, 0), centre: new Float32Array(NAMES.length) };
+  const state = { phase: 0, pace: 0, going: false, grounded: true, moving: 0, quick: 0, easy: 0, steep: 0, level: undefined, even: 0, land: 0, spin: 0, drop: 0, sink: 0, last: new THREE.Vector3(1e6, 0, 0), centre: new Float32Array(NAMES.length) };
   const hips = new THREE.Vector3();
 
-  const ideal = (f, at, yaw, out) => out.set(f.s * (f.s > 0 ? stance - 0.008 : stance + 0.006), 0, f.s > 0 ? -0.03 : 0.052).applyAxisAngle(Y, yaw).add(at).setY(0);
+  const ideal = (f, at, yaw, out) => out.set(f.s * (f.s > 0 ? stance - 0.008 : stance + 0.006), 0, f.s > 0 ? -0.03 : 0.052).add(f.shift).applyAxisAngle(Y, yaw).add(at).setY(0);
   const settle = (f, at, yaw) => { ideal(f, at, yaw, f.spot); f.spotYaw = yaw; f.stepping = -1; f.at.copy(f.spot); f.yaw = yaw; f.slip.set(0, 0, 0); f.turn = 0; f.wasDown = false; };
   const near = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -121,14 +122,28 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
   function step(dt, { at, yaw, speed, grounded, ground }) {
     const st = state, ease = k => 1 - Math.exp(-k * dt);
     const jumped = Math.hypot(st.last.x - at.x, st.last.z - at.z) > 1.2;
+    let lifted = 0;
+    if (live) { // how steep the way is that she climbs; and her arms take up a new pace a little later than her legs
+      const far = Math.hypot(st.last.x - at.x, st.last.z - at.z);
+      if (!jumped && grounded && st.grounded) st.steep += ((far > 1e-3 ? clamp((at.y - st.last.y) / far, -1.2, 1.2) : 0) - st.steep) * ease(far > 1e-3 ? 3.5 : 5);
+      lifted = !jumped && grounded && st.grounded ? at.y - st.last.y : 0;
+      // Stairs lift the ground under her in jerks; her body goes up them evenly.
+      st.level = jumped || !grounded || st.level === undefined ? at.y : st.level + st.steep * far + (at.y - st.level - st.steep * far) * ease(4);
+      st.even = clamp(st.level - at.y, -0.2, 0.2) * smooth(0.12, 0.4, Math.abs(st.steep));
+      st.easy += (speed - st.easy) * ease(speed > st.easy ? 5 : 3.6);
+    }
     st.last.copy(at);
     st.pace += (speed - st.pace) * ease(st.moving < 0.3 ? 30 : 9);
     // Off the ground she keeps her pace, and comes down on her leading foot.
     const going = grounded ? speed > (st.going ? 0.16 : 0.28) || (st.going && st.spin > 1.2) : st.going && speed > 0.5;
-    if (grounded && !st.grounded && going) { st.phase = 0; for (const f of [sides.L, sides.R]) { f.slip.set(0, 0, 0); f.turn = 0; f.wasDown = false; } }
+    if (grounded && !st.grounded && going) { st.phase = live ? st.land : 0; for (const f of [sides.L, sides.R]) { f.slip.set(0, 0, 0); f.turn = 0; f.wasDown = false; } }
+    if (live && !grounded) { // in the air the free leg swings on to where it will come down
+      if (st.grounded) st.land = Math.ceil(st.phase * 2 + 0.1) / 2;
+      st.phase += (st.land - st.phase) * ease(7);
+    }
     st.grounded = grounded;
     gaitAt(st.pace / tempo, gait);
-    const steps = stepLength * mix(1, stride, smooth(1.6, 2.6, st.pace));
+    const steps = stepLength * mix(1, stride, smooth(1.6, 2.6, st.pace)) * (1 - 0.3 * smooth(0.2, 0.6, Math.abs(st.steep))); // shorter steps on a stair
     gait.length *= steps;
     gait.reach *= steps;
     if (going && !st.going && st.moving < 0.4) st.phase = bestStart(at, yaw);
@@ -143,6 +158,7 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
     if (st.moving < 2e-3 && !going) st.moving = st.quick = 0;
     const m = st.moving, small = mix(0.45, 1, clamp(gait.reach)), stretch = gait.reach;
     read(gait, st.phase, SIGN.L, st.centre);
+    if (live) gaitAt(st.easy / tempo, armGait);
     const hipz = mix(GAITS[gait.i].waves.hipz[0], GAITS[gait.i + 1].waves.hipz[0], gait.k);
     let landed = false;
 
@@ -150,13 +166,16 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
       const f = sides[side], p = f.pose, phase = st.phase + f.offset, part = phase - Math.floor(phase);
       read(gait, phase, f.sign, p);
       const down = going && grounded && part > gait.down && part < gait.up;
+      if (live) read(armGait, phase + (side === 'L' ? 0.012 : -0.008), f.sign, f.arm); // one arm a little early, the other late
       f.load = bearing(part, gait);
       f.part = part;
       // Where the recording puts this foot, in the world.
       const kicks = mix(1, kick, smooth(1.6, 2.6, st.pace));
       turnBy(p[IS.solex] * small * mix(1, kicks, 1 - f.load), p[IS.soley], p[IS.solez], f.sole);
       v.set(p[IS.footx] * size * width, 0, (p[IS.footz] - hipz) * size * stretch).applyAxisAngle(Y, yaw).add(at).setY(0);
-      q.setFromAxisAngle(Y, yaw + f.turn).multiply(f.sole);
+      q.setFromAxisAngle(Y, yaw + f.turn);
+      if (live) q.multiply(q2.setFromAxisAngle(d.set(1, 0, 0), f.tilt)); // a sole that lies on a slope is held there, not one on the level
+      q.multiply(f.sole);
       const heel = w.copy(HEEL).applyQuaternion(q).add(v), ball = d.copy(BALL).applyQuaternion(q).add(v);
       if (jumped) settle(f, at, yaw);
       if (going) {
@@ -177,6 +196,7 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
           f.turn *= k;
         }
         f.wasDown = down;
+        f.shift.set(0, 0, 0);
         f.heel.copy(heel);
         f.ball.copy(ball);
         f.at.copy(v).add(f.slip);
@@ -195,7 +215,7 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
         else if (f.stepping < 0) {
           f.at.copy(f.spot);
           f.yaw = f.spotYaw;
-          if (other.stepping < 0 && (off > 0.075 || twist > 0.42)) { f.stepping = 0; f.from.copy(f.at); f.fromYaw = f.yaw; }
+          if (other.stepping < 0 && (off > 0.075 || twist > 0.42)) { f.stepping = 0; f.low = 1; f.from.copy(f.at); f.fromYaw = f.yaw; }
         } else {
           f.stepping += dt / 0.4;
           const k = smooth(0, 1, f.stepping);
@@ -206,25 +226,39 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
       }
 
       // The ground under this foot, and how it slopes from heel to toe.
-      let tilt = 0, under = 0;
+      let tilt = 0, under = 0, behind = NaN, before = 0, comes = -9;
       if (ground && grounded) {
         const sx = Math.sin(f.yaw), sz = Math.cos(f.yaw);
         const back = ground(f.at.x - sx * 0.05, f.at.z - sz * 0.05) - at.y, fore = ground(f.at.x + sx * 0.11, f.at.z + sz * 0.11) - at.y;
-        if (Math.abs(back) < 0.45 && Math.abs(fore) < 0.45) { under = Math.max(back, fore, (back + fore) / 2); tilt = clamp(Math.atan2(back - fore, 0.16), -0.5, 0.5); }
+        const most = live && Math.abs(st.steep) > 0.12 ? 0.8 : 0.45;
+        if (Math.abs(back) < most && Math.abs(fore) < most) { under = Math.max(back, fore, (back + fore) / 2); behind = back; before = fore; tilt = clamp(Math.atan2(back - fore, 0.16), -0.5, 0.5); }
+        if (live && Math.abs(back - fore) > 0.06) { // the edge of a stair, not a slope: the sole stays level
+          const mid = ground(f.at.x + sx * 0.03, f.at.z + sz * 0.03) - at.y;
+          if (Math.abs(mid - (back + fore) / 2) > 0.3 * Math.abs(back - fore)) tilt = 0;
+        }
+        if (live && going && !down && Math.abs(st.steep) > 0.12) { // a foot in the air already knows how high it will come down
+          const left = (gait.down + 1 - part) % 1 * gait.length * size + (read(gait, gait.down, f.sign, touch)[IS.footz] - hipz) * size * stretch, next = ground(at.x + Math.sin(yaw) * left, at.z + Math.cos(yaw) * left) - at.y;
+          if (Math.abs(next) < 0.7) comes = mix(under, next, smooth(0, 0.6, (part - gait.up) / (1 - gait.up + gait.down)));
+        }
       }
       const press = mix(1 - (f.stepping >= 0 ? 1 : 0), f.load, m);
-      f.ground += (under - f.ground) * ease(jumped ? 1e3 : 24);
-      f.tilt += (tilt * press - f.tilt) * ease(16);
+      f.tilt += (tilt * (live && going ? Math.max(press, smooth(0.7, 1, (part - gait.up) / (1 - gait.up + gait.down))) : press) - f.tilt) * ease(16);
 
       // Height: the lowest part of the sole touches while the foot carries weight, and never sinks in.
       const lift = f.stepping >= 0 ? Math.sin(Math.PI * clamp(f.stepping)) : 0;
-      q2.setFromAxisAngle(Y, f.s * f.open).multiply(turnBy(lift * 16, 0, 0, q));
+      q2.setFromAxisAngle(Y, f.s * f.open).multiply(turnBy(lift * 16 * f.low, 0, 0, q));
       f.sole.slerp(q2, 1 - m);
       q.setFromAxisAngle(v.set(1, 0, 0), f.tilt).multiply(f.sole);
       f.sole.setFromAxisAngle(Y, near(f.yaw - yaw)).multiply(q);
-      const low = -Math.min(v.copy(HEEL).applyQuaternion(f.sole).y, w.copy(BALL).applyQuaternion(f.sole).y);
+      const atHeel = v.copy(HEEL).applyQuaternion(f.sole).y, atBall = w.copy(BALL).applyQuaternion(f.sole).y, low = -Math.min(atHeel, atBall);
+      if (live) {
+        if (behind === behind) under = Math.max(behind - atHeel, before - atBall) - low; // heel and ball each on their own bit of ground
+        under = Math.max(under, comes);
+        f.ground -= lifted; // what it stands on stays where it is, however the body rises
+      }
+      f.ground += (under - f.ground) * ease(jumped ? 1e3 : !live ? 24 : going && !down ? 28 : 36);
       const air = clamp((part - gait.up) / (1 - gait.up + gait.down)), high = Math.max(low + 0.018 * Math.sin(Math.PI * air), SOLE + p[IS.footy] * size * small * kicks);
-      f.y = f.ground + mix(low + lift * 0.055, mix(high, low, f.load), going ? smooth(0, 0.25, m) : m); // up first, then forward
+      f.y = f.ground + mix(low + lift * 0.055 * f.low, mix(high, low, f.load), going ? smooth(0, 0.25, m) : m); // up first, then forward
       // The toes stay flat as the heel comes up behind them.
       v.set(0, 0, 1).applyQuaternion(f.sole);
       f.toe.rotation.set(-clamp(Math.asin(clamp(-v.y, -1, 1)), 0, 0.85) * mix(1, smooth(0, 0.3, f.load), m), 0, 0, 'YXZ');
@@ -234,7 +268,7 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
 
     // On a slope the hips follow whichever foot carries them.
     const l = mix(1, sides.L.load, m) + 0.15, r = mix(1, sides.R.load, m) + 0.15;
-    st.sink += ((sides.L.ground * l + sides.R.ground * r) / (l + r) - st.sink) * ease(9);
+    st.sink += ((sides.L.ground * l + sides.R.ground * r) / (l + r) - st.sink) * ease(mix(9, 3, smooth(0.2, 0.5, Math.abs(st.steep))));
     return landed;
   }
 
@@ -252,7 +286,7 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
     const st = state, turn = bone.hips.quaternion;
     const local = f => v.copy(f.at).sub(at).applyAxisAngle(Y, -yaw).setY(f.y).add(f.roll);
     hips.copy(middle).applyQuaternion(turn).negate().add(place);
-    hips.y += st.sink;
+    hips.y += st.sink + st.even - live * 0.075 * smooth(0.15, 0.5, -st.steep); // going down, her knees stay a little bent
     let need = 0;
     for (const f of [sides.L, sides.R]) {
       // Left behind, a foot rolls up over its toes, which lets the leg reach further back.
@@ -273,7 +307,8 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
       const to = local(f), flat = Math.hypot(to.x - w.x, to.z - w.z), full = size * mix(0.9978, 0.994, st.moving);
       need = Math.max(need, firm * (w.y - to.y - Math.sqrt(Math.max(0.01, full * full - flat * flat))));
     }
-    st.drop += (Math.min(need, 0.3) - st.drop) * (1 - Math.exp(-(need > st.drop ? 40 : 9) * dt));
+    // On a stair she stays a little low instead of bobbing; on the level a foot left behind lets go before it pulls her down.
+    st.drop += (Math.min(need, live ? mix(0.12, 0.3, smooth(0.1, 0.4, Math.abs(st.steep))) : 0.3) - st.drop) * (1 - Math.exp(-(need > st.drop ? 40 : mix(9, 2.5, smooth(0.2, 0.6, Math.abs(st.steep)))) * dt));
     hips.y -= st.drop;
     bone.hips.position.copy(hips);
 
@@ -299,6 +334,15 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
     }
   }
 
+  /** Standing, she sets one foot a little differently: `x` metres out, `z` forward. */
+  function shuffle(side, x, z) {
+    const f = sides[side], st = state;
+    if (st.going || st.moving > 0.02 || !st.grounded || sides.L.stepping >= 0 || sides.R.stepping >= 0) return;
+    f.shift.set(f.s * x, 0, z);
+    f.stepping = 0; f.low = 0.45;
+    f.from.copy(f.at); f.fromYaw = f.yaw;
+  }
+
   /** What she stands on has moved and turned: her feet go with it. */
   function carry(dx, dz, turn, x, z) {
     const c = Math.cos(turn), s = Math.sin(turn), go = p => { const px = p.x - x, pz = p.z - z; p.x = x + dx + px * c + pz * s; p.z = z + dz - px * s + pz * c; };
@@ -307,5 +351,5 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
     if (state.yaw !== undefined) state.yaw += turn;
   }
 
-  return { step, carry, bend, sway, sides, gait, state, stand, middle, size, is: IS, get stride() { return sides.L.forward - sides.R.forward; } };
+  return { step, shuffle, armGait, carry, bend, sway, sides, gait, state, stand, middle, size, is: IS, get stride() { return sides.L.forward - sides.R.forward; } };
 }
