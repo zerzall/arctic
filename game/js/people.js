@@ -956,5 +956,7 @@ export function addPeople(scene, tex, quality) {
       } else say(null);
     }
   }
-  return { update, join, people, speaking: () => speaking };
+  /** Whoever is talking to her says this now. */
+  function tell(line, say) { if (!speaking) return; speaking.words = 0.6 + line.length / 15; say(speaking.name, line); }
+  return { update, join, people, tell, speaking: () => speaking };
 }

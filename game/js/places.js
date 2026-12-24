@@ -542,21 +542,21 @@ function roamingLights(scene, count) {
   };
 }
 
-const FINDS = Object.values(PLACES).map(p => ({ name: p.name, near: at => at.y < 14 && Math.hypot(at.x - p.x, at.z - p.z) < p.r }));
-FINDS.unshift({ name: 'The Mosque of Highbough', near: at => at.y > TREES.mosque.y - 5 && Math.hypot(at.x - PATIO.x, at.z - PATIO.z) < PATIO.r - 1 });
-FINDS.unshift({ name: 'Highbough', near: at => at.y > 13 && Math.hypot(at.x - TREES.pad.x, at.z - TREES.pad.z) > DECK + 0.6 && deckAt(at.x, at.z, at.y + 2) > 12 });
+export const FINDS = Object.values(PLACES).map(p => ({ name: p.name, spot: p, near: at => at.y < 14 && Math.hypot(at.x - p.x, at.z - p.z) < p.r }));
+FINDS.unshift({ name: 'The Mosque of Highbough', spot: PATIO, near: at => at.y > TREES.mosque.y - 5 && Math.hypot(at.x - PATIO.x, at.z - PATIO.z) < PATIO.r - 1 });
+FINDS.unshift({ name: 'Highbough', spot: TREES.garden, near: at => at.y > 13 && Math.hypot(at.x - TREES.pad.x, at.z - TREES.pad.z) > DECK + 0.6 && deckAt(at.x, at.z, at.y + 2) > 12 });
 
 const in3 = (t, r, low, high) => at => at.y > low && at.y < high && Math.hypot(at.x - t.x, at.z - t.z) < r;
-for (const t of [OLD.way, OLD.cross, OLD.library]) FINDS.push({ name: t.name, near: in3(t, t.room + 1, -5, t.level + 3) });
-FINDS.push({ name: 'The Town Hall', near: in3(TREES.hall, 5.4, TREES.hall.y - 0.5, TREES.hall.y + 3) }, { name: CAVE.name, near: in3(CAVE, 19, CAVE.y - 1, CAVE.y + 9) }, { name: 'The Singing Stone', near: at => Math.abs(at.z - CAVE.z) < 12 && in3({ x: CAVE.x + 13, z: CAVE.z }, 6.5, CAVE.y + 0.2, CAVE.y + 3)(at) },
-  { name: 'The Falls Lookout', near: in3(LOOKOUT, 3, UP - 1, UP + 3) }, { name: 'The Violet Grotto', near: in3(GROTTO, 3.4, UP - 1, UP + 3) });
-FINDS.push({ name: OLD.well.name, near: in3(OLD.well, 17, OLD.well.level + 14, 40) }, // from its balcony
-  { name: 'The Great Library', near: in3(OLD.library, 14, LIBRARY.y - 0.5, 60) }, { name: 'The Quiet Room', near: in3(OLD.library, 6.5, LIBRARY.y - 6, LIBRARY.y - 3) },
-  { name: MOTHER.name, near: in3(MOTHER, MOTHER.room, -5, MOTHER.level + 6) }, { name: 'The Falls Window', near: at => Math.abs(at.y - MOTHER.level - MOTHER.look.up) < 2 && Math.hypot(at.x - MOTHER.x, at.z - MOTHER.z) > 27 && in3(MOTHER, 36, 0, 60)(at) }, { name: 'The Long Bough', near: in3(MOTHER.bough.tip, 5, MOTHER.bough.tip.y - 1, MOTHER.bough.tip.y + 4) },
-  { name: LOG.name, near: in3(LOG, 5, -5, 4) },
-  { name: MOON.name, near: at => at.y < 9 && Math.hypot(at.x - MOON.x, at.z - MOON.z) < 13 && Math.hypot(at.x - MOON.x, at.z - MOON.z) > 6.4 }, { name: 'The Room of Stars', near: in3(MOON, MOON.foot, 0, 5) },
-  { name: RUIN.name, near: in3(RUIN, RUIN.r, 0.3, 2) }, { name: RUIN.hall.name, near: in3(RUIN.hall, RUIN.hall.r, RUIN.low - 1, RUIN.low + 3) },
-  { name: RISE.tree.name, near: in3(RISE, RISE.room, RISE.foot - 1, RISE.foot + 2) }, { name: 'The Painted Room', near: at => !RISE.riding && in3(RISE, 6, RISE.mid - 0.5, RISE.mid + 2)(at) }, { name: 'The Nest Above the Clouds', near: in3(RISE, 9, RISE.top - 0.5, RISE.top + 5) });
+for (const t of [OLD.way, OLD.cross, OLD.library]) FINDS.push({ name: t.name, spot: t, near: in3(t, t.room + 1, -5, t.level + 3) });
+FINDS.push({ name: 'The Town Hall', spot: TREES.hall, near: in3(TREES.hall, 5.4, TREES.hall.y - 0.5, TREES.hall.y + 3) }, { name: CAVE.name, spot: CAVE, near: in3(CAVE, 19, CAVE.y - 1, CAVE.y + 9) }, { name: 'The Singing Stone', spot: { x: CAVE.x + 13, z: CAVE.z }, near: at => Math.abs(at.z - CAVE.z) < 12 && in3({ x: CAVE.x + 13, z: CAVE.z }, 6.5, CAVE.y + 0.2, CAVE.y + 3)(at) },
+  { name: 'The Falls Lookout', spot: LOOKOUT, near: in3(LOOKOUT, 3, UP - 1, UP + 3) }, { name: 'The Violet Grotto', spot: GROTTO, near: in3(GROTTO, 3.4, UP - 1, UP + 3) });
+FINDS.push({ name: OLD.well.name, spot: OLD.well, near: in3(OLD.well, 17, OLD.well.level + 14, 40) }, // from its balcony
+  { name: 'The Great Library', spot: OLD.library, near: in3(OLD.library, 14, LIBRARY.y - 0.5, 60) }, { name: 'The Quiet Room', spot: OLD.library, near: in3(OLD.library, 6.5, LIBRARY.y - 6, LIBRARY.y - 3) },
+  { name: MOTHER.name, spot: MOTHER, near: in3(MOTHER, MOTHER.room, -5, MOTHER.level + 6) }, { name: 'The Falls Window', spot: MOTHER, near: at => Math.abs(at.y - MOTHER.level - MOTHER.look.up) < 2 && Math.hypot(at.x - MOTHER.x, at.z - MOTHER.z) > 27 && in3(MOTHER, 36, 0, 60)(at) }, { name: 'The Long Bough', spot: MOTHER.bough.tip, near: in3(MOTHER.bough.tip, 5, MOTHER.bough.tip.y - 1, MOTHER.bough.tip.y + 4) },
+  { name: LOG.name, spot: LOG, near: in3(LOG, 5, -5, 4) },
+  { name: MOON.name, spot: MOON, near: at => at.y < 9 && Math.hypot(at.x - MOON.x, at.z - MOON.z) < 13 && Math.hypot(at.x - MOON.x, at.z - MOON.z) > 6.4 }, { name: 'The Room of Stars', spot: MOON, near: in3(MOON, MOON.foot, 0, 5) },
+  { name: RUIN.name, spot: RUIN, near: in3(RUIN, RUIN.r, 0.3, 2) }, { name: RUIN.hall.name, spot: RUIN.hall, near: in3(RUIN.hall, RUIN.hall.r, RUIN.low - 1, RUIN.low + 3) },
+  { name: RISE.tree.name, spot: RISE, near: in3(RISE, RISE.room, RISE.foot - 1, RISE.foot + 2) }, { name: 'The Painted Room', spot: RISE, near: at => !RISE.riding && in3(RISE, 6, RISE.mid - 0.5, RISE.mid + 2)(at) }, { name: 'The Nest Above the Clouds', spot: RISE, near: in3(RISE, 9, RISE.top - 0.5, RISE.top + 5) });
 
 export function addPlaces(scene, tex, quality) {
   addBridge(scene, tex);
@@ -564,13 +564,15 @@ export function addPlaces(scene, tex, quality) {
   addShip(scene, quality.plants >= 1);
   const lights = roamingLights(scene, quality.lights);
   const found = new Set();
-  return (dt, player, onFind, hooks) => {
+  /** `known`: the names of those she found another day. */
+  return (dt, player, onFind, hooks, known) => {
+    if (known) for (const p of FINDS) if (known.includes(p.name)) found.add(p);
     stones(player, hooks)(dt);
     lights(dt, player);
     for (const place of FINDS) {
       if (found.has(place) || !place.near(player)) continue;
       found.add(place);
-      onFind(place.name, found.size, FINDS.length);
+      onFind(place.name);
     }
   };
 }

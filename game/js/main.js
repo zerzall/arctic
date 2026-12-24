@@ -15,7 +15,7 @@ import { cullScatter } from './scatter.js';
 import { addFalling, addMist } from './air.js';
 import { addWeather, bakeRoofs, createWeather, roofOver } from './weather.js';
 import { addWater, pictureMirrors, seen, turnMirrors, wading } from './water.js';
-import { addPlaces, crossesRail, footing, humming, layDeck } from './places.js';
+import { FINDS, addPlaces, crossesRail, footing, humming, layDeck } from './places.js';
 import { addGliding } from './glide.js';
 import { addMysteries, inRuin } from './mysteries.js';
 import { RUIN, sunken } from './secrets.js';
@@ -40,6 +40,8 @@ import { addBoats } from './boats.js';
 import { addAnimals, loadAnimals } from './animals.js';
 import { addNight } from './wake.js';
 import { soak } from './heroine.js';
+import { KNOWS, createJournal } from './journal.js';
+import { createMoths } from './moths.js';
 import { createAurelia, createStroll, createTamsin } from './women.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
@@ -562,24 +564,45 @@ async function start() {
 
   // -- on-screen words and buttons
   let quietAt = 0;
-  function say(text, stay) {
+  function say(text, stay, more) {
     $('toast').textContent = text;
+    if (more) $('toast').append(Object.assign(document.createElement('small'), { textContent: more }));
     $('toast').classList.add('on');
-    quietAt = stay ? Infinity : performance.now() + 3800;
+    quietAt = stay ? Infinity : performance.now() + (more ? 6500 : 3800);
   }
   function speak(name, line) {
     $('talk').classList.toggle('on', !!name);
     if (!name) return;
-    $('talk').firstElementChild.textContent = name;
-    $('talk').lastElementChild.textContent = line;
+    talker = name;
+    $('talk').querySelector('b').textContent = name;
+    $('talk').querySelector('span').textContent = line;
+    $('ask').classList.toggle('can', !!KNOWS[name] && journal.known().length < FINDS.length);
+    $('ask').textContent = 'Know any hidden places?';
   }
-  const found = new Set();
-  function onFind(name, count, all) {
-    found.add(name);
-    say(count === all ? `${name}. You've found every place in the valley.` : name);
-    $('count').textContent = `${count} of ${all} places found`;
+  let talker = '';
+  const moths = createMoths(scene);
+  const journal = createJournal(FINDS.map(f => f.name), { onOpen: () => {}, onLead: name => moths.lead(name && FINDS.find(f => f.name === name)?.spot), moths: moths.count });
+  function onFind(name) {
+    const got = journal.find(name);
+    if (!got) return;
+    say(name, false, `${got.done ? 'You have found every place in the valley.' : `You keep something from here: ${got.thing.charAt(0).toLowerCase()}${got.thing.slice(1)}.`}${got.gift ? ` ${got.gift}` : ''}`);
     audio.chime();
   }
+  /** Ask whoever is talking for a place she has not seen. The moth knows the way from then on. */
+  function ask() {
+    if (!$('talk').classList.contains('on') || !$('ask').classList.contains('can')) return;
+    const told = journal.hint(talker, KNOWS[talker]);
+    if (!told) return;
+    if (crowd.speaking()) crowd.tell(told.riddle, speak); else speak(talker, told.riddle);
+    $('ask').textContent = 'And another?';
+    say(told.name, false, 'It is in your journal, and the moth knows the way.');
+  }
+  $('ask').addEventListener('click', ask);
+  addEventListener('keydown', e => {
+    if (!playing || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.code === 'KeyJ' || (e.code === 'Escape' && journal.open)) journal.show(!journal.open);
+    else if (e.code === 'KeyE' && !journal.open) ask();
+  });
   const press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
   function setCloseUp(on) {
     const turned = closeUp !== on;
@@ -638,7 +661,7 @@ async function start() {
   const still = { x: 0, y: 0, run: false, jump: false, lookX: 0, lookY: 0, zoom: 0 };
   let last = performance.now();
   function advance(dt) {
-    const input = playing ? { ...read(), ...pilot } : (read(), still);
+    const input = playing && !journal.open ? { ...read(), ...pilot } : (read(), { ...still });
     mood.amount += ((closeUp ? 1 : 0) - mood.amount) * (1 - Math.exp(-3.4 * dt));
     if (Math.abs(mood.amount - (closeUp ? 1 : 0)) < 0.004) mood.amount = closeUp ? 1 : 0;
     if (closeUp) {
@@ -688,7 +711,9 @@ async function start() {
     her.head(head);
     crowd.update(dt, player.at, head, camera, playing && !closeUp ? speak : () => {});
     stroll.stroll(dt, player.at, head, camera, playing && !closeUp && !crowd.speaking() ? speak : null);
-    if (playing) visit(dt, player.at, onFind, { say, note: audio.note });
+    if (playing) { visit(dt, player.at, onFind, { say, note: audio.note }, known); known = null; }
+    moths.update(dt, player.at, player.tall, playing && !closeUp && blend > 0.6);
+    shotIn += dt;
     listen(player.at);
     const drift = 0.2 / (1 + (Math.hypot(player.at.x - LEDGE.x, player.at.y - LEDGE.y, player.at.z - LEDGE.z) / 15) ** 2), inside = mountain.inside(player.at), tune = mountain.music(player.at); // the band is heard outside the cave, too
     audio.update({
@@ -700,7 +725,7 @@ async function start() {
       place, cover, wet: weather.value.x, humming, stonesGap: Math.hypot(player.at.x - PLACES.stones.x, player.at.z - PLACES.stones.z),
     });
   }
-  let drawn = 0;
+  let drawn = 0, known = journal.known(), shotIn = 0;
   function draw() {
     renderer.info.reset();
     showRooms(camera.position);
@@ -718,6 +743,7 @@ async function start() {
     const hidden = rise.alone(scene, camera.position, her.frame) || mountain.alone(scene, camera.position) || mysteries.alone(scene, camera.position);
     post.render(scene, camera, 1 - smooth(0.02, 0.4, blend), mood);
     if (hidden) for (const o of hidden) o.visible = true;
+    journal.after(canvas, shotIn, playing && !closeUp && blend > 0.99); shotIn = 0;
   }
   function frame(now) {
     const ms = now - last;
@@ -725,7 +751,7 @@ async function start() {
     advance(clamp(ms / 1000, 0.001, 0.05));
     if (now > quietAt) { $('toast').classList.remove('on'); quietAt = Infinity; }
     post.fade.value = Math.min(1, post.fade.value + ms / 1400);
-    draw();
+    if (!journal.open) draw(); // nothing is seen of it behind the pages
     watchPace(ms);
   }
 
@@ -808,7 +834,7 @@ async function start() {
     }
   })();
   if (window.starboughTest) await met;
-  if (window.starboughTest) window.starboughTest({ THREE, sky, mysteries, roofOver, rise, boating, gliding, get animals() { return animals; }, stroll, women, choose, get aurelia() { return stroll; }, get her() { return her; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
+  if (window.starboughTest) window.starboughTest({ THREE, sky, mysteries, roofOver, rise, boating, gliding, get animals() { return animals; }, stroll, women, choose, get aurelia() { return stroll; }, get her() { return her; }, pilot, crowd, journal, moths, FINDS, solidsNear, renderer, scene, camera, player, look, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 
