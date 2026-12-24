@@ -17,6 +17,7 @@ import { HOLY, addMosque, mosqueMaterials, turned } from './mosque.js';
 import { addPrayerHall } from './prayerhall.js';
 import { furnish, lintel, openRoom } from './rooms.js';
 import { addTownHall } from './townhall.js';
+import { hangIvy } from './ivy.js';
 import { TABLE, cafe, cafeTable, posts } from './cafes.js';
 import { addGarden } from './gardens.js';
 import { addWashing } from './wudu.js';
@@ -916,13 +917,13 @@ export function addTown(scene, tex, models, forest, quality) {
   BRIDGES.forEach((b, i) => { if (!b.glass) bridge(yard(20 + i), b); }); // the glass one is in lift.js
 
   // Garlands from trunk to railing, and green things trailing from every edge.
-  const rnd = random(303);
+  const rnd = random(303), ivy = [];
   Object.values(TREES).filter(t => !t.old).forEach((t, i) => {
     const y = Object.entries(onTree).find(([name]) => TREES[name] === t)[1];
     if (!t.stump) for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.5 + i, up = FLOORS.find(f => f.tree === t); if ((a + 0.62 - up.from + 2 * TAU) % TAU < UPPER.sweep + 0.74) continue; y.garland(onDeck(t, a, 4.1, t.y + 4.4), onDeck(t, a + 0.5, 9.6, t.y + 2.9), 0.55); y.timber.pole([onDeck(t, a + 0.5, 9.75, t.y - 0.1), onDeck(t, a + 0.5, 9.6, t.y + 3)], [0.06, 0.04], 6, POST); }
     for (let k = 0; k < Math.round(34 * fine * (t.apart ? 2.2 : 1)); k++) {
       const a = rnd() * TAU, long = (0.8 + rnd() * 2.6) * (t.apart ? 0.8 + rnd() * 1.6 : 1), edge = t === TREES.mosque ? PATIO : { x: t.x, z: t.z, r: rim(t) }, at = polar(edge, a, edge.r * Math.cos(TAU / 24) / Math.cos(((a / TAU * 12) % 1 - 0.5) * TAU / 12) + 0.04 - rnd() * 0.12, t.y - 0.25); // close along the twelve sides
-      for (let d = 0; d < long; d += 0.5) y.leaves.push({ at: at.clone().add(vec((rnd() - 0.5) * 0.1, -d, (rnd() - 0.5) * 0.1)), size: 0.5 * (1 - d / long * 0.55), cards: 3, kind: 1 });
+      ivy.push([at, long]); for (let d = 0; d < long; d += 0.5) { rnd(); rnd(); }
     }
     if (!t.stump) for (let k = 0; k < 6; k++) { // lanterns on brackets all round the trunk
       const a = k / 6 * TAU + 0.25 + i, r = barkAt(t, a, t.y + 3, trunkRadius(t.y + 3)), hook = polar(t, a, r + 0.95, t.y + 3.15);
@@ -934,6 +935,8 @@ export function addTown(scene, tex, models, forest, quality) {
       y.leaves.push({ at: polar(t, a, barkAt(t, a, t.y + h, trunkRadius(t.y + h)) + 0.18, t.y + h), size: 0.3 + rnd() * 0.35, cards: 7, kind: rnd() < 0.5 ? 1 : 0 });
     }
   });
+
+  hangIvy(scene, ivy, fine >= 1);
 
   waymarks(yard(60));
   dressLedges(yard(61));

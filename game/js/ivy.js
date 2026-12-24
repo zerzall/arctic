@@ -79,6 +79,51 @@ function sprig(seed, leaves, fine) {
   return g;
 }
 
+let shared;
+const green = () => shared ||= leafy({ map: picture(), alphaTest: 0.45, vertexColors: true }, 'ivy', 0.4);
+
+/** Half a metre of ivy that hangs free: its stem runs down the middle, and leaves stand out from it on all sides and droop. */
+function strand(seed, leaves, fine) {
+  const rnd = random(seed), position = [], normal = [], uv = [], tone = [], index = [], vec = (x, y, z) => new THREE.Vector3(x, y, z);
+  const point = (p, n, u, v, c) => { position.push(p.x, p.y, p.z); normal.push(n.x, n.y, n.z); uv.push(u, v); tone.push(...c); return position.length / 3 - 1; };
+  const bend = y => vec(Math.sin(y * TAU * 2) * 0.012, y, Math.sin(y * TAU * 2 + 1) * 0.009 - 0.0076), bark = [1, 0.62, 0.8], turn0 = rnd() * TAU; // it comes back to the middle at both ends, so that one piece joins the next
+  if (fine) {
+    let last = null;
+    for (let i = 0; i <= 4; i++) { const y = 0.25 - i / 8, row = [0, 1, 2].map(k => { const a = k / 3 * TAU, n = vec(Math.cos(a), 0, Math.sin(a)); return point(bend(y).addScaledVector(n, 0.0048), n, 0.44, 0.44, bark); }); if (last) for (let k = 0; k < 3; k++) { const j = (k + 1) % 3; index.push(last[k], last[j], row[k], last[j], row[j], row[k]); } last = row; }
+  } else { const n = vec(0, 0.3, 1).normalize(), q = [[-0.006, 0.25], [0.006, 0.25], [-0.006, -0.25], [0.006, -0.25]].map(([x, y]) => point(vec(x, y, 0), n, 0.44, 0.44, bark)); index.push(q[0], q[2], q[1], q[1], q[2], q[3]); }
+  for (let k = 0; k < leaves; k++) {
+    const y = 0.24 - 0.48 * (k + rnd() * 0.7) / leaves, a = turn0 + k * 2.4 + (rnd() - 0.5) * 0.9, out = vec(Math.cos(a), 0, Math.sin(a)), big = (fine ? 0.085 : 0.12) + rnd() * 0.05, from = bend(y), foot = from.clone().addScaledVector(out, 0.03 + rnd() * 0.05); foot.y += 0.012 + rnd() * 0.02;
+    const along = out.clone().multiplyScalar(0.42 + rnd() * 0.5).add(vec((rnd() - 0.5) * 0.7, -0.85, (rnd() - 0.5) * 0.7)).normalize(), face = out.clone().add(vec((rnd() - 0.5) * 0.5, 0.45 + rnd() * 0.4, (rnd() - 0.5) * 0.5));
+    const across = vec().crossVectors(along, face).normalize(); face.crossVectors(across, along).normalize();
+    const fold = 0.1 + rnd() * 0.12, curl = 0.08 + rnd() * 0.16, l = 0.66 + rnd() * 0.5, own = [l * (0.92 + rnd() * 0.2), l, l * (0.8 + rnd() * 0.3)];
+    const at = (u, v) => foot.clone().addScaledVector(across, (u - 0.5) * big * 1.06).addScaledVector(along, v * big).addScaledVector(face, big * (Math.abs(u - 0.5) * 2 * fold - curl * v * v)), lean = u => face.clone().addScaledVector(across, (0.5 - u) * 0.7).normalize(), us = fine ? [0, 0.5, 1] : [0, 1];
+    let before = null;
+    for (const v of fine ? [0, 0.5, 1] : [0, 1]) { const row = us.map(u => point(at(u, v), lean(u), u, v, own)); if (before) for (let q = 0; q < us.length - 1; q++) index.push(before[q], before[q + 1], row[q], before[q + 1], row[q + 1], row[q]); before = row; }
+    if (fine) { const b1 = point(from, face, 0.49, 0.42, [0.95, 0.62, 0.7]), b2 = point(from.clone().add(vec(0, 0.006, 0)), face, 0.51, 0.42, [0.95, 0.62, 0.7]), b3 = point(at(0.5, 0.12), face, 0.5, 0.42, [1.3, 1, 1]); index.push(b1, b3, b2); }
+  }
+  const g = new THREE.BufferGeometry().setIndex(index);
+  for (const [name, list, n] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2], ['color', tone, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
+  return g;
+}
+
+/** Ivy that has grown over an edge and hangs from it. strands: [where it leaves the edge, how long it is]; each comes with a shorter one or two beside it. */
+export function hangIvy(scene, strands, fine) {
+  const rnd = random(5150), beds = [[], []];
+  for (const [at, long] of strands) {
+    const hue = rnd(), many = 1 + Math.floor(rnd() * 2.6), gold = rnd() < 0.08;
+    for (let k = 0; k < many; k++) {
+      const reach = long * (k ? 0.35 + rnd() * 0.5 : 1), a = rnd() * TAU, x = at.x + (k ? Math.cos(a) * (0.1 + rnd() * 0.22) : 0), z = at.z + (k ? Math.sin(a) * (0.1 + rnd() * 0.22) : 0);
+      for (let d = 0; d < reach;) {
+        const end = d / reach, s = 1.15 - 0.55 * end, l = 0.98 + rnd() * 0.42 + end * 0.4, colour = gold ? new THREE.Color(1.8, 1, 0.5).multiplyScalar(0.6 + rnd() * 0.4) : new THREE.Color(l * (0.88 + 0.3 * end + hue * 0.14), l, l * (0.8 - 0.12 * end));
+        beds[Math.floor(rnd() * 2)].push({ x, y: at.y + 0.06 - d - 0.25 * s, z, ry: rnd() * TAU, s, colour });
+        d += 0.5 * s;
+      }
+    }
+  }
+  const near = fine ? 30 : 13, material = green();
+  beds.forEach((bed, i) => { scatter(scene, strand(61 + i, fine ? 11 : 9, true), material, bed, { far: near, cell: 22 }); scatter(scene, strand(71 + i, fine ? 7 : 6, false), material, bed, { past: near, far: fine ? 130 : 90, cell: 22 }); });
+}
+
 const overDoor = (p, t, doors) => doors.some(o => { const a = Math.atan2(p.z - t.z, p.x - t.x) - o.a; return Math.abs(p.y - t.y - o.up - o.tall / 2) < o.tall / 2 + 0.5 && Math.cos(a) > 0 && Math.abs(Math.sin(a)) * Math.hypot(p.x - t.x, p.z - t.z) < o.half + 0.7; });
 
 /** One stem, all the way up in one piece: thick and woody at the ground, green and thin where it still grows. */
@@ -143,7 +188,7 @@ export function addIvy(scene, trees, fine) {
       }
     }
   }
-  const material = leafy({ map: picture(), alphaTest: 0.45, vertexColors: true }, 'ivy', 0.4);
+  const material = green();
   for (const v of vines.values()) {
     const g = new THREE.BufferGeometry().setIndex(v.index), n = v.position.length / 3;
     g.setAttribute('position', new THREE.Float32BufferAttribute(v.position, 3));
