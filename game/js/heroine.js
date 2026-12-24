@@ -181,7 +181,8 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               reflectedLight.indirectSpecular += ${rgb(HAIR.glint)} * band_ * open_ * ${(HAIR.gloss ?? 1).toFixed(2)} * (.01 + .21 * falls2_)${m.name === 'hair' ? '' : ' * .5'};
               float by_ = open_ * (1. - exp(-lampHue.r * 1.4)); if (by_ > 0.) { // in the evening lantern light runs down it, warm and thin
                 vec3 from_ = normalize(toEye + viewMatrix[1].xyz * .8 + vec3(-.5, 0., 0.)); float a4 = dot(normalize(thread + n * (bend_ - .12)), normalize(toEye + from_)), a5 = dot(normalize(thread + n * (bend_ * .6 + .25)), normalize(toEye + from_)), on2_ = smoothstep(-.2, .7, dot(n, from_)) * smoothstep(.02, .25, thread_) * (.35 + .65 * part_)${m.name === 'hair' ? '' : ' * .4'};
-                reflectedLight.indirectSpecular += vec3(1., .77, .56) * by_ * on2_ * (.085 * pow(max(1. - a4 * a4, 0.), 20.) * (.25 + 1.2 * smoothstep(.3, .75, streak_)) + .034 * pow(max(1. - a5 * a5, 0.), 6.) * (.5 + streak_)); } }
+                float fine2_ = mix(vnoise(vec2(vFall * 260., vLock.y * 5.)), .5, smoothstep(.3, .8, fwidth(vFall) * 260.));
+                reflectedLight.indirectSpecular += vec3(1., .7, .44) * by_ * on2_ * (.075 * pow(max(1. - a4 * a4, 0.), 60.) * (.1 + 1.5 * smoothstep(.35, .75, streak_)) * (.4 + 1.2 * fine2_) + .0075 * pow(max(1. - a5 * a5, 0.), 6.) * (.3 + 1.4 * fine2_)); } }
               { float high = dot(normalize(vNormal), normalize((viewMatrix * vec4(${sun}, 0.)).xyz)); // in a portrait the lamp behind her only rims the crown
                 reflectedLight.directDiffuse *= 1. - (uSheen - .5) * 2. * mix(.45, .95, smoothstep(-.1, .4, high)); } // dark roots do not glare`)
           .replace('#include <emissivemap_fragment>', `
