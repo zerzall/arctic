@@ -32,7 +32,7 @@ export function paintGround(keepClear) {
       const slope = Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2;
       const patchy = smooth(0.3, 0.58, fbm(x * 0.05 + 11, z * 0.05, 3));
       const grass = (0.25 + 0.75 * patchy) * (1 - smooth(0.25, 0.75, trail)) * smooth(0.12, 0.5, h)
-        * (1 - smooth(0.6, 0.95, slope)) * smooth(0.45, 0.8, shade[j * size + i]) * keepClear(x, z);
+        * (1 - 0.55 * smooth(0.6, 0.95, slope)) * (1 - smooth(1.05, 1.5, slope)) * smooth(0.45, 0.8, shade[j * size + i]) * keepClear(x, z);
       if (Math.hypot(x - ROCK.x, z - ROCK.z) < ROCK.far) shade[j * size + i] *= 0.28 + 0.72 * smooth(0.2, 3.4 + wobble * 2.4, -rockDepth(x, h, z)); // old leaves and shade gather along the foot of the mountain
       data[k] = trail * 255;
       data[k + 1] = clamp(shore) * 255;
@@ -142,8 +142,9 @@ export function addTerrain(scene, tex) {
         float steep = smoothstep(.085, .19, 1. - up.y + (fine - .5) * .05) * (1. - wCliff) * (1. - wTrail), turfy = smoothstep(.08, .4, g.a);
         vec3 px = dFdx(vLand), py = dFdy(vLand); float dot_ = max(length(px), length(py)), swell = 0.; // how much ground one dot of the picture covers
         if (steep > 0.) {
-          vec3 w = pow(abs(up), vec3(2.)); w.y *= .35; w /= w.x + w.y + w.z; vec2 sx = vLand.zy * .33, sz = vLand.xy * .33, face = vec2(vLand.x * .78 - vLand.z * .62, vLand.y);
+          vec3 w = pow(abs(up) * vec3(1., .8, 1.), vec3(6.)); w /= w.x + w.y + w.z; vec2 sx = vLand.zy * .33, sz = vLand.xy * .33, face = vec2(vLand.x * .78 - vLand.z * .62, vLand.y); // each spot is painted from the side it faces: three pictures over each other would blur
           vec3 turf = texture2D(t_moss, sx).rgb * w.x + texture2D(t_moss, a).rgb * w.y + texture2D(t_moss, sz).rgb * w.z, soil = texture2D(t_path, sx * .8).rgb * w.x + texture2D(t_path, a).rgb * w.y + texture2D(t_path, sz * .8).rgb * w.z;
+          if (closeBy > 0.) { turf *= closeUp(t_moss, sx * 3.7 + .31, closeBy * .8) * w.x + closeUp(t_moss, a * 3.7 + .31, closeBy * .75) * w.y + closeUp(t_moss, sz * 3.7 + .31, closeBy * .8) * w.z; soil *= closeUp(t_path, sx * 2.9 + .31, closeBy * .8) * w.x + w.y + closeUp(t_path, sz * 2.9 + .31, closeBy * .8) * w.z; }
           float clods = vnoise(face * vec2(2.3, 3.1)) * .6 + vnoise(face * vec2(5.9, 7.3) + 4.) * .4, seam = vnoise(vec2(face.x * .35, face.y * 2.6 + vnoise(face * .7) * 1.4));
           float hang = vnoise(vec2(face.x * 1.1, face.y * .42 + 3.)) * .6 + vnoise(vec2(face.x * 3.7, face.y * 1.1 + 9.)) * .4 + (clods - .5) * .3;
           float bare = smoothstep(.47, .56, hang + crumbs * .16) * smoothstep(.12, .24, 1. - up.y), wind_ = vnoise(vec2(face.x * .8, face.y * 1.7)) * 1.3;
