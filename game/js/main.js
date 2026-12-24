@@ -95,7 +95,7 @@ function loadAll(onProgress) {
   return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), texture('falls', true), texture('spray', true), texture('foam', true), phone ? null : texture('leaves_n'), ...MODELS.map(model)])
     .then(([heroine]) => ({ heroine, tex, models, body, thing, friend: () => gltf.loadAsync('assets/shelly.glb').catch(() => null) }));
 }
-const RUNWAY = Array.from({ length: 13 }, (_, k) => [k * 0.355, 4.15 + 0.25 * Math.sin(k * 1.1)]); // where Shelly walks on the landing deck, round the ship: directions from its middle, and how far out
+const RUNWAY = Array.from({ length: 13 }, (_, k) => [k * 0.355, 4.15 + 0.25 * Math.sin(k * 1.1) + 0.95 * Math.exp(-(((k * 0.355 - 4.07) / 0.55) ** 2)) + 0.4 * Math.exp(-(((k * 0.355 - 0.93) / 0.4) ** 2))]); // where Shelly walks on the landing deck, round the ship: directions from its middle, and how far out; well clear of its nose and its tail
 const breathe = () => new Promise(r => setTimeout(r, 0)); // let the loading bar draw
 
 // -- the game -----------------------------------------------------------------------------
