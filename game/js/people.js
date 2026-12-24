@@ -791,7 +791,7 @@ export function addPeople(scene, tex, quality) {
     for (let n = 0; n < 4; n++) p.look[n] += (want[n] - p.look[n]) * (1 - Math.exp(-(n === 0 || n === 2 ? 26 : 4) * dt));
   }
 
-  function pose(p, dt, talking) {
+  function pose(p, dt, talking, gap) {
     const t = time.value + p.i * 5.1, rest = REST[p.does] || REST.stand, k = 1 - Math.exp(-5 * dt), a = p.act;
     a.sit = rest.sit || 0;
     a.floor = rest.floor;
@@ -813,7 +813,8 @@ export function addPeople(scene, tex, quality) {
       else if (p.does === 'serve') want = [want[0] + Math.sin(t * 0.5) * 3, want[1], want[2], 1]; // hands on the counter
       if (talking && p.does !== 'walk') { // hands that help the words along
         const beat = smooth(-0.3, 0.8, Math.sin(t * (side === 'L' ? 1.9 : 2.5) + (side === 'L' ? 0 : 1.4))) * p.talk;
-        want = [mix(want[0], 26, beat), mix(want[1], 16, beat), mix(want[2], 74 + Math.sin(t * 4) * 7, beat), Math.max(want[3], beat)];
+        const near = smooth(1.35, 0.7, gap); // to someone right before them they speak with their hands close to their own chest
+        want = [mix(want[0], mix(26, -4, near), beat), mix(want[1], mix(16, 7, near), beat), mix(want[2], mix(74, 98, near) + Math.sin(t * 4) * mix(7, 4, near), beat), Math.max(want[3], beat)];
       }
       if (p.hello > 0 && side === 'R') want = [78, 30, 82 + Math.sin(t * 9) * 13, 1];
       for (let n = 0; n < 4; n++) {
@@ -871,7 +872,7 @@ export function addPeople(scene, tex, quality) {
         p.yaw += off * (1 - Math.exp(-2.6 * step));
       }
       if (!seen) continue;
-      pose(p, step, talking);
+      pose(p, step, talking, gap);
       p.puppet.group.position.copy(p.at);
       const attentive = gap < 6 && (p.waves || gap < 4.2 || talking) && (p.does !== 'read' || talking), page = p.does === 'read' && !talking;
       express(p, step, talking, attentive);
