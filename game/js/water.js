@@ -56,6 +56,9 @@ export function turnMirrors(dt, at) {
 /** Six boats, and one more place for whatever else moves through the water: x, z, which way; speed, and how much shorter it is than a boat. */
 export const BOATS = 7, wakes = { value: Array.from({ length: BOATS * 2 }, () => new THREE.Vector4(1e4, 1e4, 0, 1)) };
 
+/** Where she wades: x, z, how fast she goes, how deep she stands in it (0: she is on land). */
+export const wading = { value: new THREE.Vector4(1e4, 1e4, 0, 0) };
+
 const feet = FALLS.map(f => new THREE.Vector2(f.x, f.z)); // where each fall strikes its pool
 
 export function addWater(scene, steps, falls) {
@@ -63,13 +66,13 @@ export function addWater(scene, steps, falls) {
   const material = patch(new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.13, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 0,
   }), 'river', shader => {
-    Object.assign(shader.uniforms, { uHeights: ground.heights, uFlow: ground.flow, uMirrorA: mirror.a, uMirrorB: mirror.b, uLateA: mirror.aLate, uLateB: mirror.bLate, uMirrorTint: mirror.tint, uMirror: mirror.mix, uHour: hour, uSunAt: heavens.uSunAt, uFoot: { value: feet }, uBoats: wakes, tFoam: { value: falls.tex.foam } }, seen);
+    Object.assign(shader.uniforms, { uHeights: ground.heights, uFlow: ground.flow, uMirrorA: mirror.a, uMirrorB: mirror.b, uLateA: mirror.aLate, uLateB: mirror.bLate, uMirrorTint: mirror.tint, uMirror: mirror.mix, uHour: hour, uSunAt: heavens.uSunAt, uFoot: { value: feet }, uBoats: wakes, uWade: wading, tFoam: { value: falls.tex.foam } }, seen);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vAt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position.xz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec2 vAt; uniform float uTime, uMirror; uniform vec2 uFoot[${FALLS.length}]; uniform vec4 uBoats[${BOATS * 2}]; uniform sampler2D uFlow; uniform vec3 uHour, uSunAt, uMirrorTint; uniform samplerCube uMirrorA, uMirrorB, uLateA, uLateB; uniform sampler2D uLast, tFoam; uniform mat4 uLastEye; uniform float uLastOn;
+        varying vec2 vAt; uniform float uTime, uMirror; uniform vec2 uFoot[${FALLS.length}]; uniform vec4 uBoats[${BOATS * 2}], uWade; uniform sampler2D uFlow; uniform vec3 uHour, uSunAt, uMirrorTint; uniform samplerCube uMirrorA, uMirrorB, uLateA, uLateB; uniform sampler2D uLast, tFoam; uniform mat4 uLastEye; uniform float uLastOn;
         const int REACH = ${steps};
         ${NOISE_GLSL} ${HEIGHT_GLSL} ${STEPS_GLSL} ${ROOF.glsl} ${RINGS_GLSL} uniform vec4 uWeather;
         vec3 ripple, alight = vec3(0.); float foam, deepness, calm;
@@ -102,7 +105,8 @@ export function addWater(scene, steps, falls) {
         float streaks(vec2 p, vec2 way){ float q = 0.; for (int k = 0; k < 5; k++) q += vnoise((p + way * (float(k) - 2.) * .3) * 3.4); return clamp((q / 5. - .5) * 1.9 + .5, 0., 1.); } // smeared along the current`)
       .replace('#include <map_fragment>', `
         float land = landHeight(vAt), depth = -land;
-        if (depth < -.05 || distance(vAt, vec2(${RUIN.x.toFixed(1)}, ${RUIN.z.toFixed(1)})) < ${(RUIN.r - 0.6).toFixed(2)}) discard;
+        float lap = .015 + .1 * vnoise(vAt * 1.15) + .045 * vnoise(vAt * 4.3 + 3.) + .016 * sin(uTime * .85 + 7. * vnoise(vAt * .3)), wet = depth - lap; // its edge wanders along the bank, and laps a little
+        if (wet < 0. || distance(vAt, vec2(${RUIN.x.toFixed(1)}, ${RUIN.z.toFixed(1)})) < ${(RUIN.r - 0.6).toFixed(2)}) discard;
         vec2 drift = (texture2D(uFlow, (vAt + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)}).xy - .5) * 2.;
         float quick = length(drift), away = length(vViewPosition);
         vec2 way = drift / max(quick, .01);
@@ -135,14 +139,23 @@ export function addWater(scene, steps, falls) {
             wash = max(wash, k2 * smoothstep(1.2, 0., abs(arm)) * smoothstep(3.6, 0., behind) * .9);
           }
         }
+        { // rings round her legs, and a collar of foam that thickens as she goes
+          vec2 q = vAt - uWade.xy; float d2 = dot(q, q);
+          if (d2 < 30. && uWade.w > 0.) {
+            float d = sqrt(d2), go = min(uWade.z, 1.5), fade = exp(-d * mix(2.2, .95, min(go, 1.))) * smoothstep(.02, .16, uWade.w), thick = .12 + .12 * smoothstep(.45, .9, uWade.w);
+            s.xy += q / max(d, .04) * sin(d * 15. - uTime * mix(2.6, 7., min(go, 1.))) * fade * (.42 + .7 * go) * smoothstep(0., thick, d);
+            stir = max(stir, fade * (.3 + go));
+            wash = max(wash, smoothstep(thick + .1 + .3 * go, thick, d) * smoothstep(.02, .1, uWade.w) * (.34 + .5 * min(go, 1.)));
+          }
+        }
         calm = 1. / (1. + away * .03);
         ripple = vec3(s.x, 0., s.y) * (.62 + churn * 3.1) * smoothstep(-.02, .3, depth);
-        float edge = 1. - smoothstep(.0, .2 + .16 * s.z, depth + .02);
+        float edge = (1. - smoothstep(.0, .1 + .16 * s.z, wet)) * smoothstep(.3, .62, vnoise(vAt * .42 + uTime * .03) + .25 * quick), rimmed = smoothstep(.02, .004, wet) * smoothstep(20., 8., away);
         vec2 bubbles = mix(web(vAt - drift * (p0 - .5) * 1.4), web(vAt + 23. - drift * (p1 - .5) * 1.4), w); float threads = bubbles.x, lace = smoothstep(.5, .95, threads + edge * .28 - .1);
         // White water where the bed is shallow or the banks close in, in streaks that run with the river.
         float riffle = smoothstep(.75, .3, depth) * smoothstep(.52, .7, vnoise(vAt * .13 + 5.)) * quick * .35, run = 0.;
         if (riffle > .01) run = mix(streaks(vAt - drift * (p0 - .5) * 5., way), streaks(vAt + 9. - drift * (p1 - .5) * 5., way), w);
-        foam = clamp(lace * edge * .75 + churn * smoothstep(.42, .84, s.z * .6 + threads * .5 + churn * .3) + riffle * smoothstep(.55, .78, run) * (.35 + .65 * threads) * .75 + wash * smoothstep(.4, .8, threads + wash * .4), 0., 1.);
+        foam = clamp(lace * edge * mix(.62, .3, smoothstep(9., 2.5, away)) + rimmed * (.05 + .34 * smoothstep(.3, .8, threads)) + churn * smoothstep(.42, .84, s.z * .6 + threads * .5 + churn * .3) + riffle * smoothstep(.55, .78, run) * (.35 + .65 * threads) * .75 + wash * smoothstep(.4, .8, threads + wash * .4), 0., 1.);
         deepness = smoothstep(.05, 1.2, depth);
         if (uHour.y > 0.) { // small living things in it light up wherever it is stirred, and dream a little where it is not
           float dream = smoothstep(.5, .78, vnoise(vAt * .16 + uTime * .02) * .6 + vnoise(vAt * .43 - uTime * .03) * .4);
@@ -151,7 +164,7 @@ export function addWater(scene, steps, falls) {
           alight = mix(vec3(.02,.42,.6), vec3(.06,.95,.72), clamp(stir + step1, 0., 1.)) * (min(stir, 1.) * (.12 + 1.15 * veil) * .72 + step1 * 1.6 + dream * (.1 + .5 * veil * veil) + motes * (.35 + dream * 1.6 + stir * 2.) + edge * lace * .3 + churn * smoothstep(.45, .8, s.z * .5 + threads * .5) * .55) * uHour.y * smoothstep(-.03, .12, depth); }
         diffuseColor.rgb = mix(vec3(.06,.12,.085), vec3(.008,.045,.043), deepness);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.66,.7,.67) * mix(1., .5 + .8 * bubbles.y, .5 + .5 * churn) * mix(1., .72 + .5 * smoothstep(.2, .7, s.z), churn), foam);
-        diffuseColor.a = max(smoothstep(-.05, .06, depth) * mix(.3, .93, deepness), foam * .85);`)
+        diffuseColor.a = max(smoothstep(0., .09, wet) * mix(.3, .93, deepness), foam * .85);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .9, foam);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(viewMatrix) * ripple);')
       .replace('#include <opaque_fragment>', `
@@ -171,7 +184,7 @@ export function addWater(scene, steps, falls) {
           vec3 bent = normalize(back + vec3(ripple.x, 0., ripple.z) * .5); float toSun = max(dot(normalize(bent.xz + 1e-5), normalize(uSunAt.xz)), 0.), flatly = smoothstep(.75, .05, back.y);
           outgoingLight += mix(vec3(1.,.42,.1), vec3(1.,.5,.36), step(uHour.z, 0.)) * gold * (1. - foam) * flatly * (.025 + pow(toSun, 5.) * .1 + pow(toSun, 30.) * smoothstep(.6, .8, vnoise(vAt * 9. + uTime * .5) * .5 + vnoise(vAt * 17. - uTime * .7) * .5) * mix(.05, .8, smoothstep(8., 45., away))); }
         outgoingLight += alight;
-        diffuseColor.a = max(diffuseColor.a, shine * smoothstep(-.03, .1, depth));
+        diffuseColor.a = max(diffuseColor.a, shine * smoothstep(0., .07, wet));
         #include <opaque_fragment>`);
   });
   const river = new THREE.Mesh(geometry, material);

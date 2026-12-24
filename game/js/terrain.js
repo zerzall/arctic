@@ -131,7 +131,7 @@ export function addTerrain(scene, tex) {
           vec3 greys = mix(sand, little, smoothstep(.1, .3, small.x) * step(.3, fract(small.y * 13.)));
           float large = step(.6, big.y) * smoothstep(.16, .34, big.x); greys *= 1. - .45 * step(.6, big.y) * (1. - large) * smoothstep(0., .16, big.x);
           greys = mix(greys, mix(vec3(.2, .21, .2), vec3(.42, .38, .31), fract(big.y * 7.)) * (.5 + .62 * big.x) * (.86 + .28 * vnoise(at * 29.)), large);
-          silt = mix(silt, greys, stony * smoothstep(.22, .42, bars + (small.y - .5) * .3) * .95);
+          silt = mix(silt, greys, stony * smoothstep(.22, .42, bars + (mix(small.y, .72, large) - .5) * .3) * .95); // a big stone is never cut off by the small ones round it
         }
         col = mix(col, silt, wShore * (1. - wTrail * .6));
         }
@@ -177,7 +177,8 @@ export function addTerrain(scene, tex) {
         damp = clamp(g.g * 1.3 - .15, 0., 1.) * (1. - wCliff * .6);
         col *= mix(1., mix(.5, .74, wShore), damp);
         if (vLand.y < 0.) col *= mix(vec3(1.), vec3(.35,.62,.58), clamp(-vLand.y * .9, 0., 1.));
-        col *= 1. - .3 * wShore * smoothstep(.3, .02, vLand.y); // wet at the waterline
+        float drunk = smoothstep(.035, 0., vLand.y - .16 * vnoise(at * 1.3 + 40.) - .05 * vnoise(at * 5.1)) * smoothstep(-.6, -.02, vLand.y); // the bank is wet as far up as the water laps
+        col *= (1. - .3 * wShore * smoothstep(.3, .02, vLand.y)) * (1. - .38 * drunk); damp = max(damp, drunk);
         col *= .78 + .44 * broad;
         float tufts = vnoise(at * .9) * .62 + vnoise(at * 2.9 + 11.) * .38; // seen from the town, the moss is not a lawn
         col = mix(col, col * vec3(.5, .6, .46), smoothstep(.46, .72, tufts) * .62 * (1. - max(wTrail, wCliff)));

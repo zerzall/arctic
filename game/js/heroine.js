@@ -19,6 +19,8 @@ const rim = { value: GOLD.clone() }, sheen = { value: 0.5 };
 export const veil = { value: 9 };
 /** How wet the rain has made her, 0 to 1. */
 export const soak = { value: 0 };
+/** How high up the water of a river has made her clothes wet, in metres above her soles; below 0 they are dry. */
+export const waded = { value: -1 };
 const strands = [];
 export function paleHair(k) {
   rim.value.lerpVectors(GOLD, PALE, k);
@@ -90,6 +92,9 @@ const browHairs = edge => {
     }
   }`;
 };
+/** GLSL: how wet cloth is from wading; the water creeps up a little unevenly in it. */
+const WADED = 'smoothstep(.014, -.012, vCut.y - uWaded - .012 * sin(vCut.x * 47. + 2. * sin(vCut.z * 39.)) - .007 * sin(vCut.x * 131. + vCut.z * 97.)) * step(0., uWaded)';
+
 const TAMSIN = { tag: '', edge: EDGE, tucked: true, hair: BLACK, eye: 0.0305, iris: 'vec3(.93, 1.02, 1.1), .62', lips: 0, bones: [1, 0], rim, sheen, veil, soak, strands };
 
 export function dressUp(root, sway, stride, who = TAMSIN) {
@@ -249,13 +254,14 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
         shader.uniforms.uRim = rim;
         shader.uniforms.uSheen = sheen;
         shader.uniforms.uSoak = soak;
+        shader.uniforms.uWaded = who.tag ? { value: -1 } : waded;
         if (!tee) shader.uniforms.uLabel = { value: label() };
         drape(shader, { ...(tee ? TEE : SWEATS), stride, sway, sleeves: true, swing: tee ? 0.08 : 0 });
         trueColour(shader, 0.3, '1., 1., .99', `${tee ? '1.5' : '.9'} * clamp((1. - uSheen) * 2., 0., 1.)`);
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vEdge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = uv;');
         // Seams, trim and knit are drawn from how far each spot is from an edge, so they stay crisp at any size.
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-            varying vec2 vEdge; ${tee ? '' : `uniform sampler2D uLabel;
+            varying vec2 vEdge; uniform float uWaded; ${tee ? '' : `uniform sampler2D uLabel;
             float grain_(vec3 p){ p = fract(p * vec3(.1031, .1103, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
             float wool(vec3 p){ vec3 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(mix(grain_(i), grain_(i + vec3(1, 0, 0)), f.x), mix(grain_(i + vec3(0, 1, 0)), grain_(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(grain_(i + vec3(0, 0, 1)), grain_(i + vec3(1, 0, 1)), f.x), mix(grain_(i + vec3(0, 1, 1)), grain_(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`} uniform vec3 uRim; uniform float uSheen, uSoak;
             float line(float at, float where, float half_){ float w = fwidth(at) + 1e-6; return clamp((half_ - abs(at - where)) / w + .5, 0., 1.) * min(1., half_ * 2. / w); }`)
@@ -269,7 +275,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               diffuseColor.rgb = mix(diffuseColor.rgb, navy, arm * line(vEdge.x, .036, .0035));
               diffuseColor.rgb *= 1. - .1 * day_ * (1. - collar); float knit = sin(vCut.x * 2600.) * sin(vCut.y * 2600.); vec3 step_ = fwidth(vCut) * 2600.; diffuseColor.rgb *= 1. + .07 * knit * smoothstep(1., .4, max(step_.x, step_.y));
               float damp_ = uSoak * clamp((1. - uSheen) * 2., 0., 1.) * smoothstep(.35, .75, smoothstep(1.22, 1.44, vCut.y) * .85 + .18 * sin(vCut.x * 31. + sin(vCut.y * 27.) * 1.4) * sin(vCut.y * 38. + vCut.z * 21.) + .3 * (uSoak - .6)); // rain darkens the shoulders first
-              diffuseColor.rgb *= mix(vec3(1.), vec3(.74, .77, .81), damp_); }` : `#include <color_fragment>
+              diffuseColor.rgb *= mix(vec3(1.), vec3(.74, .77, .81), max(damp_, ${WADED})); }` : `#include <color_fragment>
             { // Brushed fleece, spun from grey and white wool: short dashes of thread, a little uneven in the piece.
               vec2 at = vEdge; float left = step(0., vCut.x), cord = step(3., at.y), w = max(fwidth(at.x), fwidth(at.y)), near_ = clamp(.0011 / max(w, 1e-6), 0., 1.);
               float fleck = (wool(vCut * vec3(2300., 900., 2300.)) - .5) * .44 * near_ + (wool(vCut * vec3(1050., 330., 1050.) + 9.) - .5) * .42 * clamp(near_ * 1.8, 0., 1.) + (vnoise(vec2(vCut.x + vCut.z, vCut.y) * vec2(70., 30.) + 3.) - .5) * .1;
@@ -294,7 +300,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               diffuseColor.rgb = mix(diffuseColor.rgb, metal, band * smoothstep(.0052 + w, .0052, hole)); diffuseColor.rgb *= 1. - .85 * band * smoothstep(.0027 + w, .0027, hole);
               float plait = sin(at.x * 25.13 + at.y * 1500.) * .5 + sin(at.x * 25.13 - at.y * 1500.) * .5;
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .72, .7) * (1. + .22 * plait * near_), cord);
-              float damp_ = uSoak * clamp((1. - uSheen) * 2., 0., 1.) * smoothstep(.3, .7, vnoise(vCut.xy * vec2(16., 9.)) * .7 + .35 * uSoak); diffuseColor.rgb *= mix(vec3(1.), vec3(.62, .64, .67), damp_); }`)
+              float damp_ = uSoak * clamp((1. - uSheen) * 2., 0., 1.) * smoothstep(.3, .7, vnoise(vCut.xy * vec2(16., 9.)) * .7 + .35 * uSoak); diffuseColor.rgb *= mix(vec3(1.), vec3(.56, .58, .62), max(damp_, ${WADED})); }`)
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
             { float seen_ = smoothstep(.02, .3, abs(dot(normalize(vNormal), normalize(vViewPosition)))); // the last thread of the outline must not sparkle
               reflectedLight.directDiffuse *= mix(.3, 1., seen_); reflectedLight.directSpecular *= seen_; ${tee ? 'float near2_ = 1. + .42 * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directDiffuse *= near2_; reflectedLight.indirectDiffuse *= near2_; /* white stays white in a portrait */' : ''} }`)
@@ -322,7 +328,12 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .44, .47), max(smoothstep(.158, .164, vFoot.z), smoothstep(.041, .035, length(vec2(vFoot.z + .012, vFoot.y - .022)))) * .6); }`);
       });
     } else if (m.name === 'shoe') {
-      patch(m, 'shoe', shader => trueColour(shader, 0.4, '1., 1., .99', '1.7'));
+      patch(m, 'shoe', shader => {
+        shader.uniforms.uWaded = who.tag ? { value: -1 } : waded;
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vTall;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTall = position.y;');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTall; uniform float uWaded;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1., .7, smoothstep(.02, -.01, vTall - uWaded));');
+        trueColour(shader, 0.4, '1., 1., .99', '1.7');
+      });
     } else if (m.name === 'dress' || m.name === 'pearl' || m.name === 'seam') {
       m.envMapIntensity = 1.25;
       if (m.name !== 'pearl') {

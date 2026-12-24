@@ -14,7 +14,7 @@ import { addShore } from './shore.js';
 import { cullScatter } from './scatter.js';
 import { addFalling, addMist } from './air.js';
 import { addWeather, bakeRoofs, createWeather, roofOver } from './weather.js';
-import { addWater, pictureMirrors, seen, turnMirrors } from './water.js';
+import { addWater, pictureMirrors, seen, turnMirrors, wading } from './water.js';
 import { addPlaces, crossesRail, footing, humming, layDeck } from './places.js';
 import { addGliding } from './glide.js';
 import { addMysteries, inRuin } from './mysteries.js';
@@ -39,7 +39,7 @@ import { createLift } from './lift.js';
 import { addBoats } from './boats.js';
 import { addAnimals, loadAnimals } from './animals.js';
 import { addNight } from './wake.js';
-import { TAMSIN_STANDS, createHeroine, paleHair, soak } from './heroine.js';
+import { TAMSIN_STANDS, createHeroine, paleHair, soak, waded } from './heroine.js';
 import { createShelly } from './shelly.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
@@ -644,6 +644,11 @@ async function start() {
     eye.value.set(player.at.x, player.at.z);
     followSun();
     turnMirrors(dt, player.at);
+    { // in the river her clothes get wet as high as she wades, and dry from there down again
+      const bed = heightAt(player.at.x, player.at.z), deep = bed < 0 && Math.abs(player.at.y - bed) < 0.2 ? -bed : 0, w = wading.value;
+      w.set(player.at.x, player.at.z, w.z + (speed * 0.55 - w.z) * (1 - Math.exp(-3 * dt)), deep);
+      waded.value = deep > 0.02 ? Math.max(waded.value, deep) : waded.value > 0 ? waded.value - dt * 0.012 : -1;
+    }
     soak.value = clamp(soak.value + (weather.value.x > 0.25 && !cover && player.at.y > -1 ? dt / 24 * weather.value.x : -dt / (cover ? 16 : 34)));
     { const m = PATIO, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); scarf.update(dt, player.at.y > m.y - 7 && d < (scarf.worn ? 46 : 42)); shoes.update(onCarpet(player.at.x, player.at.z, player.at.y)); }
     boating.update(dt, player);
