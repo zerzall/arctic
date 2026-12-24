@@ -10,16 +10,30 @@ import { TREES } from './decks.js';
 const TAU = Math.PI * 2, her = { value: new THREE.Vector3(0, -99, 0) };
 const HUES = 'vec3 hueOf(float s){ return s < .34 ? vec3(.05,.78,.95) : s < .6 ? vec3(.42,.3,1.) : s < .82 ? vec3(1.,.28,.62) : vec3(1.,.72,.3); }';
 
+/** The heart of the flower: thin threads that lean outwards, each with a grain of light at its end, round a taller one. */
+function stamens(fine) {
+  const at = [], normal = [], own = [], tris = [], many = fine ? 9 : 6;
+  const point = (x, y, z, n, t) => { at.push(x, 0.5 + y, z); normal.push(...n); own.push(0, t, 0, 3); return at.length / 3 - 1; };
+  for (let k = 0; k <= many; k++) {
+    const mid = k === many, a = k / many * TAU + 0.2 * Math.sin(k * 7), c = Math.cos(a), s = Math.sin(a), out = mid ? 0 : 0.034 + 0.012 * Math.sin(k * 3.7), up = mid ? 0.066 : 0.05 + 0.012 * Math.sin(k * 2.3), w = mid ? 0.0028 : 0.0014, rows = [];
+    for (let i = 0; i <= 3; i++) { const t = i / 3, x = out * t * t, y = up * t; rows.push([0, 1, 2].map(j => { const b = j / 3 * TAU + a, nx = Math.cos(b), nz = Math.sin(b); return point(c * x + nx * w, y, s * x + nz * w, [nx, 0, nz], t * 0.5); })); }
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const l = (j + 1) % 3; tris.push(rows[i][j], rows[i + 1][j], rows[i][l], rows[i][l], rows[i + 1][j], rows[i + 1][l]); }
+    const r = mid ? 0.0075 : 0.0062, h = mid ? 0.008 : 0.0095, X = c * out, Z = s * out, top = point(X, up + h, Z, [0, 1, 0], 1), low = point(X, up - h * 0.6, Z, [0, -1, 0], 1), ring = Array.from({ length: 6 }, (_, j) => { const b = j / 6 * TAU, nx = Math.cos(b), nz = Math.sin(b); return point(X + nx * r, up + h * 0.2, Z + nz * r, [nx, 0.2, nz], 1); });
+    for (let j = 0; j < 6; j++) { const l = (j + 1) % 6; tris.push(top, ring[l], ring[j], low, ring[j], ring[l]); }
+  }
+  const g = new THREE.BufferGeometry(); g.setIndex(tris);
+  for (const [name, list, n] of [['position', at, 3], ['normal', normal, 3], ['petal', own, 4]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
+  return g;
+}
+
 /** A flower whose petals are bent by the graphics card: `petal` says which way each points, how far along we are, how far across, and in which ring. */
-function flower() {
-  const position = [], normal = [], petal = [], index = [], N = 4;
+function flower(fine) {
+  const position = [], normal = [], petal = [], index = [], N = fine ? 8 : 6, across = fine ? [-1, -0.55, 0, 0.55, 1] : [-1, 0, 1], C = across.length;
   for (const [ring, count] of [[0, 7], [1, 5]]) for (let k = 0; k < count; k++) {
-    const a = (k + ring * 0.5) / count * TAU, base = position.length / 3;
-    for (let i = 0; i <= N; i++) for (const side of [-1, 1]) {
-      position.push(0, 0.5, 0); normal.push(0, 1, 0);
-      petal.push(a, i / N, side * Math.sin(Math.PI * Math.min(1, 0.1 + (i / N) * 0.9) ** 0.8) * (ring ? 0.05 : 0.062), ring);
-    }
-    for (let i = 0; i < N; i++) { const o = base + i * 2; index.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+    const a = (k + ring * 0.5 + 0.09 * Math.sin(k * 5.1 + ring)) / count * TAU, base = position.length / 3;
+    for (let i = 0; i <= N; i++) { const t = 1 - (1 - i / N) ** 1.35, w = Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.9) ** 0.95) ** 0.72 * (ring ? 0.045 : 0.057); // full in the middle, round at the end, with a small point
+      for (const side of across) { position.push(0, 0.5, 0); normal.push(side, 1, 0); petal.push(a, t, side * w, ring); } }
+    for (let i = 0; i < N; i++) for (let j = 0; j < C - 1; j++) { const o = base + i * C + j; index.push(o, o + 1, o + C, o + 1, o + C + 1, o + C); }
   }
   const petals = new THREE.BufferGeometry();
   petals.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
@@ -27,7 +41,7 @@ function flower() {
   petals.setAttribute('petal', new THREE.Float32BufferAttribute(petal, 4));
   petals.setIndex(index);
   const plain = (g, kind) => { g.deleteAttribute('uv'); g.setAttribute('petal', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => [0, 0, 0, kind]).flat(), 4)); return g; };
-  const stem = plain(new THREE.CylinderGeometry(0.006, 0.012, 0.5, 5, 6, true).translate(0, 0.25, 0), 2), heart = plain(new THREE.SphereGeometry(0.022, 7, 5).scale(1, 1.5, 1).translate(0, 0.525, 0), 3);
+  const stem = plain(new THREE.CylinderGeometry(0.006, 0.012, 0.5, 5, 6, true).translate(0, 0.25, 0), 2), heart = stamens(fine);
   { const p = stem.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + 0.022 * Math.sin(p.getY(i) * TAU)); } // no stem is quite straight
   // Leaves that rise, arch over and hang, folded along the middle.
   const leaf = (k, long, up) => { const g = new THREE.BufferGeometry(), a = k * 2.4, c = Math.cos(a), s = Math.sin(a), at = [], own = [], tris = [], M = 6;
@@ -54,31 +68,35 @@ function blooms(scene, quality) {
   const material = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.4 }), 'nightbloom', shader => {
     shader.uniforms.uHer = her;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 petal; uniform float uNight; uniform vec3 uHer; varying vec4 vPetal; varying vec3 vSeed; varying float vOpen;\n${SWAY_GLSL}`)
+      .replace('#include <common>', `#include <common>\nattribute vec4 petal; uniform float uNight; uniform vec3 uHer; varying vec4 vPetal; varying vec3 vSeed; varying float vOpen, vSide;\n${SWAY_GLSL}`)
       .replace('#include <color_vertex>', 'vSeed = instanceColor;')
       .replace('#include <beginnormal_vertex>', `
         vec3 stands = instanceMatrix[3].xyz; float late = instanceColor.y * .55, near = smoothstep(4., 1.2, distance(stands.xz, uHer.xz));
-        float open = clamp(smoothstep(late, late + .45, uNight) * (.82 + .18 * near), 0., 1.); vOpen = open; vPetal = petal;
+        float open = clamp(smoothstep(late, late + .45, uNight) * (.82 + .18 * near), 0., 1.); vOpen = open; vPetal = petal; vSide = petal.w < 1.5 ? normal.x : 0.;
         vec3 objectNormal = normal, bent = position;
         if (petal.w < 1.5) { // out from the heart, in a curve that opens
-          float lift = mix(1.5, petal.w > .5 ? .85 : .3, open), curl = mix(.35, -.9, open), t = petal.y, a = petal.x, len = (petal.w > .5 ? .13 : .19) * mix(.72, 1., open), rise = lift + curl * t * .5;
-          vec2 go = vec2(cos(rise), sin(rise)) * t * len; float r = .012 + go.x; vec3 outward = vec3(cos(a), 0., sin(a)), sideways = vec3(-sin(a), 0., cos(a));
-          bent = vec3(0., .5, 0.) + outward * r + vec3(0., go.y, 0.) + sideways * petal.z * mix(.45, 1., open);
-          objectNormal = normalize(vec3(0., cos(rise), 0.) - outward * sin(rise) + sideways * petal.z * 4.); }`)
+          float lift = mix(1.5, petal.w > .5 ? .85 : .3, open), curl = mix(.35, -.72, open), t = petal.y, a = petal.x, len = (petal.w > .5 ? .125 : .175) * mix(.72, 1., open) * (.9 + .2 * fract(sin(petal.x * 37. + instanceColor.z * 91.) * 437.5)), own_ = fract(sin(petal.x * 53. + instanceColor.y * 71.) * 917.3) - .5, rise = lift + own_ * .3 * open + curl * t * (.3 + .4 * t);
+          vec2 go = vec2(cos(rise), sin(rise)) * t * len; float r = .003 + go.x; vec3 outward = vec3(cos(a), 0., sin(a)), sideways = vec3(-sin(a), 0., cos(a));
+          bent = vec3(0., .5, 0.) + outward * r + vec3(0., go.y, 0.) + sideways * petal.z * mix(.5, 1., open);
+          vec3 face_ = vec3(0., cos(rise), 0.) - outward * sin(rise); float cup_ = mix(.9, .42, open) * (1. - .5 * t); // hollow like a hand, its edges raised
+          bent += face_ * abs(petal.z) * abs(normal.x) * cup_ + sideways * own_ * .03 * t * t * open;
+          objectNormal = normalize(face_ - sideways * normal.x * cup_ * 1.5); }
+        else if (petal.w > 2.5) bent = vec3(0., .5, 0.) + (position - vec3(0., .5, 0.)) * vec3(mix(.15, 1., open), mix(.5, 1., open), mix(.15, 1., open));`)
       .replace('#include <begin_vertex>', 'vec3 transformed = bent; transformed.xz += sway(stands.xz, .09 * bent.y * bent.y * 2.); transformed *= smoothstep(.45, 1., distance(stands.xz, cameraPosition.xz)); // never right before the lens');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime, uNight; varying vec4 vPetal; varying vec3 vSeed; varying float vOpen;\n${HUES}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime, uNight; varying vec4 vPetal; varying vec3 vSeed; varying float vOpen, vSide;\n${HUES}`)
       .replace('#include <color_fragment>', `vec3 own = hueOf(vSeed.x); own = mix(own, own.yzx, vSeed.z * .12); bool leafy = vPetal.w > 1.5 && vPetal.w < 2.5;
-        float rib = abs(vPetal.z), streak = .5 + .5 * cos(vPetal.z * 330.);
+        float rib = abs(vPetal.z), fan = vSide * (.35 + .65 * sin(3.14 * min(vPetal.y * .9 + .1, 1.))), wide_ = fwidth(fan * 17.), streak = mix(.5 + .5 * cos(fan * 17.), .5, smoothstep(1.2, 3., wide_)); // veins that fan out from the foot and come together at the tip
+        float mid_ = smoothstep(.16, .02, abs(vSide)), edge_ = smoothstep(.72, 1., abs(vSide)), grain_ = vPetal.w < 1.5 ? .5 + .5 * sin(vPetal.y * 46. - abs(vSide) * 9.) : .5; grain_ = mix(grain_, .5, smoothstep(1., 3., fwidth(vPetal.y * 46.)));
         // By day a bud: green scales below, and the colour it will have showing at the tip.
-        vec3 bud = mix(vec3(.11,.2,.055) * (.75 + .4 * streak), mix(vec3(.42), own, .72) * (.42 + .3 * streak), smoothstep(.3, .95, vPetal.y + (streak - .5) * .16)) * mix(.55, 1., smoothstep(0., .35, vPetal.y));
-        diffuseColor.rgb = leafy ? mix(vec3(.05,.12,.035), vec3(.1,.19,.05), vPetal.y) * (.84 + .16 * cos(rib * 30.)) * (1. + .55 * smoothstep(.12, .02, rib) * step(.01, vPetal.y)) : mix(bud, mix(vec3(.5), own, .55) * .55, vOpen);`)
+        vec3 bud = mix(vec3(.13,.21,.06) * (.7 + .45 * streak), mix(vec3(.62, .64, .55), own, .42) * (.5 + .3 * streak) * (1. - .25 * mid_), smoothstep(.35, 1.05, vPetal.y + (streak - .5) * .2)) * mix(.55, 1., smoothstep(0., .35, vPetal.y));
+        diffuseColor.rgb = leafy ? mix(vec3(.05,.12,.035), vec3(.1,.19,.05), vPetal.y) * (.84 + .16 * cos(rib * 30.)) * (1. + .55 * smoothstep(.12, .02, rib) * step(.01, vPetal.y)) : mix(bud, mix(mix(vec3(.55), own, .5), own * own, .55 * mid_) * (.2 + .12 * streak + .03 * grain_) * (1. + .7 * edge_), vOpen);`)
       .replace('#include <emissivemap_fragment>', `
-        if (!leafy) { float beat = .82 + .18 * sin(uTime * .9 + vSeed.y * 40.), vein = .75 + .25 * cos(vPetal.z * 260.);
-          totalEmissiveRadiance += (vPetal.w > 2.5 ? mix(vec3(1.,.85,.5), own, .3) * 2.6 : own * (mix(1.15, .22, smoothstep(0., .75, vPetal.y)) + smoothstep(.72, 1., vPetal.y) * .5) * vein) * vOpen * beat; }
+        if (!leafy) { float beat = .82 + .18 * sin(uTime * .9 + vSeed.y * 40.), vein = (.35 + .9 * streak * streak) * (.93 + .14 * grain_) * (1. - .6 * mid_ * smoothstep(.1, .4, vPetal.y)), glow_ = 1.5 * exp(-vPetal.y * 4.6) + .085 + .16 * smoothstep(.65, 1., vPetal.y) + .34 * edge_ * smoothstep(.15, .5, vPetal.y); vec3 deep_ = mix(own * own * 1.15, mix(own, vec3(1.), .28), clamp(1.2 * exp(-vPetal.y * 5.) + .55 * edge_, 0., 1.));
+          totalEmissiveRadiance += (vPetal.w > 2.5 ? mix(mix(own, vec3(1.), .3) * .5, vec3(1., .86, .5) * 2.4, smoothstep(.55, .95, vPetal.y)) : deep_ * glow_ * vein) * vOpen * beat; }
         else totalEmissiveRadiance += own * .02 * vOpen;`);
   });
-  scatter(scene, flower(), material, spots, { far: fine ? 60 : 34, cell: 44 });
+  scatter(scene, flower(fine), material, spots, { far: fine ? 60 : 34, cell: 44 });
   // The shine each bed throws round itself.
   const g = new THREE.BufferGeometry(), hue = [[0.05, 0.7, 0.85], [0.36, 0.28, 0.9], [0.9, 0.26, 0.55], [0.9, 0.6, 0.25]];
   g.setAttribute('position', new THREE.Float32BufferAttribute(beds.flatMap(b => [b.x, heightAt(b.x, b.z) + 0.45, b.z]), 3));
