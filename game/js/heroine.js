@@ -25,10 +25,10 @@ const strands = [];
 /** GLSL: near lanterns, in the evening, she stands in their warm light and not in the blue of the sky alone. much: how strong it is. calm: how much of the blue it takes away. */
 const lantern = (much, calm, always = 0) => `{ ${always ? `{ float shade_ = ${always.toFixed(2)} * clamp((1. - uSheen) * 2., 0., 1.); vec3 c_ = max(diffuseColor.rgb, vec3(.01)), l_ = reflectedLight.indirectDiffuse / c_; reflectedLight.indirectDiffuse = c_ * mix(l_, dot(l_, vec3(.3333)) * vec3(1.03, 1., .97), shade_); } // white cloth and grey do not turn blue in the shade\n` : ''} float by_ = (1. - exp(-lampHue.r * 1.4)) * clamp((1. - uSheen) * 2., 0., 1.); if (by_ > 0.) { vec3 key_ = normalize(normalize(vViewPosition) + viewMatrix[1].xyz * .7 + vec3(-.55, 0., 0.)), own2_ = max(diffuseColor.rgb, vec3(.01)), sky2_ = reflectedLight.indirectDiffuse / own2_;
               float fall_ = pow(max(dot(normalize(normal), key_) * .72 + .28, 0.), 1.4); reflectedLight.indirectDiffuse = own2_ * mix(sky2_, dot(sky2_, vec3(.3333)) * vec3(1.12, .99, .87), ${calm.toFixed(2)} * by_); reflectedLight.directDiffuse += own2_ * vec3(1., .72, .49) * fall_ * by_ * ${much.toFixed(2)}; } }`;
-export function paleHair(k) {
-  rim.value.lerpVectors(GOLD, PALE, k);
-  sheen.value = 0.5 + 0.5 * k;
-  for (const o of strands) o.receiveShadow = k < 0.5; // one lock's shade on the next is too coarse to be looked at closely
+export function paleHair(k, who = TAMSIN) {
+  who.rim.value.lerpVectors(GOLD, PALE, k);
+  who.sheen.value = 0.5 + 0.5 * k;
+  for (const o of who.strands) o.receiveShadow = k < 0.5; // one lock's shade on the next is too coarse to be looked at closely
 }
 
 // Her running shirt, and her sweatpants, whose larger folds are really there (tools/sweats.py).
@@ -441,8 +441,8 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
   dress(model, sway, stride_);
   model.traverse(o => { if (o.isMesh) o.material.defines = { ...o.material.defines, OWN_LIGHT: '' }; });
 
-  const { width = 0.6, step = 1, hips = 1.12, arms = 1, hang = [10.5, 12], waist = null } = style;
-  const legs = createLegs(bone, { width, step }), IS = legs.is;
+  const { width = 0.6, step = 1, hips = 1.12, arms = 1, kick = 1, hang = [10.5, 12], waist = null } = style;
+  const legs = createLegs(bone, { width, step, kick }), IS = legs.is;
   const hipsRest = bone.hips.position.clone();
   const rest = {};
   for (const s of 'LR') {

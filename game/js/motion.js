@@ -72,10 +72,11 @@ const HEEL = new THREE.Vector3(0, -0.078, -0.045), BALL = new THREE.Vector3(0, -
 const v = new THREE.Vector3(), w = new THREE.Vector3(), d = new THREE.Vector3(), knee = new THREE.Vector3(), front = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
 
 /**
- * Legs that walk. `bone` is the skeleton, standing straight; `width` narrows or widens the steps, `step` shortens them.
+ * Legs that walk. `bone` is the skeleton, standing straight; `width` narrows or widens the steps, `step` shortens them,
+ * `kick` is how high the heels come up behind her as she runs.
  * `step()` works out where the feet and hips belong; `bend()` then sets the leg bones.
  */
-export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength = 1 } = {}) {
+export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength = 1, kick = 1 } = {}) {
   const thigh = bone.shinL.position.length(), shin = bone.footL.position.length(), size = thigh + shin;
   const tempo = Math.sqrt(size / GAITS[0].leg); // long legs swing more slowly
   const middle = bone.thighL.position.clone().add(bone.thighR.position).multiplyScalar(0.5);
@@ -151,7 +152,8 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
       f.load = bearing(part, gait);
       f.part = part;
       // Where the recording puts this foot, in the world.
-      turnBy(p[IS.solex] * small, p[IS.soley], p[IS.solez], f.sole);
+      const kicks = mix(1, kick, smooth(1.6, 2.6, st.pace));
+      turnBy(p[IS.solex] * small * mix(1, kicks, 1 - f.load), p[IS.soley], p[IS.solez], f.sole);
       v.set(p[IS.footx] * size * width, 0, (p[IS.footz] - hipz) * size * stretch).applyAxisAngle(Y, yaw).add(at).setY(0);
       q.setFromAxisAngle(Y, yaw + f.turn).multiply(f.sole);
       const heel = w.copy(HEEL).applyQuaternion(q).add(v), ball = d.copy(BALL).applyQuaternion(q).add(v);
@@ -220,7 +222,7 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
       q.setFromAxisAngle(v.set(1, 0, 0), f.tilt).multiply(f.sole);
       f.sole.setFromAxisAngle(Y, near(f.yaw - yaw)).multiply(q);
       const low = -Math.min(v.copy(HEEL).applyQuaternion(f.sole).y, w.copy(BALL).applyQuaternion(f.sole).y);
-      const air = clamp((part - gait.up) / (1 - gait.up + gait.down)), high = Math.max(low + 0.018 * Math.sin(Math.PI * air), SOLE + p[IS.footy] * size * small);
+      const air = clamp((part - gait.up) / (1 - gait.up + gait.down)), high = Math.max(low + 0.018 * Math.sin(Math.PI * air), SOLE + p[IS.footy] * size * small * kicks);
       f.y = f.ground + mix(low + lift * 0.055, mix(high, low, f.load), going ? smooth(0, 0.25, m) : m); // up first, then forward
       // The toes stay flat as the heel comes up behind them.
       v.set(0, 0, 1).applyQuaternion(f.sole);

@@ -10,7 +10,7 @@ const RINGS = 4, ROPE = 6, LINK = 0.115;
 const sun = `vec3(${SUN.toArray().map(v => v.toFixed(4)).join(',')})`;
 
 const HANG = /* glsl */`
-  uniform vec4 uRing[${RINGS + 1}]; uniform vec3 uLeg[8]; uniform vec2 uRope[${ROPE}]; uniform float uTime, uFlare, uFloor; uniform vec3 uBreeze;
+  uniform vec4 uRing[${RINGS + 1}]; uniform vec3 uLeg[8]; uniform vec2 uRope[${ROPE}]; uniform float uTime, uFlare, uFloor; uniform vec3 uBreeze; uniform float uLie[${ROPE}];
   vec2 turned(vec2 p, float a){ float c = cos(a), s = sin(a); return vec2(c * p.x + s * p.y, c * p.y - s * p.x); }
   float past(float x, float soft){ return .5 * (x + sqrt(x * x + soft)); } // max(x, 0.) without a corner
   float far_(vec2 c, vec2 way, float r, float best){ float d = dot(c, way) + r, h = clamp(.5 + .5 * (d - best) / .07, 0., 1.); return mix(best, d, h) + .07 * h * (1. - h); }
@@ -41,7 +41,7 @@ const HANG = /* glsl */`
     q.xz += uBreeze.xy * soft * (.7 + .3 * sin(uTime * 1.3 + p.x * 3.));
     q = mix(sewn, q, smoothstep(.015, .26, down));
     // The train.
-    float behind = -p.z - ${BACK}, lies = (1. - smoothstep(.02, .62, p.y)) * smoothstep(-.2, .1, behind);
+    float step_ = 0.; float behind = -p.z - ${BACK}, lies = (1. - smoothstep(.02, .62, p.y)) * smoothstep(-.2, .1, behind);
     if (lies > 0.) {
       float s = max(behind, 0.) / ${LINK}, k = min(floor(s), ${ROPE - 2}.), g = s - k; int n = int(k);
       vec2 a = uRope[n], b = uRope[n + 1], ahead = n > 0 ? uRope[n - 1] : 2. * a - b, after = n < ${ROPE - 2} ? uRope[n + 2] : 2. * b - a;
@@ -49,8 +49,9 @@ const HANG = /* glsl */`
       if (behind < 0.) spot = a + normalize(b - a + vec2(0., -1e-4)) * behind;
       vec2 across = vec2(-along_.y, along_.x);
       q.xz = mix(q.xz, spot + across * p.x * (1. + .8 * uFlare), lies);
+      step_ = mix(uLie[n], uLie[n + 1], clamp(g, 0., 1.)) * lies * smoothstep(-.12, .1, behind); q.y += step_; // down a stair, or over a sill
     }
-    q.y = max(q.y, uFloor + max(p.y, .003));
+    q.y = max(q.y, uFloor + step_ + max(p.y, .003));
     return q;
   }`;
 
@@ -67,8 +68,9 @@ function fromBehind(geometry) {
 export function createGown(root) {
   const uniforms = {
     uRing: { value: Array.from({ length: RINGS + 1 }, () => new THREE.Vector4()) }, uLeg: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 0.5, 0)) },
-    uRope: { value: Array.from({ length: ROPE }, (_, i) => new THREE.Vector2(0, -BACK - i * LINK)) }, uFlare: { value: 0 }, uFloor: { value: 0 }, uBreeze: { value: new THREE.Vector3() },
+    uRope: { value: Array.from({ length: ROPE }, (_, i) => new THREE.Vector2(0, -BACK - i * LINK)) }, uFlare: { value: 0 }, uFloor: { value: 0 }, uBreeze: { value: new THREE.Vector3() }, uLie: { value: new Float32Array(ROPE) },
   };
+  const wet = { value: -1 }; // how high a river has made it wet, in metres above her soles
   const hangs = (shader, normals, apart = 0.012) => { // the sheer layer keeps a finger's breadth outside the lining
     Object.assign(shader.uniforms, uniforms, { uTime: time });
     shader.vertexShader = shader.vertexShader.replace('uniform float uTime;', '').replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n#define APART ${apart}\n${HANG}`)
@@ -95,15 +97,17 @@ export function createGown(root) {
       o.customDepthMaterial.customProgramCacheKey = () => 'skirt-shade';
     }
     patch(m, `chiffon-${kind}`, shader => {
+      shader.uniforms.uWet = wet;
       if (loose) hangs(shader, true, sheer ? 0.024 : 0.012);
       trueColour(shader, 0.3, '1.02, 1., .965', '1.15');
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vCloth; varying vec3 vWorn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = uv; vWorn = position;');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vCloth; varying vec3 vWorn; ${NOISE_GLSL}
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vCloth; varying vec3 vWorn; uniform float uWet; ${NOISE_GLSL}
           float crimp(vec2 at){ return vnoise(at * vec2(190., 11.)) * .62 + vnoise(at * vec2(430., 34.) + 5.) * .38; }`)
         .replace('#include <color_fragment>', `
           float deep_ = ${kind === 'strap' ? '1.' : 'vColor.r'}; // how open a spot of it lies: ivory outside, warmer in the folds
           diffuseColor.rgb *= mix(vec3(.74, .67, .58), vec3(1.), smoothstep(.68, .98, deep_));
           { vec3 fine_ = fwidth(vWorn) * 2300.; diffuseColor.rgb *= 1. + .05 * sin(vWorn.x * 2300. + vWorn.z * 1400.) * sin(vWorn.y * 2300.) * smoothstep(1.1, .3, max(max(fine_.x, fine_.y), fine_.z)); }
+          if (uWet > 0.) diffuseColor.rgb *= mix(vec3(1.), vec3(.6, .57, .52), smoothstep(.05, -.05, vWorn.y - uWet - .05 * vnoise(vec2(vCloth.x * 60., 2.)))); // wet cloth is darker
           ${sheer ? `diffuseColor.a = vColor.a * mix(1., .82, smoothstep(.1, 0., vWorn.y)); { float facing_ = max(abs(dot(normalize(vNormal), normalize(vViewPosition))), .16); diffuseColor.a = 1. - pow(1. - diffuseColor.a, 1. / facing_); }
           diffuseColor.a *= (1. - smoothstep(${(WAIST - 0.2).toFixed(3)}, ${WAIST}, vWorn.y));` : ''}
           ${kind === 'skirt' ? 'diffuseColor.a = smoothstep(.05, .17, vWorn.y + .02 * vnoise(vec2(vCloth.x * 40., 1.))); if (diffuseColor.a < .02) discard;' : ''}`)
@@ -130,8 +134,9 @@ export function createGown(root) {
   const inside = new THREE.Matrix4(), v = new THREE.Vector3(), a = new THREE.Vector2(), last = { at: new THREE.Vector2(1e6, 0), yaw: 0 };
   const near = x => Math.atan2(Math.sin(x), Math.cos(x));
   let flare = 0;
-  /** `puppet`: her, after she has moved; all in the measure she was modelled in. */
-  function update(dt, puppet, yaw, floor = puppet.group.position.y) {
+  /** `puppet`: her, after she has moved; all in the measure she was modelled in. `ground(x, z)`: what is under the train, where that may not be level; `air`: she has left the ground. */
+  function update(dt, puppet, yaw, ground = null, air = false) {
+    const stands = puppet.group.position.y, floor = air ? Math.max(ground(puppet.group.position.x, puppet.group.position.z), stands - 1) : stands;
     const { group, bone } = puppet, model = group.children[0], cy = Math.cos(yaw), sy = Math.sin(yaw), top = ring[0];
     group.updateWorldMatrix(true, true);
     inside.copy(model.matrixWorld).invert();
@@ -180,6 +185,11 @@ export function createGown(root) {
     }
     for (let i = 0; i <= RINGS; i++) { const p = out(ring[i].at); uniforms.uRing.value[i].set(p.x, p.y, near(ring[i].turn - yaw), 0); }
     rope.forEach((p, i) => uniforms.uRope.value[i].copy(out(p)));
+    if (!ground) uniforms.uLie.value.fill(0);
+    else for (let i = 0, lie = uniforms.uLie.value; i < ROPE; i++) {
+      const under = ground(rope[i].x, rope[i].y) - stands, want = air ? Math.max(under, -0.07 * i) : clamp(under, -0.12 * (i + 1), 0.45);
+      lie[i] += (want - lie[i]) * (1 - Math.exp(-(want > lie[i] ? 22 : 7) * dt)); // it is lifted quickly, and settles slowly
+    }
     let n = 0;
     for (const s of 'LR') for (const name of ['thigh', 'shin', 'foot', 'toe']) {
       const p = uniforms.uLeg.value[n++];
@@ -190,5 +200,11 @@ export function createGown(root) {
     a.set(wind.value.x, wind.value.y);
     uniforms.uBreeze.value.set((cy * a.x - sy * a.y) * 0.018, (sy * a.x + cy * a.y) * 0.018, 0.5 * a.length());
   }
-  return { update, uniforms };
+  /** What she stands on has moved and turned, and she and her train with it. */
+  function carry(dx, dz, turn, x, z) {
+    const c = Math.cos(turn), s = Math.sin(turn);
+    for (const p of [...ring.map(r => r.at), ...rope, last.at]) { const px = p.x - x, pz = p.y - z; p.set(x + dx + px * c + pz * s, z + dz - px * s + pz * c); }
+    for (const r of ring) r.turn += turn;
+  }
+  return { update, carry, uniforms, wet };
 }

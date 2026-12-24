@@ -33,14 +33,14 @@ import { addWords } from './signs.js';
 import { addMountain } from './mountain.js';
 import { LEDGE, atRock, inRock } from './deep.js';
 import { placeModel, roomLamps, showRooms } from './rooms.js';
-import { FACES, addPeople, addScarf, addShoes } from './people.js';
+import { FACES, addPeople } from './people.js';
 import { addBirds } from './birds.js';
 import { createLift } from './lift.js';
 import { addBoats } from './boats.js';
 import { addAnimals, loadAnimals } from './animals.js';
 import { addNight } from './wake.js';
-import { TAMSIN_STANDS, createHeroine, paleHair, soak, waded } from './heroine.js';
-import { createShelly } from './shelly.js';
+import { soak } from './heroine.js';
+import { createShelly, createStroll, createTamsin } from './women.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
 import { createPost } from './post.js';
@@ -58,6 +58,11 @@ const HOUSEHOLD = ['flower_gazania', 'flower_ursinia', 'flower_empodium', 'periw
   'painted_wooden_chair_02', 'spinning_wheel_01', 'treasure_chest', 'chess_set', 'watering_can_metal_01', 'carved_wooden_elephant', 'throw_pillows_01', 'croissant', 'potted_plant_04', 'wooden_axe_02', 'vintage_suitcase']; // these come once the game is open
 
 // -- loading ------------------------------------------------------------------------
+
+/** Who was played last, by name. */
+function chosen(name) {
+  try { if (name) localStorage.setItem('starbough-who', name); return localStorage.getItem('starbough-who'); } catch { return null; } // some browsers keep nothing
+}
 
 function loadAll(onProgress) {
   const total = (TEXTURES.length * 2 + 4) * 0.35 + MODELS.length * 0.3 + 10;
@@ -92,10 +97,13 @@ function loadAll(onProgress) {
     });
     return g;
   }).catch(() => null);
+  let coming = null; // Shelly comes along later, unless it is she who is to be played
+  const friend = () => coming ||= gltf.loadAsync('assets/shelly.glb').catch(() => coming = null);
+  if (chosen() === 'Shelly') friend();
   return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), texture('falls', true), texture('spray', true), texture('foam', true), phone ? null : texture('leaves_n'), ...MODELS.map(model)])
-    .then(([heroine]) => ({ heroine, tex, models, body, thing, friend: () => gltf.loadAsync('assets/shelly.glb').catch(() => null) }));
+    .then(([heroine]) => ({ heroine, tex, models, body, thing, friend }));
 }
-const RUNWAY = Array.from({ length: 13 }, (_, k) => [k * 0.355, 4.15 + 0.25 * Math.sin(k * 1.1) + 0.95 * Math.exp(-(((k * 0.355 - 4.07) / 0.55) ** 2)) + 0.4 * Math.exp(-(((k * 0.355 - 0.93) / 0.4) ** 2))]); // where Shelly walks on the landing deck, round the ship: directions from its middle, and how far out; well clear of its nose and its tail
+const RUNWAY = Array.from({ length: 13 }, (_, k) => [k * 0.355, 4.15 + 0.25 * Math.sin(k * 1.1) + 0.95 * Math.exp(-(((k * 0.355 - 4.07) / 0.55) ** 2)) + 0.4 * Math.exp(-(((k * 0.355 - 0.93) / 0.4) ** 2))]); // where the other of the two women walks on the landing deck, round the ship: directions from its middle, and how far out; well clear of its nose and its tail
 const breathe = () => new Promise(r => setTimeout(r, 0)); // let the loading bar draw
 
 // -- the game -----------------------------------------------------------------------------
@@ -182,6 +190,7 @@ async function start() {
     { sun: new THREE.Color(1, 0.66, 0.46), sunPower: 5.2, fill: new THREE.Color(0xa9b6d6), ground: new THREE.Color(0x574a44), fillPower: 1, lamps: 16 }];
   const now = { sun: new THREE.Color(), fill: new THREE.Color(), ground: new THREE.Color(), sunPower: 0, fillPower: 0, lamps: 0 }; // the blend of them that holds at this moment
   const STUDIO = { sun: new THREE.Color(1, 0.8, 0.57), sunPower: 4.6, fill: fill.color.clone(), ground: new THREE.Color(0x4a4a30), fillPower: 0.75, lamps: 0 }; // the title picture, the same at any hour
+  let her = null; // the one who is played: see women.js
   const mood = {
     amount: 0,
     head: new THREE.Vector3(),
@@ -190,7 +199,7 @@ async function start() {
       const lit = own > 0.5 ? STUDIO : now;
       sun.color.copy(lit.sun).lerp(coolBack, k);
       sun.intensity = mix(lit.sunPower, 5.2, k);
-      paleHair(k);
+      her?.pale(k);
       // No tree stands between her and the light in a portrait, so she looks the same wherever it is taken: half way in, only she herself casts shade.
       sun.shadow.intensity = Math.abs(1 - 2 * k); deep.shadow.intensity = Math.max(0, 1 - 2 * k);
       const alone = k > 0.5;
@@ -248,10 +257,10 @@ async function start() {
   setHour(1);
 
   scene.traverse(o => { if (o.isMesh && !o.renderOrder && o.material.alphaTest > 0 && !o.material.transparent) o.renderOrder = 0.5; }); // leaves after the solid things that hide many of them
-  const crowd = addPeople(scene, tex, QUALITY), her = createHeroine(heroine, { style: TAMSIN_STANDS }), scarf = addScarf(her), shoes = addShoes(her, scene);
-  scene.add(her.group);
-  her.group.userData.stay = true;
-  her.group.traverse(o => o.layers.set(1));
+  const crowd = addPeople(scene, tex, QUALITY), women = { Tamsin: createTamsin(heroine, scene) };
+  her = women.Tamsin;
+  scene.add(her.frame);
+  her.play(true);
   for (const l of [sun, deep, fill, key]) l.layers.enable(1);
   scene.traverse(o => { if (o.isPointLight) { o.layers.enable(1); mood.lamps.push(o); } });
 
@@ -261,7 +270,7 @@ async function start() {
 
   // -- state
   const awayFromSun = Math.atan2(-SUN.x, -SUN.z);
-  const player = { at: new THREE.Vector3(TREES.pad.x - 4.6, TREES.pad.y, TREES.pad.z - 6), v: new THREE.Vector3(), yaw: awayFromSun, spin: 0, turn: 0, rise: 0, grounded: true, coyote: 0 };
+  const player = { at: new THREE.Vector3(TREES.pad.x - 4.6, TREES.pad.y, TREES.pad.z - 6), v: new THREE.Vector3(), yaw: awayFromSun, spin: 0, turn: 0, rise: 0, grounded: true, coyote: 0, tall: 1 };
   const look = { yaw: awayFromSun + Math.PI + 0.2, pitch: 0.1, far: 3.1, reach: 3.1 };
   const words = document.querySelector('#title h1') || document.body;
   const TAU = Math.PI * 2;
@@ -332,7 +341,8 @@ async function start() {
   }
 
   // -- walking about
-  let animals = null, shelly = null;
+  let animals = null;
+  const stroll = createStroll({ path: RUNWAY.map(([a, r]) => [TREES.pad.x + Math.cos(a) * r, TREES.pad.z + Math.sin(a) * r]), from: 7, ground: (x, z) => { const d = deckAt(x, z, TREES.pad.y + STEP); return d > -100 ? d : TREES.pad.y; } });
   const wish = new THREE.Vector3(), step = new THREE.Vector3();
   /** How far inside the edge of a deck this spot is, up to the width the railing takes. */
   const room = (x, z, y, floor) => {
@@ -423,7 +433,7 @@ async function start() {
       if (beside) [p.at.x, p.at.z] = beside;
       const washed = keepWashroom(p.at.x, p.at.z, p.at.y, 0.24, { x: x0, z: z0 });
       if (washed) [p.at.x, p.at.z] = washed;
-      for (const s of [...crowd.people, ...animals?.bodies || [], ...shelly ? [shelly.body] : []]) {
+      for (const s of [...crowd.people, ...animals?.bodies || [], ...stroll.who ? [stroll.body] : []]) {
         const ox = p.at.x - s.at.x, oz = p.at.z - s.at.z, d = Math.hypot(ox, oz) || 1e-3, r = s.r + 0.24;
         if (d >= r || Math.abs(p.at.y - s.at.y) > 1.5) continue;
         const x = s.at.x + ox / d * r, z = s.at.z + oz / d * r;
@@ -480,7 +490,7 @@ async function start() {
     smoothY.v += (player.at.y - smoothY.v) * (1 - Math.exp(-(ride.on || lift.on || boating.on || gliding.on || animals?.ride.on ? 40 : player.grounded ? 12 : 7) * dt));
     if (ride.on && !input.lookX && !input.lookY) { look.yaw += 0.16 * dt; look.pitch += (0.16 - look.pitch) * (1 - Math.exp(-0.9 * dt)); } // turning slowly in the light
 
-    target.set(player.at.x, smoothY.v + 1.42, player.at.z);
+    target.set(player.at.x, smoothY.v + 1.42 * player.tall, player.at.z);
     const cp = Math.cos(look.pitch), dir = from.set(-Math.sin(look.yaw) * cp, Math.sin(look.pitch), -Math.cos(look.yaw) * cp);
     let reach = look.far * (tall ? 1.12 : 1);
     const home = houseAt(player.at.x, player.at.z, player.at.y, -0.2), caged = player.at.y < LIFT.top - 2.5 && player.at.y > LIFT.low - 0.5 && Math.hypot(player.at.x - LIFT.x, player.at.z - LIFT.z) < 1.7;
@@ -491,7 +501,7 @@ async function start() {
     for (let d = 0.6; d < reach; d += 0.18) if (blocked(target.x + dir.x * d, target.y + dir.y * d, target.z + dir.z * d, Math.min(0.28, d * 0.22 - 0.1))) { reach = Math.max(0.55, d - 0.2); break; }
     look.reach += (reach - look.reach) * (1 - Math.exp(-(reach < look.reach ? 18 : 3) * dt));
     pose.chase.copy(target).addScaledVector(dir, look.reach);
-    aside += ((crowd.speaking() || shelly?.speaking ? (tall ? 0.42 : 0.62) : (tall ? 0.12 : 0.34)) - aside) * (1 - Math.exp(-2.5 * dt)); // step aside for whoever is talking
+    aside += ((crowd.speaking() || stroll.speaking ? (tall ? 0.42 : 0.62) : (tall ? 0.12 : 0.34)) - aside) * (1 - Math.exp(-2.5 * dt)); // step aside for whoever is talking
     // Give trunks and walls beside her some room: lean to whichever side is open.
     const rx = -Math.cos(look.yaw), rz = Math.sin(look.yaw), room = side => { let free = 1.8; for (const at of [0.35, 1]) for (let d = 0.2; d < free; d += 0.2) if (blocked(target.x + dir.x * look.reach * at + rx * side * d, target.y + dir.y * look.reach * at, target.z + dir.z * look.reach * at + rz * side * d)) free = d - 0.2; return free; };
     if (!(++looks % 4)) { // a few times a second is plenty
@@ -506,14 +516,14 @@ async function start() {
     // Portrait: slow drift in front of her, with the low sun behind.
     orbit += dt;
     const sway = Math.sin(orbit * 0.24) * 0.2 + (closeUp ? look.offset || 0 : 0), a = player.yaw + sway, wide = (titled = !playing || titled && !closeUp && blend < 0.97) && !closeUp;
-    const near = wide ? (tall ? 2.7 : 2.6) : (tall ? 2.1 : 1.95);
+    const near = (wide ? (tall ? 2.7 : 2.6) : (tall ? 2.1 : 1.95)) * player.tall;
     // On a phone held upright her face and shoulders stand above the words.
-    if (wide && tall && !playing) framed = Math.max(0.37 / clamp(words.getBoundingClientRect().top / innerHeight, 0.25, 0.7), 0.5 / camera.aspect);
+    if (wide && tall && !playing) framed = Math.max(0.37 / clamp(words.getBoundingClientRect().top / innerHeight, 0.25, 0.7), 0.5 / camera.aspect) * player.tall;
     her.head(head);
     mood.head.copy(head);
-    pose.face.set(player.at.x + Math.sin(a) * near, player.at.y + (wide ? (tall ? 1.44 : 1.36) : 1.55), player.at.z + Math.cos(a) * near);
-    pose.faceAim.set(player.at.x, player.at.y + (wide ? (tall ? 1.675 - framed / 2 : 1.12) : (tall ? 1.505 : 1.485)), player.at.z);
-    if (wide && !tall) pose.faceAim.add(aim.set(-Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62));
+    pose.face.set(player.at.x + Math.sin(a) * near, player.at.y + (wide ? (tall ? 1.44 : 1.36) : 1.55) * player.tall, player.at.z + Math.cos(a) * near);
+    pose.faceAim.set(player.at.x, player.at.y + (wide && tall ? 1.675 * player.tall - framed / 2 : (wide ? 1.12 : tall ? 1.505 : 1.485) * player.tall), player.at.z);
+    if (wide && !tall) pose.faceAim.add(aim.set(-Math.cos(a) * 0.62 * player.tall, 0, Math.sin(a) * 0.62 * player.tall));
 
     const want = playing && !closeUp ? 1 : 0;
     blend += (want - blend) * (1 - Math.exp(-3.2 * dt));
@@ -638,29 +648,31 @@ async function start() {
     }
     time.value += dt;
     const speed = walk(dt, input);
-    her.group.position.copy(player.at);
     const near = mood.amount * (1 - blend), warm = smooth(-0.3, 0.8, Math.sin(time.value * 0.31 + 1)), met = 1 - blend; // a smile that comes and goes, plainer in a portrait
-    const stepped = her.update(dt, {
+    const act = gliding.act.hang > 0 ? gliding.act : animals?.ride.act.astride > 0 ? animals.ride.act : null;
+    const stepped = her.move(dt, player.at, {
       look: [0, 0.36 + 0.1 * met + (0.14 + 0.12 * met) * warm, 0, 0.2 + 0.14 * smooth(0.2, 0.9, Math.sin(time.value * 0.23 + 2))],
       speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise, ground: under,
-      gaze: blend < 0.5 ? camera.position : null, portrait: near, free: !scarf.worn, act: gliding.act.hang > 0 ? gliding.act : animals?.ride.act.astride > 0 ? animals.ride.act : null,
+      gaze: blend < 0.5 ? camera.position : null, portrait: near, free: !her.scarf.worn, act,
     });
     if (gliding.on) gliding.hold(her.group, player);
+    her.dress(dt, player.yaw, under, !player.grounded || !!act);
     gliding.update(dt, player, camera.position);
     if (stepped) { audio.step(surfaceAt(player.at), speed > 3); if (night.value > 0.02) steps.value[trod = (trod + 1) % steps.value.length].set(player.at.x, player.at.y, player.at.z, 1); }
     pass(dt);
     film(dt, input);
-    feet.value.copy(player.at); chest.value.copy(player.at).y += 1.15;
+    feet.value.copy(player.at); chest.value.copy(player.at).y += 1.15 * player.tall;
     eye.value.set(player.at.x, player.at.z);
     followSun();
     turnMirrors(dt, player.at);
     { // in the river her clothes get wet as high as she wades, and dry from there down again
       const bed = heightAt(player.at.x, player.at.z), deep = bed < 0 && Math.abs(player.at.y - bed) < 0.2 ? -bed : 0, w = wading.value;
       w.set(player.at.x, player.at.z, w.z + (speed * 0.55 - w.z) * (1 - Math.exp(-3 * dt)), deep);
-      waded.value = deep > 0.02 ? Math.max(waded.value, deep) : waded.value > 0 ? waded.value - dt * 0.012 : -1;
+      const { wet } = her, high = deep / her.tall; // in the measure she was modelled in
+      wet.value = high > 0.02 ? Math.max(wet.value, high) : wet.value > 0 ? wet.value - dt * 0.012 : -1;
     }
     soak.value = clamp(soak.value + (weather.value.x > 0.25 && !cover && player.at.y > -1 ? dt / 24 * weather.value.x : -dt / (cover ? 16 : 34)));
-    { const m = PATIO, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); scarf.update(dt, player.at.y > m.y - 7 && d < (scarf.worn ? 46 : 42)); shoes.update(onCarpet(player.at.x, player.at.z, player.at.y)); }
+    { const m = PATIO, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); her.scarf.update(dt, player.at.y > m.y - 7 && d < (her.scarf.worn ? 46 : 42)); her.shoes?.update(onCarpet(player.at.x, player.at.z, player.at.y)); }
     boating.update(dt, player);
     animals?.update(dt, player, camera, playing && !closeUp ? { say, call: audio.call } : {});
     town.lift.update(dt, camera.position);
@@ -675,7 +687,7 @@ async function start() {
     grass.visible = meadow.visible = fallen.visible = player.at.y - heightAt(player.at.x, player.at.z) < 9;
     her.head(head);
     crowd.update(dt, player.at, head, camera, playing && !closeUp ? speak : () => {});
-    shelly?.stroll(dt, player.at, head, camera, playing && !closeUp && !crowd.speaking() ? speak : null);
+    stroll.stroll(dt, player.at, head, camera, playing && !closeUp && !crowd.speaking() ? speak : null);
     if (playing) visit(dt, player.at, onFind, { say, note: audio.note });
     listen(player.at);
     const drift = 0.2 / (1 + (Math.hypot(player.at.x - LEDGE.x, player.at.y - LEDGE.y, player.at.z - LEDGE.z) / 15) ** 2), inside = mountain.inside(player.at), tune = mountain.music(player.at); // the band is heard outside the cave, too
@@ -703,7 +715,7 @@ async function start() {
     // On a phone the shadows near by are drawn again every other picture: nobody can tell, and it saves a quarter of the work.
     sun.shadow.autoUpdate = !phone;
     if (phone && drawn++ % 2 === 0) sun.shadow.needsUpdate = true;
-    const hidden = rise.alone(scene, camera.position, her.group) || mountain.alone(scene, camera.position) || mysteries.alone(scene, camera.position);
+    const hidden = rise.alone(scene, camera.position, her.frame) || mountain.alone(scene, camera.position) || mysteries.alone(scene, camera.position);
     post.render(scene, camera, 1 - smooth(0.02, 0.4, blend), mood);
     if (hidden) for (const o of hidden) o.visible = true;
   }
@@ -717,7 +729,50 @@ async function start() {
     watchPace(ms);
   }
 
+  // -- whom one plays: the other walks the landing deck
+  const choices = [...document.querySelectorAll('#who button')];
+  let wanted = 'Tamsin', arriving = null;
+  function become(name) {
+    const next = women[name], other = her;
+    if (!next || next === her) return;
+    her = next;
+    other.play(false);
+    next.play(true);
+    stroll.let(other);
+    player.tall = next.tall;
+    $('name').textContent = next.full;
+    canvas.setAttribute('aria-label', `The Lanternwood, seen from behind ${next.full}`);
+    for (const k of ['aria-label', 'title']) $('face').setAttribute(k, `See ${next.name} up close`);
+  }
+  /** Shelly is fetched once and made ready out of sight, so that nothing stutters. */
+  const shelly = () => arriving ||= (async () => {
+    const model = await friend();
+    if (!model) { arriving = null; return; }
+    const she = createShelly(model);
+    she.play(false);
+    await post.prepare(she.frame, camera, scene);
+    scene.add(she.frame);
+    women[she.name] = she;
+    if (!stroll.who) stroll.let(she);
+  })();
+  async function choose(name) {
+    wanted = name;
+    for (const b of choices) b.setAttribute('aria-pressed', b.value === name);
+    if (!women[name]) {
+      $('begin').disabled = true;
+      $('begin').textContent = 'One moment';
+      await shelly();
+      if (!women[name] && wanted === name) { say(`${name} could not come. Check your connection and try again.`); return choose('Tamsin'); }
+    }
+    if (wanted !== name) return;
+    $('begin').disabled = false;
+    $('begin').textContent = 'Begin';
+    become(name);
+  }
+  for (const b of choices) b.addEventListener('click', () => { chosen(b.value); choose(b.value); });
+
   await stage('Nearly there', 98);
+  if (chosen() === 'Shelly') await choose('Shelly');
   advance(0.016);
   await post.prepare(scene, camera);
   $('bar').style.width = '100%';
@@ -725,9 +780,10 @@ async function start() {
 
   // If the page updates while someone is playing, put them back where they were.
   const hot = window.claude?.hot;
-  hot?.snapshot?.(() => ({ ...(({ x, y, z }) => ({ x, y, z }))(boating.on && boating.ashore() || player.at), yaw: look.yaw, playing, at: day.at }));
+  hot?.snapshot?.(() => ({ ...(({ x, y, z }) => ({ x, y, z }))(boating.on && boating.ashore() || player.at), yaw: look.yaw, playing, at: day.at, who: her.name }));
   const resume = d => {
     if (d && (d.at >= 0 || d.evening === 0)) { setHour(d.at || 0); showHour(); }
+    if (d?.who) choose(d.who);
     if (!d?.playing) return;
     player.at.set(d.x, footing(d.x, d.z, d.y).y, d.z);
     $('begin').click();
@@ -736,6 +792,7 @@ async function start() {
   if (hot?.ready) hot.ready(resume); else if (hot?.data) resume(hot.data);
 
   const met = (async () => {
+    await shelly();
     const kinds = await herd.catch(() => null);
     if (kinds) { // made ready out of sight, so that nothing stutters
       const yard = new THREE.Group(), coming = addAnimals(yard, kinds, QUALITY, { pad: { x: TREES.pad.x - 8.5, y: TREES.pad.y, z: TREES.pad.z - 9 } });
@@ -744,14 +801,6 @@ async function start() {
       animals = coming;
     }
     for (const [name, coming] of faces) { const g = await coming; if (g) await crowd.join(name, g, group => post.prepare(group, camera, scene)); }
-    const she = await friend();
-    if (she) {
-      const { x, y, z } = TREES.pad, on = ([a, r]) => [x + Math.cos(a) * r, z + Math.sin(a) * r];
-      const coming = createShelly(she, { path: RUNWAY.map(on), from: 7, ground: (px, pz) => { const d = deckAt(px, pz, y + STEP); return d > -100 ? d : y; } });
-      await post.prepare(coming.frame, camera, scene);
-      scene.add(coming.frame);
-      shelly = coming;
-    }
     for (const name of HOUSEHOLD) { // then what they own, a thing at a time
       const g = await thing(name);
       if (!g) continue;
@@ -759,7 +808,7 @@ async function start() {
     }
   })();
   if (window.starboughTest) await met;
-  if (window.starboughTest) window.starboughTest({ THREE, sky, mysteries, roofOver, rise, boating, gliding, get animals() { return animals; }, get shelly() { return shelly; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, her, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
+  if (window.starboughTest) window.starboughTest({ THREE, sky, mysteries, roofOver, rise, boating, gliding, get animals() { return animals; }, stroll, women, choose, get shelly() { return stroll; }, get her() { return her; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 

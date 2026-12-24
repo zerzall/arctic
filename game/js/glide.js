@@ -271,7 +271,7 @@ export function addGliding(scene, quality) {
       clock += dt; look_(eye);
       const k = ride.on ? Math.min(1, act.hang + dt * 4.5) : Math.max(0, act.hang - dt * 6); act.hang = k; act.L[3] = act.R[3] = k * k * (3 - 2 * k);
       if (ride.on) {
-        mine.rotation.set(s.pitch, p.yaw, s.bank); mine.position.set(0, HOLD, 0.02).applyEuler(ahead_.set(s.pitch * 0.75, p.yaw, s.bank)).add(p.at);
+        mine.rotation.set(s.pitch, p.yaw, s.bank); mine.position.set(0, HOLD * p.tall, 0.02).applyEuler(ahead_.set(s.pitch * 0.75, p.yaw, s.bank)).add(p.at);
         const open = smooth(0, 0.4, s.t), beat = 1 + 0.16 * s.flap * Math.sin(s.t * 13); mine.scale.set(mix(0.55, 1, open) * (2 - beat), beat, 1);
         mine.updateMatrixWorld();
         tip[0].set(2.7, -0.28, -0.55).applyMatrix4(mine.matrixWorld); tip[1].set(-2.7, -0.28, -0.55).applyMatrix4(mine.matrixWorld); air.push(tip);

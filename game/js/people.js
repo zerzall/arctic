@@ -1,7 +1,7 @@
 // The people of Highbough: who they are, where they spend their days, and what they say.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { createHeroine, insideMouth, veil } from './heroine.js';
+import { createHeroine, insideMouth } from './heroine.js';
 import { BRIDGES, HOUSES, HOUSE, READERS, SHOES, STEP, TERRACE, TREES, WIDER, deckAt, inHall } from './decks.js';
 import { Kit } from './kit.js';
 import { drape, trueColour } from './cloth.js';
@@ -315,10 +315,54 @@ function scarf(group, colour, band, veil_, { across = 128, each = 7, ease = 0 } 
   return { mesh, top };
 }
 
-/** Tamsin's own scarf, for the mosque: it comes down over her hair as she draws near and lifts off when she has gone. */
-export function addScarf(her) {
-  const { mesh, top } = scarf(her.group, [0.5, 0.235, 0.25], [0.36, 0.16, 0.18], veil, { across: 200, each: 11 }); // fine enough for folds that run aslant
-  const hair = [];
+/** Long sleeves for bare arms, of the scarf's cloth: they run down from her shoulders to her wrists as `on` goes from 0 to 1. */
+function sleeves(her, colour, on) {
+  const made = [], a = new THREE.Vector3(), b = new THREE.Vector3(), p = new THREE.Vector3();
+  her.group.traverse(o => { if (o.isSkinnedMesh && o.material.name === 'arm') made.push(o); });
+  return made.map(arm => {
+    const g = new THREE.BufferGeometry(), from = arm.geometry, at = from.attributes.position, n = at.count, down = new Float32Array(n), index = [], plain = new Float32Array(n * 3);
+    const spot = name => new THREE.Vector3().setFromMatrixPosition(arm.skeleton.boneInverses[arm.skeleton.bones.findIndex(q => q.name === name)].clone().invert()).applyMatrix4(arm.bindMatrixInverse);
+    const lines = [...'LR'].map(s => ['upperArm', 'foreArm', 'hand'].map(name => spot(name + s)));
+    for (let i = 0; i < n; i++) { // how far down the arm: 0 at the shoulder, 1 at the elbow, 2 at the wrist
+      p.fromBufferAttribute(at, i).toArray(plain, i * 3);
+      let best = Infinity;
+      for (const line of lines) for (let k = 0; k < 2; k++) {
+        a.subVectors(line[k + 1], line[k]); b.subVectors(p, line[k]);
+        const t = b.dot(a) / a.lengthSq(), off = b.addScaledVector(a, -clamp(t, k ? 0 : -1, k ? 3 : 1)).length();
+        if (off < best) { best = off; down[i] = k + t; }
+      }
+    }
+    for (let i = 0, all = from.index; i < all.count; i += 3) { const t = [0, 1, 2].map(k => all.getX(i + k)); if (Math.min(...t.map(k => down[k])) < 1.99) index.push(...t); }
+    g.setAttribute('position', new THREE.BufferAttribute(plain, 3));
+    for (const name of ['normal', 'skinIndex', 'skinWeight']) g.setAttribute(name, from.attributes[name]);
+    g.setAttribute('aDown', new THREE.BufferAttribute(down, 1));
+    g.setIndex(index);
+    const cloth = patch(new THREE.MeshStandardMaterial({ color: new THREE.Color(...colour), roughness: 0.95, side: THREE.DoubleSide, defines: { STANDARD: '', OWN_LIGHT: '' } }), 'sleeve', shader => {
+      shader.uniforms.uOn = on;
+      trueColour(shader, 0.4, '1., 1., .99');
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDown; varying float vDown; varying vec3 vCut;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDown = aDown; vCut = position; transformed += normal * (.006 + .007 * smoothstep(.9, 1.9, aDown) + .0024 * sin(aDown * 24. + 2.6 * sin(position.x * 60. + position.z * 45.)));'); // loose, and gathered crosswise a little
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vDown; varying vec3 vCut; uniform float uOn;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          if (vDown > min(uOn * 2.4 - .3, 1.99)) discard;
+          diffuseColor.rgb *= (gl_FrontFacing ? 1. : .5) * (.95 + .05 * sin(vDown * 24. + 2.6 * sin(vCut.x * 60. + vCut.z * 45.))) * mix(1., .86, smoothstep(1.93, 1.945, vDown)); // folds, and a hem at the wrist`);
+    });
+    slack(cloth, 0.2);
+    const mesh = new THREE.SkinnedMesh(g, cloth);
+    mesh.frustumCulled = false;
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.visible = false;
+    arm.parent.add(mesh);
+    mesh.position.copy(arm.position); mesh.quaternion.copy(arm.quaternion); mesh.scale.copy(arm.scale);
+    mesh.bind(arm.skeleton, arm.bindMatrix);
+    return mesh;
+  });
+}
+
+/** A scarf for the one who is played, for the mosque: it comes down over her hair as she draws near and lifts off when she has gone. `veil`: how far down it has come, which her hair has to know; `arms`: with sleeves. */
+export function addScarf(her, veil, colour = [0.5, 0.235, 0.25], band = [0.36, 0.16, 0.18], arms = false) {
+  const { mesh, top } = scarf(her.group, colour, band, veil, { across: 200, each: 11 }); // fine enough for folds that run aslant
+  const hair = [], on = { value: 0 }, long = arms ? sleeves(her, colour, on) : [];
   her.group.traverse(o => { if (o.isMesh && o.material.name.startsWith('hair')) hair.push(o); });
   mesh.visible = false;
   let worn = 0;
@@ -327,7 +371,8 @@ export function addScarf(her) {
     update(dt, wear) {
       worn = clamp(worn + (wear ? dt : -dt) / 1.3);
       veil.value = worn ? mix(top + 0.045, top - 0.82, smooth(0, 1, worn)) : 9;
-      mesh.visible = worn > 0;
+      on.value = worn;
+      for (const o of [mesh, ...long]) o.visible = worn > 0;
       for (const h of hair) h.visible = worn < 1;
     },
   };

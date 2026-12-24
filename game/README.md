@@ -50,7 +50,7 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `mother.js`: the Skymother: her hall, the way up, the window, the bough with its nest, and who is found there. `ivy.js`: ivy on the great trunks. `rugs.js`: how the rugs are woven.
 - `people.js`: the townspeople, their clothes, routes, poses and lines. `birds.js`: the flocks.
 - `heroine.js`: her body, arms, jump, idle, blink and hair, worked out from how she moves. The townspeople move by the same code.
-- `shelly.js`: Shelly, who strolls round the ship on the landing deck: how she walks, stops, turns and looks at you. `gown.js`: her chiffon gown, cloth that
+- `women.js`: Tamsin and Shelly, the two one can play, and how the other one strolls round the ship on the landing deck. `gown.js`: her chiffon gown, cloth that
   hangs from her hips, is pushed by her legs and trails behind her.
 - `hours.js`: the clock, where the sun, the ringed giant and the stars stand, and the light of each hour. `wake.js`: what comes out only at night.
 - `motion.js`: the legs: real recorded strides, blended by speed, with each foot planted on the ground until it lifts.

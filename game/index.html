@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Starbough</title>
-<meta name="claude:search" content="Starbough is a small 3D exploration game that runs in the browser. You walk, run and jump as Tamsin Vale through a 400 by 400 metre alien forest valley of giant lantern trees, and across Highbough, a town of decks, round houses and rope bridges high in the trees, where its people live and talk to you. Nineteen places to find, among them a library inside a giant tree, a shaft of light that lifts you to a nest above the clouds, ancient trunks to walk through, a waterfall, a ring of stones and a hollow of glowing mushrooms. Golden backlit haze, a ringed planet in the sky, touch and keyboard controls. Also: space adventure, open world, science fantasy, three.js.">
+<meta name="claude:search" content="Starbough is a small 3D exploration game that runs in the browser. You walk, run and jump as Tamsin Vale or Shelly through a 400 by 400 metre alien forest valley of giant lantern trees, and across Highbough, a town of decks, round houses and rope bridges high in the trees, where its people live and talk to you. Nineteen places to find, among them a library inside a giant tree, a shaft of light that lifts you to a nest above the clouds, ancient trunks to walk through, a waterfall, a ring of stones and a hollow of glowing mushrooms. Golden backlit haze, a ringed planet in the sky, touch and keyboard controls. Also: space adventure, open world, science fantasy, three.js.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Forum&display=swap">
 <style>
@@ -21,9 +21,16 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
   background: linear-gradient(90deg, rgba(6, 18, 18, .78), rgba(6, 18, 18, .28) 46%, transparent 68%); transition: opacity .9s; }
 h1 { margin: 0; font: 400 clamp(58px, 8.4vw, 118px)/.95 Forum, "Palatino Linotype", Palatino, serif; letter-spacing: -.01em; text-shadow: 0 2px 40px rgba(0, 0, 0, .45); }
 #title p { margin: 0; max-width: 25em; font-size: 19px; text-shadow: 0 1px 14px rgba(0, 0, 0, .7); }
-#begin { align-self: flex-start; min-height: 54px; padding: 0 38px; border-radius: 27px; background: var(--amber); color: #2a1604; font-weight: 700; font-size: 20px;
+#begin { min-height: 54px; padding: 0 38px; border-radius: 27px; background: var(--amber); color: #2a1604; font-weight: 700; font-size: 20px;
   pointer-events: auto; opacity: 0; visibility: hidden; transition: opacity .6s, background .2s; box-shadow: 0 6px 40px rgba(255, 160, 70, .35); }
-#begin:hover { background: #ffc988; }
+#begin:disabled { background: rgba(246, 239, 224, .8); cursor: default; box-shadow: none; }
+#go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+#who { display: flex; gap: 4px; padding: 4px; border-radius: 27px; background: var(--veil); opacity: 0; visibility: hidden; transition: opacity .6s; }
+#who button { min-width: 112px; min-height: 46px; padding: 0 22px; border-radius: 23px; background: none; font-size: 19px; pointer-events: auto; transition: background .2s, color .2s; }
+#who button[aria-pressed=true] { background: var(--ink); color: #14201f; font-weight: 700; }
+.ready #who { opacity: 1; visibility: visible; }
+.playing #who button { pointer-events: none; }
+#begin:hover:enabled { background: #ffc988; }
 #keys { font-size: 16px !important; opacity: .86; }
 .fingers { display: none; }
 #load { width: min(300px, 70vw); }
@@ -65,6 +72,8 @@ body:not(.playing) :is(#tools, #count, #jump, #talk) { visibility: hidden; }
 @media (max-aspect-ratio: 4/5) {
   #title { justify-content: flex-end; background: linear-gradient(0deg, rgba(6, 18, 18, .94), rgba(6, 18, 18, .72) 46%, rgba(6, 18, 18, .4) 60%, transparent 76%); gap: 14px; padding-bottom: calc(44px + env(safe-area-inset-bottom)); }
   h1 { font-size: clamp(58px, 19vw, 96px); }
+  #who button { min-width: 0; padding: 0 17px; }
+  #begin { padding: 0 30px; }
 }
 @media (max-width: 440px) { #count { top: calc(62px + env(safe-area-inset-top)); left: auto; right: calc(18px + env(safe-area-inset-right)); line-height: 24px; } } /* under the buttons */
 @media (max-aspect-ratio: 4/5) and (pointer: coarse) { /* what people say stands above her, not across her */
@@ -77,6 +86,7 @@ body:not(.playing) :is(#tools, #count, #jump, #talk) { visibility: hidden; }
   #title p { font-size: 16.5px; line-height: 1.36; max-width: 27em; }
   #keys { font-size: 14.5px !important; }
   #begin { min-height: 46px; font-size: 18px; margin-top: 4px; }
+  #who button { min-height: 40px; font-size: 17px; }
   #talk { bottom: calc(12px + env(safe-area-inset-bottom)); max-width: min(30em, 54vw); padding: 8px 18px 10px; font-size: 17px; line-height: 1.3; }
   #talk b { font-size: 17px; }
 }
@@ -94,10 +104,11 @@ body:not(.playing) :is(#tools, #count, #jump, #talk) { visibility: hidden; }
 
 <main id="title">
   <h1>Starbough</h1>
-  <p>Tamsin Vale has landed in Highbough, a town that never touches the ground. Follow the signposts, or take the ramp down to the valley. Thirty-one places wait to be found, and some are well hidden.</p>
+  <p><span id="name">Tamsin Vale</span> has landed in Highbough, a town that never touches the ground. Follow the signposts, or take the ramp down to the valley. Thirty-one places wait to be found, and some are well hidden.</p>
   <p id="keys"><span class="board">W A S D to walk, Shift to run, Space to jump, drag to look around, F to see her face.</span><span class="fingers">Left thumb walks, and runs when pushed all the way. Right thumb looks around.</span></p>
   <div id="load" role="status"><span id="status">Crossing the haze</span><div><i id="bar"></i></div></div>
-  <button id="begin">Begin</button>
+  <div id="go"><div id="who" role="group" aria-label="Who to play"><button value="Tamsin" aria-pressed="true">Tamsin</button><button value="Shelly" aria-pressed="false">Shelly</button></div>
+  <button id="begin">Begin</button></div>
 </main>
 
 <div id="count">0 of 31 places found</div>
