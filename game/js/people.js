@@ -52,10 +52,10 @@ const CLOTHES = {
 
 // People in the mosque, in plain light clothes, their shoes left at the door: only socks on the carpet.
 Object.assign(CLOTHES, {
-  yusuf: wear('#e9e4d8', '#d9d3c4', '#ece7db', '#ece7db', '#6b4a2f', '#cbb27a', '#d9d2c2', '#b9b09c', '#231b17'),
-  karim: wear('#ddd6c6', '#cfc7b6', '#b9c4bd', '#b9c4bd', '#5a4230', '#d6c391', '#cfc8b8', '#aea592', '#c4beb2'),
-  idris: wear('#ece8de', '#d6d2c6', '#8fa6b4', '#d9dcd8', '#53351f', '#e3d3a4', '#dcd6c8', '#b9b09c', '#231913'),
-  amina: wear('#e4dccb', '#6a665c', '#5b7f86', '#466a72', '#4a3524', '#d9c896', '#d6cdbb', '#b3a994', '#d8d2c6'),
+  yusuf: wear('#e9e4d8', '#d9d3c4', '#ece7db', '#ece7db', '#6b4a2f', '#cbb27a', '#dfd9cc', '#dcd6c8', '#231b17'),
+  karim: wear('#ddd6c6', '#cfc7b6', '#b9c4bd', '#b9c4bd', '#5a4230', '#d6c391', '#d6d0c2', '#d2ccbe', '#c4beb2'),
+  idris: wear('#ece8de', '#d6d2c6', '#8fa6b4', '#d9dcd8', '#53351f', '#e3d3a4', '#e0dbce', '#ddd7c9', '#231913'),
+  amina: wear('#e4dccb', '#6a665c', '#5b7f86', '#466a72', '#4a3524', '#d9c896', '#dbd4c4', '#d7d0bf', '#d8d2c6'),
 });
 
 const polar = (t, a, r) => ({ x: t.x + Math.cos(a) * (r + WIDER), z: t.z + Math.sin(a) * (r + WIDER) });
@@ -767,6 +767,7 @@ export function addPeople(scene, tex, quality) {
    const here = all.filter(who => who.body === name), models = here.map(() => SkeletonUtils.clone(body.scene)); // all copied before any is dressed
    here.forEach((who, k) => {
     const model = models[k], i = who.i;
+    if (who.does === 'read') { const belt = []; model.traverse(o => { if (/^(belt|buckle)/.test(o.name)) belt.push(o); }); belt.forEach(o => o.removeFromParent()); } // whoever kneels wears the robe loose
     const height = { maren: 1.58, osk: 1.76, ilva: 1.81, dorrin: 1.69, sefa: 1.6, teo: 1.86 }[who.body];
     const puppet = createHeroine({ scene: model }, { dress: (root, sway, stride) => outfit(root, CLOTHES[who.look || who.body], TONE[who.body], tex, who.cover === 'scarf' ? { ...CUT[who.body], scarf: true } : CUT[who.body], sway, stride), style: { ...MANNER[who.body], step: who.path ? 0.76 : 1 }, seed: i * 7.3 + 2 });
     if (who.cover === 'scarf') { const hue = SCARVES[scarves++ % SCARVES.length]; scarf(model, hue, hue.map(q => q * 0.6), DOWN, { across: 72, each: 5, ease: 0.013 }); }
