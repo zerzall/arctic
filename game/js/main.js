@@ -631,7 +631,7 @@ async function start() {
     her.group.position.copy(player.at);
     const near = mood.amount * (1 - blend), warm = smooth(-0.3, 0.8, Math.sin(time.value * 0.31)); // a smile that comes and goes, plainer in a portrait
     const stepped = her.update(dt, {
-      look: [0, 0.14 + 0.05 * near + (0.1 + 0.12 * near) * warm, 0, 0.14 * smooth(0.2, 0.9, Math.sin(time.value * 0.23 + 2))],
+      look: [0, 0.26 + 0.04 * near + (0.12 + 0.12 * near) * warm, 0, 0.16 + 0.16 * smooth(0.2, 0.9, Math.sin(time.value * 0.23 + 2))],
       speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise, ground: under,
       gaze: blend < 0.5 ? camera.position : null, portrait: near, free: !scarf.worn, act: gliding.act.hang > 0 ? gliding.act : animals?.ride.act.astride > 0 ? animals.ride.act : null,
     });
