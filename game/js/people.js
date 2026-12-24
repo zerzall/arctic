@@ -672,7 +672,15 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
             totalEmissiveRadiance += diffuseColor.rgb * .07; // light also passes through from behind
             totalEmissiveRadiance += (diffuseColor.rgb * 1.3 + .035) * vec3(1.2, .9, .6) * rim * (.15 + .85 * max(dot(-toEye, sunDir), 0.));`);
       });
-    } else if (kind === 'brows') m.color.copy(colours[8]).multiplyScalar(0.7).lerp(new THREE.Color(0.115, 0.08, 0.06), Math.min(0.55, colours[8].g)); // even on a white-haired head the brows keep some brown
+    } else if (kind === 'brows') {
+      m.color.copy(colours[8]).multiplyScalar(0.7).lerp(new THREE.Color(0.115, 0.08, 0.06), Math.min(0.55, colours[8].g)); // even on a white-haired head the brows keep some brown
+      if (tone > 1) m.color.lerp(new THREE.Color(0.012, 0.008, 0.006), 0.8); // on deep skin they are always darker than it
+      patch(m, 'townbrows', shader => { // single hairs at the edges, dense in the middle, instead of a drawn outline
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE_GLSL}`).replace('#include <map_fragment>', `#include <map_fragment>
+          { vec2 at = vMapUv, w = fwidth(at) * vec2(230., 70.); float hair_ = vnoise(at * vec2(230., 70.) + 3. * vnoise(at * 14.)) * .65 + vnoise(at * vec2(410., 90.) + 7.) * .35, near_ = smoothstep(1.4, .4, max(w.x, w.y));
+            diffuseColor.a = smoothstep(.16, .78, diffuseColor.a * 1.12 + (hair_ - .5) * mix(.1, 1.1, near_) * (1. - diffuseColor.a)) * .94; }`);
+      });
+    }
     else if (kind === 'skin' || kind === 'face') {
       m.envMapIntensity = 1.8;
       slack(m, 0.03);

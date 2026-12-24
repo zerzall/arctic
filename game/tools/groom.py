@@ -213,12 +213,12 @@ def groom(skull, style, rng, count=230, steps=5):
     ring = np.array(ring)
     down = np.linspace(0, 1, high + 1)
     curly = "tuft" in cut
-    lift = 0.0012 + (0.72 * between(ring, cut["high"]) * (1 - smooth(down, 0.8, 1.0) ** 2) if curly else 0.35 * between(ring, cut["high"]) * (1 - smooth(down, 0.55, 1.0)))
+    lift = 0.0012 + (0.66 * between(ring, cut["high"]) * (0.3 + 0.7 * smooth(inside(ring), -0.02, 0.3)) * (1 - smooth(down, 0.8, 1.0) ** 2) if curly else 0.35 * between(ring, cut["high"]) * (1 - smooth(down, 0.55, 1.0)))
     cap = skull.onto(ring, lift)
     lane = np.abs(np.linspace(0, 12, wide + 1) % 2 - 1)
     uv = np.stack(np.broadcast_arrays(((1 + 0.06 + 0.88 * lane) / LANES)[:, None], (0.1 + 0.5 * down)[None]), axis=-1)
     if curly:  # solid, in the middle of a tuft
-        uv = np.stack(np.broadcast_arrays((0.125 + 0.03 * (lane - 0.5))[:, None], (0.2 + 0.1 * np.abs(down * 6 % 2 - 1))[None]), axis=-1)
+        uv = np.stack(np.broadcast_arrays((0.125 + 0.045 * (-1.0) ** np.arange(wide + 1))[:, None], (0.27 + 0.11 * (-1.0) ** np.arange(high + 1))[None]), axis=-1)
     shade = (0.5 - 0.12 * smooth(down, 0.6, 1))[None, :, None] * np.ones((wide + 1, high + 1, 3))
     tris = [t for c in range(wide) for k in range(high) for a, d in [(c * (high + 1) + k, (c + 1) * (high + 1) + k)] for t in ((a, a + 1, d), (d, a + 1, d + 1))]
     along = unit(np.gradient(cap, axis=1))

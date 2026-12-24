@@ -468,10 +468,12 @@ def build(assets, name, spec):
     arm = b.share("clavicle", "upperArm", "foreArm")
     trunk = b.share("spine", "chest", "upperChest", "hips")
     leg = b.share("thigh", "shin", "hips")
-    collar = joint["neck"][1] + 0.012
+    # The shirt ends in a plane round the foot of the neck that comes down a little in front.
+    neck, tilt = joint["neck"], 0.32
+    collar, lie = neck[1] + 0.012, lambda body: body.pos[:, 1] + tilt * (body.pos[:, 2] - neck[2])
     hem = hem_height(joint, spec["hem"])
     trousers = b.used & (leg > 0.5) & (y > boot_top - 0.13) & (y < min(hem + 0.2, joint["spine"][1] + 0.05))
-    hidden = (b.used & (arm + trunk > 0.62) & (wrist < 0.12) & (y < collar - 0.03)) | (leg + b.share("foot", "toe") > 0.6)
+    hidden = (b.used & (arm + trunk > 0.62) & (wrist < 0.12) & (lie(b) < collar - 0.03)) | (leg + b.share("foot", "toe") > 0.6)
 
     keep = np.flatnonzero(~hidden[b.faces].all(axis=1))
     left, right, top_v, bottom_v = h.FACE_UV
@@ -501,7 +503,7 @@ def build(assets, name, spec):
     hero.body = b = fine  # clothes are fitted to the smoother surface
     y, wrist, arm = b.pos[:, 1], b.share("hand", "finger"), b.share("clavicle", "upperArm", "foreArm")
     trunk = b.share("spine", "chest", "upperChest", "hips")
-    shirt = b.used & (arm + trunk > 0.55) & (wrist < 0.35) & (y < collar) & (y > joint["hips"][1] - 0.02)
+    shirt = b.used & (arm + trunk > 0.55) & (wrist < 0.35) & (lie(b) < collar) & (y > joint["hips"][1] - 0.02)
     shirt &= ~((arm < 0.08) & (y < joint["upperArm.L"][1] - 0.03))  # never seen under the tunic, so it cannot show through
     loose = b.share("upperArm", "foreArm")
     # Sewn to the cuff and held at the shoulder.
@@ -519,6 +521,7 @@ def build(assets, name, spec):
     for side in "LR":
         elbow, hand = joint[f"foreArm.{side}"], joint[f"hand.{side}"]
         ring_band(hero, f"cuff.{side}", hand + (elbow - hand) * 0.17, hand - elbow, fine.used & (fine.share("foreArm", "hand") > 0.6) & (fine.pos[:, 0] * hand[0] > 0), 0.034, 0.0075, cloth["trim"])
+    ring_band(hero, "neckband", neck + [0, 0.011, 0], np.array([0, 1.0, tilt]), fine.used & (fine.share("neck", "chest", "upperChest", "clavicle") > 0.6) & (np.abs(fine.pos[:, 0]) < 0.075), 0.0175, 0.0032, cloth["shirt"], lip=0.0022)
     mantle(hero, spec["cape"] or YOKE, cloth["cape" if spec["cape"] else "tunic"], cloth["trim"], bool(spec["cape"]))
     h.make_boots(hero, boots, boot_top)
     hero.body = plain

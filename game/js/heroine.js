@@ -273,7 +273,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               diffuseColor.rgb *= 1. - .32 * min(stitch, 1.);
               float arm = smoothstep(.17, .19, abs(vCut.x)) * step(1., vCut.y); // a navy band round each sleeve
               diffuseColor.rgb = mix(diffuseColor.rgb, navy, arm * line(vEdge.x, .036, .0035));
-              diffuseColor.rgb *= 1. - .1 * day_ * (1. - collar); float knit = sin(vCut.x * 2600.) * sin(vCut.y * 2600.); vec3 step_ = fwidth(vCut) * 2600.; diffuseColor.rgb *= 1. + .07 * knit * smoothstep(1., .4, max(step_.x, step_.y));
+              diffuseColor.rgb *= 1. - .21 * day_ * (1. - collar); float knit = sin(vCut.x * 2600.) * sin(vCut.y * 2600.); vec3 step_ = fwidth(vCut) * 2600.; diffuseColor.rgb *= 1. + .07 * knit * smoothstep(1., .4, max(step_.x, step_.y));
               float damp_ = uSoak * clamp((1. - uSheen) * 2., 0., 1.) * smoothstep(.35, .75, smoothstep(1.22, 1.44, vCut.y) * .85 + .18 * sin(vCut.x * 31. + sin(vCut.y * 27.) * 1.4) * sin(vCut.y * 38. + vCut.z * 21.) + .3 * (uSoak - .6)); // rain darkens the shoulders first
               diffuseColor.rgb *= mix(vec3(1.), vec3(.74, .77, .81), max(damp_, ${WADED})); }` : `#include <color_fragment>
             { // Brushed fleece, spun from grey and white wool: short dashes of thread, a little uneven in the piece.
