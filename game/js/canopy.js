@@ -95,8 +95,8 @@ function bracket(yard, at, rx, rz, { drop = 0.3, thick = 0.16, hue, wave = 0, gl
 export function fungusRoof(yard, wide, [z0, y0], [z1, y1], hue) {
   const { timber } = yard, deep = z1 - z0, p = timber.world(vec(0, 0, 0)), q = p.x * 1.7 + p.z * 0.9; // its shape comes from where it stands
   bracket(yard, vec(0, y0, z0), wide / 2 + 0.1, deep, { drop: y0 - y1, hue, wave: q, square: 0.56 });
-  bracket(yard, vec(-wide * 0.2, y0 + 0.2, z0 + 0.02), wide * 0.31, deep * 0.56, { drop: 0.16, thick: 0.12, hue: hue.map(c => c * 0.9), wave: q + 2 });
-  bracket(yard, vec(wide * 0.23, y0 + 0.34, z0 + 0.03), wide * 0.23, deep * 0.4, { drop: 0.12, thick: 0.1, hue: hue.map(c => c * 0.8), wave: q + 4 });
+  bracket(yard, vec(-wide * 0.2, y0 + 0.36, z0 + 0.02), wide * 0.31, deep * 0.56, { drop: 0.36, thick: 0.13, hue: hue.map(c => c * 0.9), wave: q + 2 });
+  bracket(yard, vec(wide * 0.23, y0 + 0.5, z0 + 0.03), wide * 0.23, deep * 0.44, { drop: 0.34, thick: 0.11, hue: hue.map(c => c * 0.8), wave: q + 4 });
   timber.pole([vec(-wide / 2 - 0.12, y0 - 0.02, z0), vec(wide / 2 + 0.12, y0 - 0.02, z0)], 0.075, 8, [0.6, 0.45, 0.33]);
   for (const s of [-1, 1]) timber.pole([vec(s * wide * 0.44, y0 - 0.9, z0), vec(s * wide * 0.4, y0 - 0.32, z0 + deep * 0.28), vec(s * wide * 0.36, y0 - 0.24, z0 + deep * 0.62)], [0.05, 0.045, 0.03], 6, [0.6, 0.45, 0.33]);
 }
