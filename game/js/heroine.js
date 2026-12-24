@@ -22,6 +22,9 @@ export const soak = { value: 0 };
 /** How high up the water of a river has made her clothes wet, in metres above her soles; below 0 they are dry. */
 export const waded = { value: -1 };
 const strands = [];
+/** GLSL: near lanterns, in the evening, she stands in their warm light and not in the blue of the sky alone. much: how strong it is. calm: how much of the blue it takes away. */
+const lantern = (much, calm) => `{ float by_ = (1. - exp(-lampHue.r * 1.4)) * clamp((1. - uSheen) * 2., 0., 1.); if (by_ > 0.) { vec3 key_ = normalize(normalize(vViewPosition) + viewMatrix[1].xyz * .7 + vec3(-.55, 0., 0.)), own2_ = max(diffuseColor.rgb, vec3(.01)), sky2_ = reflectedLight.indirectDiffuse / own2_;
+              float fall_ = pow(max(dot(normalize(normal), key_) * .72 + .28, 0.), 1.4); reflectedLight.indirectDiffuse = own2_ * mix(sky2_, dot(sky2_, vec3(.3333)) * vec3(1.12, .99, .87), ${calm.toFixed(2)} * by_); reflectedLight.directDiffuse += own2_ * vec3(1., .72, .49) * fall_ * by_ * ${much.toFixed(2)}; } }`;
 export function paleHair(k) {
   rim.value.lerpVectors(GOLD, PALE, k);
   sheen.value = 0.5 + 0.5 * k;
@@ -175,7 +178,10 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             if (open_ > 0.) { vec3 sky_ = normalize(vec3(.1, .85, .55)); float bend_ = .2 + (vnoise(vec2(vFall * 7., vLock.y * 9. + vFall * 3.)) - .5) * .85 + (vnoise(vec2(vFall * 31., vLock.y * 5.)) - .5) * .32 + own * .5;
               float a3 = dot(normalize(thread + n * bend_), normalize(toEye + sky_)), band_ = pow(max(1. - a3 * a3, 0.), 22.) * smoothstep(-.1, .6, dot(n, sky_)) * (.3 + 1.1 * smoothstep(.3, .75, streak_)) * smoothstep(.02, .25, thread_) * (.35 + .65 * part_);
               float falls2_ = dot((reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * .5) / max(diffuseColor.rgb, vec3(.02)), vec3(.3, .59, .11));
-              reflectedLight.indirectSpecular += ${rgb(HAIR.glint)} * band_ * open_ * ${(HAIR.gloss ?? 1).toFixed(2)} * (.01 + .21 * falls2_)${m.name === 'hair' ? '' : ' * .5'}; }
+              reflectedLight.indirectSpecular += ${rgb(HAIR.glint)} * band_ * open_ * ${(HAIR.gloss ?? 1).toFixed(2)} * (.01 + .21 * falls2_)${m.name === 'hair' ? '' : ' * .5'};
+              float by_ = open_ * (1. - exp(-lampHue.r * 1.4)); if (by_ > 0.) { // in the evening lantern light runs down it, warm and thin
+                vec3 from_ = normalize(toEye + viewMatrix[1].xyz * .8 + vec3(-.5, 0., 0.)); float a4 = dot(normalize(thread + n * (bend_ - .12)), normalize(toEye + from_)), a5 = dot(normalize(thread + n * (bend_ * .6 + .25)), normalize(toEye + from_)), on2_ = smoothstep(-.2, .7, dot(n, from_)) * smoothstep(.02, .25, thread_) * (.35 + .65 * part_)${m.name === 'hair' ? '' : ' * .4'};
+                reflectedLight.indirectSpecular += vec3(1., .77, .56) * by_ * on2_ * (.085 * pow(max(1. - a4 * a4, 0.), 20.) * (.25 + 1.2 * smoothstep(.3, .75, streak_)) + .034 * pow(max(1. - a5 * a5, 0.), 6.) * (.5 + streak_)); } }
               { float high = dot(normalize(vNormal), normalize((viewMatrix * vec4(${sun}, 0.)).xyz)); // in a portrait the lamp behind her only rims the crown
                 reflectedLight.directDiffuse *= 1. - (uSheen - .5) * 2. * mix(.45, .95, smoothstep(-.1, .4, high)); } // dark roots do not glare`)
           .replace('#include <emissivemap_fragment>', `
@@ -220,7 +226,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             float rim = pow(1. - max(dot(normalize(vNormal), toEye), 0.), 2.);
             totalEmissiveRadiance += diffuseColor.rgb * (vec3(.15, .11, .092) + mix(vec3(.2, .085, .05), vec3(.15, .085, .062), clamp(uSheen * 2. - 1., 0., 1.)) * rim);`)
           // In a portrait the lamp behind her must not get through between her hair and her ear.
-          .replace('#include <aomap_fragment>', `{ float shut_ = max(vHid, smoothstep(1.572, 1.58, vRest.y) * .97) * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directDiffuse *= 1. - .8 * shut_; reflectedLight.directSpecular *= 1. - .95 * shut_; reflectedLight.indirectSpecular *= 1. - .6 * shut_;${who.tucked ? ' float strip_ = smoothstep(.112, .085, vRest.z) * smoothstep(.042, .062, vRest.z) * smoothstep(.03, .05, vRest.x) * smoothstep(1.4, 1.44, vRest.y) * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directSpecular *= 1. - .92 * strip_; reflectedLight.indirectSpecular *= 1. - .6 * strip_; reflectedLight.directDiffuse *= 1. - .3 * strip_;' : ''}${m.name === 'face' ? ` float ear_ = smoothstep(.07, .058, vRest.z) * smoothstep(.061, .066, abs(vRest.x) + max(.035 - vRest.z, 0.) * .4) * smoothstep(${high(1.43)}, ${high(1.45)}, vRest.y) * clamp((1. - uSheen) * 2., 0., 1.); reflectedLight.directDiffuse *= 1. - .6 * ear_; reflectedLight.directSpecular *= 1. - .85 * ear_; /* out of doors her hair and the shell of her ear keep the sun from most of it */` : ''} }\n#include <aomap_fragment>`)
+          .replace('#include <aomap_fragment>', `${lantern(0.36, 0.65)}{ float shut_ = max(vHid, smoothstep(1.572, 1.58, vRest.y) * .97) * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directDiffuse *= 1. - .8 * shut_; reflectedLight.directSpecular *= 1. - .95 * shut_; reflectedLight.indirectSpecular *= 1. - .6 * shut_;${who.tucked ? ' float strip_ = smoothstep(.112, .085, vRest.z) * smoothstep(.042, .062, vRest.z) * smoothstep(.03, .05, vRest.x) * smoothstep(1.4, 1.44, vRest.y) * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directSpecular *= 1. - .92 * strip_; reflectedLight.indirectSpecular *= 1. - .6 * strip_; reflectedLight.directDiffuse *= 1. - .3 * strip_;' : ''}${m.name === 'face' ? ` float ear_ = smoothstep(.07, .058, vRest.z) * smoothstep(.061, .066, abs(vRest.x) + max(.035 - vRest.z, 0.) * .4) * smoothstep(${high(1.43)}, ${high(1.45)}, vRest.y) * clamp((1. - uSheen) * 2., 0., 1.); reflectedLight.directDiffuse *= 1. - .6 * ear_; reflectedLight.directSpecular *= 1. - .85 * ear_; /* out of doors her hair and the shell of her ear keep the sun from most of it */` : ''} }\n#include <aomap_fragment>`)
           .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${m.name === 'arm' ? 'roughnessFactor = mix(roughnessFactor, .2, clamp(vNail, 0., 1.)); // her nails shine' : ''}`)
           // Pores, seen only from close by.
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -307,7 +313,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               float damp_ = uSoak * clamp((1. - uSheen) * 2., 0., 1.) * smoothstep(.3, .7, vnoise(vCut.xy * vec2(16., 9.)) * .7 + .35 * uSoak); diffuseColor.rgb *= mix(vec3(1.), vec3(.56, .58, .62), max(damp_, ${WADED})); }`)
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
             { float seen_ = smoothstep(.02, .3, abs(dot(normalize(vNormal), normalize(vViewPosition)))); // the last thread of the outline must not sparkle
-              reflectedLight.directDiffuse *= mix(.3, 1., seen_); reflectedLight.directSpecular *= seen_; ${tee ? 'float near2_ = 1. + .42 * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directDiffuse *= near2_; reflectedLight.indirectDiffuse *= near2_; /* white stays white in a portrait */ float pit_ = smoothstep(.062, .02, distance(vec3(abs(vCut.x), vCut.y, vCut.z * .7), vec3(.158, 1.182, .012))); reflectedLight.directDiffuse *= 1. - .92 * pit_; reflectedLight.directSpecular *= 1. - pit_; reflectedLight.indirectDiffuse *= 1. - .3 * pit_; /* sleeve and side lie against one another here */' : ''} }`)
+              reflectedLight.directDiffuse *= mix(.3, 1., seen_); reflectedLight.directSpecular *= seen_; ${tee ? 'float near2_ = 1. + .42 * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directDiffuse *= near2_; reflectedLight.indirectDiffuse *= near2_; /* white stays white in a portrait */ float pit_ = smoothstep(.062, .02, distance(vec3(abs(vCut.x), vCut.y, vCut.z * .7), vec3(.158, 1.182, .012))); reflectedLight.directDiffuse *= 1. - .92 * pit_; reflectedLight.directSpecular *= 1. - pit_; reflectedLight.indirectDiffuse *= 1. - .3 * pit_; /* sleeve and side lie against one another here */' : ''} ${lantern(tee ? 0.4 : 0.48, 0.92)} }`)
           .replace('#include <emissivemap_fragment>', `
             { // Out of doors the low light catches her outline.
               vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sun}, 0.)).xyz); float turned = 1. - max(dot(normalize(vNormal) * faceDirection, toEye), 0.);
@@ -334,8 +340,9 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
     } else if (m.name === 'shoe') {
       patch(m, 'shoe', shader => {
         shader.uniforms.uWaded = who.tag ? { value: -1 } : waded;
+        shader.uniforms.uSheen = sheen;
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vTall;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTall = position.y;');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTall; uniform float uWaded;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1., .7, smoothstep(.02, -.01, vTall - uWaded));');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTall; uniform float uWaded, uSheen;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${lantern(0.24, 0.8)}`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1., .7, smoothstep(.02, -.01, vTall - uWaded));');
         trueColour(shader, 0.4, '1., 1., .99', '1.7');
       });
     } else if (m.name === 'dress' || m.name === 'pearl' || m.name === 'seam') {
