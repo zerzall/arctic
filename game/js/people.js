@@ -576,6 +576,7 @@ function combed(m) {
 /** Joins the many small pieces of a person into a few, and gives them their colours. */
 function outfit(root, colours, tone, tex, cut, sway, stride) {
   const byKind = new Map(), linear = new THREE.Color();
+  if (cut.scarf) { const band = []; root.traverse(o => { if (o.name.startsWith('neckband')) band.push(o); }); band.forEach(o => o.removeFromParent()); } // nothing stands up under a scarf
   levelHems(root);
   findRoots(root);
   root.traverse(o => {
@@ -761,7 +762,7 @@ export function addPeople(scene, tex, quality) {
    here.forEach((who, k) => {
     const model = models[k], i = who.i;
     const height = { maren: 1.58, osk: 1.76, ilva: 1.81, dorrin: 1.69, sefa: 1.6, teo: 1.86 }[who.body];
-    const puppet = createHeroine({ scene: model }, { dress: (root, sway, stride) => outfit(root, CLOTHES[who.look || who.body], TONE[who.body], tex, CUT[who.body], sway, stride), style: { ...MANNER[who.body], step: who.path ? 0.76 : 1 }, seed: i * 7.3 + 2 });
+    const puppet = createHeroine({ scene: model }, { dress: (root, sway, stride) => outfit(root, CLOTHES[who.look || who.body], TONE[who.body], tex, who.cover === 'scarf' ? { ...CUT[who.body], scarf: true } : CUT[who.body], sway, stride), style: { ...MANNER[who.body], step: who.path ? 0.76 : 1 }, seed: i * 7.3 + 2 });
     if (who.cover === 'scarf') { const hue = SCARVES[scarves++ % SCARVES.length]; scarf(model, hue, hue.map(q => q * 0.6), DOWN, { across: 72, each: 5, ease: 0.013 }); }
     else if (who.cover) cap(model, CAPS[caps++ % CAPS.length]);
     const p = { ...who, puppet, height, i, at: new THREE.Vector3(who.x, who.y, who.z), v: new THREE.Vector3(), yaw: who.yaw || 0, home: who.yaw || 0, r: 0.3,
