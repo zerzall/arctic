@@ -48,8 +48,8 @@ SHAPE = {
     "armslegs/%-upperarm-fat-decr": 0.8,
     "armslegs/%-upperarm-scale-horiz-decr": 0.3,
     "armslegs/%-upperarm-scale-depth-decr": 0.25,
-    "armslegs/%-lowerarm-fat-decr": 0.5,
-    "armslegs/%-lowerarm-scale-horiz-decr": 0.2,
+    "armslegs/%-lowerarm-fat-decr": 0.65,
+    "armslegs/%-lowerarm-scale-horiz-decr": 0.28,
     "armslegs/%-lowerarm-scale-depth-decr": 0.15,
     "armslegs/l-hand-scale-decr": 0.25,
     "armslegs/r-hand-scale-decr": 0.25,
@@ -81,7 +81,7 @@ FACE_UV = (0.636, 0.999, 0.144, 0.823)  # where the head sits in the body's text
 SKIN_TONE = (211, 167, 149)
 # What is painted on her face: the colour of her skin next to that of the picture, her brows (their hairs and how strong they are),
 # the line along her upper lashes and the shade above it, her lips, and how much red lies on her cheekbones.
-MAKEUP = {"tone": (1, 1, 1), "brows": (40, 31, 29), "ink": (70, 180), "line": 0.8, "shade": 0.42, "lips": (-0.05, 0.09, 0.09), "blush": 0.0}
+MAKEUP = {"tone": (1, 1, 1), "brows": (27, 22, 23), "ink": (88, 205), "line": 0.8, "shade": 0.42, "lips": (-0.05, 0.09, 0.09), "blush": 0.0}
 
 
 def skeleton_spec():
@@ -1148,6 +1148,45 @@ def leg_edges(b, joint):
     return b.pos[:, 1] - END, TOP - b.pos[:, 1]
 
 
+def rounder(quads, data, beside=(), sharp=0.985):
+    """Squares whose corners face different ways become four that follow the curve between them (positions in the first three columns, normals in the next).
+    Those that share an edge with the polygons `beside` stay as they are."""
+    n = data[:, 3:6] / np.maximum(np.linalg.norm(data[:, 3:6], axis=1, keepdims=True), 1e-9)
+    turn = (n[quads] * n[np.roll(quads, -1, axis=1)]).sum(axis=2).min(axis=1)
+    kept = {(min(p[k], p[k - 1]), max(p[k], p[k - 1])) for p in beside for k in range(len(p))}
+    chosen = (turn < sharp) & np.array([not any((min(q[k], q[k - 1]), max(q[k], q[k - 1])) in kept for k in range(4)) for q in quads.tolist()])
+    ends = np.sort(np.stack([quads, np.roll(quads, -1, axis=1)], axis=2).reshape(-1, 2), axis=1)
+    lines, which = np.unique(ends, axis=0, return_inverse=True)
+    which = which.reshape(-1, 4)
+    a, b_ = lines.T
+    middle = (data[a] + data[b_]) / 2
+    way = data[b_, :3] - data[a, :3]
+    middle[:, :3] -= ((way * n[a]).sum(axis=1)[:, None] * n[a] - (way * n[b_]).sum(axis=1)[:, None] * n[b_]) / 8
+    split = np.zeros(len(lines), bool)
+    split[which[chosen]] = True
+    hub = data[quads].mean(axis=1)
+    hub[:, :3] = middle[which][..., :3].sum(axis=1) / 2 - hub[:, :3]
+    first, out, rows = len(data), [], [data, middle]
+    for q, e, all_ in zip(quads.tolist(), which.tolist(), chosen.tolist()):
+        if not all_ and not split[e].any():
+            out.append(q)
+    centre = first + len(lines)
+    broken = np.flatnonzero(chosen | split[which].any(axis=1))
+    rows.append(hub[broken])
+    for k, i in enumerate(broken.tolist()):
+        q, e, c = quads[i].tolist(), which[i], centre + k
+        ring = []
+        for j in range(4):
+            ring.append(q[j])
+            if split[e[j]]:
+                ring.append(first + int(e[j]))
+        if chosen[i]:
+            out += [[q[j], first + int(e[j]), c, first + int(e[j - 1])] for j in range(4)]
+        else:
+            out += [[ring[j], ring[(j + 1) % len(ring)], c] for j in range(len(ring))]
+    return out, np.concatenate(rows)
+
+
 def finer(quads, data, chosen, n):
     """Each chosen square becomes n by n smaller ones; squares that touch share their points."""
     rows, made, out = list(data), {}, []
@@ -1231,6 +1270,12 @@ def sew(hero, name, points, quads, fields, uv, material, collar=None):
     if collar:
         near = (np.abs(collar(points)[quads]) < 0.034).any(axis=1)
         polygons, data = finer(quads, data, near, 4)
+        whole = np.array([len(p) == 4 for p in polygons])  # her shoulders and sleeves are to be round against the sky
+        far = np.array([np.abs(collar(data[p, :3])).min() > 0.03 for p in polygons])
+        round_ = whole & far
+        others = [p for p, k in zip(polygons, round_) if not k]
+        curved, data = rounder(np.array([p for p, k in zip(polygons, round_) if k]), data, others)
+        polygons = others + curved
         # Between the points of the coarser net the cloth is flat; let it bend, so that the collar runs in one line.
         pairs = np.array([(p[k], p[(k + 1) % len(p)]) for p in polygons for k in range(len(p))])
         pairs = np.unique(np.sort(pairs, axis=1), axis=0)
@@ -1271,7 +1316,7 @@ def make_tee(hero, material):
     # Sleeves and shoulders lie close and open a little towards the cuff.
     smoothed = relax(b.pos.copy(), quads, 14)
     lift = ((smoothed - b.pos) * b.normals).sum(axis=1)
-    off = 0.0045 + 0.0065 * smooth(limb, 0.3, 0.9) * smooth(-edge, -0.14, 0.0)
+    off = 0.0036 + 0.0044 * smooth(limb, 0.3, 0.9) * smooth(-edge, -0.14, 0.0)
     points = smoothed + b.normals * (np.maximum(lift, off) - lift)[:, None]
 
     # Below the arms it falls round the body in one sweep.
