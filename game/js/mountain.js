@@ -1,7 +1,7 @@
 // The mountain beside the town, and Emberdeep inside it: a market, coffee, a cantina with music, a gallery above it all,
 // and ways that lead on through the rock.
 import * as THREE from 'three';
-import { addSolid, clamp, mix, noise, random, smooth } from './world.js';
+import { addSolid, clamp, heightAt, mix, noise, pathAt, random, smooth, solidsNear } from './world.js';
 import { CLOSE_GLSL, NOISE_GLSL, byHour, dusk, patch, time } from './shading.js';
 import { CANTINA, CAVE, GALLERY, GROTTO, LEDGE, LOOKOUT, POOL, ROCK, STAIR, UP, WAYS, along, caveWall, depthOf, oval, rockAt, rockDepth, spot, turnOf } from './deep.js';
 import { BRIDGES } from './decks.js';
@@ -17,6 +17,7 @@ import { fungusRoof } from './canopy.js';
 import { guests } from './rooms.js';
 import { cafe, cafeTable, posts, turn } from './cafes.js';
 import { GLAZED, POWDER, ware } from './ware.js';
+import { hangIvy } from './ivy.js';
 import { addSmoke } from './town.js';
 import { hangMap, shopSign, signpost } from './signs.js';
 
@@ -69,15 +70,15 @@ function crag(tex, cut) {
         float beds = vnoise(vec2(face.x * .05, face.y * .42 + vnoise(face * .07) * 2.6)), cleft = abs(vnoise(face * vec2(.21, .045) + 4.) - .5) * 2., wet = smoothstep(.58, .76, vnoise(vec2(face.x * .4, face.y * .022 + 7.)));
         rock = mix(rock, vec3(dot(rock, vec3(.3, .5, .2))) * mix(vec3(1.14, .99, .84), vec3(.88, .97, 1.08), smoothstep(.3, .7, vnoise(face * .035 + 9.))), .55);
         rock *= mix(.55, 1.4, smoothstep(.25, .75, beds)) * mix(.34, 1., smoothstep(0., .2, cleft)) * mix(1., .6, wet) * vColor.r;
-        float lies = up.y + (vnoise(vLand.xz * .9) - .5) * .35 + (solid(vLand * 4.3) - .5) * .3 + (rock.g - .25) * .5, high_ = smoothstep(74., 112., vLand.y + (vnoise(vLand.xz * .13) - .5) * 22.);
+        float lies = up.y + (vnoise(vLand.xz * .9) - .5) * .35 + (solid(vLand * 4.3) - .5) * .2 + (rock.g - .25) * .5, high_ = smoothstep(74., 112., vLand.y + (vnoise(vLand.xz * .13) - .5) * 22.);
         // Moss lies like a rug over everything flat, thick at its edge, and hangs down in tongues where the stone falls away.
-        float crumbs = nearness(34.) * (solid(vLand * 9.) - .5);
+        float crumbs = nearness(34.) * ((solid(vLand * 9.) - .5) * .75 + (solid(vLand * 23. + 5.) - .5) * .7);
         float tongue = solid(vLand * vec3(1.1, .3, 1.1)) * .6 + solid(vLand * vec3(3.7, .8, 3.7) + 9.) * .4;
         float settled = lies + (tongue - .5) * .42 * (1. - smoothstep(.7, .95, up.y)) + crumbs * .26;
         float grown = max(smoothstep(.43, .54, settled) * (1. - high_), max(smoothstep(.6, .72, solid(vLand * .16 + 20.) + crumbs * .16) * .7 * smoothstep(60., 12., vLand.y), wet * .3 * (1. - high_)));
         rock *= mix(1., .58, smoothstep(.27, .45, settled) * (1. - smoothstep(.43, .54, settled)) * (1. - high_)); // it shades the stone under its edge
         // Down at the foot the valley climbs onto it: old leaves and earth lie against the stone, moss runs up out of the ground.
-        float stands = vLand.y < 30. ? vLand.y - landHeight(vLand.xz) : 99., ragged = solid(vLand * vec3(1.3, .5, 1.3) + 3.) * 1.1 + solid(vLand * 5.1) * .35 + crumbs * .5;
+        float stands = vLand.y < 30. ? vLand.y - landHeight(vLand.xz) : 99., ragged = solid(vLand * vec3(1.3, .5, 1.3) + 3.) * 1.1 + solid(vLand * 5.1) * .22 + solid(vLand * 13.) * .16 + crumbs * .7;
         float rises = smoothstep(1.5, .4, stands / max(ragged, .12)), heaped = smoothstep(.62, .3, stands / max(ragged, .12));
         grown = max(grown, rises * .95);
         float swell = 0.;
@@ -85,7 +86,7 @@ function crag(tex, cut) {
           vec3 moss = texture2D(t_moss, sx * 2.2).rgb * w.x + texture2D(t_moss, sy * 2.1).rgb * w.y + texture2D(t_moss, sz * 2.2).rgb * w.z;
           moss *= closeUp(t_moss, most_ * 8. + .31, closeBy * .8);
           float tuft = solid(vLand * 2.3) * .55 + solid(vLand * 5.7 + 4.) * .45, broad = vnoise(vLand.xz * .11 + 3.) * .65 + solid(vLand * .37 + 6.) * .35;
-          moss *= mix(vec3(.4, .62, .4), vec3(.6, .72, .43), smoothstep(.4, .72, broad)) * mix(.45, 1.22, smoothstep(.2, .78, tuft));
+          moss *= mix(vec3(.36, .58, .38), vec3(.5, .66, .4), smoothstep(.4, .72, broad)) * mix(.45, 1.22, smoothstep(.2, .78, tuft));
           moss = mix(moss, moss * vec3(1.22, 1.02, .72), smoothstep(.62, .8, solid(vLand * .9 + 40.)) * .5); // here and there it has dried
           if (heaped > 0.) moss = mix(moss, (texture2D(t_litter, sx * 2.4).rgb * w.x + texture2D(t_litter, sy * 2.4).rgb * w.y + texture2D(t_litter, sz * 2.4).rgb * w.z) * vec3(.92, .88, .7), heaped * smoothstep(.42, .56, solid(vLand * vec3(.7, 1.6, .7) + 21.) + crumbs * .4));
           rock = mix(rock, moss, clamp(grown, 0., 1.));
@@ -338,7 +339,8 @@ export function addMountain(scene, tex, forest, quality) {
 
   // -- outside: the rock, two lesser peaks, the ledges, and what has taken root on it
   const outer = new Kit(3), whole = new Kit(4), around = big ? 232 : 130;
-  skin(outer, ROCK.x, ROCK.z, rockAt, -8, ROCK.top + 0.4, around, big ? 128 : 74);
+  const beds = big ? 128 : 74;
+  skin(outer, ROCK.x, ROCK.z, rockAt, -8, ROCK.top + 0.4, around, beds);
   for (const [x, z, high, r, s] of [[167, 177, 101, 23, 3], [111, 183, 79, 19, 9], [161, 135, 73, 14, 17]]) {
     skin(outer, x, z, (a, y) => { const k = clamp((y + 8) / (high + 8)), c = Math.cos(a), q = Math.sin(a), bed = y / 6.1 + noise(c * 1.7 + s, q * 1.7) * 2, f = bed - Math.floor(bed);
       return Math.max(0, r * (1 - k ** 1.35) * (0.72 + 0.62 * noise(c * 2.2 + s, q * 2.2 + y * 0.02)) + (f - 0.5) * 1.8 * (1 - k) + (noise(c * 12 + y * 0.3, q * 12 + s) - 0.5) * 1.6 * (1 - k)); }, -8, high, big ? 72 : 44, big ? 64 : 38);
@@ -351,6 +353,29 @@ export function addMountain(scene, tex, forest, quality) {
     for (let k = 0; k <= 48; k++) whole.vertex(vec(l.x + Math.cos(k / 48 * TAU) * l.r * 1.005, l.y - 0.02, l.z + Math.sin(k / 48 * TAU) * l.r * 1.005), vec(0, 1, 0), 0, 0, [0.8, 0.8, 0.8]);
     for (let k = 1; k <= 48; k++) whole.index.push(c, c + k + 1, c + k);
   }
+  { // blocks that broke away long ago lie at its foot: two or three lean together, and the rock goes on behind them
+    const rnd = random(8124), across = big ? 26 : 18, down = big ? 15 : 11;
+    for (let a = 0; a < TAU;) {
+      const many = rnd() < 0.4 ? 1 : 2 + Math.floor(rnd() * 2);
+      for (let q = 0; q < many; q++) {
+        const b = a + q * (1.6 + rnd()) / ROCK.foot, size = (q ? 1.4 : 2.5) + rnd() * (q ? 1.5 : 2.5), lie = rnd(), seed = rnd(), c = Math.cos(b), s = Math.sin(b);
+        let r = ROCK.foot; for (let i = 0; i < 6; i++) r = rockAt(b, heightAt(ROCK.x + c * r, ROCK.z + s * r) + 0.4);
+        const d = r + size * (0.04 + 0.18 * lie), x = ROCK.x + c * d, z = ROCK.z + s * d, h = Math.max(Math.abs(x), Math.abs(z)) > 194 ? -9 : heightAt(x, z);
+        if (h < -0.6 || h > 20 || pathAt(x, z) < 1.5 + size * 0.5 || Object.values(WAYS).some(w => along(w, x, z)[0] < w.half + 1.4 + size * 0.5) || solidsNear(x, z).some(o => Math.hypot(o.x - x, o.z - z) < o.r + size * 0.5 && o.r < 20)) continue;
+        let low = h; for (let i = 0; i < 8; i++) low = Math.min(low, heightAt(x + Math.cos(i * TAU / 8) * size * 0.5, z + Math.sin(i * TAU / 8) * size * 0.5));
+        const sunk = mix(h, low, 0.8); // on a slope it has dug itself in
+        // Split off along flat planes, its edges worn round.
+        const own = random(Math.floor(seed * 1e6)), planes = Array.from({ length: 11 }, (_, i) => { const t = own() * TAU, y = i < 2 ? 0.75 + own() * 0.25 : (own() - 0.45) * 1.5, l = Math.hypot(1, y); return [Math.cos(t) / l, y / l, Math.sin(t) / l, 0.36 + own() * 0.16]; }), wide = [1 + own() * 0.35, 0.8 + own() * 0.5, 0.85 + own() * 0.3], turnBy = own() * TAU, ct = Math.cos(turnBy), st = Math.sin(turnBy);
+        const at = (i, j) => { const u = i / across * TAU, v = j / down * Math.PI, dx = Math.sin(v) * Math.cos(u), dy = Math.cos(v), dz = Math.sin(v) * Math.sin(u); let sum = 0; for (const [nx, ny, nz, far] of planes) { const k = (dx * nx + dy * ny + dz * nz) / far; if (k > 0) sum += k ** 14; }
+          const R = Math.min(0.62, sum ** (-1 / 14)) * (1 + 0.09 * (noise(dx * 3 + seed * 40, dz * 3 + dy * 4) - 0.5) + 0.05 * (noise(dx * 9 + dy * 5, dz * 9 + seed * 70) - 0.5)) * size, X = dx * R * wide[0], Z = dz * R * wide[2]; return vec(x + X * ct - Z * st, sunk + size * (0.18 + 0.1 * lie) + dy * R * wide[1], z + X * st + Z * ct); };
+        const grid = Array.from({ length: down + 1 }, (_, j) => Array.from({ length: across }, (_, i) => at(i, j))), first = whole.count, middle = vec(x, sunk + size * 0.2, z), n = vec(), e = vec();
+        for (let j = 0; j <= down; j++) for (let i = 0; i < across; i++) { const p = grid[j][i]; n.subVectors(grid[Math.max(0, j - 1)][i], grid[Math.min(down, j + 1)][i]).cross(e.subVectors(grid[j][(i + across - 1) % across], grid[j][(i + 1) % across])); if (j === 0 || j === down) n.set(0, j ? -1 : 1, 0); if (n.dot(e.subVectors(p, middle)) < 0) n.negate(); whole.vertex(p, n.normalize(), 0, 0, [1.02, 1.02, 1.02]); }
+        for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) { const k = first + j * across + i, l = first + j * across + (i + 1) % across; whole.index.push(k, l, k + across, l, l + across, k + across); }
+        addSolid(x, z, size * 0.42, -Infinity, sunk + size * 0.72);
+      }
+      a += (3.2 + rnd() * 7) / ROCK.foot;
+    }
+  }
   const inStone = (x, z) => rockDepth(x, F + 1.5, z), door = lineOf(WAYS.door, (x, z) => inStone(x, z) > 0.25 && caveWall(Math.atan2(z - Z, x - X), F + 1.5) - Math.hypot(x - X, z - Z) < 0.35);
   const passage = lineOf(WAYS.passage, (x, z) => rockDepth(x, UP + 1.5, z) > 0.2 && caveWall(Math.atan2(z - Z, x - X), UP + 1.3) - Math.hypot(x - X, z - Z) < 0.2, 0.45);
   const crawl = lineOf(WAYS.crawl, (x, z) => along(WAYS.passage, x, z)[0] > 0.98 && Math.hypot(x - GROTTO.x, z - GROTTO.z) > GROTTO.r - 0.25, 0.4);
@@ -360,6 +385,19 @@ export function addMountain(scene, tex, forest, quality) {
   const mass = new THREE.Mesh(outer.geometry(), crag(tex, mouths)), ledges = new THREE.Mesh(whole.geometry(), crag(tex));
   mass.userData.big = true; // its shade is drawn once, with that of the great trees
   for (const o of [mass, ledges]) { o.receiveShadow = true; o.matrixAutoUpdate = false; scene.add(o); }
+  { // ivy hangs in curtains where a bed of stone juts out over the one below
+    const rnd = random(4077), strands = [], tall = j => mix(-8, ROCK.top + 0.4, j / beds), r = (i, j) => rockAt((i % around) / around * TAU, tall(j)), wide = TAU * ROCK.foot / around, juts = (i, j) => r(i, j) - r(i, j + 1) > 0.3 && r(i, j) - r(i, j - 1) > 0.02;
+    for (let i = 0; i < around; i++) for (let j = 1; tall(j) < 40; j++) {
+      const pick = rnd(); if (!juts(i, j) || !juts(i + 1, j) || pick > 0.85) continue;
+      const y = tall(j), n = Math.round(wide * (1.1 + rnd() * 1.8));
+      for (let k = 0; k < n; k++) {
+        const t = (k + rnd()) / n, R = mix(r(i, j), r(i + 1, j), t) + 0.05, a = (i + t) / around * TAU, x = ROCK.x + Math.cos(a) * R, z = ROCK.z + Math.sin(a) * R, clear = y - Math.max(0, heightAt(x, z)) - 0.25, long = Math.min(clear, 0.8 + 3.4 * rnd() ** 1.5);
+        if (Math.max(Math.abs(x), Math.abs(z)) > 196 || clear < 0.8 || clear > 22 || Object.values(WAYS).some(w => along(w, x, z)[0] < w.half + 0.8)) continue;
+        strands.push([vec(x, y, z), long]);
+      }
+    }
+    hangIvy(scene, strands, big);
+  }
   for (const kind of [0, 1]) { // bushes on the ledges, thinning out towards the frost
     const list = [];
     for (let tries = 0; tries < 1800 && list.length < (big ? 90 : 44); tries++) {

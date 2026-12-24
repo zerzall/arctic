@@ -500,15 +500,17 @@ function dressCliff(scene, frond, ferns, rocks, rockMaterial, quality) {
 function mossy(material) {
   return patch(material, 'mossy', shader => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRock; varying float vSky;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRock; varying float vSky, vBroad;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vRock = (instanceMatrix * vec4(position, 1.)).xyz; vSky = normalize(mat3(instanceMatrix) * normal).y;`);
+        vRock = (instanceMatrix * vec4(position, 1.)).xyz; vBroad = length(instanceMatrix[0].xyz); vSky = normalize(mat3(instanceMatrix) * normal).y;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vRock; varying float vSky; float wet = 0., moss = 0., cushions = 0.;\n${NOISE_GLSL}\n${CLOSE_GLSL}\nfloat speck(vec3 p){ return (vnoise(p.xy) + vnoise(p.yz + 9.) + vnoise(p.zx + 4.)) / 3.; }`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRock; varying float vSky, vBroad; float wet = 0., moss = 0., cushions = 0.;\n${NOISE_GLSL}\n${CLOSE_GLSL}\nfloat speck(vec3 p){ return (vnoise(p.xy) + vnoise(p.yz + 9.) + vnoise(p.zx + 4.)) / 3.; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-        float closeBy = nearness(9.), grain = dot(diffuseColor.rgb, vec3(.33));
+        float closeBy = nearness(9.), big_ = smoothstep(1.3, 2.6, vBroad) * nearness(26.);
+        if (big_ > 0.) { diffuseColor.rgb = max(diffuseColor.rgb * closeUp(map, vMapUv * 3.7 + .13, big_) * closeUp(map, vMapUv * 9.1 + .37, big_ * closeBy * .7), 0.); } // a great block has as fine a grain as a small one
+        float grain = dot(diffuseColor.rgb, vec3(.33));
         diffuseColor.rgb = mix(vec3(grain), diffuseColor.rgb, .45) * vec3(1.04, 1.05, 1.) * 1.7; // fine grain in space, not on the skin, where it would tear at the seams
-        if (closeBy > 0.) diffuseColor.rgb *= mix(1., clamp(.2 + 1.6 * speck(vRock * 19.) * (.45 + 1.1 * speck(vRock * 61. + 7.)), .3, 1.9), closeBy * .8);
+        if (closeBy > 0.) diffuseColor.rgb *= mix(1., clamp(.2 + 1.6 * speck(vRock * 19.) * (.45 + 1.1 * speck(vRock * 61. + 7.)), .3, 1.9), closeBy * .8 * (1. - .75 * big_));
         float lichen = smoothstep(.6, .68, fbm2(vRock.xy * 3.1 + vRock.z * 2.7)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.33, .35, .25) * (.5 + grain * 2.), lichen * .45);
         float patchy = fbm2(vRock.xz * 1.7 + vRock.y * .8) + (grain - .2) * .5, soft = smoothstep(.06, .015, length(fwidth(vRock))), tuft = soft > 0. ? speck(vRock * 7.) * .5 + speck(vRock * 19. + 3.) * .5 : .5;
         tuft = mix(.5, smoothstep(.32, .68, tuft), soft); moss = smoothstep(.6, .84, vSky * .75 + patchy * .75 + (tuft - .5) * .22);
