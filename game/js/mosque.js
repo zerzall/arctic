@@ -497,8 +497,10 @@ export function addMosque(yard, t, pool) {
       shine(m.x * 1.14, y - 1.1, m.z * 1.14, 1);
       shine(m.x * 0.87, y - 1.1, m.z * 0.87, 0.8);
     }
-    for (const phase of [0, Math.PI]) for (const [y0, y1, r0, r1] of [[5.1, one - 1, 0.85, 0.79], [one + 0.3, two - 1, 0.71, 0.65]]) { // glazed bands that climb it
-      cedar.pole(Array.from({ length: 48 }, (_, k) => { const v = k / 47, a = phase + v * 7, r = mix(r0, r1, v); return m.clone().add(vec(Math.sin(a) * r, mix(y0, y1, v), Math.cos(a) * r)); }), 0.07, 5, WALNUT);
+    for (const phase of [0, Math.PI]) for (const [y0, y1, r0, r1, from_, to_] of [[5.1, one - 1.05, 0.9, 0.8, 4.7, one - 0.75], [one + 0.45, two - 1, 0.72, 0.64, one, two - 0.7]]) { // bands of glazed stars that climb it
+      const on = (v, up, off) => { const a = phase + v * 7, r = mix(r0, r1, (mix(y0, y1, v) + up - from_) / (to_ - from_)) + off; return m.clone().add(vec(Math.sin(a) * r, mix(y0, y1, v) + up, Math.cos(a) * r)); }, half = 0.225, long = Math.hypot(7 * (r0 + r1) / 2, y1 - y0);
+      yard.stars.sheet((u, v) => on(u, half - v * 2 * half, 0.018), 84, 1, WHITE, { uv: [Math.round(long / 0.45), 1], tile: 1 });
+      for (const side of [-1, 1]) { const from = glaze.count; glaze.pole(Array.from({ length: 56 }, (_, k) => on(k / 55, side * half, 0.012)), 0.034, 4, TURQUOISE); glaze.glazed(from); }
     }
     for (let k = 0; k < 8; k++) { const a = k / 8 * TAU, p = m.clone().add(vec(Math.sin(a) * 0.5, two + 0.1, Math.cos(a) * 0.5)); cedar.pole([p, p.clone().add(vec(0, 1.85, 0))], 0.055, 6, HONEY); }
     lamp(m.clone().setY(two + 1.05), 0.42);
