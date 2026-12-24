@@ -555,22 +555,50 @@ def lasting(picture):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
+def on_neck(b):
+    """Which points lie on her neck or under her chin, and not behind the lips."""
+    return ((b.pos[:, 1] < (b.pos[:, 1] * b.lips).sum() / b.lips.sum() - 0.02) | (b.share("head") < 0.9)) & (np.abs(b.pos[:, 0]) < 0.075)
+
+
+def onto_neck(b, head, rest, face, body):
+    """The picture of her face, which on her neck becomes the one of her body little by little, so that no line shows where the two parts meet."""
+    seam = np.intersect1d(b.faces[head], b.faces[rest])
+    seam = seam[on_neck(b)[seam]]
+    away = np.sqrt(((b.pos[:, None] - b.pos[seam][None]) ** 2).sum(-1).min(axis=1))
+    much = (away < 0.03) & np.isin(np.arange(len(b.pos)), b.faces[rest])  # a little beyond the seam too
+    mine = np.unique(b.faces[head])
+    much = much.astype(float)
+    much[mine] = 1 - smooth(away[mine], 0.003, 0.026)
+    left, right, top, bottom = FACE_UV
+    size = face.size[0]
+    places = (np.arange(size) + 0.5) / size
+    u, v = (np.interp(places, *roomier(span)) for span in CLOSER)
+    k = paint_even(b, much, size, FACE_UV)
+    skin = np.asarray(body, dtype=np.float32)
+    for axis, at, whole in ((1, u, skin.shape[1]), (0, v, skin.shape[0])):
+        k = resample(k, at * size - 0.5, axis)
+        skin = resample(skin, (left + at * (right - left) if axis else 1 - bottom + at * (bottom - top)) * whole - 0.5, axis)
+    face = np.asarray(face, dtype=np.float32)
+    return Image.fromarray(np.clip(face + (skin - face) * np.clip(k, 0, 1), 0, 255).astype("u1"))
+
+
 def one_skin(b, head, rest, face, body):
     """Where the picture of her face ends on her neck the one of her body goes on: colours for the points of her body that bring the two together there.
     `head` and `rest`: the squares that wear each; `face`: its picture and a place in it for every corner of `head`."""
     (picture, coords), found = face, []
     for faces, where, image in ((b.faces[head], coords, picture), (b.faces[rest], b.uvs[b.face_uvs[rest]] * [1, -1] + [0, 1], body)):
-        light = lasting(image.filter(ImageFilter.GaussianBlur(image.size[0] / 300)))
-        px = np.clip((where.reshape(-1, 2) * image.size[0]).astype(int), 0, image.size[0] - 1)
+        light = lasting(image.filter(ImageFilter.GaussianBlur(image.size[0] / 900)))
         total, times = np.zeros((len(b.pos), 3)), np.zeros(len(b.pos))
-        np.add.at(total, faces.ravel(), light[px[:, 1], px[:, 0]])
-        np.add.at(times, faces.ravel(), 1)
+        for inwards in (0.15, 0.3, 0.45, 0.6):  # read a little inside each square: past the edge the pictures hold something else
+            px = np.clip(((where + (where.mean(axis=1, keepdims=True) - where) * inwards).reshape(-1, 2) * image.size[0]).astype(int), 0, image.size[0] - 1)
+            np.add.at(total, faces.ravel(), light[px[:, 1], px[:, 0]])
+            np.add.at(times, faces.ravel(), 1)
         found.append((total / np.maximum(times, 1)[:, None], times > 0))
-    seam = np.flatnonzero(found[0][1] & found[1][1] & (b.share("head") < 0.9) & (np.abs(b.pos[:, 0]) < 0.075))  # only on her neck, not behind the lips
+    seam = np.flatnonzero(found[0][1] & found[1][1] & on_neck(b))
     ratio = found[0][0][seam] / np.maximum(found[1][0][seam], 1e-3)
     out, mine = np.ones((len(b.pos), 3)), np.flatnonzero(found[1][1])
     far2 = ((b.pos[mine][:, None] - b.pos[seam][None]) ** 2).sum(-1)
-    k = np.exp(-(far2 - far2.min(axis=1, keepdims=True)) / 0.012 ** 2)
+    k = np.exp(-(far2 - far2.min(axis=1, keepdims=True)) / 0.006 ** 2)
     k /= k.sum(axis=1, keepdims=True)
     out[mine] = 1 + (k @ ratio - 1) * (1 - smooth(np.sqrt(far2.min(axis=1)), 0.0, 0.09))[:, None]
     print("neck: the face is", np.median(ratio, axis=0).round(3), ratio.min().round(2), ratio.max().round(2), "of the body")
@@ -1483,10 +1511,11 @@ def build(assets, out, outfit="sport"):
     hero.add("arms", b.pos[vertex], b.normals[vertex], coords, follows[vertex], tris,
              glb.material("arm", hero.texture(arms.picture(), name="arm"), roughness=0.5), along=extra)
     body_picture, face_picture = complexion(hero).resize((1024, 1024), Image.LANCZOS), face_skin(hero)
+    face_picture = onto_neck(b, keep[on_head], arms.rest, face_picture, body_picture)
     plain = hero.texture(body_picture, name="body")
     in_face = lambda at: np.stack([np.interp((at[..., 0] - left) / (right - left), *roomier(CLOSER[0])[::-1]),
                                    np.interp(1 - (at[..., 1] - (1 - bottom_v)) / (bottom_v - top_v), *roomier(CLOSER[1])[::-1])], axis=-1)
-    tints = {"face": ear_light(b), "body": one_skin(b, keep[on_head], arms.rest, (face_picture, in_face(corner[on_head])), body_picture)}
+    tints = {"face": ear_light(b), "body": one_skin(b, keep[on_head], arms.rest, (face_picture, in_face(corner[on_head] * [1, -1] + [0, 1]) * [1, -1] + [0, 1]), body_picture)}
     looks = {"body": glb.material("skin", plain, roughness=0.5), "mouth": glb.material("mouth", plain, roughness=0.5),
              "face": glb.material("face", hero.texture(face_picture, name="face"), roughness=0.5)}
     for name, part in (("body", arms.rest), ("mouth", keep[in_mouth]), ("face", keep[on_head])):

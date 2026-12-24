@@ -130,21 +130,23 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
         shader.uniforms.uRim = rim;
         shader.uniforms.uSheen = sheen;
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vLock, vAlong; varying float vTurn; attribute vec4 _along; uniform vec3 uSway; uniform float uTime; uniform vec2 uWind;')
+          .replace('#include <common>', '#include <common>\nvarying vec3 vLock, vAlong; varying float vTurn, vDeep; attribute vec4 _along; uniform vec3 uSway; uniform float uTime; uniform vec2 uWind;')
           // At the parting every lock lies flat on the crown, whichever way its root is bent into her head.
           .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = normalize(mix(objectNormal, normalize(position - vec3(0., 1.5, .02)), smoothstep(.02, .008, abs(position.x)) * smoothstep(1.565, 1.585, position.y)));')
           .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvAlong = normalMatrix * (skinMatrix * vec4(_along.xyz / max(length(_along.xyz), .1), 0.)).xyz;')
           // Locks that touch keep their order along their whole way: how short their direction is says how far each counts as nearer to the eye.
           .replace('#include <project_vertex>', `#include <project_vertex>
             { float before_ = clamp(1. - length(_along.xyz), 0., .5); vec4 nearer = projectionMatrix * (mvPosition + vec4(0., 0., before_ * .016 + (before_ > .4925 ? .27 : ${HAIR.long ? 'before_ > .43 ? .3 : ' : ''}before_) * .03 * max(smoothstep(1.515, 1.545, position.y), smoothstep(-.035, -.06, position.z)), 0.)); // on her crown and down her back, where they all lie flat, by more; the short hairs of her brow go in under the locks
-              gl_Position.z = nearer.z / nearer.w * gl_Position.w; }`)
+              gl_Position.z = nearer.z / nearer.w * gl_Position.w; vec4 step_ = projectionMatrix * (mvPosition + vec4(0., 0., .001, 0.)), here_ = projectionMatrix * mvPosition; vDeep = (step_.z / step_.w - here_.z / here_.w) * .5; }`)
           .replace('#include <begin_vertex>', `#include <begin_vertex>
             float loose = smoothstep(1.53, 1.34, position.y); loose *= loose;
             float flutter = sin(uTime * 2.3 + position.x * 14. + position.y * 9.) * .5 + sin(uTime * 4.1 + position.z * 21.) * .25;
             vec2 off_ = normalize(position.xz - vec2(0., .02) + 1e-5); float low_ = smoothstep(1.42, 1.34, position.y); // what lies on her shoulders cannot swing into them
             ${HAIR.long ? `loose *= 1. + ${HAIR.long.toFixed(2)} * smoothstep(1.32, 1.08, position.y);` : ''} vec3 swing_ = uSway + vec3(.006, .002, .006) * flutter; swing_.xz -= off_ * min(dot(swing_.xz, off_), 0.) * low_; transformed += loose * swing_ * (1. - .35 * low_);
             vLock = position; vTurn = .3 + 2.84 * _along.w; // which strand of her hair it is, as the way round her head from her face`);
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock, vAlong; varying float vTurn; uniform vec3 uRim;\n#define vFall (vLock.x > 0. ? vTurn : 6.28 - vTurn)\n uniform float uSheen, uVeil, uSoak; float thread_ = .7, part_ = 1., scalp_ = 0.; ${NOISE_GLSL}`)
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLock, vAlong; varying float vTurn, vDeep; uniform vec3 uRim;\n#define vFall (vLock.x > 0. ? vTurn : 6.28 - vTurn)\n uniform float uSheen, uVeil, uSoak; float thread_ = .7, part_ = 1., scalp_ = 0.; ${NOISE_GLSL}`)
+          // Every hair of a lock lies a little higher or lower than the next, so that where two locks pass through one another they mingle and neither ends in a cut.
+          .replace('#include <alphatest_fragment>', `${m.name === 'hair' ? `gl_FragDepth = gl_FragCoord.z + vDeep * 1.25 * (vnoise(vec2(vMapUv.x * 900., vMapUv.y * 3. + vFall * 40.)) - .5) * 2. * clamp(.0014 / max(fwidth(vMapUv.x), 1e-6), 0., 1.);\n` : ''}#include <alphatest_fragment>`)
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);')
           // Which side of a lock one sees says nothing about where it lies: every strand is lit as the outside of her head.
           .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;')
@@ -154,8 +156,8 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             ${m.name === 'hair' ? '' : `{ float in_ = (vTurn - .3) / 2.84, much_ = in_ / .06 + 2. * smoothstep(1.49, 1.55, vLock.y) + 9. * smoothstep(.012, .005, abs(vLock.x)) * smoothstep(1.56, 1.58, vLock.y), thin_ = vnoise(vec2(in_ * 640., vLock.y * 5.)) * .6 + vnoise(vec2(in_ * 1500., vLock.y * 8.)) * .4; diffuseColor.a = sampledDiffuseColor.a * smoothstep(-.06, .06, min(much_, vColor.a * 1.15 + 9. * smoothstep(.009, .004, abs(vLock.x)) * smoothstep(1.575, 1.585, vLock.y)) - thin_ * 1.05); if (diffuseColor.a < .05) discard; } /* beside her cheek, over her shoulders and at its end it frays into single hairs */`}
             { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(${HAIR.curve})) * mix(${rgb(HAIR.far)}, ${rgb(HAIR.near)}, near_); thread_ = pale.g; part_ = mix(1., .42 + .58 * smoothstep(.001, .022, abs(vLock.x)), smoothstep(1.56, 1.6, vLock.y)); // the two sides meet in the dark
               { // the parting: a thin line of scalp, and hairs that begin at either side of it, none quite where its neighbour does
-                float on_ = smoothstep(1.585, 1.6, vLock.y) * (.35 * smoothstep(-.02, .03, vLock.z) + .65 * smoothstep(.04, .105, vLock.z)), side_ = abs(vLock.x - .0007 * sin(vLock.z * 70.) - .0004 * sin(vLock.z * 190.)), ragged = vnoise(vec2(vLock.z * 2600., vLock.x > 0. ? 3. : 9.)) * .55 + vnoise(vec2(vLock.z * 600., vLock.x > 0. ? 5. : 1.)) * .45;
-                ${m.name === 'hair' ? `if (side_ < (.0006 + .0011 * ragged) * on_) discard;` : 'float brow_ = smoothstep(.1215, .1285, vLock.z); scalp_ = on_ * (1. - smoothstep(.0004 - .0003 * brow_, .0022 - .0011 * brow_, side_ - .0006 * ragged * (1. + brow_))); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.23, .14, .11), vec3(.34, .21, .165), brow_), .8 * scalp_); part_ *= (1. - scalp_) * (1. - .85 * brow_);'} }
+                float on_ = smoothstep(1.585, 1.6, vLock.y) * (.35 * smoothstep(-.02, .03, vLock.z) + .65 * smoothstep(.04, .105, vLock.z)), side_ = abs(vLock.x - .0007 * sin(vLock.z * 70.) - .0004 * sin(vLock.z * 190.)), slant_ = vLock.z + .22 * abs(vLock.x), ragged = vnoise(vec2(slant_ * 3100., vLock.x > 0. ? 3. : 9.)) * .8 + vnoise(vec2(slant_ * 600., vLock.x > 0. ? 5. : 1.)) * .2;
+                ${m.name === 'hair' ? `if (side_ < (.0011 + .0046 * ragged * ragged) * on_) discard;` : 'float brow_ = smoothstep(.1215, .1285, vLock.z); scalp_ = on_ * (1. - smoothstep(ragged, ragged + .3, 1.25 * smoothstep(.0006, .0046 - .0024 * brow_, side_))); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.23, .14, .11), vec3(.34, .21, .165), brow_), .8 * scalp_); part_ *= (1. - scalp_) * (1. - .85 * brow_);'} }
               diffuseColor.rgb *= mix(${rgb(HAIR.inside)}, vec3(1.), smoothstep(-.35, .1, dot(normalize(vNormal), normalize(vViewPosition))));
               if (uSoak > 0.) { float turn_ = vFall, clump = vnoise(vec2(turn_ * 14., vLock.y * 5.)) * .6 + vnoise(vec2(turn_ * 41., vLock.y * 9.)) * .4; // rain draws it together into darker strands
                 diffuseColor.rgb *= mix(vec3(1.), vec3(.8, .77, .73) * (.72 + .56 * clump), uSoak * (1. - near_)); } }`) // in a portrait she has dried it // the inside of it, behind her neck, lies in the dark
@@ -202,9 +204,11 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
         shader.uniforms.uSoak = soak;
         trueColour(shader, 0.35, '1.05, 1., .97', '4. * clamp((1. - uSheen) * 2., 0., 1.)');
         // Outdoors her skin stays as fair as it is up close.
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSheen, uSoak;')
+        // On her neck, where the picture of her face ends, its fine grain fades into the smoother skin of her body.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSheen, uSoak; float facial_ = 1.;')
+          .replace('#include <map_fragment>', m.name === 'face' ? `facial_ = smoothstep(${high(1.41)}, ${high(1.445)}, vRest.y - .35 * max(.07 - vRest.z, 0.)) * smoothstep(-.03, .02, vRest.z);\n#include <map_fragment>` : m.name === 'skin' ? `facial_ = 1. - smoothstep(${high(1.35)}, ${high(1.385)}, vRest.y);\n#include <map_fragment>` : '#include <map_fragment>')
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);')
-          .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb * vec3(.94, 1., 1.08), pow(diffuseColor.rgb, vec3(.93, .9, .89)) * vec3(.95, .93, .92), (1. - uSheen) * 2.);' + (m.name === 'face' && who.edge ? '\n' + browHairs(who.edge) : ''));
+          .replace('#include <map_fragment>', '#include <map_fragment>\n' + (m.name !== 'arm' ? 'diffuseColor.rgb *= mix(max(texture2D(map, vMapUv, 3.2).rgb, vec3(.02)) / max(sampledDiffuseColor.rgb, vec3(.02)), vec3(1.), facial_);\n' : '') + 'diffuseColor.rgb = mix(diffuseColor.rgb * vec3(.94, 1., 1.08), pow(diffuseColor.rgb, vec3(.93, .9, .89)) * vec3(.95, .93, .92), (1. - uSheen) * 2.);' + (m.name === 'face' && who.edge ? '\n' + browHairs(who.edge) : ''));
         // The inner edge of her lower lip lies in the shade of the upper one, however low the sun.
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInner = smoothstep(.35, .75, normal.y) * smoothstep(.0265, .0235, abs(position.x)) * smoothstep(' + high(1.438) + ', ' + high(1.443) + ', position.y) * smoothstep(' + high(1.459) + ', ' + high(1.454) + ', position.y) * step(.105, position.z);\nvLid = smoothstep(.6, .8, normal.y) * step(.016, abs(position.x)) * smoothstep(.049, .046, abs(position.x)) * smoothstep(1.505, 1.508, position.y) * smoothstep(1.517, 1.514, position.y) * step(.105, position.z);');
@@ -223,7 +227,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             { vec3 at = vRest * ${m.name === 'face' ? '1500.' : '1300.'}, wide_ = fwidth(at); float seen_ = smoothstep(1.1, .3, max(max(wide_.x, wide_.y), wide_.z));
               if (seen_ > 0.) { // the same grain all over her, however her pictures are laid out
                 vec3 up_ = pores(at) * .6 + pores(at * 2.3 + 7.) * .92, px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection;
-                normal = normalize(normal - ${m.name === 'face' ? '.000085' : '.00006'} * seen_ * smoothstep(.12, .5, dot(normal, normalize(vViewPosition))) * sign(det) / max(abs(det), 1e-12) * (dot(up_, dFdx(at)) * r1 + dot(up_, dFdy(at)) * r2)); } }`)
+                normal = normalize(normal - ${m.name === 'face' ? 'mix(.00006, .000085, facial_)' : '.00006'} * seen_ * smoothstep(.12, .5, dot(normal, normalize(vViewPosition))) * sign(det) / max(abs(det), 1e-12) * (dot(up_, dFdx(at)) * r1 + dot(up_, dFdy(at)) * r2)); } }`)
           // Under the skin of her neck and chest: the two cords from behind her ears to the pit of her throat, her collarbones and the hollows above them.
           .replace('#include <normal_fragment_maps>', m.name !== 'skin' ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
             if (vRest.y > 1.27 && vRest.z > -.02) {

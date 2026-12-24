@@ -6,6 +6,7 @@ from PIL import Image
 
 RNG = np.random.default_rng(11)
 STEPS = 46
+ROWS = 80  # crosswise rows of a finished lock: between the steps it runs on in a smooth bend
 LANES = 8  # strips in the picture: five full locks, two thin ones, and one of single hairs
 
 
@@ -174,6 +175,16 @@ def measured(body, pos):
     return (pos - body.to_metres(np.zeros((1, 3)))) * 10 if FIT is None else (pos - FIT[1]) / FIT[0]
 
 
+def finer(a, rows):
+    """The same course in more steps, smoothly bent between those it is given in."""
+    at = np.linspace(0, len(a) - 1, rows + 1)
+    i = np.minimum(at.astype(int), len(a) - 2)
+    f = (at - i).reshape(-1, *[1] * (a.ndim - 1))
+    b = np.concatenate([[2 * a[0] - a[1]], a, [2 * a[-1] - a[-2]]])
+    p, q, u, v = b[i], b[i + 1], b[i + 2], b[i + 3]
+    return 0.5 * (2 * q + (u - p) * f + (2 * p - 5 * q + 4 * u - v) * f ** 2 + (3 * q - p - 3 * u + v) * f ** 3)
+
+
 class Strips:
     """Collects strips of hair into one mesh."""
 
@@ -330,19 +341,24 @@ def make_hair(hero):
         off = lift * smooth(r, 0.3, 0.6) + 0.105 * WAVE * much * wave * loose * np.sin(r * (10 - 1.6 * (WAVE - 1)) + phase) + 0.035 * loose + flick * smooth(s, 0.8, 1.0)
         path = path + out * off[:, None] + across * ((0.15 * WAVE * much * np.sin(r * (9 - 1.6 * (WAVE - 1)) + phase * 1.7) + turn) * wave * loose)[:, None]
         path = clear(path, 0.15 + 1.6 * lift)
-        half = width * (0.9 + 0.1 * smooth(s, 0, 0.25)) * (1 - 0.12 * smooth(s, 0.75, 1.0))
+        rows, down_, far = STEPS, s, r
+        if not FEW:
+            rows = max(ROWS, STEPS)
+            path, out, across, down_ = (finer(a, rows) for a in (path, out, across, s))
+            far = down_ * LONG
+        half = width * (0.9 + 0.1 * smooth(down_, 0, 0.25)) * (1 - 0.12 * smooth(down_, 0.75, 1.0))
         shade = roots(path, f) * level * broad(f, side)
         edge = np.array([-1.0, 1.0] if flat_ or lane > 4 else [-1.0, 0.0, 1.0])[None, :, None]  # what lies deep down or is thin needs no ridge
         n = edge.shape[1]
         pos = path[:, None] + (across * half[:, None])[:, None] * edge + (out * half[:, None])[:, None] * (1 - np.abs(edge)) * 0.2
         nrm = out[:, None] + across[:, None] * edge * 0.12
-        mirror, flat = np.array([side, 1, 1]), lambda a: np.broadcast_to(a, (STEPS + 1, n, 3)).reshape(-1, 3)
-        uv = np.stack([np.broadcast_to((lane + 0.5 + 0.49 * edge[..., 0] * RNG.choice([-1, 1])) / LANES, (STEPS + 1, n)),
-                       np.broadcast_to(s[:, None], (STEPS + 1, n))], axis=-1).reshape(-1, 2)
-        tris = [t for k in range(STEPS) for a in range(k * n, k * n + n - 1) for t in ((a, a + 1, a + n), (a + 1, a + n + 1, a + n))]
+        mirror, flat = np.array([side, 1, 1]), lambda a: np.broadcast_to(a, (rows + 1, n, 3)).reshape(-1, 3)
+        uv = np.stack([np.broadcast_to((lane + 0.5 + 0.49 * edge[..., 0] * RNG.choice([-1, 1])) / LANES, (rows + 1, n)),
+                       np.broadcast_to(down_[:, None], (rows + 1, n))], axis=-1).reshape(-1, 2)
+        tris = [t for k in range(rows) for a in range(k * n, k * n + n - 1) for t in ((a, a + 1, a + n), (a + 1, a + n + 1, a + n))]
         tris = tris if side > 0 else [(x, z, y) for x, y, z in tris]
         # Thin pieces are drawn only softly (heroine.js), and come in once they are clear of the parting.
-        full = np.full(STEPS + 1, 1.0) if lane < 5 else 0.49 * smooth(r, 0.12, 0.34)
+        full = np.full(rows + 1, 1.0) if lane < 5 else 0.49 * smooth(far, 0.12, 0.34)
         colour = np.repeat(np.column_stack([np.clip(shade, 0, 1.3), full]), n, axis=0)
         locks.add(flat(pos) * mirror, flat(nrm) * mirror, uv, colour, flat(np.gradient(path, axis=0)[:, None]) * mirror, tris, over, f)
 
