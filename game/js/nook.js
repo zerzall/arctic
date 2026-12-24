@@ -127,17 +127,65 @@ export const inwardLight = (material, key, extra = '') => patch(material, `inwar
         diffuseColor.rgb = tone; }`);
 });
 
-/** Crystal: every face shows a different depth, with cloudy veins inside that slide as one walks past, bright edges, and a light that slowly breathes. */
+/**
+ * Light in a six-sided crystal: it bends on its way in, bounces from face to face, takes on more colour the farther it goes, and leaves again towards the lamps, the walls or the sky.
+ * Here the crystal stands upright at the origin, one unit thick to its corners and `tall` high; its point begins at .78 of that.
+ */
+const CRYSTAL_GLSL = /* glsl */`
+vec3 crystalRoom(vec3 d, float s){ // what stands round it: lamps along the walls, daylight from above, darkness below
+  float lamps = 1.5 * smoothstep(.6, .82, vnoise(d.xz * 3.3 + d.y * 2.1 + s)) * smoothstep(-.35, .05, d.y) * smoothstep(1., .45, d.y), walls = vnoise(d.xz * 1.7 + d.y * 3. + 5.);
+  return mix(vec3(.012, .02, .024), vec3(.62, .72, .74), smoothstep(.15, 1., d.y)) + vec3(1., .6, .3) * (.07 * walls * smoothstep(-.6, .3, d.y) + .95 * lamps); }
+void meet(float along, float gap, vec3 n, inout float t, inout vec3 at){ if (along > 1e-4 && gap / along < t) { t = gap / along; at = n; } }
+vec3 crystalInside(vec3 p, vec3 d, float tall, float s, vec3 hue, float lit, mat3 out_, float close){
+  vec3 sum = vec3(0.), left = vec3(1.), thirst = (1.08 - hue) * .62, own = pow(hue, vec3(2.)) * lit; float k = .866 * .2 / (.78 * tall), top = .866 / (.22 * tall);
+  for (int b = 0; b < 4; b++) {
+    float t = 1e3; vec3 n = vec3(0., -1., 0.); meet(-d.y, max(p.y, 0.), n, t, n);
+    for (int i = 0; i < 3; i++) { float a = (float(i) + .5) * 1.0471976; vec2 m = vec2(cos(a), sin(a)); float q = dot(d.xz, m), o = dot(p.xz, m);
+      meet(q - d.y * k, .6928 + k * p.y - o, vec3(m.x, -k, m.y), t, n); meet(-q - d.y * k, .6928 + k * p.y + o, vec3(-m.x, -k, -m.y), t, n);
+      meet(q + d.y * top, 3.9364 - top * p.y - o, vec3(m.x, top, m.y), t, n); meet(-q + d.y * top, 3.9364 - top * p.y + o, vec3(-m.x, top, -m.y), t, n); }
+    t = clamp(t, 0., 12.);
+    if (b == 0) { // healed cracks that catch the light like oil on water, and milk that rises from its foot
+      for (int j = 0; j < 2; j++) { float w = s * 3.7 + float(j) * 2.3; vec3 m = normalize(vec3(sin(w), .75 - .9 * float(j), cos(w))); float e = m.y * tall * (.36 + .3 * float(j)) + sin(w * 1.9) * .3, c = dot(m, d), u = (e - dot(m, p)) / (abs(c) < 1e-3 ? 1e-3 : c);
+        if (u > 0. && u < t) { vec3 q = p + d * u; float veil = smoothstep(.5, .66, vnoise(q.xz * 1.9 + q.y * 1.3 + w)) * (.45 + .55 * vnoise(q.xz * 9. + q.y * 7.)); vec3 film = .5 + .5 * cos(6.283 * (vec3(0., .33, .67) + abs(c) * 1.6 + vnoise(q.xz * 1.3 + q.y) * 1.2));
+          sum += exp(-u * thirst) * veil * mix(vec3(.6), film, .5) * (.09 + .42 * lit) * (.35 + .65 * abs(c)); } }
+      for (int j = 0; j < 3; j++) { vec3 q = p + d * min(t, 2.2) * (.12 + .33 * float(j)); float low = smoothstep(tall * .55, 0., q.y), mist = smoothstep(.34, .8, vnoise(q.xz * 1.8 + vec2(q.y * 1.1, s)) * .6 + vnoise(q.xz * 5.3 - q.y * 3.1) * .25 + .3 * low), thread = smoothstep(.07, 0., abs(vnoise(q.xz * 2.7 + q.y * .8) - .5)) * close;
+        sum += exp(-length(q - p) * thirst) * mix(hue, vec3(1.), .25) * lit * (mist * (.16 + .8 * low) + thread * .22) * .5; }
+    }
+    sum += left * own * min(t, 3.) * (.16 + .42 * smoothstep(tall * .8, 0., p.y + d.y * t * .5)) * .5; left *= exp(-t * thirst);
+    if (n.y < -.5) { sum += left * own * 1.1; break; } // its foot, where it glows most
+    n = normalize(n); vec3 away = refract(d, -n, 1.47); p += d * t;
+    if (dot(away, away) > 0.) { float f = .04 + .96 * pow(1. - clamp(dot(away, n), 0., 1.), 5.); sum += left * (1. - f) * crystalRoom(out_ * away, s); left *= f; }
+    d = reflect(d, n);
+  }
+  return sum + left * own * .5; }`;
+
+/** Crystal and cut glass, with a light of its own that slowly breathes. A crystal carries, in place of its normals, where each point lies on it; `uv` is how slender it is and what sets it apart. */
 let crystalline;
 const gemstone = () => crystalline ||= (() => {
   const bright = { value: 1 }, m = patch(new THREE.MeshBasicMaterial({ vertexColors: true }), 'gem', shader => {
     shader.uniforms.uBright = bright;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGem; varying vec2 vFace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGem = (modelMatrix * vec4(position, 1.)).xyz; vFace = uv;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vGem; varying vec2 vFace; uniform float uBright, uTime;\n${NOISE_GLSL}`)
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGem; varying vec2 vFace; varying vec3 vGrown;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGem = (modelMatrix * vec4(position, 1.)).xyz; vFace = uv; vGrown = normal;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vGem; varying vec2 vFace; varying vec3 vGrown; uniform float uBright, uTime;\n${NOISE_GLSL}\n${CRYSTAL_GLSL}`)
       .replace('#include <color_fragment>', `
         vec3 eye = normalize(cameraPosition - vGem), face = normalize(cross(dFdx(vGem), dFdy(vGem))); if (dot(face, eye) < 0.) face = -face;
         vec3 tone = vColor.rgb; float most = max(tone.r, max(tone.g, tone.b)), away = 1. - max(dot(face, eye), 0.), far = length(cameraPosition - vGem);
-        vec3 hue = tone / max(most, 1e-3), into = refract(-eye, face, .68), cloud = vec3(0.);
+        vec3 hue = tone / max(most, 1e-3), into = refract(-eye, face, .68), cloud = vec3(0.), stepG = dFdx(vGem), stepL = dFdx(vGrown); float fine = length(fwidth(vGrown)), wideF = fwidth(vFace.x);
+        float breath = .88 + .12 * sin(uTime * .9 + vGem.x + vGem.z * 1.3);
+        if (vFace.x > 2.) {
+          float tall = vFace.x, s = vFace.y, k = .866 * .2 / (.78 * tall), top = .866 / (.22 * tall), belt = .78 * tall, near_ = smoothstep(.09, .015, fine); vec3 p = vGrown; vec2 m = vec2(0.); float best = -1., which = 0.;
+          for (int i = 0; i < 3; i++) { float a = (float(i) + .5) * 1.0471976; vec2 c = vec2(cos(a), sin(a)); float o = dot(p.xz, c); if (abs(o) > best) { best = abs(o); m = c * sign(o); which = float(i) + step(0., o) * 3.; } }
+          bool tip = p.y > belt; vec3 n = normalize(vec3(m.x, tip ? top : -k, m.y)), T = normalize(stepG), t = normalize(stepL), B = cross(face, T), b = cross(n, t);
+          mat3 grow = mat3(t, n, b), stand = mat3(T, face, B), out_ = stand * transpose(grow), in_ = grow * transpose(stand);
+          vec2 across = vec2(-m.y, m.x); float r = tip ? (tall - p.y) / (.22 * tall) : .8 + .2 * p.y / belt, u = dot(p.xz, across), corner = r * .5 - abs(u), ring = abs(p.y - belt), edge = min(corner, ring);
+          float chip = .55 + .9 * vnoise(vec2(p.y * 5. + which * 3., u * 5. + s)), chamfer = (1. - smoothstep(.009 * chip, .017 * chip + fine, edge)) * min(1., .024 / max(fine, 1e-4)) * smoothstep(tall, tall - .12, p.y);
+          vec3 worn = n; // steps of its growth: fine level ridges on the sides, flat hillocks on the point
+          if (tip) worn += (vec3(vnoise(p.xz * 6. + s), 0., vnoise(p.xz * 6. + s + 9.)) - vec3(.5, 0., .5)) * .05 * near_; else worn.y += ((vnoise(vec2(p.y * 6.1 + s * 9. + which * 7., u * .7)) - .5) * .1 + (vnoise(vec2(p.y * 21. + which * 3., u * 1.3 + s)) - .5) * .13 + (vnoise(vec2(p.y * 57. + which, u * 2.)) - .5) * .1) * near_;
+          worn += chamfer * (corner < ring ? vec3(across.x, 0., across.y) * sign(u) * .55 : vec3(0., tip ? -.35 : .45, 0.)); worn = normalize(worn);
+          vec3 look = in_ * -eye; if (dot(look, worn) > -.05) worn = normalize(worn - look * (dot(look, worn) + .05)); vec3 d = refract(look, worn, .68); if (dot(d, n) > -.03) d = normalize(d - n * (dot(d, n) + .03));
+          float f = .04 + .96 * pow(1. - clamp(-dot(look, worn), 0., 1.), 5.);
+          vec3 sum = crystalInside(p, d, tall, s, hue, most, out_, near_) * (1. - f) + crystalRoom(out_ * reflect(look, worn), s) * f + mix(hue, vec3(1.), .4) * chamfer * (.02 + .5 * most * smoothstep(.35, .8, vnoise(vec2(p.y * 2.3 + which * 5., u * 2. - s))));
+          diffuseColor.rgb = sum * breath * uBright;
+        } else {
         for (int i = 0; i < 3; i++) { // veins at three depths
           vec3 q = vGem + into * (.06 + .16 * float(i)); float a = vnoise(vec2(q.x * 5. + q.z * 3.7, q.y * 2.6 + float(i) * 7.)), b = vnoise(vec2(q.z * 6.3 - q.x * 4., q.y * 3.4 + 11. * float(i)));
           cloud += (smoothstep(.12, 0., abs(a - b)) * .55 + smoothstep(.55, .95, a) * .5) / (1. + float(i) * .7); }
@@ -145,14 +193,13 @@ const gemstone = () => crystalline ||= (() => {
         for (int i = 0; i < 3; i++) { float t = float(i); vec3 m = normalize(vec3(sin(t * 2.1 + .4), .45 - .4 * t, cos(t * 2.1 + .4))); float s = fract(dot(vGem, m) * (1.5 + t * .8) + dot(into, m) * 1.9 + t * .37); planes += smoothstep(0., .02, s) * (1. - s) * (1. - s); }
         planes *= smoothstep(40., 10., far);
         vec3 mirrored = reflect(-eye, face); float room = smoothstep(.35, .75, vnoise(mirrored.xz * 3.1 + mirrored.y * 2.)) * (.35 + .65 * smoothstep(-.2, .6, mirrored.y));
-        float side = min(vFace.x, 1. - vFace.x), line = smoothstep(.0, 1., 1. - side / max(fwidth(vFace.x) * 1.6, .035)) * smoothstep(26., 6., far);
-        float breath = .88 + .12 * sin(uTime * .9 + vGem.x + vGem.z * 1.3);
+        float side = min(vFace.x, 1. - vFace.x), line = smoothstep(.0, 1., 1. - side / max(wideF * 1.6, .035)) * smoothstep(26., 6., far);
         vec3 back = reflect(-eye, face); float sheen = pow(max(back.y, 0.), 6.) * .5 + pow(max(dot(back, normalize(vec3(.6, .5, .6))), 0.), 24.) * .9;
         float along = vFace.y, near_ = smoothstep(16., 4., far), grown = vnoise(vec2(along * 46. + dot(floor(face * 7.), vec3(3., 7., 13.)), side * 1.3)) * .6 + vnoise(vec2(along * 131., side * 2. + 9.)) * .4; // fine ridges across the faces, as it grew
         float milky = smoothstep(.95, .1, along) * smoothstep(.3, .75, vnoise(vec2(vGem.x * 2.3 + vGem.z * 1.7, vGem.y * 1.4)) + .28 * (1. - along)); // cloudy at the foot, clear towards the point
         vec3 body = pow(hue, vec3(2.6));
         diffuseColor.rgb = (body * (.03 + most * .2) * (.35 + 1.5 * planes) + mix(hue, hue.gbr, .35) * planes * planes * planes * .1 + vec3(1., .82, .6) * room * (.03 + .5 * pow(away, 2.5)) * .55 * mix(1., .5 + grown, near_)
-          + pow(hue, vec3(1.5)) * (cloud * (.04 + most * .2) + milky * (.03 + .13 * most)) + mix(hue, vec3(1.), .5) * (line * (.14 + .34 * grown) + pow(away, 3.) * .26 + sheen * (.2 + .5 * grown * near_))) * breath * uBright;`);
+          + pow(hue, vec3(1.5)) * (cloud * (.04 + most * .2) + milky * (.03 + .13 * most)) + mix(hue, vec3(1.), .5) * (line * (.14 + .34 * grown) + pow(away, 3.) * .26 + sheen * (.2 + .5 * grown * near_))) * breath * uBright; }`);
   });
   byHour(k => { bright.value = 1.1 + 0.35 * k; });
   return m;

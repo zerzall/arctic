@@ -25,9 +25,11 @@ export function crystals(nook, at, up, size, colour, n = 7) {
     const ring = (h, r) => Array.from({ length: 6 }, (_, i) => foot.clone().addScaledVector(dir, h).addScaledVector(s, Math.cos(i / 6 * TAU) * r).addScaledVector(w, Math.sin(i / 6 * TAU) * r));
     const low = ring(0, wide * 0.8), mid = ring(long * 0.78, wide), tip = foot.clone().addScaledVector(dir, long);
     for (let i = 0; i < 6; i++) {
-      const j = (i + 1) % 6, f = [0.32, 0.16, 0.42, 0.22, 0.5, 0.26][i], c = [colour[0] * f, colour[1] * f, colour[2] * f];
-      nook.gem.quad(low[i], low[j], mid[j], mid[i], [0, 0, 1, 1], c, [0.25, 0.25, 1, 1]);
-      nook.gem.quad(mid[i], mid[j], tip, tip, [0, 0, 1, 1], c, [1.2, 1.2, 2.2, 2.2]);
+      const j = (i + 1) % 6, c = colour.map(v => v * 0.33), tall = long / wide, on = [tall, (at.x * 1.3 + at.z * 0.7 + k * 1.618) % 5, tall, (at.x * 1.3 + at.z * 0.7 + k * 1.618) % 5];
+      const spot = (h, r, q) => [Math.cos(q / 6 * TAU) * r, h * tall, -Math.sin(q / 6 * TAU) * r], from = nook.gem.count;
+      nook.gem.quad(low[i], low[j], mid[j], mid[i], on, c);
+      nook.gem.quad(mid[i], mid[j], tip, tip, on, c);
+      nook.gem.normal.splice(from * 3, 24, ...spot(0, 0.8, i), ...spot(0, 0.8, j), ...spot(0.78, 1, j), ...spot(0.78, 1, i), ...spot(0.78, 1, i), ...spot(0.78, 1, j), 0, tall, 0, 0, tall, 0); // the light inside asks where on the crystal it is
     }
   }
   nook.shine(at.clone().addScaledVector(up, size * 0.6), size * 0.8, colour, Math.min(1.2, 0.3 + size * 0.5));
