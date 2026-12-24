@@ -503,7 +503,7 @@ def build(assets, name, spec):
     hero.body = b = fine  # clothes are fitted to the smoother surface
     y, wrist, arm = b.pos[:, 1], b.share("hand", "finger"), b.share("clavicle", "upperArm", "foreArm")
     trunk = b.share("spine", "chest", "upperChest", "hips")
-    shirt = b.used & (arm + trunk > 0.55) & (wrist < 0.35) & (lie(b) < collar) & (y > joint["hips"][1] - 0.02)
+    shirt = b.used & (arm + trunk + b.share("neck") > 0.55) & (wrist < 0.35) & (lie(b) < collar) & (y > joint["hips"][1] - 0.02)
     shirt &= ~((arm < 0.08) & (y < joint["upperArm.L"][1] - 0.03))  # never seen under the tunic, so it cannot show through
     loose = b.share("upperArm", "foreArm")
     # Sewn to the cuff and held at the shoulder.

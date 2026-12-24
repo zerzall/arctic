@@ -515,8 +515,9 @@ function findRoots(root) {
   if (!hair.length || skins.some(o => o.geometry.attributes.rooted)) return;
   const cell = 0.03, grid = new Map(), key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + z + 512;
   for (const h of hair) {
-    const p = h.geometry.attributes.position, uv = h.geometry.attributes.uv, there = opaque(h.material.map);
+    const p = h.geometry.attributes.position, uv = h.geometry.attributes.uv, tint = h.geometry.attributes.color, there = opaque(h.material.map);
     for (let i = 0; i < p.count; i++) {
+      if (tint?.itemSize === 4 && tint.getW(i) < 0.5) continue; // nor do the single fine hairs that lie on the brow and the crown
       if (uv && !there(uv.getX(i), uv.getY(i))) continue; // locks begin and end in thin air: only what one sees counts
       const at = [p.getX(i), p.getY(i), p.getZ(i)], k = key(...at.map(v => Math.floor(v / cell)));
       if (!grid.has(k)) grid.set(k, []);
