@@ -2,7 +2,7 @@
 // shapes, so that a bank across the river is as green as the one she stands on.
 import * as THREE from 'three';
 import { PLACES, fbm, heightAt, mix, pathAt, random, riverAt, slopeAt, smooth, solidsNear } from './world.js';
-import { patch } from './shading.js';
+import { NOISE_GLSL, patch } from './shading.js';
 import { leafy } from './plants.js';
 import { scatter } from './scatter.js';
 
@@ -110,16 +110,16 @@ function spires(seed, full, hue, plume) {
 
 /** A raft of lily pads, notched and a little turned up at the rim, with one or two flowers. */
 function lilies(seed, full, hue) {
-  const rnd = random(seed), o = new Stems(), many = full ? 9 : 6, m = full ? 20 : 9, taken = [];
+  const rnd = random(seed), o = new Stems(), many = full ? 9 : 6, m = full ? 34 : 10, taken = [];
   for (let k = 0, tries = 0; k < many && tries < 90; tries++) {
     const s = 0.15 + rnd() ** 1.5 * 0.2, a = rnd() * TAU, d = Math.sqrt(rnd()) * 0.95, x = Math.cos(a) * d, z = Math.sin(a) * d;
-    if (taken.some(t => Math.hypot(t[0] - x, t[1] - z) < (t[2] + s) * 0.9)) continue;
+    if (taken.some(t => Math.hypot(t[0] - x, t[1] - z) < (t[2] + s) * 1.01)) continue;
     taken.push([x, z, s]); k++;
-    const turn = rnd() * TAU, lift = 0.004 * k, t = 0.75 + rnd() * 0.5, old = rnd() < 0.2, c = old ? [0.17 * t, 0.13 * t, 0.035] : [0.05 * t, 0.145 * t, 0.045 * t], wave = rnd() * 9;
+    const turn = rnd() * TAU, lift = 0.004 * k, t = 0.75 + rnd() * 0.5, old = rnd() < 0.2, c = old ? [0.125 * t, 0.115 * t, 0.028] : [0.044 * t, 0.12 * t, 0.034 * t], wave = rnd() * 9;
     const mid = o.point(x, lift, z, [0, 1, 0], c.map(v => v * 1.5), 0, 0), first = mid + 1;
-    for (const [r, up] of [[0.9, 0], [1, 1]]) for (let i = 0; i <= m; i++) {
-      const q = turn + 0.17 + i / m * (TAU - 0.34), e = s * r * (1 + 0.025 * Math.sin(q * 5 + wave)), cx = Math.cos(q), cz = Math.sin(q);
-      o.point(x + cx * e, lift + up * (0.007 + 0.006 * Math.sin(q * 3 + wave)), z + cz * e, [-cx * up * 0.5, 1, -cz * up * 0.5], up ? [c[0] * 1.5 + 0.03, c[1] * 0.95, c[2]] : c, cx * r, cz * r);
+    for (const [r, up] of [[0.88, 0], [1, 1]]) for (let i = 0; i <= m; i++) {
+      const q = turn + 0.17 + i / m * (TAU - 0.34), e = s * r * (1 + 0.02 * Math.sin(q * 5 + wave) + 0.008 * Math.sin(q * 13 - wave)) * (1 - 0.07 * Math.exp(-(((i < m / 2 ? i : m - i) / m * 22) ** 2))), cx = Math.cos(q), cz = Math.sin(q);
+      o.point(x + cx * e, lift + up * (0.009 + 0.008 * Math.sin(q * 3 + wave) + 0.004 * Math.sin(q * 7 + wave * 2)), z + cz * e, [-cx * up * 0.5, 1, -cz * up * 0.5], up ? [c[0] * 1.5 + 0.03, c[1] * 0.95, c[2]] : c, cx * r, cz * r);
     }
     for (let i = 0; i < m; i++) { const u = first + i, w = u + m + 1; o.i.push(mid, u + 1, u, u, u + 1, w, u + 1, w + 1, w); }
   }
@@ -150,14 +150,21 @@ export function addShore(scene, quality) {
   stands.forEach((list, i) => both(full => rushes(51 + i, full), list, material, quality.plantShadows));
   flags.forEach((list, i) => both(full => irises(61 + i, full, i ? [0.9, 0.6, 0.05] : [0.2, 0.13, 0.62]), list, material));
   tallOnes.forEach((list, i) => both(full => spires(81 + i, full, i ? [0.86, 0.8, 0.6] : [0.6, 0.12, 0.42], i > 0), list, material));
+  // No raft lies on top of another.
+  const placed = [];
+  for (let i = 0; i < rafts.length; i++) rafts[i] = rafts[i].filter(a => { if (placed.some(b => Math.hypot(a.x - b.x, a.z - b.z) < (a.s + b.s) * 0.98)) return false; placed.push(a); return true; });
   // Pads ride on the water: they rock a little, and shine where the light slides over them.
   const float = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: THREE.DoubleSide, envMapIntensity: 0.8 }), 'river-lily', shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPad; uniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
-      vPad = uv; { vec2 at = instanceMatrix[3].xz + position.xz; transformed.y += .006 * sin(uTime * .9 + at.x * 2.1 + at.y * 1.7) + .004 * sin(uTime * 1.6 + at.x * 3.7 - at.y * 2.9); }`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPad;').replace('#include <color_fragment>', `#include <color_fragment>
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPad, vSpot; uniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vPad = uv; vSpot = position.xz * 13. + instanceMatrix[3].xz * 3.; { vec2 at = instanceMatrix[3].xz + position.xz; transformed.y += .006 * sin(uTime * .9 + at.x * 2.1 + at.y * 1.7) + .004 * sin(uTime * 1.6 + at.x * 3.7 - at.y * 2.9); }`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vPad, vSpot; ${NOISE_GLSL}`).replace('#include <color_fragment>', `#include <color_fragment>
       if (vPad.x < 1.5) { // veins that run out from the stem and fork on the way
         float r = length(vPad), a = atan(vPad.y, vPad.x) * 2.2282, w = fwidth(r) * 3.6 / max(r, .05), one = abs(fract(a) - .5) * 2., two = abs(fract(a + .5 + .22 * (r - .5) * sign(fract(a) - .5)) - .5) * 2.;
-        float rib = smoothstep(.09 + w, 0., 1. - one) + .7 * smoothstep(.07 + w, 0., 1. - two) * smoothstep(.35, .5, r); diffuseColor.rgb *= 1. + .42 * rib * smoothstep(1.02, .4, r) * smoothstep(.8, .25, w); diffuseColor.rgb *= .88 + .24 * smoothstep(0., .25, r); }`);
+        float rib = smoothstep(.09 + w, 0., 1. - one) + .7 * smoothstep(.07 + w, 0., 1. - two) * smoothstep(.35, .5, r); diffuseColor.rgb *= 1. + .42 * rib * smoothstep(1.02, .4, r) * smoothstep(.8, .25, w); diffuseColor.rgb *= .88 + .24 * smoothstep(0., .25, r);
+        // Each is a little mottled, pale at its heart, and rusts from the rim inwards; here and there a brown spot.
+        vec2 q = vSpot; float blot = vnoise(q) * .6 + vnoise(q * 3.3 + 7.) * .4, speck = smoothstep(.8, .9, vnoise(q * 4.7 + 31.)) * smoothstep(.25, .1, w);
+        diffuseColor.rgb *= mix(vec3(.62, .74, .66), vec3(1.3, 1.16, .92), smoothstep(.25, .75, blot)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.9, 1.45, 1.5) + .012, smoothstep(.2, .02, r) * .7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.17, .062, .03), smoothstep(.86, 1.02, r + (blot - .5) * .22) * .6); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.075, .045, .022), speck * .75); }`);
   });
   rafts.forEach((list, i) => both(full => lilies(71 + i, full, i ? [0.92, 0.9, 0.82] : [0.88, 0.3, 0.5]), list, float));
   return { stands: stands.flat().length, flags: flags.flat().length, rafts: rafts.flat().length, tall: tallOnes.flat().length };

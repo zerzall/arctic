@@ -34,7 +34,7 @@ const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
 
 // Her hair is woven of pale thread and takes its colour here: `far` out of doors, `near` in a portrait; `curve` holds the threads apart;
 // `shine` is how bright the light on it is, of its own and by how pale a thread is; `glint` and `glow` colour the narrow and the wide shine; `gloss` is how much sky it mirrors out of doors.
-const BLACK = { curve: 2.1, far: [0.026, 0.024, 0.026], near: [0.034, 0.032, 0.036], shine: [0.12, 0.75], glint: [0.86, 0.94, 1.08], glow: [0.1, 0.082, 0.078], inside: [0.42, 0.41, 0.43], rim: [0.4, 0.46, 0.56], lit: [1.3, 1.43] };
+const BLACK = { curve: 2.1, far: [0.0265, 0.0243, 0.0235], near: [0.034, 0.032, 0.036], shine: [0.12, 0.75], glint: [0.86, 0.94, 1.08], glow: [0.1, 0.082, 0.078], inside: [0.42, 0.41, 0.43], rim: [0.4, 0.46, 0.56], lit: [1.3, 1.43] };
 const rgb = list => `vec3(${list.map(v => v.toFixed(3)).join(', ')})`;
 
 // Where the bands of her sweatpants begin (tools/sweats.py), and what is stitched on their hip.
@@ -190,7 +190,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             // Each hair is a thin round thread: a pale glint where it lies across the light, and a wider warm one nearer the root.
             vec3 n = normalize(vNormal), thread = normalize(vAlong + vec3(0., -1e-4, 0.)), from = normalize(vec3(-.25, .75, .6)), half_ = normalize(toEye + from);
             float own = (sampledDiffuseColor.g - .7) * clamp(.0011 / max(fwidth(vMapUv.x), 1e-6), 0., 1.) + (lock - .5) * .3 * parted, a1 = dot(normalize(thread + n * (own * .34 - .1)), half_), a2 = dot(normalize(thread + n * (own * .5 + .16)), half_), lum = (${HAIR.shine[0].toFixed(3)} + ${HAIR.shine[1].toFixed(3)} * thread_ * thread_) * part_ * smoothstep(.02, .25, thread_) * mix(.35, 1., smoothstep(${HAIR.lit[0].toFixed(2)}, ${HAIR.lit[1].toFixed(2)}, vLock.y));
-            totalEmissiveRadiance += vec3(.0195, .0182, .021) * thread_ * thread_ * (.12 + 1.7 * pow(vnoise(vec2(vFall * 60., vLock.y * 5.)) * .6 + vnoise(vec2(vFall * 17., vLock.y * 3.)) * .4, 1.6)) * part_${m.name === 'hair' ? '' : ' + vec3(.0085, .0072, .0072) * part_ * smoothstep(.3, .8, vnoise(vec2(vFall * 150., vLock.y * 4.)) * .5 + vnoise(vec2(vFall * 420., vLock.y * 7.)) * .5)'}; // even in its deepest shade one sees that it is hair
+            totalEmissiveRadiance += mix(vec3(.0125, .0121, .0119), vec3(.0195, .0184, .0205), uSheen * 2. - 1.) * thread_ * thread_ * (.12 + 1.7 * pow(vnoise(vec2(vFall * 60., vLock.y * 5.)) * .6 + vnoise(vec2(vFall * 17., vLock.y * 3.)) * .4, 1.6)) * part_${m.name === 'hair' ? '' : ' + vec3(.0085, .0072, .0072) * part_ * smoothstep(.3, .8, vnoise(vec2(vFall * 150., vLock.y * 4.)) * .5 + vnoise(vec2(vFall * 420., vLock.y * 7.)) * .5)'}; // even in its deepest shade one sees that it is hair
             { float in_ = smoothstep(.25, -.15, dot(normalize(vNormal), toEye)), fine_ = vnoise(vec2(vFall * 150., vLock.y * 3.)) * .55 + vnoise(vec2(vFall * 330. + 7., vLock.y * 6.)) * .45, y_ = smoothstep(1.3, 1.42, vLock.y) * smoothstep(1.585, 1.5, vLock.y); // behind her neck a little warm light comes back from her skin
               totalEmissiveRadiance += diffuseColor.rgb * vec3(1.25, 1.02, .92) * (.05 + 1.5 * smoothstep(.38, .8, fine_)) * in_ * y_ * uSheen; }
             float lit = smoothstep(-.25, .55, dot(n, from)), glint = pow(max(1. - a1 * a1, 0.), 42.), warm = pow(max(1. - a2 * a2, 0.), 14.);
