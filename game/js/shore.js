@@ -40,6 +40,19 @@ class Stems {
       out += Math.cos(turn) * long / n; y += Math.sin(turn) * long / n;
     }
   }
+  /** A water lily's petal, hollow like a spoon: broad in the middle, with a small point, and shaded deep in the cup. */
+  spoon(m, a, { long, wide, up, over, deep, heart, body, tip }) {
+    const cx = Math.cos(a), cz = Math.sin(a), first = this.p.length / 3, n = 6; let out = 0.006, y = 0;
+    for (let k = 0; k <= n; k++) {
+      const s = k / n, turn = up - over * s, si = Math.sin(turn), co = Math.cos(turn), w = wide * Math.max(k === n ? 0.05 : 0, Math.sin(Math.PI * (0.1 + 0.9 * s ** 1.25)) ** 0.62), shade = mix(1 - deep, 1, smooth(0.05, 0.5, s));
+      for (const side of [-1, -0.5, 0, 0.5, 1]) {
+        const lift = w * 0.42 * side * side, c = heart.map((v, i) => mix(mix(v, body[i], smooth(0, 0.3, s)), tip[i], smooth(0.35, 1, s) * (0.7 + 0.3 * side * side)) * shade * (side ? 1 : 0.94));
+        this.point(m[0] + cx * (out - si * lift) - cz * w * side, m[1] + y + co * lift, m[2] + cz * (out - si * lift) + cx * w * side, [-cx * si + cz * side * 0.62, co, -cz * si - cx * side * 0.62], c, 2, s);
+      }
+      if (k) for (let q = 0; q < 4; q++) { const o = first + k * 5 + q, u = o - 5; this.i.push(u, u + 1, o, u + 1, o + 1, o); }
+      out += co * long / n; y += si * long / n;
+    }
+  }
   /** A flower too small to be looked at petal by petal. */
   bloom(m, a, long, wide, up, c) {
     const cx = Math.cos(a), cz = Math.sin(a), n = [-cx * 0.4, 0.85, -cz * 0.4], q = this.point(...m, n, c.map(v => v * 0.55), 2, 0);
@@ -110,7 +123,7 @@ function spires(seed, full, hue, plume) {
 
 /** A raft of lily pads, notched and a little turned up at the rim, with one or two flowers. */
 function lilies(seed, full, hue) {
-  const rnd = random(seed), o = new Stems(), many = full ? 9 : 6, m = full ? 34 : 10, taken = [];
+  const rnd = random(seed), o = new Stems(), many = full ? 9 : 6, m = full ? 52 : 10, taken = [];
   for (let k = 0, tries = 0; k < many && tries < 90; tries++) {
     const s = 0.15 + rnd() ** 1.5 * 0.2, a = rnd() * TAU, d = Math.sqrt(rnd()) * 0.95, x = Math.cos(a) * d, z = Math.sin(a) * d;
     if (taken.some(t => Math.hypot(t[0] - x, t[1] - z) < (t[2] + s) * 1.01)) continue;
@@ -125,8 +138,12 @@ function lilies(seed, full, hue) {
   }
   for (let b = 0; b < (rnd() < 0.5 ? 1 : 2); b++) {
     const t = taken[b * 3 + 1] || taken[0], a = rnd() * TAU, at = [t[0] + Math.cos(a) * t[2] * 0.95, 0.03, t[1] + Math.sin(a) * t[2] * 0.95], turn = rnd() * TAU, pale = hue.map(v => Math.min(1, v * 0.4 + 0.6));
-    for (const [count, long, wide, up] of full ? [[9, 0.12, 0.024, 0.45], [8, 0.1, 0.021, 0.95], [6, 0.075, 0.017, 1.3]] : [[7, 0.13, 0.034, 0.5], [5, 0.1, 0.028, 1.1]]) for (let i = 0; i < count; i++) o.petal(at, turn + up * 2 + i / count * TAU, { long, wide, up, over: -0.5, base: pale, tip: hue });
-    for (let i = 0; i < (full ? 9 : 0); i++) { const q = i / 9 * TAU; o.petal([at[0], at[1] + 0.012, at[2]], q, { long: 0.032, wide: 0.004, up: 1.1, over: -0.3, base: [0.9, 0.5, 0.05], tip: [1, 0.75, 0.15] }); }
+    if (full) [[8, 0.125, 0.027, 0.2, 0.1], [8, 0.115, 0.026, 0.55, 0.25], [7, 0.097, 0.023, 0.85, 0.4], [6, 0.075, 0.018, 1.1, 0.5]].forEach(([count, long, wide, up, deep], row) => { for (let i = 0; i < count; i++) {
+      const own = Math.sin(i * 12.9 + row * 4.7 + seed); // no two alike
+      o.spoon([at[0], at[1] + row * 0.003, at[2]], turn + (row % 2) * Math.PI / count + row * 0.21 + (i + own * 0.09) / count * TAU, { long: long * (1 + own * 0.06), wide, up: up + own * 0.07, over: -0.55, deep, heart: [0.72, 0.66, 0.3], body: pale, tip: hue });
+    } });
+    else for (const [count, long, wide, up] of [[7, 0.13, 0.034, 0.5], [5, 0.1, 0.028, 1.1]]) for (let i = 0; i < count; i++) o.petal(at, turn + up * 2 + i / count * TAU, { long, wide, up, over: -0.5, base: pale, tip: hue });
+    for (let i = 0; i < (full ? 22 : 0); i++) { const q = i * 2.4, e = Math.sqrt(i / 22); o.bloom([at[0] + Math.cos(q) * e * 0.014, at[1] + 0.014, at[2] + Math.sin(q) * e * 0.014], q, 0.014 + e * 0.01, 0.0035, 2.6 - e * 1.1, [1, 0.62, 0.08]); }
   }
   return o.geometry();
 }
