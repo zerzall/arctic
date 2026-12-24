@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Starbough</title>
-<meta name="claude:search" content="Starbough is a small 3D exploration game that runs in the browser. You walk, run and jump as Tamsin Vale or Aurelia through a 400 by 400 metre alien forest valley of giant lantern trees, and across Highbough, a town of decks, round houses and rope bridges high in the trees, where its people live and talk to you. Thirty-one places to find, among them a library inside a giant tree, a shaft of light that lifts you to a nest above the clouds, ancient trunks to walk through, a waterfall, a ring of stones and a hollow of glowing mushrooms. Golden backlit haze, a ringed planet in the sky, touch and keyboard controls. Also: space adventure, open world, science fantasy, three.js.">
+<meta name="claude:search" content="Starbough is a small 3D exploration game that runs in the browser. You walk, run and jump as Tamsin Vale or Aurelia through a 400 by 400 metre alien forest valley of giant lantern trees, and across Highbough, a town of decks, round houses and rope bridges high in the trees, where its people live and talk to you. Thirty-eight places to find, among them a library inside a giant tree, a shaft of light that lifts you to a nest above the clouds, ancient trunks to walk through, a waterfall, a ring of stones and a hollow of glowing mushrooms. Golden backlit haze, a ringed planet in the sky, touch and keyboard controls. Also: space adventure, open world, science fantasy, three.js.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Forum&display=swap">
 <style>
@@ -65,6 +65,9 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 #toast small { display: block; margin-top: 6px; font: 400 18px/1.35 "Alegreya Sans", "Gill Sans", sans-serif; text-wrap: balance; }
 #ask { display: none; min-height: 44px; margin-top: 10px; padding: 0 20px; border-radius: 22px; background: var(--ink); color: #14201f; font-weight: 700; font-size: 17px; }
 #talk.on #ask.can { display: inline-block; pointer-events: auto; }
+#act { position: fixed; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom)); transform: translateX(-50%); min-height: 50px; padding: 0 26px; border-radius: 25px; background: var(--amber); color: #2a1604; font-weight: 700; font-size: 18px; white-space: nowrap; box-shadow: 0 4px 24px rgba(0, 0, 0, .35); opacity: 0; visibility: hidden; transition: opacity .25s; }
+#act.on { opacity: 1; visibility: visible; }
+#cloud { position: fixed; inset: 0; background: #e9f1f2; opacity: 0; visibility: hidden; pointer-events: none; }
 #journal { position: fixed; inset: 0; display: flex; flex-direction: column; background: #0a1a1a; opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; -webkit-user-select: text; user-select: text;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 .reading #journal { opacity: 1; visibility: visible; transition: opacity .3s; }
@@ -86,7 +89,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .plate img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 3px; }
 #pages li button { min-height: 44px; margin-top: 8px; padding: 0 16px; border-radius: 22px; background: rgba(246, 239, 224, .14); }
 #pages li button[aria-pressed=true] { background: var(--amber); color: #2a1604; font-weight: 700; }
-body:not(.playing) :is(#tools, #count, #jump, #talk) { visibility: hidden; }
+body:not(.playing) :is(#tools, #count, #jump, #talk, #act) { visibility: hidden; }
 
 @media (pointer: coarse) {
   #talk { bottom: calc(132px + env(safe-area-inset-bottom)); }
@@ -100,10 +103,11 @@ body:not(.playing) :is(#tools, #count, #jump, #talk) { visibility: hidden; }
   #who button { min-width: 0; padding: 0 17px; }
   #begin { padding: 0 30px; }
 }
+@media (max-aspect-ratio: 4/5) and (pointer: coarse) { #act { bottom: calc(136px + env(safe-area-inset-bottom)); } } /* above the jump button */
 @media (max-width: 440px) { #count { top: calc(62px + env(safe-area-inset-top)); left: auto; right: calc(18px + env(safe-area-inset-right)); line-height: 24px; } } /* under the buttons */
 @media (max-aspect-ratio: 4/5) and (pointer: coarse) { /* what people say stands above her, not across her */
   #talk { bottom: auto; top: calc(98px + env(safe-area-inset-top)); }
-  #toast { top: 36%; }
+  #toast { top: 41%; }
 }
 @media (max-height: 480px) { /* a phone held sideways */
   #title { gap: 9px; padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
@@ -130,14 +134,14 @@ body:not(.playing) :is(#tools, #count, #jump, #talk) { visibility: hidden; }
 
 <main id="title">
   <h1>Starbough</h1>
-  <p><span id="name">Tamsin Vale</span> has landed in Highbough, a town that never touches the ground. Follow the signposts, or take the ramp down to the valley. Thirty-one places wait to be found, and some are well hidden.</p>
+  <p><span id="name">Tamsin Vale</span> has landed in Highbough, a town that never touches the ground. Follow the signposts, or take the ramp down to the valley. Thirty-eight places wait to be found, some of them well hidden, and seven of them far out at sea, where your ship, the Swallow, can take you.</p>
   <p id="keys"><span class="board">W A S D to walk, Shift to run, Space to jump, drag to look around, F to see her face, J for the journal, E to ask for a hint.</span><span class="fingers">Left thumb walks, and runs when pushed all the way. Right thumb looks around.</span></p>
   <div id="load" role="status"><span id="status">Crossing the haze</span><div><i id="bar"></i></div></div>
   <div id="go"><div id="who" role="group" aria-label="Who to play"><button value="Tamsin" aria-pressed="true">Tamsin</button><button value="Aurelia" aria-pressed="false">Aurelia</button></div>
   <button id="begin">Begin</button></div>
 </main>
 
-<button id="count">0 of 31 places found</button>
+<button id="count">0 of 38 places found</button>
 <div id="tools">
   <button id="book" aria-label="Open the journal" title="Open the journal"><svg viewBox="0 0 24 24"><path d="M12 6.500C10 5 7.500 4.500 4 4.500v13.500c3.500 0 6 .5 8 2 2-1.500 4.500-2 8-2V4.500c-3.500 0-6 .5-8 2zM12 6.500V20"/></svg></button>
   <button id="face" aria-pressed="false" aria-label="See Tamsin up close" title="See Tamsin up close"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/></svg></button>
@@ -148,6 +152,8 @@ body:not(.playing) :is(#tools, #count, #jump, #talk) { visibility: hidden; }
 </div>
 <div id="toast" role="status"></div>
 <div id="talk"><div role="status"><b></b><span></span></div><button id="ask">Know any hidden places?</button></div>
+<button id="act"></button>
+<div id="cloud"></div>
 <div id="stick"><i></i></div>
 <button id="jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
 

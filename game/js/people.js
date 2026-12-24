@@ -1,4 +1,5 @@
 // The people of Highbough: who they are, where they spend their days, and what they say.
+import { PIER } from './isle.js';
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createHeroine, insideMouth } from './heroine.js';
@@ -251,6 +252,13 @@ function cover(model, colour, { across = 72, each = 3, key = 'cover', edit = () 
 }
 
 /** At the kitchen on the mosque's patio: who cooks, who waits, and who has sat down. */
+const isleFolk = [
+  { name: 'Wenna', body: 'ilva', look: 'marisol', x: PIER.deck.x + 2.6, y: PIER.y, z: PIER.deck.z + 3.1, yaw: 0.25, does: 'stand', waves: true, lines: [
+    'A visitor! The turtles told me. They tell me everything, only slowly.',
+    'I keep the light. It keeps me too, when the wind gets up.',
+    'You came in the Swallow? Then the kettle is on. It is always on.',
+    'Mind the eastern rocks. Old Puffer has no manners at all.'] },
+];
 const patioFolk = () => [
   { name: 'Nadim', body: 'osk', look: 'karim', cover: 'cap', ...posts['Cloudside Kitchen'], does: 'serve', lines: [
     'Shawarma? It has been turning since morning. Say when.',
@@ -825,7 +833,7 @@ const CAPS = [[[0.62, 0.59, 0.53], [0.32, 0.2, 0.08]], [[0.1, 0.15, 0.13], [0.5,
 /** Nobody is there at first; `join` brings in everyone who shares a body, once that has been fetched. */
 export function addPeople(scene, tex, quality) {
   const people = [], v = new THREE.Vector3(), still = new THREE.Vector3();
-  const all = [...cast().slice(0, quality.people), ...deepFolk.slice(0, quality.deep), ...motherFolk.slice(0, quality.town < 1 ? 2 : 4), ...readers(), ...patioFolk().slice(0, quality.town < 1 ? 2 : 5)].map((who, i) => ({ ...who, i }));
+  const all = [...cast().slice(0, quality.people), ...deepFolk.slice(0, quality.deep), ...motherFolk.slice(0, quality.town < 1 ? 2 : 4), ...readers(), ...patioFolk().slice(0, quality.town < 1 ? 2 : 5), ...isleFolk].map((who, i) => ({ ...who, i }));
   const join = async (name, body, prepare) => {
    const come = [];
    const here = all.filter(who => who.body === name), models = here.map(() => SkeletonUtils.clone(body.scene)); // all copied before any is dressed

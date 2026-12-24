@@ -77,6 +77,8 @@ vec3 hazeColour(vec3 dir, vec3 hour){
   vec3 day = ${v(HAZE)} * (.5 + .46 * smoothstep(-.35, .6, dir.y)) + ${v(GLOW)} * (pow(flat2, 3.) * .1 * smoothstep(-.7, .1, dir.y) + pow(s, 4.) * .14 + pow(s, 24.) * .4);
   float above = smoothstep(296., 340., cameraPosition.y); // over the clouds the air is thin and full of light
   if (above > 0.) day = mix(day, mix(vec3(.4,.55,.68), vec3(.24,.42,.6), smoothstep(.0, .4, dir.y)) + vec3(1.,.72,.45) * (pow(flat2, 5.) * .13 + pow(s, 8.) * .2), above);
+  float sea = smoothstep(900., 1000., cameraPosition.x); // far out over the sea the air is bright
+  if (sea > 0.) day = mix(day, mix(vec3(.30,.50,.60), vec3(.47,.71,.86), smoothstep(-.30, .02, dir.y)) + vec3(1.,.8,.52) * (pow(flat2, 4.) * .10 + pow(s, 8.) * .2), sea);
   if (dusk <= 0. && low2 <= 0.) return day;
   float low = smoothstep(-.6, .04, dir.y) * smoothstep(.75, .05, dir.y);
   vec3 evening = vec3(.055,.105,.17) * (.7 + .5 * smoothstep(-.35, .6, dir.y)) + vec3(.08,.055,.058) * low * (.3 + .7 * flat2) + vec3(1.,.45,.13) * low * (pow(flat2, 3.) * .2 + pow(flat2, 14.) * .45);
@@ -89,7 +91,7 @@ vec3 hazeColour(vec3 dir, vec3 hour){
 /** Rain takes the colour out of the distance. */
 vec3 rained(vec3 c, float rain){ return mix(c, dot(c, vec3(.3, .55, .15)) * vec3(.86, 1., 1.06) * .82, rain * .62); }
 float hazeAmount(vec3 from, vec3 to, float mist, float rain){
-  float dist = length(to - from);
+  float dist = length(to - from) * (from.x > 900. ? .5 : 1.); // clear air over the sea
   float low = exp(-max((from.y + to.y) * .5 - 1., 0.) * .05);
   return 1. - exp(-pow(dist * .0041, 1.4) * (.62 + .7 * low + rain * .9 + mist * (.35 + 5.2 * exp(-max((from.y + to.y) * .5 - .5, 0.) * .11))));
 }`;

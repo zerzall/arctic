@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { night, time } from './shading.js';
 
-const TINTS = [0xffcf8a, 0x8fe4ff, 0xd9b2ff, 0xb8ffc4], GOLD = 0xffc24a, KINDS = [[1, 1], [10, 2], [20, 4], [31, 6]];
+const TINTS = [0xffcf8a, 0x8fe4ff, 0xd9b2ff, 0xb8ffc4], GOLD = 0xffc24a, KINDS = [[1, 1], [10, 2], [20, 4], [38, 6]];
 
 export function createMoths(scene) {
   const wing = new THREE.BufferGeometry(); // two lobes, hinged where the body is
@@ -29,7 +29,7 @@ export function createMoths(scene) {
     /** So many places she has found. */
     count(n) {
       many = KINDS.reduce((m, [from, to]) => (n >= from ? to : m), 0);
-      for (const m of all) { const hue = n >= 31 ? GOLD : TINTS[m.k % 4]; m.skin.color.setHex(hue).multiplyScalar(1.5); m.glow.material.color.setHex(hue); }
+      for (const m of all) { const hue = n >= 38 ? GOLD : TINTS[m.k % 4]; m.skin.color.setHex(hue).multiplyScalar(1.5); m.glow.material.color.setHex(hue); }
     },
     /** The spot the first of them leads to, or null. */
     lead(spot) { lead = spot; },

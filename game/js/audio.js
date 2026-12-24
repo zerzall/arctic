@@ -18,6 +18,7 @@ export function createAudio() {
     hush: { chords: [[38, 57, 62, 64, 69], [43, 57, 62, 66, 69], [40, 59, 62, 66, 69], [45, 57, 61, 64, 71]], bells: [[74, 81], [74, 78], [76, 83], [73, 76]], pad: 0.42, ring: 0.12, harp: 0 },
     deep: { chords: [[36, 55, 62, 67, 71], [32, 56, 63, 67, 70], [34, 53, 62, 65, 72], [29, 53, 60, 67, 72]], bells: [[79, 83, 86], [80, 82, 87], [77, 82, 86], [79, 84, 89]], pad: 1, ring: 0.3, harp: 0 },
   };
+  MOODS.shore = { chords: [[41, 57, 60, 64, 72], [43, 59, 62, 64, 71], [45, 60, 64, 67, 71], [40, 55, 59, 64, 67]], bells: [[84, 88, 91], [83, 86, 91, 95], [84, 88, 95], [79, 83, 88]], pad: 0.7, ring: 0.16, harp: 0.34 };
   MOODS.mother = { chords: [[33, 52, 57, 64, 71], [38, 54, 57, 62, 69], [31, 50, 57, 62, 66], [35, 54, 59, 62, 69]], bells: [[76, 81, 83, 88], [78, 81, 86, 90], [74, 81, 85, 86], [74, 78, 83, 90]], pad: 1.1, ring: 0.3, harp: 0.16 };
   const SCALE = [62, 64, 66, 69, 71, 74, 76]; // of the seven stones, and the pictures in the stars
 
@@ -326,6 +327,11 @@ export function createAudio() {
       if (rnd() < 0.7) for (let i = 0, n = 1 + Math.floor(rnd() * 3); i < n; i++) tone(some([81, 83, 86, 88, 90, 93]), t + 1 + rnd() * 2.6, 3, 0.008 + rnd() * 0.006, 'sine', 0.06);
       return 4.4; },
     ruin: t => { if (rnd() < 0.6) bubble(t + 0.03, 0.03 * (0.4 + rnd())); else tone(some([55, 62, 67, 71]) + 12, t + 0.05, 5, 0.018, 'sine', 0.8); return 0.8 + rnd() * 2.8; },
+    shore: t => { // a wave comes in, breaks and draws back; a gull now and then
+      const l = 0.16 + rnd() * 0.12; breath(t, 3.4, l, 260, 900, 'bandpass', master, 0.55); breath(t + 1.7, 3.2, l * 0.5, 2400, 1100, 'bandpass', master, 0.12); breath(t, 4.6, l * 0.8, 120, 190, 'lowpass', master, 0.5);
+      if (rnd() < 0.3) for (let i = 0, n = 2 + Math.floor(rnd() * 4), f = 1250 + rnd() * 350; i < n; i++) chirp(t + 1.5 + i * 0.27, f * (1 - i * 0.04), f * 0.66, 0.19, 0.011, 'triangle', bells);
+      return 3 + rnd() * 1.6; },
+    shell: t => { const l = 0.13 + rnd() * 0.08; breath(t, 5, l, 210, 420, 'bandpass', bells, 0.5); tone(some([53, 60, 64, 67]), t + 0.6, 5, 0.03, 'sine', 1.3); return 3.4 + rnd() * 1.6; },
     high: t => { breath(t, 3 + rnd() * 3, 0.03 + rnd() * 0.03, 380, 700, 'bandpass', master, 0.5); return 3 + rnd() * 5; },
   };
   /** Rope and board giving under a step. */
@@ -358,7 +364,7 @@ export function createAudio() {
     /** How far off the sounds of the valley are, how high up she stands, what place it is and what the sky does. */
     update({ river: riverGap, falls: fallsGap, fire: fireGap, height, music = 0, muffled = 0, under = false, night = 0, dawn = 0, place = 'wood', wet = 0, cover = 0, humming = null, stonesGap = 99 }) {
       if (!ctx || ctx.state !== 'running') return;
-      const now = ctx.currentTime, closed = under || place === 'ruin' || place === 'moon', indoors = closed || place === 'library' || place === 'mother';
+      const now = ctx.currentTime, closed = under || place === 'ruin' || place === 'moon', indoors = closed || place === 'library' || place === 'mother' || place === 'shore' || place === 'shell'; // no wood and no birds of the wood in any of them
       band.gain.setTargetAtTime(Math.min(1, music * 1.15), now, 0.25);
       wall.frequency.setTargetAtTime(muffled > 0 ? 9000 * 0.075 ** muffled : 9000, now, 0.4);
       if (music > 0.012) perform(now);
@@ -401,7 +407,7 @@ export function createAudio() {
       if (place === 'library' && now > nextTick) { nextTick = now + 1; ticks++; chirp(now + 0.02, ticks % 2 ? 1900 : 1500, ticks % 2 ? 1700 : 1350, 0.014, 0.022, 'triangle', bells); }
       while (next < now + 1.5) {
         if (music > 0.03 && muffled < 0.7 || under) { next = now + 1.6; break; } // one tune at a time
-        const mood = MOODS[{ town: night > 0.6 ? 'night' : 'town', high: 'high', gloam: 'gloam', library: 'hush', mosque: 'hush', moon: 'deep', ruin: 'deep', mother: 'mother', stones: 'hush' }[place] || (night > 0.5 ? 'night' : 'valley')];
+        const mood = MOODS[{ town: night > 0.6 ? 'night' : 'town', high: 'high', gloam: 'gloam', library: 'hush', mosque: 'hush', moon: 'deep', ruin: 'deep', mother: 'mother', stones: 'hush', shore: 'shore', shell: 'deep' }[place] || (night > 0.5 ? 'night' : 'valley')];
         const chord = mood.chords[bar % 4], scale = mood.bells[bar % 4], length = 9.5;
         chord.forEach((n, i) => {
           held(n, next + i * 0.35, length, (i ? 0.024 : 0.075) * mood.pad, i ? 'triangle' : 'sine');
@@ -426,9 +432,9 @@ export function createAudio() {
       const now = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
       s.buffer = noiseBuffer;
       f.type = surface === 'water' ? 'bandpass' : 'lowpass';
-      f.frequency.value = { wood: 420, water: 1300, moss: 900, wet: 1150, stone: 1700 }[surface] * (0.85 + rnd() * 0.3);
+      f.frequency.value = { wood: 420, water: 1300, sand: 1500, moss: 900, wet: 1150, stone: 1700 }[surface] * (0.85 + rnd() * 0.3);
       f.Q.value = surface === 'wood' ? 5 : 0.8;
-      const level = { wood: 0.4, water: 0.2, stone: 0.16, wet: 0.13, moss: 0.13 }[surface] * (run ? 1.35 : 1), length = surface === 'water' ? 0.26 : surface === 'stone' ? 0.07 : 0.12;
+      const level = { sand: 0.1, wood: 0.4, water: 0.2, stone: 0.16, wet: 0.13, moss: 0.13 }[surface] * (run ? 1.35 : 1), length = surface === 'water' ? 0.26 : surface === 'sand' ? 0.2 : surface === 'stone' ? 0.07 : 0.12;
       if (surface === 'stone') { chirp(now, 210, 120, 0.05, 0.05 * (run ? 1.3 : 1), 'sine', bells); if (rnd() < 0.5) breath(now + 0.03, 0.09, 0.018, 3800, 2600, 'bandpass', bells); } // a heel, and grit
       if (surface === 'wet') chirp(now + 0.05 + rnd() * 0.03, 420, 780 + rnd() * 200, 0.05, 0.022, 'sine', master);
       g.gain.setValueAtTime(level, now);
@@ -497,6 +503,17 @@ export function createAudio() {
         o.stop(t + 5.1);
       }
     },
+    /** The Swallow: her engine for `long` seconds, going away or coming down. */
+    engine(long, coming) {
+      if (!ctx || quiet) return;
+      const t = ctx.currentTime + 0.02;
+      for (const [f, level] of [[58, 0.16], [87.4, 0.09], [174, 0.04]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = f > 100 ? 'triangle' : 'sine'; o.frequency.setValueAtTime(f * (coming ? 1.7 : 0.7), t); o.frequency.linearRampToValueAtTime(f * (coming ? 1.5 : 1.8), t + long * 0.6); o.frequency.linearRampToValueAtTime(f * (coming ? 0.6 : 2), t + long);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + (coming ? 0.6 : 1.4)); g.gain.setValueAtTime(level, t + long * 0.75); g.gain.linearRampToValueAtTime(0, t + long); o.connect(g).connect(master); o.start(t); o.stop(t + long + 0.05); }
+      breath(t, long, 0.14, coming ? 900 : 300, coming ? 260 : 1100, 'bandpass', master, coming ? 0.15 : 0.7);
+      [62, 69, 74, 78, 81].forEach((n, i) => bell(n + (coming ? 5 : 0), t + 0.5 + i * 0.34, 0.05));
+    },
+    /** The spouting hole. */
+    whoosh(k) { if (!ctx || quiet) return; const t = ctx.currentTime + 0.02; breath(t, 0.5, 0.3 * k, 90, 160, 'lowpass', master, 0.6); breath(t + 0.12, 2.4, 0.42 * k, 900, 2600, 'bandpass', master, 0.12); breath(t + 1.7, 1.7, 0.2 * k, 3200, 1500, 'bandpass', master, 0.2); },
     creak() { if (ctx && !quiet) for (const at of [0, 0.35, 0.8]) creak(ctx.currentTime + at); },
     chime() {
       if (!ctx || quiet) return;

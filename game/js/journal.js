@@ -47,18 +47,27 @@ const CHAPTERS = {
     'The Painted Room': ['Half way up the breathing tree, step out of the light.', 'Handprints from floor to ceiling, and one the size of mine.', 'A pot of old blue paint'],
     'The Nest Above the Clouds': ['Let the light in the Breathing Hollow carry you all the way.', 'Only sky, and the ringed giant, and me.', 'A shell from a very large egg'],
   },
+  'Pearlwater': {
+    'Pearlwater': ['Not in the valley at all. The Swallow on the landing deck knows the way.', 'Sand, and no trees over my head. I had forgotten how big the sky is.', 'A pocketful of white sand'],
+    'The Listening Shell': ['Out at Pearlwater, a shell the size of a house lies on the beach. Step inside and be quiet.', 'It does not sound like the sea. It sounds like someone remembering it.', 'A curl of mother-of-pearl'],
+    'The Snailshell Light': ['The lighthouse at Pearlwater was grown, not built. The way up goes round the outside.', 'Three times round and there is only blue.', 'A spare lamp wick'],
+    'The Sea Door': ['On the west beach of Pearlwater the waves have cut a door in the rock.', 'I walked through it both ways, to be sure.', 'A stone with a hole in it'],
+    'The Starfish Pools': ['Out on the western rocks at Pearlwater the sea leaves its small things behind. Go back at night.', 'A whole town in each one, and nobody minds the tide.', 'A star that let go by itself'],
+    'Old Puffer': ['Stand on the eastern rocks at Pearlwater and count to thirteen.', 'It got me. Everyone on the island says it always does.', 'A very wet sock'],
+    'The Last Palm': ['From the north-east tip of Pearlwater a bar of sand runs out under the water. It is only knee deep.', 'One tree, one island, and exactly enough shade for me.', 'A coconut that rattles'],
+  },
 };
 /** Which places each of the townspeople can tell her about. */
 export const KNOWS = {
-  Osk: ['Highbough', 'The Town Hall', 'Underbough Glade'], Maren: ['The Great Library', 'The Elder Tree', 'The Skymother'], Ilva: ['Emberdeep', 'Gloamcap Hollow', 'The Rootwell'], Dorrin: ['Underbough Glade', 'Lantern bridge', 'The Broken Ring'],
+  Osk: ['Highbough', 'Pearlwater', 'The Town Hall', 'Underbough Glade'], Maren: ['The Great Library', 'The Elder Tree', 'The Skymother'], Ilva: ['Emberdeep', 'Gloamcap Hollow', 'The Rootwell'], Dorrin: ['Underbough Glade', 'Lantern bridge', 'The Broken Ring'],
   Sefa: ['The Listening Stones', 'The Winding Tree', 'The Hollow Way'], Teo: ['The Breathing Hollow', 'The Nest Above the Clouds', 'The Fallen Moon'], Fenna: ['The Town Hall', 'The Threeways Tree', 'Silverveil Falls'], Odo: ['Emberdeep', 'The Mosque of Highbough', 'The Singing Stone'],
   Alder: ['The Fallen Moon', 'The Room of Stars', 'The Broken Ring', 'The Fallen Giant'], Wren: ['The Hollow Way', 'The Field of Wishes'], Pela: ['The Mosque of Highbough', 'Silverveil Falls'], Juno: ['The Painted Room', 'The Threeways Tree'],
   Halden: ['The Quiet Room', 'The Rootwell'], Nell: ['The Quiet Room', 'The Skymother', 'The Falls Window'], Pim: ['Lantern bridge', 'The Elder Tree', 'The Great Library'], Sorrel: ['The Field of Wishes', 'The Listening Stones'], Bram: ['The Long Bough', 'The Nest Above the Clouds'],
   Lio: ['The Fallen Giant', 'The Listening Stones', 'The Hollow Way'], Isa: ['The Drowned Hall', 'The Broken Ring'], Nadim: ['The Nest Above the Clouds', 'The Long Bough'], Samira: ['Silverveil Falls', 'The Falls Window'], Hollis: ['The Singing Stone', 'The Violet Grotto', 'The Falls Lookout'], Ansa: ['The Falls Lookout', 'The Violet Grotto'],
-  Joss: ['The Violet Grotto', 'Gloamcap Hollow'], Oona: ['The Singing Stone'], Tolly: ['The Falls Lookout', 'The Winding Tree'], Tamsin: ['Highbough', 'The Great Library'], Aurelia: ['Silverveil Falls', 'The Field of Wishes'],
+  Wenna: ['The Listening Shell', 'Old Puffer', 'The Snailshell Light', 'The Last Palm', 'The Starfish Pools', 'The Sea Door'], Joss: ['The Violet Grotto', 'Gloamcap Hollow'], Oona: ['The Singing Stone'], Tolly: ['The Falls Lookout', 'The Winding Tree'], Tamsin: ['Highbough', 'The Great Library'], Aurelia: ['Silverveil Falls', 'The Field of Wishes'],
 };
 /** What her finds are worth: how many it takes, and what comes to her. */
-export const GIFTS = [[1, 'A glow moth joins you. Ask people for hints, and it will lead the way.'], [10, 'A second moth joins you, a blue one.'], [20, 'Two more moths have come. At night you hardly need a lamp.'], [31, 'All your moths have turned to gold.']];
+export const GIFTS = [[1, 'A glow moth joins you. Ask people for hints, and it will lead the way.'], [10, 'A second moth joins you, a blue one.'], [20, 'Two more moths have come. At night you hardly need a lamp.'], [38, 'All your moths have turned to gold.']];
 
 export function createJournal(names, { onOpen, onLead, moths }) {
   const pages = Object.entries(CHAPTERS).map(([title, list]) => [title, Object.entries(list).map(([name, [riddle, words, thing]]) => ({ name, riddle, words, thing }))]);

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './unpack.js';
-import { FALLS, PLACES, buildLand, clamp, heightAt, mix, riverAt, roundRoots, slopeAt, smooth, solidsNear } from './world.js';
+import { FALLS, PLACES, addSolid, buildLand, clamp, heightAt, mix, riverAt, roundRoots, slopeAt, smooth, solidsNear } from './world.js';
 import { SUN, her as chest, hour, installHaze, lampPower, night, steps, time, weather } from './shading.js';
 import { STOPS, createDay, sharesOf } from './hours.js';
 import { bakeShade, farSun, installSun, layOpenings, paintLamps, townShade } from './light.js';
@@ -15,6 +15,9 @@ import { cullScatter } from './scatter.js';
 import { addFalling, addMist } from './air.js';
 import { addWeather, bakeRoofs, createWeather, roofOver } from './weather.js';
 import { addWater, pictureMirrors, seen, turnMirrors, wading } from './water.js';
+import { ISLE, LIGHT, NAUTILUS, offshore } from './isle.js';
+import { addIsle } from './pearl.js';
+import { createVoyage } from './voyage.js';
 import { FINDS, addPlaces, crossesRail, footing, humming, layDeck } from './places.js';
 import { addGliding } from './glide.js';
 import { addMysteries, inRuin } from './mysteries.js';
@@ -239,6 +242,7 @@ async function start() {
   let overcast = 0; // how much of the clouds has been passed on
   const cloudy = new THREE.Color();
   /** Pass on how the light has changed: colours, lamps, and through the fog's colour the haze. */
+  let atSea = false; // white sand throws the light back up
   function relight() {
     const { x, y, z } = hour.value, shares = sharesOf(hour.value);
     scene.fog.color.setRGB(x, y, z);
@@ -249,6 +253,7 @@ async function start() {
     now.sun.lerp(cloudy.setRGB(sum, sum * 1.04, sum * 1.06), rain * 0.7);
     now.fillPower *= 1 + 0.16 * mist - 0.06 * rain;
     now.lamps = Math.max(now.lamps, 15 * rain);
+    if (atSea) { const k = 1 - y; now.fillPower *= 1 + 0.55 * k; now.ground.lerp(cloudy.setRGB(0.74 * now.sun.r, 0.6 * now.sun.g, 0.44 * now.sun.b), 0.8 * k); }
     mood.air = air.power * (1 - 0.2 * rain);
     overcast = rain + mist * 3;
     mood.light(0);
@@ -348,7 +353,7 @@ async function start() {
   const wish = new THREE.Vector3(), step = new THREE.Vector3();
   /** How far inside the edge of a deck this spot is, up to the width the railing takes. */
   const room = (x, z, y, floor) => {
-    for (let inset = RAIL; inset > 0; inset -= 0.04) if (deckAt(x, z, y + STEP, inset) > floor) return inset;
+    for (let inset = RAIL; inset > 0; inset -= 0.02) if (deckAt(x, z, y + STEP, inset) > floor) return inset;
     return 0;
   };
   function blocked(x, z) {
@@ -363,12 +368,14 @@ async function start() {
     if (deckAt(x, z, y + 1.8) > y + STEP) return true; // a deck at head or waist height
     if (f.wood) return false;
     if (f.y < -0.72) return f.y <= here.y; // out of the deep she can always wade
+    if (offshore(x)) return Math.hypot(x - ISLE.x, z - ISLE.z) > 125 || (f.y > y + 0.02 && slopeAt(x, z) > 1.15);
     if (Math.max(Math.abs(x), Math.abs(z)) > 176) return true;
     if (f.y > 9 && f.y > player.at.y) return true; // the valley's walls are for looking at
     return f.y > player.at.y + 0.02 && slopeAt(x, z) > 1.05;
   }
   function walk(dt, input) {
     const p = player, forward = look.yaw;
+    if (voyage.step(dt, input, her.frame, flying)) return 0;
     if (gliding.step(dt, input, player, look, { say: playing ? say : null, sound: audio.air })) return 0;
     if (animals?.carry(dt, input, player, look, { say: playing ? say : null, call: audio.call, tread: audio.tread })) return 0;
     if (ride.step(dt, input, audio.lift) || lift.step(dt, input, audio.lift, mood.amount > 0) || boating.step(dt, input, player, look, her.legs, { say: playing ? say : null, chime: audio.lift, posing: mood.amount > 0 })) return boating.stride;
@@ -467,14 +474,14 @@ async function start() {
     return Math.min(Math.hypot(p.v.x, p.v.z), Math.hypot(p.at.x - x0, p.at.z - z0) / Math.max(dt, 1e-3)); // held up by a rail, she slows with it
   }
   const under = (x, z) => footing(x, z, player.at.y, true).y; // the ground beneath each foot
-  const surfaceAt = at => footing(at.x, at.z, at.y).wood ? (Math.abs(at.y - PATIO.y) < 0.5 && Math.hypot(at.x - PATIO.x, at.z - PATIO.z) < PATIO.r && !onCarpet(at.x, at.z, at.y) ? 'stone' : at.y > 9 && Object.values(TREES).every(q => Math.hypot(at.x - q.x, at.z - q.z) > (q.r || DECK)) ? 'bridge' : ['cave', 'moon', 'ruin'].includes(place) ? 'stone' : 'wood') : heightAt(at.x, at.z) < 0.02 ? 'water' : weather.value.z > 0.45 && !cover ? 'wet' : 'moss';
+  const surfaceAt = at => footing(at.x, at.z, at.y).wood ? (Math.abs(at.y - PATIO.y) < 0.5 && Math.hypot(at.x - PATIO.x, at.z - PATIO.z) < PATIO.r && !onCarpet(at.x, at.z, at.y) ? 'stone' : at.y > 9 && Object.values(TREES).every(q => Math.hypot(at.x - q.x, at.z - q.z) > (q.r || DECK)) ? 'bridge' : ['cave', 'moon', 'ruin'].includes(place) ? 'stone' : 'wood') : heightAt(at.x, at.z) < 0.02 ? 'water' : offshore(at.x) ? 'sand' : weather.value.z > 0.45 && !cover ? 'wet' : 'moss';
   // -- what place this is, for the ear
   let place = 'wood', cover = 0, placed = 0;
   function listen(at) {
     if (++placed % 12 !== 1) return;
     const gap = o => Math.hypot(at.x - o.x, at.z - o.z), old = OLD.library;
     cover = roofOver(at.x, at.z) > at.y + 2.2 ? 1 : 0;
-    place = mountain.inside(at) ? 'cave' : mysteries.inMoon(at) ? 'moon' : sunken(at.x, at.z, at.y) && at.y < -0.5 ? 'ruin' : inMother(at) ? 'mother' : gap(old) < 17 && at.y > 25 && at.y < 70 ? 'library' : at.y > 340 && gap(PATIO) < PATIO.r + 1 ? 'mosque' : at.y > 170 ? 'high'
+    place = offshore(at.x) ? (gap(NAUTILUS) < 2.4 && at.y < 4 ? 'shell' : 'shore') : mountain.inside(at) ? 'cave' : mysteries.inMoon(at) ? 'moon' : sunken(at.x, at.z, at.y) && at.y < -0.5 ? 'ruin' : inMother(at) ? 'mother' : gap(old) < 17 && at.y > 25 && at.y < 70 ? 'library' : at.y > 340 && gap(PATIO) < PATIO.r + 1 ? 'mosque' : at.y > 170 ? 'high'
       : at.y > 24 && at.y < 90 && gap(TREES.hall) < 85 ? 'town' : at.y < 20 && gap(PLACES.gloam) < 17 ? 'gloam' : at.y < 20 && gap(PLACES.wishes) < 16 ? 'wishes' : at.y < 20 && gap(PLACES.stones) < 16 ? 'stones' : 'wood';
   }
 
@@ -485,6 +492,7 @@ async function start() {
   let leaning = 0, leanTo = 0, looks = 0; // to the open side, away from trunks and walls
   let indoorsy = 0; // a wider look in small rooms
   function film(dt, input) {
+    if (voyage.on) { voyage.film(camera, camera.aspect < 0.8); blend = 1; smoothY.v = player.at.y; key.intensity = 0; return 1; }
     look.yaw -= input.lookX;
     look.pitch = clamp(look.pitch + input.lookY, -0.5, 1.15);
     look.far = clamp(look.far + input.zoom, 1.7, 7.5);
@@ -581,11 +589,12 @@ async function start() {
   }
   let talker = '';
   const moths = createMoths(scene);
-  const journal = createJournal(FINDS.map(f => f.name), { onOpen: () => {}, onLead: name => moths.lead(name && FINDS.find(f => f.name === name)?.spot), moths: moths.count });
+  let leading = null; // where the moth is to go
+  const journal = createJournal(FINDS.map(f => f.name), { onOpen: () => {}, onLead: name => { leading = name && FINDS.find(f => f.name === name)?.spot; }, moths: moths.count });
   function onFind(name) {
     const got = journal.find(name);
     if (!got) return;
-    say(name, false, `${got.done ? 'You have found every place in the valley.' : `You keep something from here: ${got.thing.charAt(0).toLowerCase()}${got.thing.slice(1)}.`}${got.gift ? ` ${got.gift}` : ''}`);
+    say(name, false, `${got.done ? 'You have found every place there is.' : `You keep something from here: ${got.thing.charAt(0).toLowerCase()}${got.thing.slice(1)}.`}${got.gift ? ` ${got.gift}` : ''}`);
     audio.chime();
   }
   /** Ask whoever is talking for a place she has not seen. The moth knows the way from then on. */
@@ -601,10 +610,47 @@ async function start() {
   addEventListener('keydown', e => {
     if (!playing || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.code === 'KeyJ' || (e.code === 'Escape' && journal.open)) journal.show(!journal.open);
-    else if (e.code === 'KeyE' && !journal.open) ask();
+    else if (e.code === 'KeyE' && !journal.open) { if ($('ask').classList.contains('can') && $('talk').classList.contains('on')) ask(); else board(); }
   });
+  // -- the Swallow, and the island she flies to
+  const voyage = createVoyage(visit.ship, player, look);
+  let isle = null, raising = null, offered = null;
+  const flying = {
+    engine: (long, leg) => audio.engine(long, leg),
+    cross(out) { if (out && !journal.known().includes(ISLE.name)) { setHour(0.12); showHour(); } }, // the first time she flies through the night and comes out into the morning
+    landed: () => audio.air.land(false),
+  };
+  /** The island is made while the valley is already being walked in, a piece at a time. */
+  const raise = () => raising ||= (async () => {
+    const made = await addIsle(tex, QUALITY, () => new Promise(r => setTimeout(r, 30)));
+    made.group.visible = true;
+    await post.prepare(made.group, camera, scene);
+    made.group.visible = false;
+    scene.add(made.group);
+    for (const [u, v] of made.trunks) addSolid(ISLE.x + u, ISLE.z + v, 0.2, -1, 8);
+    isle = made; voyage.ready = true;
+  })();
+  function offer() {
+    const to = playing && !closeUp && !journal.open ? voyage.offer(player.at) : null;
+    if (to === offered) return;
+    offered = to;
+    $('act').classList.toggle('on', !!to);
+    if (to) $('act').textContent = `Fly to ${to}`;
+  }
+  function board() { if (!offered) return; say(`To ${offered}`, false, offshore(player.at.x) ? 'Jump goes straight on.' : 'Steer left and right to bank. Jump goes straight on.'); speak(null); voyage.board(); offer(); }
+  $('act').addEventListener('click', () => { board(); canvas.focus(); });
+  /** Out there the valley is not drawn, and here the island is not. */
+  function apart() {
+    const out = offshore(camera.position.x);
+    if (isle) isle.group.visible = out;
+    if (!out) return null;
+    const rest = scene.children.filter(o => o.visible && (o.isMesh || o.isGroup || o.isPoints || o.isLine) && !o.userData.stay && !o.userData.sky && !o.userData.weather);
+    for (const o of rest) o.visible = false;
+    return rest;
+  }
   const press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
   function setCloseUp(on) {
+    if (on && voyage.on) return;
     const turned = closeUp !== on;
     closeUp = on;
     if (turned) resize();
@@ -629,9 +675,10 @@ async function start() {
     if (word) say(word);
     scene.fog.near = mist;
     scene.fog.far = rain;
+    if (offshore(player.at.x) !== atSea) { atSea = !atSea; relight(); }
     if (day.update(playing ? dt : 0)) { relight(); showHour(); }
     else if (Math.abs(rain + mist * 3 - overcast) > 0.006) relight();
-    if (!told && playing && night.value > 0.45 && !day.racing) { told = true; if (!mountain.inside(player.at)) say('The wood is waking up. Night flowers open.'); }
+    if (!told && playing && !atSea && night.value > 0.45 && !day.racing) { told = true; if (!mountain.inside(player.at)) say('The wood is waking up. Night flowers open.'); }
     for (const s of steps.value) s.w = Math.max(0, s.w - dt / 2.8);
     awake.update(player.at);
     falls(mountain.inside(player.at) || mysteries.inside(player.at) || inMother(player.at) || hollowGap(player.at.x, player.at.z) < -0.3 && player.at.y < 60);
@@ -709,10 +756,12 @@ async function start() {
     { const { x, y, z } = player.at; falling(dt, y > 300 || !!houseAt(x, z, y, 0) || (y > 20 && inHall(x, z)) || mountain.inside(player.at) || mysteries.inside(player.at) || (y < 60 && hollowGap(x, z) < 0) || inMother(player.at) || Math.hypot(x - RISE.x, z - RISE.z) < 7); }
     grass.visible = meadow.visible = fallen.visible = player.at.y - heightAt(player.at.x, player.at.z) < 9;
     her.head(head);
-    crowd.update(dt, player.at, head, camera, playing && !closeUp ? speak : () => {});
-    stroll.stroll(dt, player.at, head, camera, playing && !closeUp && !crowd.speaking() ? speak : null);
-    if (playing) { visit(dt, player.at, onFind, { say, note: audio.note }, known); known = null; }
-    moths.update(dt, player.at, player.tall, playing && !closeUp && blend > 0.6);
+    crowd.update(dt, player.at, head, camera, playing && !closeUp && !voyage.on ? speak : () => {});
+    stroll.stroll(dt, player.at, head, camera, playing && !closeUp && !voyage.on && !crowd.speaking() ? speak : null);
+    if (playing && !voyage.on) { visit(dt, player.at, onFind, { say, note: audio.note }, known); known = null; }
+    offer(); isle?.update(dt, player.at, { whoosh: audio.whoosh });
+    moths.lead(leading && offshore(leading.x) !== offshore(player.at.x) ? voyage.ship.position : leading);
+    moths.update(dt, player.at, player.tall, playing && !closeUp && blend > 0.6 && !voyage.on);
     shotIn += dt;
     listen(player.at);
     const drift = 0.2 / (1 + (Math.hypot(player.at.x - LEDGE.x, player.at.y - LEDGE.y, player.at.z - LEDGE.z) / 15) ** 2), inside = mountain.inside(player.at), tune = mountain.music(player.at); // the band is heard outside the cave, too
@@ -740,10 +789,10 @@ async function start() {
     // On a phone the shadows near by are drawn again every other picture: nobody can tell, and it saves a quarter of the work.
     sun.shadow.autoUpdate = !phone;
     if (phone && drawn++ % 2 === 0) sun.shadow.needsUpdate = true;
-    const hidden = rise.alone(scene, camera.position, her.frame) || mountain.alone(scene, camera.position) || mysteries.alone(scene, camera.position);
+    const hidden = apart() || rise.alone(scene, camera.position, her.frame) || mountain.alone(scene, camera.position) || mysteries.alone(scene, camera.position);
     post.render(scene, camera, 1 - smooth(0.02, 0.4, blend), mood);
     if (hidden) for (const o of hidden) o.visible = true;
-    journal.after(canvas, shotIn, playing && !closeUp && blend > 0.99); shotIn = 0;
+    journal.after(canvas, shotIn, playing && !closeUp && !voyage.on && blend > 0.99); shotIn = 0;
   }
   function frame(now) {
     const ms = now - last;
@@ -806,12 +855,14 @@ async function start() {
 
   // If the page updates while someone is playing, put them back where they were.
   const hot = window.claude?.hot;
-  hot?.snapshot?.(() => ({ ...(({ x, y, z }) => ({ x, y, z }))(boating.on && boating.ashore() || player.at), yaw: look.yaw, playing, at: day.at, who: her.name }));
-  const resume = d => {
+  hot?.snapshot?.(() => ({ ...(({ x, y, z }) => ({ x, y, z }))(voyage.on ? voyage.ahead() : boating.on && boating.ashore() || player.at), yaw: look.yaw, playing, at: day.at, who: her.name }));
+  const resume = async d => {
     if (d && (d.at >= 0 || d.evening === 0)) { setHour(d.at || 0); showHour(); }
     if (d?.who) choose(d.who);
     if (!d?.playing) return;
+    if (offshore(d.x)) await raise();
     player.at.set(d.x, footing(d.x, d.z, d.y).y, d.z);
+    voyage.settle();
     $('begin').click();
     look.yaw = d.yaw;
   };
@@ -827,6 +878,7 @@ async function start() {
       animals = coming;
     }
     for (const [name, coming] of faces) { const g = await coming; if (g) await crowd.join(name, g, group => post.prepare(group, camera, scene)); }
+    await raise();
     for (const name of HOUSEHOLD) { // then what they own, a thing at a time
       const g = await thing(name);
       if (!g) continue;
@@ -834,7 +886,7 @@ async function start() {
     }
   })();
   if (window.starboughTest) await met;
-  if (window.starboughTest) window.starboughTest({ THREE, sky, mysteries, roofOver, rise, boating, gliding, get animals() { return animals; }, stroll, women, choose, get aurelia() { return stroll; }, get her() { return her; }, pilot, crowd, journal, moths, FINDS, solidsNear, renderer, scene, camera, player, look, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
+  if (window.starboughTest) window.starboughTest({ THREE, voyage, get isle() { return isle; }, sky, mysteries, roofOver, rise, boating, gliding, get animals() { return animals; }, stroll, women, choose, get aurelia() { return stroll; }, get her() { return her; }, pilot, crowd, journal, moths, FINDS, solidsNear, renderer, scene, camera, player, look, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 

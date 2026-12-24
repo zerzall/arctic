@@ -1,4 +1,5 @@
 // The five places worth finding, and the things people left there.
+import { ARCH, ISLE, LANDING, LIGHT, NAUTILUS, PALM, POOLS, PUFFER } from './isle.js';
 import { CAVE, GROTTO, LOOKOUT, UP } from './deep.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -435,21 +436,23 @@ function addShip(scene, fine) {
   const cream = new THREE.MeshStandardMaterial({ color: 0xcfc9ba, roughness: 0.4, metalness: 0.25 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x2b2e2f, roughness: 0.45, metalness: 0.7 });
   const accent = new THREE.MeshStandardMaterial({ color: 0x2f6d70, roughness: 0.42, metalness: 0.3 });
+  const gear = new THREE.Group(), steps = new THREE.Group(); // what folds away in flight
+  let into = ship;
   const add = (g, m, x = 0, y = 0, z = 0) => {
     const mesh = new THREE.Mesh(g, m);
     mesh.position.set(x, y, z);
     mesh.castShadow = mesh.receiveShadow = true;
-    ship.add(mesh);
+    into.add(mesh);
     return mesh;
   };
   add(body, patch(skin(), 'hull', hatchway(false)));
   { // the hatch itself, a piece of the same hull, swung up on its upper edge
     const top = new THREE.Vector3(1.0, HATCH.y + HATCH.h, HATCH.z), hinge = new THREE.Group(), hatch = add(body, patch(skin(), 'hatch', hatchway(true)), -top.x, -top.y, -top.z);
-    hinge.position.copy(top).add(new THREE.Vector3(0.03, 0.03, 0)); hinge.rotation.z = 1.75; hatch.castShadow = false; hinge.add(hatch); ship.add(hinge);
+    hinge.position.copy(top).add(new THREE.Vector3(0.03, 0.03, 0)); hinge.rotation.z = 1.75; hatch.castShadow = false; hinge.add(hatch); ship.add(hinge); ship.userData.hinge = hinge;
     const wide = t => { let best = 0; for (const q of profile) if (Math.abs(q.y - HATCH.z) < 0.09) best = Math.max(best, q.x); return best * 1.12 * Math.sqrt(Math.max(0, 1 - (t / (best * 0.82)) ** 2)); }, rim = [];
     for (let k = 0; k < 40; k++) { const a = k / 40 * TAU, e = 0.55, x = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** e * HATCH.w, y = Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** e * HATCH.h; rim.push(new THREE.Vector3(wide(y + HATCH.y) + 0.005, y + HATCH.y, x + HATCH.z)); }
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim, true), 80, 0.035, 7, true), accent);
-    for (const s of [-1, 1]) add(tube([new THREE.Vector3(1.12, 0.42, HATCH.z + s * 0.36), new THREE.Vector3(1.42, 0.86, HATCH.z + s * 0.3)], 0.014, 5), dark); // struts that hold it open
+    into = steps; for (const s of [-1, 1]) add(tube([new THREE.Vector3(1.12, 0.42, HATCH.z + s * 0.36), new THREE.Vector3(1.42, 0.86, HATCH.z + s * 0.3)], 0.014, 5), dark); into = ship; // struts that hold it open
     const inner = new THREE.LatheGeometry(profile, 56).rotateX(Math.PI / 2).scale(1.12 * 0.95, 0.82 * 0.95, 0.97), home = new THREE.Mesh(cabin(inner, z => Math.min(...profile.filter(q => Math.abs(q.y - z) < 0.2).map(q => q.x))), patch(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'cabin', hatchway(false)));
     ship.add(home);
   }
@@ -484,6 +487,7 @@ function addShip(scene, fine) {
   for (const x of [-0.78, 0.78]) add(new THREE.SphereGeometry(0.07, 12, 8).scale(1, 0.7, 1.6), glow, x, 0.12, 2.35);
 
   // Three sprung legs, and steps down from the side.
+  into = gear; ship.add(gear, steps);
   for (const [x, z] of [[0, 2.1], [-1.05, -1.5], [1.05, -1.5]]) {
     const foot = new THREE.Vector3(x * 1.45, -1.62, z * 1.08), hip = new THREE.Vector3(x * 0.6, -0.62, z);
     const leg = new THREE.CatmullRomCurve3([hip, hip.clone().lerp(foot, 0.55).add(new THREE.Vector3(x * 0.12, 0.06, 0)), foot]);
@@ -491,6 +495,7 @@ function addShip(scene, fine) {
     add(new THREE.CylinderGeometry(0.13, 0.13, 0.5, 12), accent).position.copy(hip.clone().lerp(foot, 0.32));
     add(new THREE.CylinderGeometry(0.2, 0.3, 0.12, 18), dark).position.copy(foot);
   }
+  into = steps;
   for (let i = 0; i < 4; i++) {
     add(new THREE.BoxGeometry(0.34, 0.05, 0.66), dark, 1.45 + i * 0.3, -0.62 - i * 0.29, 0.35);
     add(new THREE.BoxGeometry(0.3, 0.02, 0.6), new THREE.MeshStandardMaterial({ color: 0x8a5a34, roughness: 0.7 }), 1.45 + i * 0.3, -0.585 - i * 0.29, 0.35); // worn wooden treads
@@ -500,13 +505,15 @@ function addShip(scene, fine) {
     add(tube([new THREE.Vector3(1.24, 0.28, z), new THREE.Vector3(1.5, 0.22, z), new THREE.Vector3(2.45, -0.72, z), new THREE.Vector3(2.52, -1.62, z)], 0.02, 6), accent); // hand rails
   }
 
+  Object.assign(ship.userData, { gear, steps });
   const { x: px, z: pz, y: deckY } = TREES.pad;
   ship.position.set(px, deckY + 1.66, pz);
   ship.rotation.y = -2.5;
   ship.updateMatrixWorld(true);
   scene.add(ship);
-  for (const s of [-2.2, -0.8, 0.6, 2.0]) addSolid(px + Math.sin(ship.rotation.y) * s, pz + Math.cos(ship.rotation.y) * s, 1.5, deckY - 1, deckY + 3.4);
+  ship.userData.solids = [-2.2, -0.8, 0.6, 2.0].map(s => addSolid(px + Math.sin(ship.rotation.y) * s, pz + Math.cos(ship.rotation.y) * s, 1.5, deckY - 1, deckY + 3.4));
   lamps.push(new THREE.Vector3(px + 1.5, ship.position.y - 0.5, pz + 2.5));
+  return ship;
 }
 
 // -- lights that keep the player company ----------------------------------------------------------
@@ -561,11 +568,11 @@ FINDS.push({ name: OLD.well.name, spot: OLD.well, near: in3(OLD.well, 17, OLD.we
 export function addPlaces(scene, tex, quality) {
   addBridge(scene, tex);
   const stones = addStones(scene, tex);
-  addShip(scene, quality.plants >= 1);
+  const ship = addShip(scene, quality.plants >= 1);
   const lights = roamingLights(scene, quality.lights);
   const found = new Set();
   /** `known`: the names of those she found another day. */
-  return (dt, player, onFind, hooks, known) => {
+  const visit = (dt, player, onFind, hooks, known) => {
     if (known) for (const p of FINDS) if (known.includes(p.name)) found.add(p);
     stones(player, hooks)(dt);
     lights(dt, player);
@@ -575,5 +582,11 @@ export function addPlaces(scene, tex, quality) {
       onFind(place.name);
     }
   };
+  visit.ship = ship;
+  return visit;
 }
 export { layDeck };
+
+// Out at sea: see isle.js.
+FINDS.push({ name: ISLE.name, spot: LANDING, near: in3(LANDING, 16, 0, 5) }, { name: LIGHT.name, spot: LIGHT, near: in3(LIGHT, LIGHT.top, LIGHT.y + LIGHT.climb * LIGHT.turns - 1, 40) }, { name: NAUTILUS.name, spot: NAUTILUS, near: in3(NAUTILUS, 1.9, -1, 4) },
+  { name: ARCH.name, spot: ARCH, near: in3(ARCH, 4.2, -2, 5) }, { name: PUFFER.name, spot: PUFFER, near: in3(PUFFER, 5, -2, 5) }, { name: POOLS.name, spot: POOLS, near: in3(POOLS, POOLS.r - 1, -2, 4) }, { name: PALM.name, spot: PALM, near: in3(PALM, 4.5, 0, 4) });

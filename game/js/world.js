@@ -3,6 +3,7 @@
 
 import { LOG, MOTHER, OLD, hollowGap, motherGap } from './old.js';
 import { MOON, RUIN } from './secrets.js';
+import { isleHeight, isleSolids, offshore } from './isle.js';
 
 export const SIZE = 400;
 export const HALF = SIZE / 2;
@@ -230,7 +231,7 @@ function sample(grid, x, z) {
   return (grid[k] * (1 - u) + grid[k + 1] * u) * (1 - v) + (grid[k + N] * (1 - u) + grid[k + N + 1] * u) * v;
 }
 
-export const heightAt = (x, z) => sample(heights, x, z);
+export const heightAt = (x, z) => offshore(x) ? isleHeight(x, z) : sample(heights, x, z);
 export const pathAt = (x, z) => sample(path, x, z);
 /** As pathAt, but only the first paths, by which the great trees were set out. */
 export const trailAt = (x, z) => sample(trails, x, z);
@@ -261,6 +262,7 @@ export function addSolid(x, z, r, low = -Infinity, high = Infinity) {
       buckets.get(key).push(s);
     }
   }
+  return s;
 }
 // Roots that lie over the ground: she steps on the low ones and goes round the high ones.
 const humps = new Map(), cell = (i, j) => (i + 200) * 1000 + j + 200, HUMP = 2;
@@ -294,6 +296,8 @@ export function roundRoots(x, z, y, wide) {
   }
   return moved;
 }
+
+for (const s of isleSolids) addSolid(...s);
 
 /** Everything solid near a spot: at height y, or standing on the ground if no height is given. */
 export function solidsNear(x, z, y) {

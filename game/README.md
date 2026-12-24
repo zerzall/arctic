@@ -9,11 +9,17 @@ valley, winding paths lead through hollow trees, a fallen giant, a wood of glowi
 field of paper lanterns. High in the town, a hole in a trunk draws you in and lifts you through the tree,
 past a hidden room, to a nest above the clouds. A long bridge leads to
 Emberdeep, a town inside the mountain, with a market, coffee and a cantina where a band plays. Signposts show the way. There are
-thirty-one places to find, among them the Skymother, a tree so great that a way winds twice round inside her, up to a window over the falls and a bough one can walk out along above the river; a fallen moon that opens at night, a drowned hall under the lake and seven stones that sing. Giant sail leaves
+thirty-eight places to find, among them the Skymother, a tree so great that a way winds twice round inside her, up to a window over the falls and a bough one can walk out along above the river; a fallen moon that opens at night, a drowned hall under the lake and seven stones that sing. Giant sail leaves
 wait at the edges of the town and carry whoever jumps out over the wood; wind blooms on the ground lift her back up; and a mossback carries her, on land and water, with flowers waking in its footsteps.
 Warm rain, mist and glowing seeds pass through by themselves, or at the touch of the cloud button. It is evening when you arrive. Time flows by itself, one full
 round of dawn, day, sunset, evening and night in 24 minutes; the sun and moon button lets it run on to the next part.
 After dark the wood wakes: flowers open, moss and water glow where they are touched, and glowing creatures rise from the rivers.
+
+From the landing deck she can fly her ship, the Swallow, to Pearlwater: a ring of white sand and palms round a lagoon, far out at sea,
+with a lighthouse grown like a snail's shell, a sea door, tide pools that glow at night, and seven places of its own for the journal.
+
+The journal keeps a picture, a few words and a small keepsake from every place found, and glow moths join her as it fills.
+Townspeople give hints about hidden places, and a moth can lead the way to them.
 
 It is an original world with its own name, characters, places, look and music. It is
 separate from the PDF editor in the rest of this repository and shares no code with it.
@@ -57,6 +63,8 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
   `gait.js` holds the strides (made by `tools/build_gait.py`).
 - `moor.js`: the piers and where feet stand in a boat. `boats.js`: the leafboats, how they are grown, float, and carry her. `animals.js`: the lanterntails,
   mossbacks, reedstags and pufflets, their fur and what they do. `tools/animals.mjs` makes their bodies (`assets/animals.glb`): `node tools/animals.mjs`.
+- `isle.js`: Pearlwater as plain numbers: its sand, rocks, pier and lighthouse ramp. `pearl.js` builds it. `voyage.js`: the flight there and back.
+- `journal.js`: the journal, its riddles, keepsakes and who knows what. `moths.js`: the moths that follow her and lead the way.
 - `glide.js`: the sail leaves and wind blooms, flight, and how she finds her way round trees and down.
 - `weather.js`: rain, mist and seeds, the clouds that bring them, and a map of every roof so that it stays dry beneath.
 - `secrets.js`: the fallen moon and the drowned hall as plain numbers. `moon.js` and `ruin.js` build them, `mysteries.js` opens and closes them.
