@@ -21,7 +21,9 @@ export function tub({ stone, stars, glaze }, x, z, r = 0.55, high = 0.62) {
   const o = vec(x, 0, z), E = { from: Math.PI / 8 };
   turned(stone, o, [[r * 0.98, 0], [r * 0.98, 0.07], [r * 0.86, 0.1]], 8, LIMESTONE, E);
   turned(stars, o, [[r * 0.86, 0.1], [r * 0.95, high - 0.08]], 8, WHITE, { ...E, tile: Math.min(0.9, r * TAU / 4) });
+  const first = glaze.count;
   for (const [y, k] of [[0.11, 0.87], [high - 0.09, 0.955]]) turned(glaze, o, [[r * k, y - 0.014], [r * k + 0.02, y], [r * k, y + 0.014]], 8, TURQUOISE, E);
+  glaze.glazed(first);
   turned(stone, o, [[r * 0.95, high - 0.08], [r * 1.08, high - 0.04], [r * 1.08, high + 0.02], [r * 0.86, high + 0.03], [r * 0.84, high - 0.04]], 8, LIMESTONE, E);
   turned(stone, o, [[r * 0.88, high - 0.03], [0.01, high - 0.01]], 12, SOIL);
 }
@@ -55,7 +57,7 @@ export function mason(yard, floor, { hang, pool, quality }) {
       stars.quad(vec(x0, y0, z), vec(x1, y0, z), vec(x1, y1, z), vec(x0, y1, z), [0, 0, nu / 2, nv / 2], WHITE);
       if (frame) me.line(rect(x0, y0, x1, y1), frame, z, true);
     },
-    line(points, r, z, closed = false, kit = glaze, colour = TURQUOISE) { kit.pole(points.map(([a, b]) => vec(a, b, z)), r, 5, colour, { closed }); },
+    line(points, r, z, closed = false, kit = glaze, colour = TURQUOISE) { const from = kit.count; kit.pole(points.map(([a, b]) => vec(a, b, z)), r, quality.town < 1 ? 5 : 7, colour, { closed }); if (kit === glaze) kit.glazed(from); },
     /** The two corners above an arch, in painted tile; the arch springs at `spring`, the frame ends at `top`. */
     spandrel(x, w, spring, half, top, z) {
       const m = shift(x, 0, z);
@@ -76,7 +78,7 @@ export function mason(yard, floor, { hang, pool, quality }) {
       turned(cedar, vec(x, 0, z), [[r * 1.3, 0.28], [r, 0.42], [r * 0.86, high - head - 0.1], [r * 1.2, high - head - 0.04], [r, high - head]], 12, HONEY);
       for (let k = 0; k < 4; k++) { const y0 = high - head + k * head / 4, a = r * (1 + k * 0.62), b = r * (1 + (k + 1) * 0.62); turned(k % 2 ? carved : cedar, vec(x, y0, z), [[a, 0], [a * 1.02, head / 4 * 0.45], [b, head / 4 * 0.94], [b, head / 4]], 8, k % 2 ? WHITE : [HONEY, WALNUT, REDWOOD][k % 3], { from: Math.PI / 8 }); }
       for (const y of [high - head - 0.06, 0.4]) turned(gold, vec(x, y, z), [[r, -0.03], [r * 1.35, 0], [r, 0.03]], 12, GOLD);
-      turned(glaze, vec(x, 0, z), [[r * 1.02, 0.5], [r * 1.0, 0.92]], 12, TURQUOISE);
+      { const from = glaze.count; turned(glaze, vec(x, 0, z), [[r * 1.02, 0.5], [r * 1.0, 0.92]], 12, TURQUOISE); glaze.glazed(from); }
     },
     /** A brass-bound lamp on a chain; `drop` is how far below `at` it hangs. */
     lamp(at, size, drop, power = 0) {
@@ -172,7 +174,7 @@ export function mason(yard, floor, { hang, pool, quality }) {
         brick.quad(wall(t0, 1), wall(t1, 1), wall(t1), wall(t0), [u, 0, u + 9 / n, 0.42], CLAY); me.plain(from);
         if (t0 < turns) { stone.quad(at(t0, rad(t0) + 0.012, rise(t0)), at(t1, rad(t1) + 0.012, rise(t1)), at(t1, rad(t1 + 1) - 0.02, rise(t1)), at(t0, rad(t0 + 1) - 0.02, rise(t0)), [0, 0, 1, 1], shade(LIMESTONE, 0.95)); }
       }
-      glaze.pole(Array.from({ length: 60 }, (_, i) => { const t = i / 59 * turns; return at(t, rad(t) + 0.012, rise(t) - 0.02); }), 0.018, 5, TURQUOISE);
+      { const from = glaze.count; glaze.pole(Array.from({ length: 60 }, (_, i) => { const t = i / 59 * turns; return at(t, rad(t) + 0.012, rise(t) - 0.02); }), 0.018, 5, TURQUOISE); glaze.glazed(from); }
       const y = foot + high;
       turned(stone, vec(x, y - 0.02, z), [[0.17, 0], [0.24, 0.05], [0.24, 0.1], [0.05, 0.11]], 12, LIMESTONE);
       hang(vec(x, y + 0.27, z), 0.16); yard.haloAt(vec(x, y + 0.27, z)); if (power) pool(me.world(x, y + 0.3, z), power);
@@ -212,7 +214,7 @@ export function mason(yard, floor, { hang, pool, quality }) {
       const E = { from: Math.PI / 8 }, waters = [];
       turned(stone, vec(0, 0, 0), [[r + 0.42, 0], [r + 0.42, 0.1], [r + 0.3, 0.13], [r + 0.28, 0.36], [r + 0.38, 0.4], [r + 0.38, 0.46], [r + 0.02, 0.46], [r, 0.42], [r, 0.1]], 8, LIMESTONE, E);
       turned(stars, vec(0, 0, 0), [[r + 0.297, 0.135], [r + 0.283, 0.355]], 8, WHITE, { ...E, tile: 0.44 });
-      glaze.lathe([[r - 0.01, 0.4], [r - 0.012, 0.445]], 8, TURQUOISE, { ...E, inside: true, tile: 0.3 });
+      { const from = glaze.count; glaze.lathe([[r - 0.01, 0.4], [r - 0.012, 0.445]], 8, TURQUOISE, { ...E, inside: true, tile: 0.3 }); glaze.glazed(from); }
       turned(stone, vec(0, 0, 0), [[0.32, 0.1], [0.3, 0.48], [0.4, 0.56], [0.42, 0.62], [0.36, 0.63], [0.1, 0.56]], 8, LIMESTONE, E);
       turned(gold, vec(0, 0.56, 0), [[0.05, 0], [0.03, 0.12], [0.06, 0.18], [0.02, 0.24]], 10, GOLD);
       const lines = Array.from({ length: 12 }, (_, k) => { const a = k / 12 * TAU, p = (q, y) => vec(Math.sin(a) * q, y, Math.cos(a) * q); return [p(0.02, 0.8), p(0.1, 1.18), p(0.24, 1.36), p(0.42, 1.36), p(0.62, 1.12), p(0.8, 0.72), p(0.9, 0.42)]; });
@@ -274,7 +276,7 @@ export function layCourt(yard, me, inner = 6) {
         me.laid(rect(a0, 0.35, a1, 0.94), Array.from({ length: n }, (_, q) => arch(w - 0.1, 0.42, 0.68, 3).map(([u, v]) => [u + a0 + (q + 0.5) * w, v])), 0.13, [0, 0, z - 0.065], true);
       }
       stone.beam(vec(x0, 0.975, z), vec(x1, 0.975, z), 0.27, 0.07, LIMESTONE);
-      glaze.beam(vec(x0, 0.925, z), vec(x1, 0.925, z), 0.17, 0.035, TURQUOISE);
+      { const from = glaze.count; glaze.beam(vec(x0, 0.925, z), vec(x1, 0.925, z), 0.17, 0.035, TURQUOISE); glaze.glazed(from); }
       for (let i = 0; i <= bays; i++) {
         const x = x0 + i * bay;
         if (way === null && (i === 0 || i === bays)) continue; // the corners have their own

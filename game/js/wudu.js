@@ -43,7 +43,7 @@ export function addWashing(scene, yard, court, tools, mats, pool, quality) {
       place();
       turned(cedar, p, [[0.24, 0], [0.24, 0.12], [0.17, 0.2], [0.125, 0.3], [0.115, spring - 0.32], [0.15, spring - 0.26], [0.13, spring - 0.2], [0.23, spring - 0.04], [0.25, spring], [0.25, spring + 0.06]], 12, HONEY);
       turned(gold, p.clone().setY(spring - 0.28), [[0.12, -0.05], [0.16, 0], [0.14, 0.05]], 12, GOLD);
-      turned(glaze, p.clone().setY(0.34), [[0.128, 0], [0.125, 0.42]], 12, TURQUOISE);
+      { const from = glaze.count; turned(glaze, p.clone().setY(0.34), [[0.128, 0], [0.125, 0.42]], 12, TURQUOISE); glaze.glazed(from); }
       solid(p.x, p.z, 0.24, 3.4);
       const face = m.clone().multiply(shift(0, 0, A - 0.12));
       place(face);
@@ -122,7 +122,7 @@ export function addWashing(scene, yard, court, tools, mats, pool, quality) {
     for (const s of [-1, 1]) {
       stone.beam(vec(s * (H + 0.1), 0.02, -L), vec(s * (H + 0.1), 0.02, L), 0.2, 0.14, PALE);
       gold.beam(vec(s * (H + 0.02), 0.075, -L), vec(s * (H + 0.02), 0.075, L), 0.03, 0.03, GOLD);
-      glaze.beam(vec(s * (H + 0.13), 0.092, -L + 0.05), vec(s * (H + 0.13), 0.092, L - 0.05), 0.09, 0.008, TURQUOISE);
+      { const from = glaze.count; glaze.beam(vec(s * (H + 0.13), 0.092, -L + 0.05), vec(s * (H + 0.13), 0.092, L - 0.05), 0.09, 0.008, TURQUOISE); glaze.glazed(from); }
       cedar.beam(vec(s * H * 0.34, 0.034, -L), vec(s * H * 0.34, 0.034, L), 0.035, 0.026, WALNUT);
     }
     const bars = fine < 1 ? 62 : 84;
@@ -180,7 +180,7 @@ export function addWashing(scene, yard, court, tools, mats, pool, quality) {
         if (x1 - x0 > 0.3) me.starry(x0 + 0.05, 0.14, x1 - 0.05, 0.92, 0.014, 0.39);
         stone.beam(vec(x0, 0.06, 0.02), vec(x1, 0.06, 0.02), 0.1, 0.12, LIMESTONE);
       }
-      for (const s of [-1, 1]) turned(glaze, vec(s * half, 0, 0), [[0.07, 0.1], [0.07, high + 0.54]], 10, TURQUOISE); // a rope of glaze up every corner
+      { const from = glaze.count; for (const s of [-1, 1]) turned(glaze, vec(s * half, 0, 0), [[0.07, 0.1], [0.07, high + 0.54]], 10, TURQUOISE); glaze.glazed(from); } // a rope of glaze up every corner
       cedar.beam(vec(-half, high - 0.05, -T - 0.02), vec(half, high - 0.05, -T - 0.02), 0.06, 0.1, HONEY);
       if (way) {
         voussoirs(cedar, way[0], way[1] + 0.06, 1.7, 0.3, [HONEY, WALNUT], 0.036, 8);

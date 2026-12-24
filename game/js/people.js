@@ -673,7 +673,7 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
             totalEmissiveRadiance += (diffuseColor.rgb * 1.3 + .035) * vec3(1.2, .9, .6) * rim * (.15 + .85 * max(dot(-toEye, sunDir), 0.));`);
       });
     } else if (kind === 'brows') {
-      m.color.copy(colours[8]).multiplyScalar(0.7).lerp(new THREE.Color(0.115, 0.08, 0.06), Math.min(0.55, colours[8].g)); // even on a white-haired head the brows keep some brown
+      m.color.copy(colours[8]).multiplyScalar(0.7).lerp(new THREE.Color(0.115, 0.08, 0.06), Math.min(0.72, colours[8].g * 1.3)); // even on a white-haired head the brows keep some brown
       if (tone > 1) m.color.lerp(new THREE.Color(0.012, 0.008, 0.006), 0.8); // on deep skin they are always darker than it
       patch(m, 'townbrows', shader => { // single hairs at the edges, dense in the middle, instead of a drawn outline
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE_GLSL}`).replace('#include <map_fragment>', `#include <map_fragment>

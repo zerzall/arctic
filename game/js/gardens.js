@@ -29,7 +29,9 @@ function bed(yard, corners, high, rnd) {
       for (let s = 0; s < q; s++) rnd();
       yard.stars.quad(o(c, foot), o(d, foot), o(d, up), o(c, up), [0, 0, n / 2, 0.5], [1, 1, 1]);
       stone.beam(o(c, 0.03, 0.0), o(d, 0.03, 0.0), 0.08, 0.07, STONE);
+      const from = yard.glaze.count;
       for (const h of [foot + 0.016, up - 0.012]) yard.glaze.pole([o(c, h, 0.004), o(d, h, 0.004)], 0.014, 5, [0.07, 0.72, 0.7]);
+      yard.glaze.glazed(from);
     }
     const [a, b] = [inset(c, 0.06), inset(d, 0.06)];
     stone.beam(vec(a[0], high - 0.01, a[1]), vec(b[0], high - 0.01, b[1]), 0.24, 0.07, shade([0.82, 0.74, 0.6], 0.94 + rnd() * 0.12));

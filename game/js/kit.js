@@ -68,6 +68,11 @@ export class Kit {
     this.quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => corner(b, taper, i, j)), [u, v, u + w, v + h], colour);
   }
 
+  /** What was made since `from` shows one clean tile of the picture of glazed scales: a moulding is one long piece, not a row of roof tiles. */
+  glazed(from, u = 0.0625, v = 0.9375) {
+    for (let i = from; i < this.count; i++) { this.uv[i * 2] = u + 0.012 * Math.sin(i * 1.7); this.uv[i * 2 + 1] = v + 0.016 * Math.sin(i * 0.31); }
+  }
+
   /** A round pole or rope through points. radii: one number or one per point. */
   pole(points, radii, sides, colour, { closed = false, grain = 1 } = {}) {
     const count = points.length, base = this.count, v0 = this.shift += 0.317;
