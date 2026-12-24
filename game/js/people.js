@@ -575,6 +575,24 @@ function combed(m) {
 }
 
 /** Joins the many small pieces of a person into a few, and gives them their colours. */
+/** Where shoes are left at the door: the flat sole turned into the soft underside of a sock. */
+function sock(mesh) {
+  const g = mesh.geometry, from = g.attributes.position, count = from.count, pos = new Float32Array(count * 3), uv = new Float32Array(count * 2), sole = mesh.material.name === 'sole';
+  g.computeBoundingBox();
+  const mid = g.boundingBox.getCenter(new THREE.Vector3());
+  for (let i = 0; i < count; i++) {
+    const x = from.getX(i) - mid.x, y = from.getY(i), z = from.getZ(i) - mid.z, rim = Math.hypot(x / 0.05, z / 0.12) > 0.3;
+    const k = !sole ? 1 - 0.1 * smooth(0.045, 0.01, y) : !rim ? 1 : y < 0.002 ? 0.72 : y < 0.012 ? 0.86 : 0.8, lift = !sole ? 0 : !rim ? (y < 0.012 ? 0.001 : 0) : y < 0.002 ? 0.003 : y < 0.012 ? 0.008 : 0;
+    pos.set([mid.x + x * k, y + lift, mid.z + z * (1 - (1 - k) * 0.45)], i * 3);
+    uv.set([(x + y) * 7, (z + y) * 7], i * 2);
+  }
+  mesh.geometry = g.clone().setAttribute('position', new THREE.BufferAttribute(pos, 3)).setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  mesh.geometry.computeVertexNormals();
+  if (!sole) return;
+  const n = mesh.geometry.attributes.normal; // the tiny ring in the middle has no shape of its own to go by
+  for (let i = 0; i < count; i++) if (Math.hypot((from.getX(i) - mid.x) / 0.05, (from.getZ(i) - mid.z) / 0.12) <= 0.3) n.setXYZ(i, 0, from.getY(i) < 0.012 ? -1 : 1, 0);
+}
+
 function outfit(root, colours, tone, tex, cut, sway, stride) {
   const byKind = new Map(), linear = new THREE.Color();
   if (cut.scarf) { const band = []; root.traverse(o => { if (o.name.startsWith('neckband')) band.push(o); }); band.forEach(o => o.removeFromParent()); } // nothing stands up under a scarf
@@ -582,6 +600,7 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
   findRoots(root);
   root.traverse(o => {
     if (!o.isSkinnedMesh) return;
+    if (cut.socks && /^(boot|sole)/.test(o.name) && !/top/.test(o.name)) sock(o);
     const kind = FABRICS.includes(o.material.name) ? 'fabric' : o.material.name;
     if (!byKind.has(kind)) byKind.set(kind, []);
     byKind.get(kind).push(o);
@@ -769,7 +788,7 @@ export function addPeople(scene, tex, quality) {
     const model = models[k], i = who.i;
     if (who.does === 'read') { const belt = []; model.traverse(o => { if (/^(belt|buckle)/.test(o.name)) belt.push(o); }); belt.forEach(o => o.removeFromParent()); } // whoever kneels wears the robe loose
     const height = { maren: 1.58, osk: 1.76, ilva: 1.81, dorrin: 1.69, sefa: 1.6, teo: 1.86 }[who.body];
-    const puppet = createHeroine({ scene: model }, { dress: (root, sway, stride) => outfit(root, CLOTHES[who.look || who.body], TONE[who.body], tex, who.cover === 'scarf' ? { ...CUT[who.body], scarf: true } : CUT[who.body], sway, stride), style: { ...MANNER[who.body], step: who.path ? 0.76 : 1 }, seed: i * 7.3 + 2 });
+    const puppet = createHeroine({ scene: model }, { dress: (root, sway, stride) => outfit(root, CLOTHES[who.look || who.body], TONE[who.body], tex, { ...CUT[who.body], scarf: who.cover === 'scarf', socks: who.does === 'read' }, sway, stride), style: { ...MANNER[who.body], step: who.path ? 0.76 : 1 }, seed: i * 7.3 + 2 });
     if (who.cover === 'scarf') { const hue = SCARVES[scarves++ % SCARVES.length]; scarf(model, hue, hue.map(q => q * 0.6), DOWN, { across: 72, each: 5, ease: 0.013 }); }
     else if (who.cover) cap(model, CAPS[caps++ % CAPS.length]);
     const p = { ...who, puppet, height, i, at: new THREE.Vector3(who.x, who.y, who.z), v: new THREE.Vector3(), yaw: who.yaw || 0, home: who.yaw || 0, r: 0.3,
