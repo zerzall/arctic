@@ -622,7 +622,7 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
         shader.uniforms.uTrim = trim;
         drape(shader, { ...cut, sway, stride, sleeves: true, swing: 0.3 });
         trueColour(shader, 0.6, '1.05, .99, .92', '.5');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTrim;')
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTrim; uniform float uDusk;')
           .replace('#include <map_fragment>', `
             #include <map_fragment>
             diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(.33)) * 1.5 + .2); // the weave, without its own brown`)
@@ -647,7 +647,12 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
             diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), diffuseColor.rgb, .74); // plant dyes, washed often
             vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sunward}, 0.)).xyz);
             float fringe = pow(1. - abs(dot(normalize(vNormal), toEye)), 3.);
-            totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .8, .56) * (.05 + fringe * .7 * max(dot(-toEye, sunDir), 0.));`);
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .8, .56) * (.05 + fringe * .7 * max(dot(-toEye, sunDir), 0.));
+            { // wool has a nap that catches the sky at its outline, and in the evening the lanterns round about reach into its folds: dark cloth stays cloth, never a black shape
+              vec3 up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), key = normalize(toEye + up * .7 + vec3(-.6, 0., 0.)); float close_ = smoothstep(30., 8., length(vViewPosition));
+              float shine = pow(max(dot(normalize(normal), key) * .7 + .3, 0.), 1.5), lum = dot(diffuseColor.rgb, vec3(.33));
+              totalEmissiveRadiance += (diffuseColor.rgb * .5 + .012) * vec3(.9, .95, 1.) * fringe * .5 * (1. - .5 * uDusk);
+              totalEmissiveRadiance += (diffuseColor.rgb + .02) * vec3(1., .76, .55) * shine * uDusk * mix(1., .3, smoothstep(.02, .3, lum)) * close_; }`);
       });
     }
     const mesh = first, m = mesh.material;
