@@ -103,9 +103,9 @@ GUIDES = np.array([
 # On her left (+x) the front of it is swept back over the temple and lies behind the ear; a little comes forward again below.
 TUCKED = np.array([
     [(.004, 7.67, 1.19), (.31, 7.575, 1.235), (.575, 7.31, 1.08), (.72, 7.15, .76), (.785, 7.15, .39),
-     (.775, 6.83, .09), (.765, 6.27, .04), (.79, 5.78, .12), (.83, 5.36, .32), (.81, 4.95, .56), (.77, 4.58, .76)],
+     (.775, 6.83, .09), (.765, 6.27, .05), (.80, 5.78, .18), (.80, 5.36, .44), (.74, 4.95, .70), (.67, 4.58, .87)],
     [(.002, 7.84, .93), (.31, 7.78, 1.00), (.58, 7.56, .93), (.75, 7.35, .65), (.805, 7.13, .24),
-     (.79, 6.62, .00), (.80, 6.07, -.05), (.81, 5.66, -.15), (.785, 5.28, -.40), (.73, 4.93, -.68), (.67, 4.57, -.80)],
+     (.79, 6.62, .00), (.80, 6.07, -.05), (.84, 5.66, .04), (.87, 5.28, .24), (.85, 4.93, .48), (.80, 4.57, .68)],
     [(.0, 7.90, .52), (.37, 7.845, .53), (.65, 7.57, .41), (.785, 7.20, .20), (.82, 6.74, -.01),
      (.815, 6.24, -.10), (.815, 5.86, -.18), (.79, 5.50, -.36), (.745, 5.16, -.58), (.69, 4.80, -.74), (.63, 4.44, -.82)],
     GUIDES[3], GUIDES[4],
@@ -119,7 +119,7 @@ LONG = 1.375  # how much longer than the bob it was first cut as; what happens n
 HOLD = 0.0  # how much what falls in front keeps together and winds as one, with the sheet beneath it: 0 every lock for itself
 FIT = None  # for another head than Tamsin's: how much larger it is, each way, and where it lies (metres)
 FEW = False  # for the townspeople: everything on one picture, and fewer of the finest hairs
-PART = {1: (0.12, 0.08), -1: (0.375, 0.1)}  # at each shoulder it divides, before and behind: where, and how wide the gap is
+PART = {1: (0.33, 0.12), -1: (0.375, 0.1)}  # at each shoulder it divides, before and behind: where, and how wide the gap is
 
 
 def lengthen(guides, more):
