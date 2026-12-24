@@ -32,7 +32,7 @@ export function paleHair(k, who = TAMSIN) {
 }
 
 // Her running shirt, and her sweatpants, whose larger folds are really there (tools/sweats.py).
-const TEE = { hip: 1.04, hem: 0.945, waist: 1.03, chest: 1.17, deep: 0.007, calm: 0.42, pulled: true }, SWEATS = { hip: 0.88, hem: 0.7, waist: 0.8, chest: 0.94, deep: 0.0012, crumple: 0.75, calm: 0.5 };
+const TEE = { hip: 1.04, hem: 0.945, waist: 1.03, chest: 1.17, deep: 0.007, calm: 0.42, pulled: true }, SWEATS = { hip: 0.88, hem: 0.7, waist: 0.8, chest: 0.94, deep: 0.0012, crumple: 0.22, creased: 0.18 };
 const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
 
 // Her hair is woven of pale thread and takes its colour here: `far` out of doors, `near` in a portrait; `curve` holds the threads apart;
@@ -289,7 +289,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               diffuseColor.rgb *= mix(vec3(1.), vec3(.74, .77, .81), max(damp_, ${WADED})); }` : `#include <color_fragment>
             { // Brushed fleece, spun from grey and white wool: short dashes of thread, a little uneven in the piece.
               vec2 at = vEdge; float left = step(0., vCut.x), cord = step(3., at.y), w = max(fwidth(at.x), fwidth(at.y)), near_ = clamp(.0011 / max(w, 1e-6), 0., 1.);
-              float fleck = (wool(vCut * vec3(2300., 900., 2300.)) - .5) * .44 * near_ + (wool(vCut * vec3(1050., 330., 1050.) + 9.) - .5) * .42 * clamp(near_ * 1.8, 0., 1.) + (vnoise(vec2(vCut.x + vCut.z, vCut.y) * vec2(70., 30.) + 3.) - .5) * .1;
+              float fleck = (wool(vCut * vec3(2300., 900., 2300.)) - .5) * .44 * near_ + (wool(vCut * vec3(1050., 330., 1050.) + 9.) - .5) * .42 * clamp(near_ * 1.8, 0., 1.) + (vnoise(vec2(vCut.x + vCut.z, vCut.y) * vec2(70., 30.) + 3.) - .5) * .025;
               float dark = smoothstep(.7, .88, wool(vCut * vec3(1700., 520., 1700.) + 40.)) * near_, cuff = smoothstep(${CUFF + 0.0015}, ${CUFF - 0.0015}, at.y), band = smoothstep(${BAND - 0.0012}, ${BAND + 0.0012}, at.y) * (1. - cord), body_ = (1. - cuff) * (1. - band) * (1. - cord);
               diffuseColor.rgb *= 1. + fleck * (1. - cord); diffuseColor.rgb *= 1. - .3 * dark * (1. - cord);
               // Ribs: deep at the cuffs, fine and gathered in the waistband.
@@ -441,8 +441,8 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
   dress(model, sway, stride_);
   model.traverse(o => { if (o.isMesh) o.material.defines = { ...o.material.defines, OWN_LIGHT: '' }; });
 
-  const { width = 0.6, step = 1, hips = 1.12, arms = 1, kick = 1, hang = [10.5, 12], waist = null } = style;
-  const legs = createLegs(bone, { width, step, kick }), IS = legs.is;
+  const { width = 0.6, step = 1, hips = 1.12, arms = 1, kick = 1, stride: run = 1, hang = [10.5, 12], waist = null } = style;
+  const legs = createLegs(bone, { width, step, kick, stride: run }), IS = legs.is;
   const hipsRest = bone.hips.position.clone();
   const rest = {};
   for (const s of 'LR') {

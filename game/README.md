@@ -50,7 +50,7 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `mother.js`: the Skymother: her hall, the way up, the window, the bough with its nest, and who is found there. `ivy.js`: ivy on the great trunks. `rugs.js`: how the rugs are woven.
 - `people.js`: the townspeople, their clothes, routes, poses and lines. `birds.js`: the flocks.
 - `heroine.js`: her body, arms, jump, idle, blink and hair, worked out from how she moves. The townspeople move by the same code.
-- `women.js`: Tamsin and Shelly, the two one can play, and how the other one strolls round the ship on the landing deck. `gown.js`: her chiffon gown, cloth that
+- `women.js`: Tamsin and Aurelia, the two one can play, and how the other one strolls round the ship on the landing deck. `gown.js`: her chiffon gown, cloth that
   hangs from her hips, is pushed by her legs and trails behind her.
 - `hours.js`: the clock, where the sun, the ringed giant and the stars stand, and the light of each hour. `wake.js`: what comes out only at night.
 - `motion.js`: the legs: real recorded strides, blended by speed, with each foot planted on the ground until it lifts.
@@ -84,8 +84,8 @@ These tools rebuild the files in `assets/`, and `js/gait.js`:
 
     python3 tools/build_heroine.py          # needs numpy and Pillow
     python3 tools/shrink_heroine.py         # once, right after it: a smaller file with the same look
-    python3 tools/build_shelly.py           # Shelly: her face, figure and hair; gown.py cuts her gown; shrink her in the same way
-    node tools/pack.mjs in.glb out.glb      # last of all, for heroine, shelly and the people: half the size, nothing lost
+    python3 tools/build_aurelia.py           # Aurelia: her face, figure and hair; gown.py cuts her gown; shrink her in the same way
+    node tools/pack.mjs in.glb out.glb      # last of all, for heroine, aurelia and the people: half the size, nothing lost
     python3 tools/build_people.py           # also needs scipy and bpy, Blender as a Python module, which drapes the clothes; groom.py cuts and combs the hair
     python3 tools/build_leaves.py           # also needs scipy
     cd tools && python3 build_falls.py      # falling water, spray and foam; needs scipy
@@ -98,7 +98,7 @@ These tools rebuild the files in `assets/`, and `js/gait.js`:
 - Tamsin's base body, eyes, lashes and shoes: [MakeHuman](http://www.makehumancommunity.org/) data, CC0, read from the
   npm package `ara3d-data`. Her hair, T-shirt, sweatpants (`tools/sweats.py`) and socks are made here; her
   trainers are that data's running shoe, repainted. `build_heroine.py --outfit dress` brings back the white dress.
-- Shelly's body, eyes and lashes: the same data, CC0. Her face, waves and gown are made here from the owner's written description.
+- Aurelia's body, eyes and lashes: the same data, CC0. Her face, waves and gown are made here from the owner's written description.
 - The walks and runs: averaged from recordings in the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/),
   created with funding from NSF EIA-0196217 and free to use, in the form fitted by Google DeepMind for `dm_control`.
 - Her face: `tools/face/shape.json` (proportions) and `tools/face/skin.webp` (painted skin) were measured and

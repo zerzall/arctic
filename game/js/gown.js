@@ -10,7 +10,7 @@ const RINGS = 4, ROPE = 6, LINK = 0.115;
 const sun = `vec3(${SUN.toArray().map(v => v.toFixed(4)).join(',')})`;
 
 const HANG = /* glsl */`
-  uniform vec4 uRing[${RINGS + 1}]; uniform vec3 uLeg[8]; uniform vec2 uRope[${ROPE}]; uniform float uTime, uFlare, uFloor; uniform vec3 uBreeze; uniform float uLie[${ROPE}];
+  uniform vec4 uRing[${RINGS + 1}]; uniform vec3 uLeg[8]; uniform vec2 uRope[${ROPE}]; uniform float uTime, uFlare, uFloor; uniform vec3 uBreeze; uniform float uLie[${ROPE}], uTuck;
   vec2 turned(vec2 p, float a){ float c = cos(a), s = sin(a); return vec2(c * p.x + s * p.y, c * p.y - s * p.x); }
   float past(float x, float soft){ return .5 * (x + sqrt(x * x + soft)); } // max(x, 0.) without a corner
   float far_(vec2 c, vec2 way, float r, float best){ float d = dot(c, way) + r, h = clamp(.5 + .5 * (d - best) / .07, 0., 1.); return mix(best, d, h) + .07 * h * (1. - h); }
@@ -48,7 +48,7 @@ const HANG = /* glsl */`
       vec2 spot = mix(a, b, g), along_ = normalize(mix(b - ahead, after - a, clamp(g, 0., 1.)) + vec2(0., -1e-4));
       if (behind < 0.) spot = a + normalize(b - a + vec2(0., -1e-4)) * behind;
       vec2 across = vec2(-along_.y, along_.x);
-      q.xz = mix(q.xz, spot + across * p.x * (1. + .8 * uFlare), lies);
+      q.xz = mix(q.xz, spot + across * p.x * (1. + .8 * uFlare) * (1. - .55 * uTuck * smoothstep(0., .2, behind)), lies);
       step_ = mix(uLie[n], uLie[n + 1], clamp(g, 0., 1.)) * lies * smoothstep(-.12, .1, behind); q.y += step_; // down a stair, or over a sill
     }
     q.y = max(q.y, uFloor + step_ + max(p.y, .003));
@@ -68,7 +68,7 @@ function fromBehind(geometry) {
 export function createGown(root) {
   const uniforms = {
     uRing: { value: Array.from({ length: RINGS + 1 }, () => new THREE.Vector4()) }, uLeg: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 0.5, 0)) },
-    uRope: { value: Array.from({ length: ROPE }, (_, i) => new THREE.Vector2(0, -BACK - i * LINK)) }, uFlare: { value: 0 }, uFloor: { value: 0 }, uBreeze: { value: new THREE.Vector3() }, uLie: { value: new Float32Array(ROPE) },
+    uRope: { value: Array.from({ length: ROPE }, (_, i) => new THREE.Vector2(0, -BACK - i * LINK)) }, uFlare: { value: 0 }, uFloor: { value: 0 }, uBreeze: { value: new THREE.Vector3() }, uLie: { value: new Float32Array(ROPE) }, uTuck: { value: 0 },
   };
   const wet = { value: -1 }; // how high a river has made it wet, in metres above her soles
   const hangs = (shader, normals, apart = 0.012) => { // the sheer layer keeps a finger's breadth outside the lining
@@ -134,8 +134,10 @@ export function createGown(root) {
   const inside = new THREE.Matrix4(), v = new THREE.Vector3(), a = new THREE.Vector2(), last = { at: new THREE.Vector2(1e6, 0), yaw: 0 };
   const near = x => Math.atan2(Math.sin(x), Math.cos(x));
   let flare = 0;
-  /** `puppet`: her, after she has moved; all in the measure she was modelled in. `ground(x, z)`: what is under the train, where that may not be level; `air`: she has left the ground. */
-  function update(dt, puppet, yaw, ground = null, air = false) {
+  /** `puppet`: her, after she has moved; all in the measure she was modelled in. `ground(x, z)`: what is under the train, where that may not be level; `air`: she has left the ground; `rides`: she sits astride, 0 to 1, and has gathered the train in. */
+  function update(dt, puppet, yaw, ground = null, air = false, rides = 0) {
+    const link = LINK * (1 - 0.8 * rides);
+    uniforms.uTuck.value = rides;
     const stands = puppet.group.position.y, floor = air ? Math.max(ground(puppet.group.position.x, puppet.group.position.z), stands - 1) : stands;
     const { group, bone } = puppet, model = group.children[0], cy = Math.cos(yaw), sy = Math.sin(yaw), top = ring[0];
     group.updateWorldMatrix(true, true);
@@ -180,7 +182,7 @@ export function createGown(root) {
       const p = rope[i], q = rope[i - 1], o = i > 1 ? rope[i - 2] : hem.at, wx = q.x - o.x, wz = q.y - o.y, along = Math.atan2(wx, wz);
       let dx = p.x - q.x, dz = p.y - q.y, d = Math.hypot(dx, dz) || 1e-4, way = Math.atan2(dx, dz);
       way = along + clamp(near(way - along), i > 1 ? -0.34 : -0.5, i > 1 ? 0.34 : 0.5); // it cannot fold sharply
-      d = clamp(d, LINK * 0.82, LINK);
+      d = clamp(d, link * 0.82, link);
       p.set(q.x + Math.sin(way) * d, q.y + Math.cos(way) * d);
     }
     for (let i = 0; i <= RINGS; i++) { const p = out(ring[i].at); uniforms.uRing.value[i].set(p.x, p.y, near(ring[i].turn - yaw), 0); }

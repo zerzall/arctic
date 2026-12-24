@@ -1,4 +1,4 @@
-"""Shelly's evening gown: a close bodice on two thin straps, and from the waist a long bell of chiffon with a small train.
+"""Aurelia's evening gown: a close bodice on two thin straps, and from the waist a long bell of chiffon with a small train.
 
 The skirt has two layers, a lining that ends a hand above the floor and a sheer one over it that lies on the floor behind her.
 Both are modelled as they hang when she stands; what they do when she walks and turns is worked out in the game (js/gown.js).

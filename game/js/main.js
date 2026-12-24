@@ -40,7 +40,7 @@ import { addBoats } from './boats.js';
 import { addAnimals, loadAnimals } from './animals.js';
 import { addNight } from './wake.js';
 import { soak } from './heroine.js';
-import { createShelly, createStroll, createTamsin } from './women.js';
+import { createAurelia, createStroll, createTamsin } from './women.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
 import { createPost } from './post.js';
@@ -97,9 +97,9 @@ function loadAll(onProgress) {
     });
     return g;
   }).catch(() => null);
-  let coming = null; // Shelly comes along later, unless it is she who is to be played
-  const friend = () => coming ||= gltf.loadAsync('assets/shelly.glb').catch(() => coming = null);
-  if (chosen() === 'Shelly') friend();
+  let coming = null; // Aurelia comes along later, unless it is she who is to be played
+  const friend = () => coming ||= gltf.loadAsync('assets/aurelia.glb').catch(() => coming = null);
+  if (chosen() === 'Aurelia') friend();
   return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), texture('falls', true), texture('spray', true), texture('foam', true), phone ? null : texture('leaves_n'), ...MODELS.map(model)])
     .then(([heroine]) => ({ heroine, tex, models, body, thing, friend }));
 }
@@ -656,7 +656,7 @@ async function start() {
       gaze: blend < 0.5 ? camera.position : null, portrait: near, free: !her.scarf.worn, act,
     });
     if (gliding.on) gliding.hold(her.group, player);
-    her.dress(dt, player.yaw, under, !player.grounded || !!act);
+    her.dress(dt, player.yaw, under, !player.grounded || !!act, act?.astride || 0);
     gliding.update(dt, player, camera.position);
     if (stepped) { audio.step(surfaceAt(player.at), speed > 3); if (night.value > 0.02) steps.value[trod = (trod + 1) % steps.value.length].set(player.at.x, player.at.y, player.at.z, 1); }
     pass(dt);
@@ -744,11 +744,11 @@ async function start() {
     canvas.setAttribute('aria-label', `The Lanternwood, seen from behind ${next.full}`);
     for (const k of ['aria-label', 'title']) $('face').setAttribute(k, `See ${next.name} up close`);
   }
-  /** Shelly is fetched once and made ready out of sight, so that nothing stutters. */
-  const shelly = () => arriving ||= (async () => {
+  /** Aurelia is fetched once and made ready out of sight, so that nothing stutters. */
+  const aurelia = () => arriving ||= (async () => {
     const model = await friend();
     if (!model) { arriving = null; return; }
-    const she = createShelly(model);
+    const she = createAurelia(model);
     she.play(false);
     await post.prepare(she.frame, camera, scene);
     scene.add(she.frame);
@@ -761,7 +761,7 @@ async function start() {
     if (!women[name]) {
       $('begin').disabled = true;
       $('begin').textContent = 'One moment';
-      await shelly();
+      await aurelia();
       if (!women[name] && wanted === name) { say(`${name} could not come. Check your connection and try again.`); return choose('Tamsin'); }
     }
     if (wanted !== name) return;
@@ -772,7 +772,7 @@ async function start() {
   for (const b of choices) b.addEventListener('click', () => { chosen(b.value); choose(b.value); });
 
   await stage('Nearly there', 98);
-  if (chosen() === 'Shelly') await choose('Shelly');
+  if (chosen() === 'Aurelia') await choose('Aurelia');
   advance(0.016);
   await post.prepare(scene, camera);
   $('bar').style.width = '100%';
@@ -792,7 +792,7 @@ async function start() {
   if (hot?.ready) hot.ready(resume); else if (hot?.data) resume(hot.data);
 
   const met = (async () => {
-    await shelly();
+    await aurelia();
     const kinds = await herd.catch(() => null);
     if (kinds) { // made ready out of sight, so that nothing stutters
       const yard = new THREE.Group(), coming = addAnimals(yard, kinds, QUALITY, { pad: { x: TREES.pad.x - 8.5, y: TREES.pad.y, z: TREES.pad.z - 9 } });
@@ -808,7 +808,7 @@ async function start() {
     }
   })();
   if (window.starboughTest) await met;
-  if (window.starboughTest) window.starboughTest({ THREE, sky, mysteries, roofOver, rise, boating, gliding, get animals() { return animals; }, stroll, women, choose, get shelly() { return stroll; }, get her() { return her; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
+  if (window.starboughTest) window.starboughTest({ THREE, sky, mysteries, roofOver, rise, boating, gliding, get animals() { return animals; }, stroll, women, choose, get aurelia() { return stroll; }, get her() { return her; }, pilot, crowd, solidsNear, renderer, scene, camera, player, look, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 

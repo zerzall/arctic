@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Build Shelly as a skinned GLB on the same skeleton as Tamsin.
+"""Build Aurelia as a skinned GLB on the same skeleton as Tamsin.
 
 She is drawn after her owner's description: 178 cm tall and slender, with long dark brown waves parted in the
 middle, brown eyes, a calm face, and an ivory chiffon gown with a train (gown.py). She is modelled in Tamsin's
-scale and made taller in the game (js/shelly.js).
+scale and made taller in the game (js/aurelia.js).
 
-    python3 game/tools/build_shelly.py [--cache DIR] [--out game/assets/shelly.glb]
+    python3 game/tools/build_aurelia.py [--cache DIR] [--out game/assets/aurelia.glb]
 """
 
 import argparse
@@ -233,6 +233,6 @@ def build(assets, out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "starbough")
-    parser.add_argument("--out", type=Path, default=h.GAME / "assets" / "shelly.glb")
+    parser.add_argument("--out", type=Path, default=h.GAME / "assets" / "aurelia.glb")
     args = parser.parse_args()
     build(fetch(args.cache), args.out)

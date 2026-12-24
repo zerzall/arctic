@@ -5,10 +5,11 @@ import { NOISE_GLSL } from './shading.js';
 /**
  * Give a material folds. `hip` and `hem`: heights between which cloth falls free; `waist`: where it gathers.
  * `crumple`: how much the legs crease.
+ * `creased`: how much of the slanting creases round the waist and hips is drawn; heavy cloth has few.
  * `pulled`: a close shirt, drawn into fans of creases from under the arms, at the sides of the waist and below the bust.
  * `deep`: how deep the hanging folds are, in metres. `stride` holds how far apart her thighs are, `sway` how the cloth trails.
  */
-export function drape(shader, { hip, hem, waist, chest, deep, stride, sway, sleeves = false, swing = 0.22, crumple = 1, calm = 0, pulled = false }) {
+export function drape(shader, { hip, hem, waist, chest, deep, stride, sway, sleeves = false, swing = 0.22, crumple = 1, calm = 0, creased = 1, pulled = false }) {
   Object.assign(shader.uniforms, { uStride: stride, uTrail: sway });
   const f = v => v.toFixed(4);
   const folds = /* glsl */`
@@ -50,11 +51,11 @@ export function drape(shader, { hip, hem, waist, chest, deep, stride, sway, slee
         float gather = exp(-pow((p.y - ${f(waist)}) / .085, 2.)), slant = p.y * 17. + side * mix(1.1, 1.8, smoothstep(-.4, .4, d.y)) + vnoise(d * 2.2) * 3. + vnoise(vec2(p.x * 9., p.y * 7.)) * 1.6;
         h += crease(vnoise(vec2(slant, d.x * 1.7 + 4.))) * gather * .0034;
         h += crease(vnoise(vec2(slant * .55 + 9., d.y * 2.3))) * exp(-pow((p.y - ${f((waist + chest) / 2)}) / .11, 2.)) * .0022;
-        h *= 1. - ${f(calm)} * smoothstep(-.1, .75, d.y); // flat over the stomach
+        h *= ${f(creased)} * (1. - ${f(calm)} * smoothstep(-.1, .75, d.y)); // flat over the stomach
         ${pulled ? 'dent = 0.; h += drawn(p, d.y);' : ''}
         // Pulled tight from hip to hip as the legs part.
         float pull = exp(-pow((p.y - ${f(hip)}) / .1, 2.));
-        h += crease(vnoise(vec2(p.y * 24. + side * sign(uStride) * 3.4, d.x * .8 + 2.))) * pull * min(abs(uStride) * .0075, .005);
+        h += crease(vnoise(vec2(p.y * 24. + side * sign(uStride) * 3.4, d.x * .8 + 2.))) * pull * ${f(creased)} * min(abs(uStride) * .0075, .005);
         ${sleeves ? `float arm = smoothstep(.2, .27, abs(p.x)) * smoothstep(${f(hip)}, ${f(hip + 0.06)}, p.y);
         h = mix(h, crease(vnoise(vec2(abs(p.x) * 23. - p.y * 13., p.z * 9. + p.y * 4.))) * .0062 + vnoise(vec2(abs(p.x) * 9. - p.y * 5., p.z * 14.)) * .006, arm);
         float leg = smoothstep(${f(hem + 0.02)}, ${f(hem - 0.05)}, p.y);

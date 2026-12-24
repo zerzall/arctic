@@ -59,13 +59,13 @@ def rings(b, joint):
     reach = np.array([ray_to_hull(hull(f), np.array([0, m]), way) for f, m in zip(around, middle)])
     # Fleece hangs from the widest place above it and does not sink into every hollow.
     for i in range(1, len(high)):
-        fall = 0.16 * (high[i - 1] - high[i])
+        fall = 0.10 * (high[i - 1] - high[i])
         if high[i] < 0.9:
             reach[i] = np.maximum(reach[i], reach[i - 1] - fall)
     for _ in range(5):
         reach[1:-1] = reach[1:-1] * 0.5 + (reach[:-2] + reach[2:]) * 0.25
         reach[:, 1:-1] = reach[:, 1:-1] * 0.5 + (reach[:, :-2] + reach[:, 2:]) * 0.25
-    ease = np.interp(high, [SPLIT, 0.8, 0.88, BAND - 0.015, BAND, TOP], [0.013, 0.012, 0.0105, 0.0085, 0.0042, 0.0034])
+    ease = np.interp(high, [SPLIT, 0.8, 0.88, BAND - 0.015, BAND, TOP], [0.012, 0.0105, 0.0085, 0.0075, 0.0042, 0.0034])
     reach += ease[:, None]
     hips = np.stack([way[:, 0] * reach, np.broadcast_to(high[:, None], reach.shape), middle[:, None] + way[:, 1] * reach], axis=-1)
 
@@ -99,13 +99,13 @@ def rings(b, joint):
         reach[1:-1] = reach[1:-1] * 0.5 + (reach[:-2] + reach[2:]) * 0.25
     skin = reach.copy()
     # An easy leg: at least as wide as a tube that narrows slowly towards the ankle.
-    wide = np.interp(low, [END, CUFF, CUFF + 0.02, 0.24, 0.36, 0.5, 0.62, SPLIT], [0, 0, 0.0425, 0.0565, 0.064, 0.0705, 0.077, 0.081])
-    free = np.interp(low, [END, CUFF, CUFF + 0.02, 0.24, 0.5, SPLIT], [0.0068, 0.0068, 0.0095, 0.011, 0.010, 0.008])
+    wide = np.interp(low, [END, CUFF, CUFF + 0.02, 0.24, 0.36, 0.5, 0.62, SPLIT], [0, 0, 0.0435, 0.0585, 0.0665, 0.073, 0.0785, 0.082])
+    free = np.interp(low, [END, CUFF, CUFF + 0.02, 0.24, 0.5, SPLIT], [0.0068, 0.0068, 0.0095, 0.011, 0.0105, 0.009])
     reach = np.maximum(reach + free[:, None], wide[:, None])
     loose = low > CUFF
     for i in range(1, len(low)):
         if loose[i] and low[i] > CUFF + 0.05:
-            reach[i] = np.maximum(reach[i], reach[i - 1] - 0.13 * (low[i - 1] - low[i]))
+            reach[i] = np.maximum(reach[i], reach[i - 1] - 0.10 * (low[i - 1] - low[i]))
     for _ in range(6):
         inner = np.flatnonzero(loose)[1:-1]
         reach[inner] = reach[inner] * 0.5 + (reach[inner - 1] + reach[inner + 1]) * 0.25
@@ -190,6 +190,8 @@ def make_sweats(hero, material):
     even = relax(everything, ends, 22, 0.5)  # where the hips part into the legs, nothing may show how it was knitted
     k = np.exp(-((everything[:, 1] - SPLIT + 0.01) / 0.05) ** 2)[:, None] * (np.abs(everything[:, :1]) > 0.03)
     everything = relax(everything * (1 - k) + even * k, ends, 3, 0.4)
+    # Before the crotch it falls back between the thighs, or it would stand out in front when a leg swings back.
+    everything[:, 2] -= 0.024 * np.exp(-(everything[:, 0] / 0.042) ** 2) * np.exp(-((everything[:, 1] - 0.742) / 0.052) ** 2) * smooth(everything[:, 2], 0.015, 0.06)
     x, y, z = everything.T
     left = np.arange(len(everything)) < count
     part = np.concatenate([np.repeat(np.arange(rows + below), [n] * rows + [m] * below)] * 2)
@@ -215,7 +217,7 @@ def make_sweats(hero, material):
         free = smooth(h, CUFF + 0.004, CUFF + 0.05) * (1 - smooth(h, 0.8, BAND - 0.01))
         # long soft ones down the leg
         lift[k] += 0.0105 * (fold(f(t + 0.05 * np.sin(h * 9), h, 5, 2.6)) - 0.72) * free
-        lift[k] += 0.0034 * (fold(f(t + 0.3, h, 9, 5)) - 0.72) * free
+        lift[k] += 0.0026 * (fold(f(t + 0.3, h, 9, 3)) - 0.72) * free
         # the cloth stacks up over the cuff
         stack = smooth(h, CUFF + 0.002, CUFF + 0.028) * (1 - smooth(h, CUFF + 0.09, CUFF + 0.2))
         slant = h + 0.02 * np.sin(2 * np.pi * (t + 0.1 * who)) + 0.01 * np.sin(4 * np.pi * t + who)
@@ -223,11 +225,11 @@ def make_sweats(hero, material):
         lift[k] += 0.0025 * smooth(h, CUFF, CUFF + 0.03) * (1 - smooth(h, CUFF + 0.04, CUFF + 0.12))
         # behind the knee, and a little before it
         knee = np.exp(-((h - 0.462) / 0.062) ** 2)
-        lift[k] += 0.0095 * (fold(f(t + 0.7, h + 0.03 * np.cos((t - 0.5) * 9), 3, 30)) - 0.62) * knee * behind
-        lift[k] += 0.0032 * (fold(f(t + 0.4, h - 0.16 * np.abs(t - 0.19), 4, 21)) - 0.62) * np.exp(-((h - 0.52) / 0.07) ** 2) * ahead
+        lift[k] += 0.0075 * (fold(f(t + 0.7, h + 0.03 * np.cos((t - 0.5) * 9), 3, 30)) - 0.62) * knee * behind
+        lift[k] += 0.0016 * (fold(f(t + 0.4, h - 0.16 * np.abs(t - 0.19), 4, 21)) - 0.62) * np.exp(-((h - 0.52) / 0.07) ** 2) * ahead
         # from the crotch out over the thighs
         inner = np.exp(-(np.abs(x[k]) / 0.085) ** 2)
-        lift[k] += 0.005 * (fold(f(t, h - 0.5 * np.abs(x[k]), 3, 17)) - 0.62) * inner * smooth(h, 0.6, 0.68) * (1 - smooth(h, 0.79, 0.86))
+        lift[k] += 0.003 * (fold(f(t, h - 0.5 * np.abs(x[k]), 3, 17)) - 0.62) * inner * smooth(h, 0.6, 0.68) * (1 - smooth(h, 0.79, 0.86))
         # gathered under the waistband
         lift[k] += 0.0016 * (np.abs(np.sin(round_[k] * 150 + 3 * f(t, h, 7, 3))) - 0.6) * smooth(h, BAND - 0.075, BAND - 0.006) * (1 - smooth(h, BAND - 0.004, BAND + 0.001))
     lift = relax(lift[:, None], ends, 1, 0.5)[:, 0]
@@ -259,6 +261,10 @@ def make_sweats(hero, material):
         lies = (cloud[:, 0] * (1 if side else -1)) > -0.006
         weights[mine] = own[lies][nearest(everything[mine], cloud[lies])]
     weights = relax(weights[same], ends, 14, 0.6)[same]
+    # Loose cloth between hips and thighs is carried by all of them together: it does not bunch where the legs part.
+    broad = relax(weights, ends, 200, 0.6)[same]
+    k = (smooth(everything[:, 1], 0.56, 0.68) * (1 - smooth(everything[:, 1], 0.84, 0.92)))[:, None]
+    weights = weights * (1 - k) + broad * k
     weights /= weights.sum(axis=1, keepdims=True)
 
     uv = np.column_stack([round_, y])

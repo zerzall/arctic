@@ -73,10 +73,10 @@ const v = new THREE.Vector3(), w = new THREE.Vector3(), d = new THREE.Vector3(),
 
 /**
  * Legs that walk. `bone` is the skeleton, standing straight; `width` narrows or widens the steps, `step` shortens them,
- * `kick` is how high the heels come up behind her as she runs.
+ * `kick` is how high the heels come up behind her as she runs, `stride` how long her running steps are: shorter ones come quicker.
  * `step()` works out where the feet and hips belong; `bend()` then sets the leg bones.
  */
-export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength = 1, kick = 1 } = {}) {
+export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength = 1, kick = 1, stride = 1 } = {}) {
   const thigh = bone.shinL.position.length(), shin = bone.footL.position.length(), size = thigh + shin;
   const tempo = Math.sqrt(size / GAITS[0].leg); // long legs swing more slowly
   const middle = bone.thighL.position.clone().add(bone.thighR.position).multiplyScalar(0.5);
@@ -128,8 +128,9 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
     if (grounded && !st.grounded && going) { st.phase = 0; for (const f of [sides.L, sides.R]) { f.slip.set(0, 0, 0); f.turn = 0; f.wasDown = false; } }
     st.grounded = grounded;
     gaitAt(st.pace / tempo, gait);
-    gait.length *= stepLength;
-    gait.reach *= stepLength;
+    const steps = stepLength * mix(1, stride, smooth(1.6, 2.6, st.pace));
+    gait.length *= steps;
+    gait.reach *= steps;
     if (going && !st.going && st.moving < 0.4) st.phase = bestStart(at, yaw);
     // Turning on the spot takes steps too.
     const turning = jumped || st.yaw === undefined ? 0 : Math.abs(near(yaw - st.yaw)) / Math.max(dt, 1e-3);

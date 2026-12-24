@@ -26,7 +26,7 @@ function wrap(puppet, { name, full = name, tall = 1, scarf, shoes = null, gown =
         gaze: gaze ? g.copy(gaze).divideScalar(tall) : null, act: act?.seat && tall !== 1 ? { ...act, seat: act.seat / tall } : act });
     },
     /** Once her pose is settled: her gown. `floor(x, z)`: what the train lies on, unless it is level where she stands. */
-    dress(dt, yaw, floor = null, air = false) { gown?.update(dt, puppet, yaw, floor && ((x, z) => floor(x * tall, z * tall) / tall), air); },
+    dress(dt, yaw, floor = null, air = false, rides = 0) { gown?.update(dt, puppet, yaw, floor && ((x, z) => floor(x * tall, z * tall) / tall), air, rides); },
     /** Being played, or not. */
     play(on) {
       frame.traverse(o => o.layers.set(on ? 1 : 0));
@@ -43,15 +43,15 @@ function wrap(puppet, { name, full = name, tall = 1, scarf, shoes = null, gown =
 export function createTamsin(gltf, scene) {
   const puppet = createHeroine(gltf, { style: TAMSIN_STANDS });
   return wrap(puppet, { name: 'Tamsin', full: 'Tamsin Vale', scarf: addScarf(puppet, veil), shoes: addShoes(puppet, scene), wet: waded, day: { pace: 1.12, turn: 1.5, smile: 0.32,
-    lines: ['Hi, Shelly! I only just landed, and I never want to leave.', 'I ran all the way round the deck. Twice!', 'Have you been up to the nest yet? You step into the light, and it lifts you.', 'Race you to the falls? No, not in that gown.'] } });
+    lines: ['Hi, Aurelia! I only just landed, and I never want to leave.', 'I ran all the way round the deck. Twice!', 'Have you been up to the nest yet? You step into the light, and it lifts you.', 'Race you to the falls? No, not in that gown.'] } });
 }
 
-export function createShelly(gltf) {
+export function createAurelia(gltf) {
   const side = [[0, .583], [.174, .516], [.3, .411], [.358, .338], [.416, .24], [.45, .08]], edge = { right: side, left: side, ends: [.062, .062], tint: 'vec3(.055, .036, .027)' };
-  const who = { tag: '-shelly', edge, hair: BROWN, eye: 0.0293, iris: 'vec3(1.5, .96, .56), .85', lips: 0.0045, bones: [1.12, 0.008], rim: { value: new THREE.Vector3(1.15, 1, 0.82) }, sheen: { value: 0.5 }, veil: { value: 9 }, soak, strands: [] };
-  const puppet = createHeroine(gltf, { dress: (root, sway, stride) => dressUp(root, sway, stride, who), style: { width: 0.24, step: 0.98, hips: 1.4, arms: 0.8, kick: 0.45 }, seed: 11.3 });
+  const who = { tag: '-aurelia', edge, hair: BROWN, eye: 0.0293, iris: 'vec3(1.5, .96, .56), .85', lips: 0.0045, bones: [1.12, 0.008], rim: { value: new THREE.Vector3(1.15, 1, 0.82) }, sheen: { value: 0.5 }, veil: { value: 9 }, soak, strands: [] };
+  const puppet = createHeroine(gltf, { dress: (root, sway, stride) => dressUp(root, sway, stride, who), style: { width: 0.24, step: 0.98, hips: 1.4, arms: 0.8, kick: 0.16, stride: 0.74 }, seed: 11.3 });
   const gown = createGown(gltf.scene);
-  return wrap(puppet, { name: 'Shelly', tall: 1.78 / 1.61, gown, who, wet: gown.wet, scarf: addScarf(puppet, who.veil, [0.66, 0.56, 0.43], [0.5, 0.4, 0.28], true), day: { pace: 0.86, turn: 1.05, smile: 0.2,
+  return wrap(puppet, { name: 'Aurelia', tall: 1.78 / 1.61, gown, who, wet: gown.wet, scarf: addScarf(puppet, who.veil, [0.66, 0.56, 0.43], [0.5, 0.4, 0.28], true), day: { pace: 0.86, turn: 1.05, smile: 0.2,
     lines: ['Good to see you, Tamsin. Isn\'t the light lovely up here?', 'I like it best when the wind comes over the deck.', 'Listen. You can hear the falls from here.', 'Walk with me a little, if you have time.'] } });
 }
 
