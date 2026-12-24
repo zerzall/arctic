@@ -93,7 +93,7 @@ const browHairs = edge => {
   }`;
 };
 /** GLSL: how wet cloth is from wading; the water creeps up a little unevenly in it. */
-const WADED = 'smoothstep(.014, -.012, vCut.y - uWaded - .012 * sin(vCut.x * 47. + 2. * sin(vCut.z * 39.)) - .007 * sin(vCut.x * 131. + vCut.z * 97.)) * step(0., uWaded)';
+const WADED = 'smoothstep(.034, -.022, vCut.y - uWaded - .009 * sin(vCut.x * 23. + 3. * sin(vCut.z * 19. + vCut.x * 7.)) - .006 * sin(vCut.x * 61. - vCut.z * 43. + 2. * sin(vCut.x * 29. + 1.)) - .004 * sin(vCut.x * 157. + vCut.z * 131.)) * step(0., uWaded)';
 
 const TAMSIN = { tag: '', edge: EDGE, tucked: true, hair: BLACK, eye: 0.0305, iris: 'vec3(.93, 1.02, 1.1), .62', lips: 0, bones: [1, 0], rim, sheen, veil, soak, strands };
 

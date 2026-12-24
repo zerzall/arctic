@@ -324,7 +324,7 @@ function bush(clumps, sprays, seed, kind = 0) {
       const sx = i / 2, sy = j / 2, s = sx * 2 - 1;
       p.copy(o).multiplyScalar(start).addScaledVector(u, s * half).addScaledVector(w, sy * long).addScaledVector(n, -s * s * dome * long); p.y -= sy * sy * droop * long;
       out.copy(p).multiplyScalar(0.9).addScaledVector(n, 0.45); out.y += 0.32; out.normalize();
-      const far = Math.min(1, p.length()), light = (0.4 + 0.62 * far * far) * (0.74 + 0.28 * smooth(-0.5, 0.6, p.y)) * lit * (core ? 0.5 : 1);
+      const far = Math.min(1, p.length()), light = (0.6 + 0.5 * far * far) * (0.8 + 0.28 * smooth(-0.5, 0.6, p.y)) * lit * (core ? 0.62 : 1) * (kind ? 1.35 : 1.1);
       p.y *= 0.72; p.multiplyScalar(size).add(at);
       all.point(p, out, kind, flip ? 1 - sx : sx, sy, 0.2 + far * 0.65, light);
     }
@@ -525,7 +525,7 @@ function leafMaterial(map, facing, side = 0, near = 0) {
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
         float through = pow(max(dot(-toEye, sunDir), 0.), 3.);
         // (specular glare is cut below: whole sprays must not flash like one mirror)
-        totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.25,1.25,.42), vec3(.8,.3,.1), uDusk) * (.1 * (1. - uDusk * .8) + through * .85 * vLight * vLight);`)
+        totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.25,1.25,.42), vec3(.8,.3,.1), uDusk) * (${side ? '.2' : '.1'} * (1. - uDusk * .8) + through * .85 * vLight * vLight);`)
       .replace('vec3 totalSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecular;', 'vec3 totalSpecular = (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * .16;');
   });
   return material;

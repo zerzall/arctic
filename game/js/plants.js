@@ -81,9 +81,9 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
         transformed += vec3(at.x, landHeight(at) - .02, at.y);
         if (grow < .03) transformed = vec3(0., -1e4, 0.);
         vTip = tip; vEar = vec2(edge, ear > .5 ? position.y : 0.);
-        vTone = mix(vec3(.105,.18,.04), vec3(.085,.18,.085), spot.w) * (.6 + .4 * g.b);
+        vTone = mix(vec3(.108,.168,.034), vec3(.07,.142,.046), spot.w) * (.6 + .4 * g.b) * (.82 + .36 * fract(odd * 7.3 + ear * .5));
         vTone = mix(vTone, vec3(.2, .185, .06), smoothstep(.45, .95, dry) * (.25 + .5 * odd) * (.35 + .65 * tip));
-        vTone = mix(vTone, vec3(.055, .15, .06), smoothstep(.55, .95, lush) * .55);
+        vTone = mix(vTone, vec3(.05, .122, .036), smoothstep(.55, .95, lush) * .55);
         if (odd > .93) vTone = mix(vTone, vec3(.26, .2, .09), .7);
         if (ear > 1.5) vTone = mix(vec3(.25, .2, .1), vec3(.22, .16, .13), spot.w);
         vLit2 = uNight > 0. ? uNight * ((length(at - uEye) < 11. ? trodden(vec3(at.x, transformed.y - tip * .2, at.y)) : 0.) * 1.1 + step(.9, odd) * (.35 + .3 * sin(uTime * .8 + spot.z * 40.))) * tip * tip : 0.; // tips that shine
@@ -98,7 +98,7 @@ export function addGrass(scene, { count, reach, blades = 7, from = 0, broad = 1 
           husk = mix(1., .5 + .75 * smoothstep(.02, .3, f) * (1. - .35 * f), 1. - smoothstep(.15, .5, fwidth(vEar.y * 58.))) * (1. - .3 * smoothstep(.25, .0, out_)); }
         else { float across = abs(vEar.x), fine_ = fwidth(vEar.x); // seen close, a blade has a pale rib and fine veins
           husk = 1. + (.3 * smoothstep(.16, .03, across) - .1 * (.5 + .5 * cos(across * 25.)) * step(.16, across)) * smoothstep(.22, .06, fine_) * smoothstep(1., .5, vTip); }
-        diffuseColor.rgb = (vTone * mix(.35, 1.45, vTip) + vec3(.05,.045,.0) * vTip * vTip) * husk;`)
+        diffuseColor.rgb = (vTone * mix(.2, 1.42, sqrt(max(vTip, 0.)) * .45 + vTip * .55) + vec3(.05,.045,.0) * vTip * vTip) * husk; // dark where the blades stand close, light at their tips`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <emissivemap_fragment>', `
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
