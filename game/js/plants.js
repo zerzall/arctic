@@ -689,10 +689,21 @@ function addPebbles(scene, rnd, spots) {
   for (const p of spots) {
     for (let i = 0, n = 1 + Math.floor(rnd() * 3); i < n; i++) {
       const x = p.x + (rnd() - 0.5) * 0.9, z = p.z + (rnd() - 0.5) * 0.9, s = 0.035 + rnd() ** 3 * 0.2;
-      sets[Math.floor(rnd() * 3)].push({ x, y: heightAt(x, z) - s * 0.08, z, ry: rnd() * TAU, s, tilt: (rnd() - 0.5) * 0.4, colour: new THREE.Color().setHSL(rnd() < 0.5 ? 0.08 : 0.2, 0.08 + rnd() * 0.12, 0.05 + rnd() ** 2 * 0.13) });
+      sets[Math.floor(rnd() * 3)].push({ x, y: heightAt(x, z) - s * 0.08, z, ry: rnd() * TAU, s, tilt: (rnd() - 0.5) * 0.4, colour: new THREE.Color().setHSL(rnd() < 0.5 ? 0.08 : 0.2, 0.05 + rnd() * 0.09, 0.27 + rnd() ** 2 * 0.24) });
     }
   }
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.7, envMapIntensity: 0.6 });
+  // Speckled, some with a pale vein, damp and dark towards the water.
+  const material = patch(new THREE.MeshStandardMaterial({ roughness: 0.75, envMapIntensity: 0.6 }), 'pebble', shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vStone; varying vec2 vLies;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vStone = position; vLies = vec2(0.);
+      #ifdef USE_INSTANCING
+        vLies = vec2((instanceMatrix * vec4(position, 1.)).y, fract(instanceMatrix[3].x * 7.31 + instanceMatrix[3].z * 3.17));
+      #endif`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vStone; varying vec2 vLies;\n${NOISE_GLSL}`).replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 on_ = vStone.xz + vStone.y * vec2(.7, -.5) + vLies.y * 20.; float grain_ = vnoise(on_ * 9.) * .55 + vnoise(on_ * 23.) * .45, vein_ = smoothstep(.05, .015, abs(vnoise(on_ * 1.3 + 3.) - .5)) * step(.62, vLies.y), wet_ = smoothstep(.14, .02, vLies.x);
+      diffuseColor.rgb *= mix(.62, 1.4, grain_) * mix(1., .5, wet_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .4, .36) * mix(1., .6, wet_), vein_ * .7);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .28, wet_);');
+  });
   kinds.forEach((g, i) => scatter(scene, g, material, sets[i], { far: 34, cell: 40 }));
 }
 

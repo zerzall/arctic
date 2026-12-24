@@ -157,7 +157,7 @@ export function addTerrain(scene, tex) {
         }
         { // the slope of that relief is taken outside the branch, where every dot has a neighbour to compare with; what rises and falls within a dot is left out, or it peppers the bank with black
           vec3 q1 = cross(py, up), q2 = cross(up, px); float det = dot(px, q1), rise = dFdx(swell), run_ = dFdy(swell);
-          if (steep > 0.) { vec3 slope_ = sign(det) * (rise * q1 + run_ * q2) / max(abs(det), 1e-5); slope_ *= -.34 / (1. + .55 * length(slope_)); bump = mix(bump, slope_ * smoothstep(.06, .015, abs(rise) + abs(run_)) * smoothstep(.07, .02, dot_), steep * nearness(45.)); }
+          if (steep > 0.) { vec3 slope_ = sign(det) * (rise * q1 + run_ * q2) / max(abs(det), 1e-5); slope_ *= -.34 / (1. + .9 * dot(slope_, slope_)); bump = mix(bump, slope_ * smoothstep(.06, .015, abs(rise) + abs(run_)) * smoothstep(.07, .02, dot_), steep * nearness(45.)); } // an edge too sharp for the dots it falls on would break into squares
         }
         if (wCliff > 0.) {
           vec3 w = pow(abs(up), vec3(4.)); w /= w.x + w.y + w.z;
