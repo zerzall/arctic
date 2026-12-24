@@ -644,7 +644,7 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
                 diffuseColor.rgb = mix(diffuseColor.rgb, uTrim * .82 * thread, on * .86);
               } }`)
           .replace('#include <emissivemap_fragment>', `
-            diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), diffuseColor.rgb, .74); // plant dyes, washed often
+            diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), diffuseColor.rgb, .74); diffuseColor.rgb += .02 * (1. - smoothstep(0., .07, dot(diffuseColor.rgb, vec3(.33)))); // plant dyes, washed often: none is black
             vec3 toEye = normalize(vViewPosition), sunDir = normalize((viewMatrix * vec4(${sunward}, 0.)).xyz);
             float fringe = pow(1. - abs(dot(normalize(vNormal), toEye)), 3.);
             totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .8, .56) * (.05 + fringe * .7 * max(dot(-toEye, sunDir), 0.));
