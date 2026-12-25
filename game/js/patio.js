@@ -88,7 +88,7 @@ export function addPatio(scene, yard, court, tools, pool, quality) {
   const place = (m = new THREE.Matrix4()) => yard.place(base.clone().multiply(m)), world = (x, y, z, m = new THREE.Matrix4()) => vec(x, y, z).applyMatrix4(m).applyMatrix4(base);
   const solid = (x, z, r, high, m) => { const p = world(x, 0, z, m); addSolid(p.x, p.z, r, floor - 0.6, floor + high); };
   const trim = (points, r, z, kit = gold, colour = GOLD, closed = false) => kit.pole(points.map(([a, b]) => vec(a, b, z)), r, 6, colour, { closed });
-  const lit = from => { for (let i = from; i < glow.count; i++) glow.uv.splice(i * 2, 2, 0.985, 0.985); };
+  const lit = from => { for (let i = from; i < glow.count; i++) glow.uv.set([0.985, 0.985], i * 2); };
   const cushion = (at, w, d, h, colour, m) => { // stuffed, with a seam and a tassel at each corner
     const p = (u, v, up) => { const x = u * 2 - 1, z = v * 2 - 1, swell = Math.sqrt(Math.max(0, (1 - x ** 4) * (1 - z ** 4))), k = 1 - 0.07 * (1 - swell); return vec(x * w / 2 * k, up * h / 2 * swell, z * d / 2 * k).applyMatrix4(m).add(at); };
     const lines = [0, 0.045, 0.1, 0.104, 0.15, 0.154, 0.33, 0.5, 0.67, 0.846, 0.85, 0.896, 0.9, 0.955, 1], n = lines.length - 1, on = t => lines[Math.round(t * n)]; // a braid sewn on, with a sharp edge

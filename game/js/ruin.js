@@ -197,7 +197,7 @@ export function addRuin(scene, tex, quality) {
   down.shine(vec(X, LOW + 1, Z), 0.8, CYAN, false);
   const wall = new Nook(44, 1); wall.lamps = down.lamps;
   wall.stone.lathe([[WALL, LOW - 0.02], ...Array.from({ length: 14 }, (_, i) => [WALL, mix(LOW, TOP, (i + 0.5) / 14)]), [WALL, TOP + 0.02]].map(([r, y]) => [r, y]), fine ? 64 : 40, DEEP, { inside: true });
-  for (let i = 0; i < wall.stone.position.length; i += 3) { wall.stone.position[i] += X; wall.stone.position[i + 2] += Z; }
+  for (let i = 0; i < wall.stone.count * 3; i += 3) { wall.stone.position[i] += X; wall.stone.position[i + 2] += Z; }
   const under = q => TOP - (TOP - LOW) * q / turns - 0.5; // the stair's smooth underside
   down.stone.sheet((u, v) => polar(FROM + u * turns, mix(WALL + 0.02, WELL + 0.02, v), under(u * turns)), fine ? 90 : 54, 4, DEEP.map(c => c * 0.8));
   for (let i = 0; i < steps; i++) {

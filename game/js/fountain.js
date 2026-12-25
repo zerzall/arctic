@@ -33,7 +33,7 @@ export function basinWater(inner, outer, { sides = 48, turn = 0, deep = 0.22, dr
 /** Threads of water along lines of points; they thin out as they fall, and run. */
 export function threads(lines, r = 0.008) {
   const kit = new Kit(3);
-  for (const points of lines) { const from = kit.count, sides = 6; kit.pole(points, points.map((_, i) => r * (1 - 0.45 * i / (points.length - 1))), sides, [1, 1, 1]); for (let i = from; i < kit.count; i++) kit.uv.splice(i * 2, 2, 0, Math.floor((i - from) / (sides + 1)) / (points.length - 1)); }
+  for (const points of lines) { const from = kit.count, sides = 6; kit.pole(points, points.map((_, i) => r * (1 - 0.45 * i / (points.length - 1))), sides, [1, 1, 1]); for (let i = from; i < kit.count; i++) kit.uv.set([0, Math.floor((i - from) / (sides + 1)) / (points.length - 1)], i * 2); }
   return new THREE.Mesh(kit.geometry(), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: time, uLight: cloudLight, uDusk: dusk },
     vertexShader: 'uniform float uTime; varying float vDown; varying vec3 vN, vE; void main(){ vDown = uv.y; vec4 w = modelMatrix * vec4(position + normal * .004 * vDown * sin(vDown * 34. - uTime * 24.), 1.); vN = mat3(modelMatrix) * normal; vE = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: 'varying float vDown; varying vec3 vN, vE; uniform float uTime, uDusk; uniform vec3 uLight; void main(){ float rim = pow(1. - abs(dot(normalize(vN), normalize(vE))), 1.4), run = .5 + .5 * sin(vDown * 52. - uTime * 27.); vec3 c = mix(vec3(.5, .74, .78), vec3(1.), rim * .7 + run * .3) * mix(uLight, vec3(.8, .66, .5), uDusk * .5); gl_FragColor = vec4(c, .26 + .5 * rim + .14 * run); }' }));

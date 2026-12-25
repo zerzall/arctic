@@ -289,7 +289,7 @@ export function furnish(y, o, theme, solid) {
     solid(c.x, c.z, wide * 0.92, high + 0.2);
     return (s, t, h = high) => vec(c.x + s, h, c.z + t);
   };
-  const candle = p => { turned(brass, p, [[0.055, 0], [0.05, 0.012], [0.015, 0.02], [0.015, 0.05], [0.03, 0.055], [0.03, 0.065]], 12, [0.7, 0.45, 0.18]); turned(stone, p.clone().add(vec(0, 0.065, 0)), [[0.017, 0], [0.017, 0.1], [0.002, 0.104]], 8, [0.9, 0.84, 0.68]); const i = y.glow.count, f = p.clone().add(vec(0, 0.17, 0)); y.glow.lathe([[0.001, f.y], [0.012, f.y + 0.018], [0.008, f.y + 0.04], [0.001, f.y + 0.062]].map(q => q), 7, [1.5, 1.2, 0.8]); for (let k = i; k < y.glow.count; k++) { y.glow.uv.splice(k * 2, 2, 0.985, 0.985); } shiftBy(y.glow, i, f.x, f.z); };
+  const candle = p => { turned(brass, p, [[0.055, 0], [0.05, 0.012], [0.015, 0.02], [0.015, 0.05], [0.03, 0.055], [0.03, 0.065]], 12, [0.7, 0.45, 0.18]); turned(stone, p.clone().add(vec(0, 0.065, 0)), [[0.017, 0], [0.017, 0.1], [0.002, 0.104]], 8, [0.9, 0.84, 0.68]); const i = y.glow.count, f = p.clone().add(vec(0, 0.17, 0)); y.glow.lathe([[0.001, f.y], [0.012, f.y + 0.018], [0.008, f.y + 0.04], [0.001, f.y + 0.062]].map(q => q), 7, [1.5, 1.2, 0.8]); for (let k = i; k < y.glow.count; k++) { y.glow.uv.set([0.985, 0.985], k * 2); } shiftBy(y.glow, i, f.x, f.z); };
   const shiftBy = (kit, from, x, z) => { const d = vec(x, 0, z).transformDirection(kit.at).multiplyScalar(Math.hypot(x, z)); for (let k = from; k < kit.count; k++) { kit.position[k * 3] += d.x; kit.position[k * 3 + 2] += d.z; } };
   const P = Math.PI;
 

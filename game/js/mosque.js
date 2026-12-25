@@ -285,7 +285,7 @@ export function addMosque(yard, t, pool) {
     const line = size < 0.16 ? [[0.03, -1], [0.62, -0.72], [0.82, -0.15], [0.7, 0.34], [0.48, 0.64], [0.6, 0.95], [0.04, 1]] : [[0.03, -1], [0.4, -0.92], [0.68, -0.68], [0.82, -0.32], [0.84, 0], [0.75, 0.29], [0.57, 0.52], [0.47, 0.68], [0.5, 0.84], [0.6, 0.96], [0.04, 1]], sides = size < 0.16 ? 10 : 18;
     turned(glow, at, line.map(([r, y]) => [r * size, y * size]), sides, WHITE);
     const row = sides + 1; // the flame stands low in it: brightest there, amber towards the neck and the foot
-    for (let i = start; i < glow.count; i++) { const y = line[Math.floor((i - start) / row) % line.length][1], k = 0.42 + 0.72 * Math.exp(-((y + 0.12) ** 2) * 2.6); glow.uv.splice(i * 2, 2, 0.985, 0.985); glow.colour.splice(i * 3, 3, k, k * (0.72 + 0.26 * k), k * (0.42 + 0.48 * k)); }
+    for (let i = start; i < glow.count; i++) { const y = line[Math.floor((i - start) / row) % line.length][1], k = 0.42 + 0.72 * Math.exp(-((y + 0.12) ** 2) * 2.6); glow.uv.set([0.985, 0.985], i * 2); glow.colour.set([k, k * (0.72 + 0.26 * k), k * (0.42 + 0.48 * k)], i * 3); }
     if (size > 0.16) { // held by bars of brass that follow its belly
       for (let b = 0; b < 6; b++) { const a = b / 6 * TAU; gold.pole(line.slice(0, -1).map(([r, y]) => vec(at.x + Math.sin(a) * (r * size + 0.004), at.y + y * size, at.z + Math.cos(a) * (r * size + 0.004))), 0.03 * size, 4, GOLD); }
       for (const [r, y] of [[0.69, -0.67], [0.49, 0.68]]) turned(gold, vec(at.x, at.y + y * size, at.z), [[r * size, -0.025 * size], [(r + 0.055) * size, 0], [r * size, 0.045 * size]], sides, GOLD);

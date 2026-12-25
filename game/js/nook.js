@@ -258,8 +258,8 @@ const paperRadius = (size, i, rows) => { const h = i / rows * 2 - 1; return size
 export function paper(kit, size, sides, rows, [r, g, b]) {
   const from = kit.count; kit.lathe(Array.from({ length: rows + 1 }, (_, i) => [paperRadius(size, i, rows), (i / rows * 2 - 1) * size * 1.2]), sides, [1, 1, 1]);
   for (let i = from; i < kit.count; i++) {
-    const row = Math.floor((i - from) / (sides + 1)), h = Math.abs(row / rows * 2 - 1), k = (row % 2 ? 1.04 : 0.86) * (1 - 0.34 * h * h), deep = 0.5 * h * h; kit.colour.splice(i * 3, 3, r * k, g * k * (1 - deep * 0.55), b * k * (1 - deep));
-    kit.uv.splice(i * 2, 2, 100 + (i - from) % (sides + 1) / sides, row / rows * 2 - 1); // tells the shader that this is paper
+    const row = Math.floor((i - from) / (sides + 1)), h = Math.abs(row / rows * 2 - 1), k = (row % 2 ? 1.04 : 0.86) * (1 - 0.34 * h * h), deep = 0.5 * h * h; kit.colour.set([r * k, g * k * (1 - deep * 0.55), b * k * (1 - deep)], i * 3);
+    kit.uv.set([100 + (i - from) % (sides + 1) / sides, row / rows * 2 - 1], i * 2); // tells the shader that this is paper
   }
 }
 /** The bent staves outside it. They run where the paper has its corners, so that neither cuts through the other. */
@@ -305,7 +305,7 @@ export class Nook {
   }
   /** One geometry with the lamplight worked in. shade(p, n): how much light from outside reaches a spot. */
   bake(kit, shade) {
-    const g = kit.geometry(), P = kit.position, N = kit.normal, n = P.length / 3, lit = new Float32Array(n * 4);
+    const g = kit.geometry(), P = g.attributes.position.array, N = g.attributes.normal.array, n = P.length / 3, lit = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
       const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
       let r = 0, gr = 0, b = 0;

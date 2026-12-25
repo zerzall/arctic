@@ -14,7 +14,7 @@ import { addShore } from './shore.js';
 import { cullScatter } from './scatter.js';
 import { addFalling, addMist } from './air.js';
 import { addWeather, bakeRoofs, createWeather, roofOver } from './weather.js';
-import { addWater, pictureMirrors, seen, turnMirrors, wading } from './water.js';
+import { addWater, openAlbum, pictureMirrors, seen, turnMirrors, wading } from './water.js';
 import { ISLE, LIGHT, NAUTILUS, offshore } from './isle.js';
 import { addIsle } from './pearl.js';
 import { createVoyage } from './voyage.js';
@@ -49,12 +49,28 @@ import { createAurelia, createStroll, createTamsin } from './women.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
 import { createPost } from './post.js';
+import { lighten, letPicturesGo, warmUp } from './phone.js';
 
 const $ = id => document.getElementById(id);
 const phone = matchMedia('(pointer: coarse)').matches;
 const QUALITY = phone
   ? { mounds: 800, town: 0.7, people: 14, deep: 10, crowd: 46, cards: 5, sides: 28, giants: 125, shade: 2048, steps: 16, slim: 105, grass: 30000, grassReach: 17, meadow: 14000, meadowReach: 52, plants: 0.5, plantShadows: false, shadow: 1024, spread: 30, samples: 2, ratio: 1.5, top: 2.5, lights: 2, spores: 220 }
   : { mounds: 2500, town: 1, people: 20, deep: 14, crowd: 85, cards: 8, sides: 56, giants: 165, shade: 4096, steps: 28, slim: 190, grass: 84000, grassReach: 27, meadow: 60000, meadowReach: 85, plants: 1, plantShadows: true, shadow: 2048, spread: 36, samples: 4, ratio: 1.75, top: 2, lights: 4, spores: 500 };
+const ASSETS = phone ? 'assets/phone/' : 'assets/'; // the phone's own copies have smaller pictures: see tools/phone_assets.py
+/** If the browser closed the page the last time, because it held too much, this phone gets a plainer valley from then on. */
+const LEAN = 1, plain = (() => {
+  if (!phone) return false;
+  try {
+    const m = localStorage, was = m.getItem('starbough-open');
+    if (was) m.setItem('starbough-plain', LEAN);
+    m.setItem('starbough-open', '1');
+    // Put aside or left on purpose: whatever closes it then is no sign of trouble.
+    document.addEventListener('visibilitychange', () => { if (document.hidden) m.removeItem('starbough-open'); else m.setItem('starbough-open', '1'); });
+    addEventListener('pagehide', () => m.removeItem('starbough-open'));
+    return +m.getItem('starbough-plain') === LEAN;
+  } catch { return false; }
+})();
+if (plain) Object.assign(QUALITY, { ratio: 1, top: 1.5, samples: 0, shade: 1024, crowd: 30, grass: 16000, meadow: 7000 });
 const TEXTURES = ['bark', 'moss', 'litter', 'path', 'cliff', 'timber', 'weave', 'cloth'];
 const MODELS = ['calathea_orbifolia_01', 'anthurium_botany_01', 'shrub_sorrel_01', 'weed_plant_02', 'shrub_04', 'rock_moss_set_01', 'dead_tree_trunk',
   'wicker_basket_01', 'wooden_crate_02', 'wooden_bucket_02', 'ceramic_vase_01', 'wooden_stool_01', 'round_wooden_table_01'];
@@ -78,7 +94,7 @@ function loadAll(onProgress) {
   gltf.register(parser => { parser.textureLoader = new THREE.TextureLoader(); return { name: 'plain-images' }; });
   const images = new THREE.TextureLoader(), tex = {}, models = {};
   const texture = async (name, plain) => {
-    const t = await images.loadAsync(`assets/textures/${name}.webp`);
+    const t = await images.loadAsync(`${ASSETS}textures/${name}.webp`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = phone ? 4 : 8;
     if (!plain && !name.endsWith('_n')) t.colorSpace = THREE.SRGBColorSpace;
@@ -86,15 +102,15 @@ function loadAll(onProgress) {
     tick(0.35);
   };
   const model = async name => {
-    models[name] = await gltf.loadAsync(`assets/models/${name}.glb`);
+    models[name] = await gltf.loadAsync(`${ASSETS}models/${name}.glb`);
     tick(0.3);
   };
-  const body = name => gltf.loadAsync(`assets/people/${name}.glb`).catch(() => null); // the valley can do without one neighbour
-  const her = gltf.loadAsync('assets/heroine.glb', e => {
+  const body = name => gltf.loadAsync(`${ASSETS}people/${name}.glb`).catch(() => null); // the valley can do without one neighbour
+  const her = gltf.loadAsync(`${ASSETS}heroine.glb`, e => {
     part = Math.min(9.5, e.loaded / 1.1e6);
     tick(0);
   }).then(g => { part = 0; tick(10); return g; });
-  const thing = name => gltf.loadAsync(`assets/models/${name}.glb`).then(g => {
+  const thing = name => gltf.loadAsync(`${ASSETS}models/${name}.glb`).then(g => {
     if (name === 'tea_set_01') g.scene.traverse(o => { // it comes in two rows; set it out as for guests
       if (!o.isMesh) return;
       const p = o.position, back = p.z < 0, [x, z] = p.x < -0.2 ? [0, 0] : p.x < 0 ? [0.03, -0.21] : p.x < 0.3 ? [-0.23, 0.13] : [0.24, 0.12];
@@ -103,10 +119,11 @@ function loadAll(onProgress) {
     return g;
   }).catch(() => null);
   let coming = null; // Aurelia comes along later, unless it is she who is to be played
-  const friend = () => coming ||= gltf.loadAsync('assets/aurelia.glb').catch(() => coming = null);
+  const album = phone ? openAlbum('assets/phone/mirrors.webp').catch(() => null) : null;
+  const friend = () => coming ||= gltf.loadAsync(`${ASSETS}aurelia.glb`).catch(() => coming = null);
   if (chosen() === 'Aurelia') friend();
   return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), texture('falls', true), texture('spray', true), texture('foam', true), phone ? null : texture('leaves_n'), ...MODELS.map(model)])
-    .then(([heroine]) => ({ heroine, tex, models, body, thing, friend }));
+    .then(async ([heroine]) => ({ heroine, tex, models, body, thing, friend, album: await album }));
 }
 const RUNWAY = Array.from({ length: 13 }, (_, k) => [k * 0.355, 4.15 + 0.25 * Math.sin(k * 1.1) + 0.95 * Math.exp(-(((k * 0.355 - 4.07) / 0.55) ** 2)) + 0.4 * Math.exp(-(((k * 0.355 - 0.93) / 0.4) ** 2))]); // where the other of the two women walks on the landing deck, round the ship: directions from its middle, and how far out; well clear of its nose and its tail
 const breathe = () => new Promise(r => setTimeout(r, 0)); // let the loading bar draw
@@ -124,10 +141,10 @@ async function start() {
     say('The picture stopped. Reload the page to carry on.', true);
   });
 
-  const { heroine, tex, models, body, thing, friend } = await loadAll(p => { $('bar').style.width = `${clamp(p) * 86}%`; });
+  const { heroine, tex, models, body, thing, friend, album } = await loadAll(p => { $('bar').style.width = `${clamp(p) * 86}%`; });
   const herd = loadAnimals(); // they too come when they are ready
   herd.catch(() => {});
-  const faces = FACES.map(name => [name, body(name)]); // the neighbours are fetched while the valley is made, and join when they come
+  const faces = (plain ? FACES.slice(0, 3) : FACES).map(name => [name, phone ? null : body(name)]); // the neighbours are fetched while the valley is made, and join when they come
   const stage = async (label, width) => { $('status').textContent = label; $('bar').style.width = `${width}%`; await breathe(); };
 
   installHaze();
@@ -233,6 +250,7 @@ async function start() {
   };
 
   await stage('Letting the light in', 97);
+  if (phone) lighten(scene);
   deep.updateMatrixWorld();
   sun.shadow.camera.updateProjectionMatrix();
   bakeShade(renderer, scene, deep, [sun, deep, fill, key], townShade());
@@ -260,7 +278,7 @@ async function start() {
   }
   /** Go straight to a time of the day's round; 0 stands for noon and 1 for evening. */
   function setHour(t) { day.set(t === 0 ? 0.15 : t === 1 ? 0.475 : t); relight(); }
-  pictureMirrors(renderer, scene, phone ? 128 : 256, cullScatter, setHour);
+  pictureMirrors(renderer, scene, phone ? 128 : 256, cullScatter, setHour, album);
   setHour(1);
 
   scene.traverse(o => { if (o.isMesh && !o.renderOrder && o.material.alphaTest > 0 && !o.material.transparent) o.renderOrder = 0.5; }); // leaves after the solid things that hide many of them
@@ -620,11 +638,18 @@ async function start() {
     cross(out) { if (out && !journal.known().includes(ISLE.name)) { setHour(0.12); showHour(); } }, // the first time she flies through the night and comes out into the morning
     landed: () => audio.air.land(false),
   };
+  /** Make a newcomer ready out of sight, so that nothing stutters; on a phone a little at a time. */
+  const ready = async group => {
+    if (!phone) return post.prepare(group, camera, scene);
+    lighten(group);
+    const things = []; group.traverse(o => { if (o.material) things.push(o); });
+    for (let i = 0; i < things.length; i += 6) { const some = things.slice(i, i + 6); await post.prepare({ traverse: f => some.forEach(f), traverseVisible() {} }, camera, scene); }
+  };
   /** The island is made while the valley is already being walked in, a piece at a time. */
   const raise = () => raising ||= (async () => {
     const made = await addIsle(tex, QUALITY, () => new Promise(r => setTimeout(r, 30)));
     made.group.visible = true;
-    await post.prepare(made.group, camera, scene);
+    await ready(made.group);
     made.group.visible = false;
     scene.add(made.group);
     for (const [u, v] of made.trunks) addSolid(ISLE.x + u, ISLE.z + v, 0.2, -1, 8);
@@ -775,8 +800,8 @@ async function start() {
     });
   }
   let drawn = 0, known = journal.known(), shotIn = 0;
-  function draw() {
-    renderer.info.reset();
+  /** Only what can be seen from where the camera is. */
+  function reveal() {
     showRooms(camera.position);
     ancients.show(camera.position);
     mother.show(camera.position);
@@ -786,6 +811,10 @@ async function start() {
     mountain.show(camera.position);
     mysteries.show(camera.position);
     cullScatter(camera.position, fine ? 1 : 0.75, camera);
+  }
+  function draw() {
+    renderer.info.reset();
+    reveal();
     // On a phone the shadows near by are drawn again every other picture: nobody can tell, and it saves a quarter of the work.
     sun.shadow.autoUpdate = !phone;
     if (phone && drawn++ % 2 === 0) sun.shadow.needsUpdate = true;
@@ -825,7 +854,7 @@ async function start() {
     if (!model) { arriving = null; return; }
     const she = createAurelia(model);
     she.play(false);
-    await post.prepare(she.frame, camera, scene);
+    await ready(she.frame);
     scene.add(she.frame);
     women[she.name] = she;
     if (!stroll.who) stroll.let(she);
@@ -849,7 +878,16 @@ async function start() {
   await stage('Nearly there', 98);
   if (chosen() === 'Aurelia') await choose('Aurelia');
   advance(0.016);
-  await post.prepare(scene, camera);
+  let warming = null;
+  if (phone) {
+    reveal();
+    const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const shown = o => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return !o.frustumCulled || !o.geometry || view.intersectsObject(o); }, own = new Set();
+    her.frame.traverse(o => own.add(o));
+    lighten(scene);
+    warming = warmUp(post, scene, camera, { first: o => own.has(o) || shown(o) });
+    await warming.begin(k => { $('bar').style.width = `${98 + k * 2}%`; });
+  } else await post.prepare(scene, camera);
   $('bar').style.width = '100%';
   document.body.classList.add('ready');
 
@@ -869,20 +907,25 @@ async function start() {
   if (hot?.ready) hot.ready(resume); else if (hot?.data) resume(hot.data);
 
   const met = (async () => {
+    await warming?.rest();
     await aurelia();
     const kinds = await herd.catch(() => null);
     if (kinds) { // made ready out of sight, so that nothing stutters
       const yard = new THREE.Group(), coming = addAnimals(yard, kinds, QUALITY, { pad: { x: TREES.pad.x - 8.5, y: TREES.pad.y, z: TREES.pad.z - 9 } });
-      await post.prepare(yard, camera, scene);
+      await ready(yard);
       scene.add(yard);
       animals = coming;
     }
-    for (const [name, coming] of faces) { const g = await coming; if (g) await crowd.join(name, g, group => post.prepare(group, camera, scene)); }
+    for (const [name, coming] of faces) { const g = await (coming || body(name)); if (g) await crowd.join(name, g, ready); }
     await raise();
-    for (const name of HOUSEHOLD) { // then what they own, a thing at a time
+    for (const name of plain ? [] : HOUSEHOLD) { // then what they own, a thing at a time
       const g = await thing(name);
       if (!g) continue;
-      for (const [things, where] of [...placeModel(name, g), setOut(scene, name, g)].filter(Boolean)) { await post.prepare(things, camera, scene); where.add(things); }
+      for (const [things, where] of [...placeModel(name, g), setOut(scene, name, g)].filter(Boolean)) { await ready(things); where.add(things); }
+    }
+    if (phone) {
+      const tidy = () => letPicturesGo(renderer, scene);
+      tidy(); setInterval(tidy, 20000);
     }
   })();
   if (window.starboughTest) await met;

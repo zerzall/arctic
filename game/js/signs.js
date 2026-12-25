@@ -12,6 +12,7 @@ const TAU = Math.PI * 2, OAK = [1.15, 0.9, 0.66], PALE = [1.7, 1.38, 1.0], DARK 
 
 // -- the sheet of words ------------------------------------------------------------------------------
 
+const DOTS = matchMedia('(pointer: coarse)').matches ? 0.75 : 1; // a phone gets a smaller sheet
 const W = 1024, H = 3840, ROW = 64, // two lines side by side: room for 120
   known = new Map(), board = new Kit(91);
 let sheet, place = 0;
@@ -19,7 +20,7 @@ let sheet, place = 0;
 function words(text, { fancy = false } = {}) {
   const key = text + fancy;
   if (known.has(key)) return known.get(key);
-  if (!sheet) { sheet = document.createElement('canvas'); sheet.width = W; sheet.height = H; }
+  if (!sheet) { sheet = document.createElement('canvas'); sheet.width = W * DOTS; sheet.height = H * DOTS; sheet.getContext('2d').scale(DOTS, DOTS); }
   const c = sheet.getContext('2d'), x = place % 2 * W / 2, y = Math.floor(place / 2) * ROW, size = fancy ? 42 : 40;
   if (++place > H / ROW * 2) console.error('no room on the sheet for the words', text);
   c.save();

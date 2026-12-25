@@ -29,7 +29,7 @@ export function crystals(nook, at, up, size, colour, n = 7) {
       const spot = (h, r, q) => [Math.cos(q / 6 * TAU) * r, h * tall, -Math.sin(q / 6 * TAU) * r], from = nook.gem.count;
       nook.gem.quad(low[i], low[j], mid[j], mid[i], on, c);
       nook.gem.quad(mid[i], mid[j], tip, tip, on, c);
-      nook.gem.normal.splice(from * 3, 24, ...spot(0, 0.8, i), ...spot(0, 0.8, j), ...spot(0.78, 1, j), ...spot(0.78, 1, i), ...spot(0.78, 1, i), ...spot(0.78, 1, j), 0, tall, 0, 0, tall, 0); // the light inside asks where on the crystal it is
+      nook.gem.normal.set([...spot(0, 0.8, i), ...spot(0, 0.8, j), ...spot(0.78, 1, j), ...spot(0.78, 1, i), ...spot(0.78, 1, i), ...spot(0.78, 1, j), 0, tall, 0, 0, tall, 0], from * 3); // the light inside asks where on the crystal it is
     }
   }
   nook.shine(at.clone().addScaledVector(up, size * 0.6), size * 0.8, colour, Math.min(1.2, 0.3 + size * 0.5));

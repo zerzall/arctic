@@ -8,22 +8,32 @@ const UP = vec(0, 1, 0), SIDE = vec(1, 0, 0);
 
 export class Kit {
   constructor(seed = 1) {
-    this.position = []; this.normal = []; this.uv = []; this.colour = []; this.index = [];
+    this.made = 0; this.room = 48; // corners so far, and how many there is room for
+    this.position = new Float32Array(144); this.normal = new Float32Array(144); this.uv = new Float32Array(96); this.colour = new Float32Array(144); this.index = [];
     this.at = new THREE.Matrix4(); // everything added is placed by this
     this.shift = seed * 0.37;
   }
-  get count() { return this.position.length / 3; }
+  get count() { return this.made; }
   /** Where a local point ends up. */
   world(v) { return v.clone().applyMatrix4(this.at); }
 
   vertex(point, normal, u, v, c, shade = 1) {
     p.copy(point).applyMatrix4(this.at);
     n.copy(normal).transformDirection(this.at);
-    this.position.push(p.x, p.y, p.z);
-    this.normal.push(n.x, n.y, n.z);
-    this.uv.push(u, v);
-    this.colour.push(c[0] * shade, c[1] * shade, c[2] * shade);
-    return this.position.length / 3 - 1;
+    const i = this.made++, j = i * 3;
+    if (i === this.room) this.grow();
+    const { position, normal: facing, colour } = this;
+    position[j] = p.x; position[j + 1] = p.y; position[j + 2] = p.z;
+    facing[j] = n.x; facing[j + 1] = n.y; facing[j + 2] = n.z;
+    this.uv[i * 2] = u; this.uv[i * 2 + 1] = v;
+    colour[j] = c[0] * shade; colour[j + 1] = c[1] * shade; colour[j + 2] = c[2] * shade;
+    return i;
+  }
+
+  /** Plain lists of numbers would take twice the room, and there are millions. The arrays are longer than `count`, and new ones after growing. */
+  grow() {
+    this.room = Math.ceil(this.room * 1.5);
+    for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['colour', 3]]) { const more = new Float32Array(this.room * n); more.set(this[k]); this[k] = more; }
   }
 
   /** Four corners, anticlockwise seen from the front. */
@@ -196,13 +206,15 @@ export class Kit {
     }
   }
 
+  /** The finished shape. The lists it was made from are given back at once: kept, they would take as much room again. */
   geometry() {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.colour, 3));
+    g.setAttribute('position', new THREE.BufferAttribute(this.position.slice(0, this.made * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.normal.slice(0, this.made * 3), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(this.uv.slice(0, this.made * 2), 2));
+    g.setAttribute('color', new THREE.BufferAttribute(this.colour.slice(0, this.made * 3), 3));
     g.setIndex(this.index);
+    this.position = this.normal = this.uv = this.colour = this.index = null;
     return g;
   }
 }

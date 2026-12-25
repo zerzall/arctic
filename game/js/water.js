@@ -14,23 +14,53 @@ let spots = [], shown = 0, next = 0;
 /** And what the camera itself saw a moment ago: colour, and in the fourth channel how far off it was. */
 export const seen = { uLast: { value: null }, uLastEye: { value: new THREE.Matrix4() }, uLastOn: { value: 0 } };
 /** `turn` sets the hour: 0 for day, 1 for evening. */
-export function pictureMirrors(renderer, scene, size, cull, turn) {
-  const [day, late] = [0, 1].map(k => { turn(k); return takePictures(renderer, scene, size, cull); });
-  spots = day.map((s, i) => ({ ...s, late: late[i].map }));
+export function pictureMirrors(renderer, scene, size, cull, turn, album) {
+  const [day, late] = album ? [0, 1].map(k => SPOTS.map(([x, z], i) => ({ x, z, map: album[k * SPOTS.length + i] }))) : [0, 1].map(k => { turn(k); return takePictures(renderer, scene, size, cull); });
+  spots = day.map((s, i) => ({ ...s, late: late[i].map, lateTarget: late[i].target }));
   mirror.a.value = mirror.b.value = spots[0].map;
   mirror.aLate.value = mirror.bLate.value = spots[0].late;
+}
+const SPOTS = [[54, 112], [-14, 22], [36, -122]];
+/** The pictures as they stand, for tools/mirrors.js to put into an album. */
+export const mirrorsNow = () => [...spots.map(s => s.target), ...spots.map(s => s.lateTarget)];
+/**
+ * The same six pictures taken beforehand (tools/mirrors.js): drawing them means drawing the whole valley thirty-six times, too much for a phone.
+ * A row for each picture, a square for each side; every colour c is kept as the root of c / (1 + c).
+ */
+export async function openAlbum(url) {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  const n = image.width / 6, rows = image.height / n, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+  c.width = image.width; c.height = image.height;
+  g.drawImage(image, 0, 0);
+  const bright = Uint16Array.from({ length: 256 }, (_, i) => { const v = (i / 255) ** 2; return THREE.DataUtils.toHalfFloat(v / Math.max(1 - v, 0.02)); }), one = THREE.DataUtils.toHalfFloat(1);
+  const all = Array.from({ length: rows }, (_, r) => {
+    const sides = Array.from({ length: 6 }, (_, s) => {
+      const d = g.getImageData(s * n, r * n, n, n).data, out = new Uint16Array(d.length);
+      for (let i = 0; i < d.length; i += 4) { for (let k = 0; k < 3; k++) out[i + k] = bright[d[i + k]]; out[i + 3] = one; }
+      const side = new THREE.DataTexture(out, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
+      return side;
+    });
+    const map = new THREE.CubeTexture(sides, THREE.CubeReflectionMapping, undefined, undefined, THREE.LinearFilter, THREE.LinearMipmapLinearFilter, THREE.RGBAFormat, THREE.HalfFloatType);
+    map.generateMipmaps = true;
+    map.needsUpdate = true;
+    return map;
+  });
+  c.width = c.height = 0;
+  return all;
 }
 function takePictures(renderer, scene, size, cull) {
   const hidden = [], spots = [];
   scene.traverse(o => { if (o.userData.unmirrored && o.visible) { o.visible = false; hidden.push(o); } });
-  for (const [x, z] of [[54, 112], [-14, 22], [36, -122]]) {
+  for (const [x, z] of SPOTS) {
     const target = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     const eye = new THREE.CubeCamera(0.5, 600, target);
     eye.position.set(x, 1.3, z);
     eye.layers.enableAll();
     cull({ x, z }, 0.45);
     eye.update(renderer, scene);
-    spots.push({ x, z, map: target.texture });
+    spots.push({ x, z, map: target.texture, target });
   }
   cull({ x: 0, z: 0 }, 1e6);
   for (const o of hidden) o.visible = true;

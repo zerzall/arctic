@@ -111,20 +111,47 @@ export const PATHS = [
 ];
 const FIRST = 4, WAS = 7; // so many paths were there when the trees were planted, and when the last of the wood was laid out
 
-function toCurve(line, x, z) {
-  let best = 1e9, dx = 0, dz = 0;
-  for (let i = 0; i < line.length - 1; i++) {
-    const [ax, az] = line[i], bx = line[i + 1][0] - ax, bz = line[i + 1][1] - az;
-    const t = clamp(((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz));
-    const d = Math.hypot(x - ax - bx * t, z - az - bz * t);
-    if (d < best) {
-      best = d;
-      const l = Math.hypot(bx, bz);
-      dx = bx / l;
-      dz = bz / l;
+/** A line's stretches as plain numbers (from, along, length squared), and boxes round every eight of them: this is asked millions of times while the valley is made. */
+const laid = new Map(), BUNCH = 8;
+function lay(line) {
+  const n = line.length - 1, at = new Float64Array(n * 5), box = new Float64Array(Math.ceil(n / BUNCH) * 4);
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = line[i], [cx, cz] = line[i + 1], bx = cx - ax, bz = cz - az, o = (i / BUNCH | 0) * 4, first = i % BUNCH === 0;
+    at.set([ax, az, bx, bz, bx * bx + bz * bz], i * 5);
+    box[o] = Math.min(first ? 1e9 : box[o], ax, cx); box[o + 1] = Math.max(first ? -1e9 : box[o + 1], ax, cx);
+    box[o + 2] = Math.min(first ? 1e9 : box[o + 2], az, cz); box[o + 3] = Math.max(first ? -1e9 : box[o + 3], az, cz);
+  }
+  const made = { at, box, n, last: 0 };
+  laid.set(line, made);
+  return made;
+}
+/** Which stretch is nearest; the one found last time is tried first, as neighbours are asked one after another. */
+let far = 0, offX = 0, offZ = 0;
+function nearest(l, x, z) {
+  const { at, box, n } = l, off = i => {
+    const o = i * 5, ax = at[o], az = at[o + 1], bx = at[o + 2], bz = at[o + 3], t = clamp(((x - ax) * bx + (z - az) * bz) / at[o + 4]);
+    offX = x - ax - bx * t; offZ = z - az - bz * t;
+    return offX * offX + offZ * offZ;
+  };
+  let best = l.last, d2 = off(best), d = Math.hypot(offX, offZ);
+  for (let k = 0, o = 0; o < box.length; k += BUNCH, o += 4) {
+    const u = Math.max(box[o] - x, 0, x - box[o + 1]), v = Math.max(box[o + 2] - z, 0, z - box[o + 3]);
+    if (u * u + v * v > d2 * 1.000001) continue;
+    for (let i = k, end = Math.min(n, k + BUNCH); i < end; i++) {
+      const q = off(i);
+      if (q > d2 * 1.000001) continue;
+      const e = Math.hypot(offX, offZ);
+      if (e < d || (e === d && i < best)) { d2 = q; d = e; best = i; }
     }
   }
-  return { d: best, dx, dz };
+  l.last = best;
+  far = d;
+  return best * 5;
+}
+const offCurve = (line, x, z) => { nearest(laid.get(line) || lay(line), x, z); return far; };
+function toCurve(line, x, z) {
+  const l = laid.get(line) || lay(line), o = nearest(l, x, z), long = Math.hypot(l.at[o + 2], l.at[o + 3]);
+  return { d: far, dx: l.at[o + 2] / long, dz: l.at[o + 3] / long };
 }
 
 /** The nearest water: d from its middle (as if every river were a narrow one, so below nothing far out on a wide one), and which way it runs. */
@@ -143,8 +170,9 @@ export function riverAt(x, z, broad = BROAD, brook = BROOK) {
 export const riverWas = (x, z) => riverAt(x, z, 0, -0.2);
 /** The first river, from the falls to where it leaves the valley. */
 export const RIVER_LINE = RIVER;
-const pathDistance = (x, z) => Math.min(...PATHS.slice(0, WAS).map(p => toCurve(p, x, z).d)), newest = (x, z) => Math.min(...PATHS.slice(WAS).map(p => toCurve(p, x, z).d));
-const older = (x, z) => Math.min(...PATHS.slice(0, FIRST).map(p => toCurve(p, x, z).d));
+const OLDEST = PATHS.slice(0, FIRST), OLD_ONES = PATHS.slice(0, WAS), NEW_ONES = PATHS.slice(WAS);
+const toAny = (lines, x, z) => { let d = Infinity; for (const p of lines) d = Math.min(d, offCurve(p, x, z)); return d; };
+const pathDistance = (x, z) => toAny(OLD_ONES, x, z), newest = (x, z) => toAny(NEW_ONES, x, z), older = (x, z) => toAny(OLDEST, x, z);
 
 const near = (place, x, z) => Math.hypot(x - place.x, z - place.z);
 

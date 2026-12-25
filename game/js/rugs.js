@@ -106,13 +106,13 @@ export const WOOL_GLSL = NOISE_GLSL + CLOSE_GLSL;
 
 /** Lay a rug. at(u, v): where a spot of it lies, u along its picture's width, v along its height; both 0..1. */
 export function layRug(kit, which, at, across, down, { from = 0, to = 1 } = {}) {
-  const [x, y, w, h] = LIES[which], first = kit.uv.length;
+  const [x, y, w, h] = LIES[which], first = kit.count * 2;
   kit.sheet(at, across, down, which === 'lake' ? [0.62, 1.25, 1.5] : [1, 1, 1], { uv: [1, 1], tile: 1 });
-  for (let i = first; i < kit.uv.length; i += 2) { kit.uv[i] = (x + kit.uv[i] * w) / S; kit.uv[i + 1] = (y + (from + (to - from) * kit.uv[i + 1]) * h) / S; }
+  for (let i = first; i < kit.count * 2; i += 2) { kit.uv[i] = (x + kit.uv[i] * w) / S; kit.uv[i + 1] = (y + (from + (to - from) * kit.uv[i + 1]) * h) / S; }
 }
 /** A round one: at(x, z) with x, z in -1..1. */
 export function layRound(kit, which, at, sides = 40, rings = 8, hole = 0) {
-  const [x, y, w, h] = LIES[which], first = kit.uv.length, spots = [], put = (u, v) => { const a = u * TAU, r = hole + (1 - hole) * v; return [Math.cos(a) * r, Math.sin(a) * r]; };
+  const [x, y, w, h] = LIES[which], first = kit.count * 2, spots = [], put = (u, v) => { const a = u * TAU, r = hole + (1 - hole) * v; return [Math.cos(a) * r, Math.sin(a) * r]; };
   for (let j = 0; j <= rings; j++) for (let i = 0; i <= sides; i++) spots.push(put(i / sides, j / rings));
   kit.sheet((u, v) => at(...put(u, v)), sides, rings, [1, 1, 1], { uv: [1, 1], tile: 1 });
   spots.forEach(([a, b], i) => { kit.uv[first + i * 2] = (x + (a * 0.5 + 0.5) * w) / S; kit.uv[first + i * 2 + 1] = (y + (b * 0.5 + 0.5) * h) / S; });

@@ -85,6 +85,8 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `cloth.js`: folds for Tamsin's running clothes and the townspeople's clothes.
 - `shading.js`: the shared sunlight and haze. `post.js`: contact shadows, bloom, sun shafts, colour, portrait lens.
 - `controls.js`: input. `audio.js`: sound made entirely in code; every place has its own chords and its own small noises.
+- `phone.js`: keeps the valley small enough for a phone's browser: shapes and pictures are held once, on the graphics chip, and
+  shader programs are made a few at a time, nearest first. A phone whose browser closed the page gets a plainer valley the next time.
 - `unpack.js`: unpacks the character models (see `tools/pack.mjs`).
 - `main.js`: loading, movement, camera and the frame loop. The valley opens first; the neighbours are fetched meanwhile and join as they arrive.
 
@@ -94,6 +96,7 @@ These tools rebuild the files in `assets/`, and `js/gait.js`:
     python3 tools/shrink_heroine.py         # once, right after it: a smaller file with the same look
     python3 tools/build_aurelia.py           # Aurelia: her face, figure and hair; gown.py cuts her gown; shrink her in the same way
     node tools/pack.mjs in.glb out.glb      # last of all, for heroine, aurelia and the people: half the size, nothing lost
+    python3 tools/phone_assets.py           # after ANY change in assets/: the phone's own copies with smaller pictures (assets/phone/); tools/mirrors.js takes the pictures its rivers mirror
     python3 tools/build_people.py           # also needs scipy and bpy, Blender as a Python module, which drapes the clothes; groom.py cuts and combs the hair
     python3 tools/build_leaves.py           # also needs scipy
     cd tools && python3 build_falls.py      # falling water, spray and foam; needs scipy

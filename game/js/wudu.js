@@ -25,7 +25,7 @@ export function addWashing(scene, yard, court, tools, mats, pool, quality) {
   const solid = (x, z, r, high, m) => { const p = world(x, 0, z, m); addSolid(p.x, p.z, r, floor - 0.6, floor + high); };
   const panel = (kit, points, holes, depth, colour, size = 1, at = [0, 0, 0]) => kit.add(slab(points, holes, depth), shift(...at), colour, size);
   const trim = (points, r, z, kit = gold, colour = GOLD, closed = false) => kit.pole(points.map(([a, b]) => vec(a, b, z)), r, 6, colour, { closed });
-  const gem = (at, size, colour) => { const from = glow.count; turned(glow, at, [[0.01, -1], [0.7, -0.7], [1, 0], [0.7, 0.7], [0.01, 1]].map(([r, y]) => [r * size, y * size]), 10, colour); for (let i = from; i < glow.count; i++) glow.uv.splice(i * 2, 2, 0.985, 0.985); };
+  const gem = (at, size, colour) => { const from = glow.count; turned(glow, at, [[0.01, -1], [0.7, -0.7], [1, 0], [0.7, 0.7], [0.01, 1]].map(([r, y]) => [r * size, y * size]), 10, colour); for (let i = from; i < glow.count; i++) glow.uv.set([0.985, 0.985], i * 2); };
   const sign = (text, x, y, z, high, back = 0.05) => { const w = write(text, vec(x, y, z), vec(1, 0, 0), high, { fancy: true, within: timber, lift: 0.004 }); cedar.beam(vec(x - w / 2 - 0.16, y, z - back / 2), vec(x + w / 2 + 0.16, y, z - back / 2), back, high * 1.55, WALNUT); for (const s of [-1, 1]) gold.beam(vec(x - w / 2 - 0.13, y + s * high * 0.7, z), vec(x + w / 2 + 0.13, y + s * high * 0.7, z), 0.012, 0.016, GOLD); };
 
   // -- the washing place: eight pointed arches under a glazed dome, and in the middle a fountain with a tap on every side
@@ -371,7 +371,7 @@ function bringToLife(scene, { pavilion, walk, seat, lilies, mats, fine }) {
       void main(){ vec2 p = (vUv - .5) * vec2(1., 2.); float ball = length((p - vec2(0., .42)) / vec2(.46, .52)), heel = length((p + vec2(0., .62)) / vec2(.36, .34)), arch_ = length((p + vec2(-.06, .15)) / vec2(.27, .6)), d = min(ball, min(heel, arch_)) + (vnoise(vUv * vec2(7., 16.)) - .5) * .35;
         float k = smoothstep(vLeft * 1.02 + .02, vLeft * 1.02 - .16, d); if (k < .02) discard; gl_FragColor = vec4(mix(vec3(.012, .02, .022), vec3(.3, .4, .42), smoothstep(.2, 0., abs(d - vLeft * .86)) * .35), k * .52 * min(1., vLeft * 3.)); }` })), most);
   const left = new Float32Array(most), rate = new Float32Array(most);
-  prints.geometry.setAttribute('left', new THREE.InstancedBufferAttribute(left, 1));
+  prints.geometry.setAttribute('left', new THREE.InstancedBufferAttribute(left, 1).setUsage(THREE.DynamicDrawUsage));
   dummy.scale.setScalar(0); dummy.updateMatrix();
   for (let k = 0; k < most; k++) prints.setMatrixAt(k, dummy.matrix);
   put(prints, none);

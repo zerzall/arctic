@@ -273,7 +273,7 @@ class Yard {
     const coarse = this.fine < 1 || size < 0.12;
     paper(glow, size, coarse ? 10 : 16, coarse ? 6 : 12, [1, 1, 1]);
     glow.at.copy(keep);
-    for (let i = start; i < glow.count; i++) glow.uv.splice(i * 2, 2, ...LAMP);
+    for (let i = start; i < glow.count; i++) glow.uv.set([...LAMP], i * 2);
     staves(timber, size, coarse ? 10 : 16, coarse ? 6 : 12, 5, 0.01, DARK, [c.x, c.y, c.z]);
     timber.pole([vec(c.x, y + size * 1.15, c.z), vec(c.x, y + size * 1.55, c.z)], [size * 0.62, size * 0.12], 8, DARK);
     const at2 = timber.world(c);

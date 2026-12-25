@@ -248,7 +248,7 @@ function footprints(scene, fine) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n{ float age = uTime - bloom.x, up = smoothstep(0., .9, age), open = up * (1. + .25 * sin(min(age, 1.6) * 6.) * exp(-age * 2.)) * smoothstep(${LAST}., ${LAST - 5}., age); transformed *= open * bloom.z; transformed.x += transformed.y * .12 * sin(uTime * 1.6 + bloom.y * 20.); }`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLit; uniform float uDusk, uNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vLit * (.12 + .55 * uDusk + 1.2 * uNight);');
   });
-  const mesh = new THREE.InstancedMesh(kit.geometry(), material, N), bloom = new THREE.InstancedBufferAttribute(new Float32Array(N * 4).fill(-1e3), 4), m = new THREE.Matrix4(), e = new THREE.Euler();
+  const mesh = new THREE.InstancedMesh(kit.geometry(), material, N), bloom = new THREE.InstancedBufferAttribute(new Float32Array(N * 4).fill(-1e3), 4).setUsage(THREE.DynamicDrawUsage), m = new THREE.Matrix4(), e = new THREE.Euler();
   mesh.geometry.setAttribute('bloom', bloom); mesh.frustumCulled = false; mesh.visible = false; mesh.receiveShadow = true;
   scene.add(mesh);
   let at = 0, gone = 0, side = 1, last = -1e3;

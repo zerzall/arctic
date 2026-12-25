@@ -43,7 +43,7 @@ function pod(fine) {
         const wet = v => 0.45 + 0.55 * smooth(-0.05, 0.2, v.y);
         if (side < 0) wood.quad(q[0], q[1], q[2], q[3], [g, 0, g + 0.16, 1], c, [0.55, 0.55, 1, 1].map((v, n) => v * wet(q[n])));
         else wood.quad(q[1], q[0], q[3], q[2], [g, 0, g + 0.16, 1], c, [0.55, 0.55, 1, 1].map((v, n) => v * wet(q[n])));
-        const n = wood.uv.length - 8; // the grain runs from stern to bow
+        const n = wood.count * 2 - 8; // the grain runs from stern to bow
         for (const [j, across, along] of side < 0 ? [[0, 0, 0], [1, 0, 1], [2, 1, 1], [3, 1, 0]] : [[0, 0, 1], [1, 0, 0], [2, 1, 0], [3, 1, 1]]) { wood.uv[n + j * 2] = g + across * 0.16; wood.uv[n + j * 2 + 1] = z[along]; }
       }
     }
@@ -122,7 +122,7 @@ function buildPiers(wood, glow, points) {
     for (let s = 0; s < p.long; s += board) {
       const w = (s > p.long - p.end ? p.end : p.half) + (rnd() - 0.5) * 0.09, e = Math.min(p.long, s + board - 0.025), y = pierAt(...((q => [q.x, q.z])(at(s + 0.1, 0, 0)))) + (rnd() - 0.5) * 0.012, c = HONEY.map(v => v * (0.66 + rnd() * 0.3));
       wood.plank(at(e, -w, y), at(s, -w, y), at(s, w, y), at(e, w, y), 0.06, c);
-      const n = wood.uv.length - 48; // the grain runs across the pier, along each board
+      const n = wood.count * 2 - 48; // the grain runs across the pier, along each board
       for (let k = 0; k < 24; k++) { const u = wood.uv[n + k * 2]; wood.uv[n + k * 2] = wood.uv[n + k * 2 + 1]; wood.uv[n + k * 2 + 1] = u; }
     }
     for (const o of [-0.7, 0.7]) wood.beam(at(0, o, p.y - 0.16), at(p.long - 0.1, o, p.y - 0.16), 0.13, 0.17, ROSE.map(v => v * 0.8));
@@ -205,7 +205,7 @@ export function addBoats(scene, tex, quality) {
   for (const [kit, material] of [[timber, wood], [shine, light]]) { const mesh = new THREE.Mesh(kit.geometry(), material); mesh.castShadow = mesh.receiveShadow = material === wood; scene.add(mesh); }
   const g = new THREE.BufferGeometry(), at = new Float32Array((n + points.length) * 3);
   points.forEach((p, i) => p.toArray(at, (n + i) * 3));
-  g.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  g.setAttribute('position', new THREE.BufferAttribute(at, 3).setUsage(THREE.DynamicDrawUsage));
   const halo = new THREE.PointsMaterial({ map: glowTexture(), color: 0xffa050, size: 2.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   byHour(k => halo.color.setRGB(1, 0.55, 0.22).multiplyScalar(0.4 + 0.25 * k));
   const halos = new THREE.Points(g, halo);

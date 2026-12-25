@@ -81,7 +81,7 @@ function ribbons() {
   const N = 15, g = new THREE.BufferGeometry(), position = new Float32Array(N * 4 * 3), much = new Float32Array(N * 4), index = [], line = [[], []];
   for (let s = 0; s < 2; s++) for (let i = 0; i < N - 1; i++) { const a = (s * N + i) * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   for (let s = 0; s < 2; s++) for (let i = 0; i < N; i++) much[(s * N + i) * 2] = much[(s * N + i) * 2 + 1] = 1 - i / (N - 1);
-  g.setAttribute('position', new THREE.BufferAttribute(position, 3)); g.setAttribute('much', new THREE.BufferAttribute(much, 1)); g.setIndex(index);
+  g.setAttribute('position', new THREE.BufferAttribute(position, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('much', new THREE.BufferAttribute(much, 1)); g.setIndex(index);
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uPower: { value: 0 } }, vertexShader: 'attribute float much; varying float vMuch; void main(){ vMuch = much; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }', fragmentShader: 'varying float vMuch; uniform float uPower; void main(){ gl_FragColor = vec4(vec3(.62, .8, .78) * vMuch * vMuch * uPower, 1.); }' });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 5; mesh.userData.unmirrored = true;
   return { mesh, clear() { line[0].length = line[1].length = 0; }, power: m.uniforms.uPower,
