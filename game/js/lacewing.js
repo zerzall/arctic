@@ -160,7 +160,7 @@ export function createLacewing(scene, tex, quality) {
   const g = new THREE.BufferGeometry().setFromPoints(lamps), halo = new THREE.Points(g, new THREE.PointsMaterial({ map: glowTexture(), color: 0xffa050, size: 1.7, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0.5 }));
   halo.frustumCulled = false; ship.add(halo);
   ship.rotation.order = 'YXZ';
-  ship.traverse(o => { o.userData.unmirrored = o.userData.stay = true; });
+  ship.traverse(o => { o.userData.unmirrored = o.userData.stay = o.userData.flies = true; });
   scene.add(ship);
   return {
     ship, lamps, wings,

@@ -640,7 +640,7 @@ async function start() {
   const voyage = createVoyage(visit.ship, player, look);
   // -- the Lacewing, from the landing round the valley to the mosque
   const shuttle = createShuttle({ scene, tex, quality: QUALITY, player, look, lamps, legs: () => her.legs }), aloft = () => voyage.on || shuttle.on;
-  const soaring = { say: (...words) => { if (playing) say(...words); }, chime: () => audio.chime(), whoosh: k => audio.whoosh(k), open: () => { audio.air.open(); speak(null); }, wind: k => audio.air.wind(k), skim: () => audio.air.skim(), land: () => audio.air.land(false), note: (k, way) => audio.lift(k, way) };
+  const soaring = { wait: () => closeUp || journal.open || !playing, say: (...words) => { if (playing) say(...words); }, chime: () => audio.chime(), whoosh: k => audio.whoosh(k), open: () => { audio.air.open(); speak(null); }, wind: k => audio.air.wind(k), skim: () => audio.air.skim(), land: () => audio.air.land(false), note: (k, way) => audio.lift(k, way) };
   let isle = null, raising = null, offered = null;
   const flying = {
     engine: (long, leg) => audio.engine(long, leg),

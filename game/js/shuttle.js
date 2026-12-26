@@ -4,8 +4,7 @@ import * as THREE from 'three';
 import { DOCKS, LACE, PATIO, aboard, laceBeam } from './decks.js';
 import { MOTHER } from './old.js';
 import { FALLS, clamp, heightAt, mix, random, smooth } from './world.js';
-import { hour, night, time } from './shading.js';
-import { glowTexture } from './forest.js';
+import { hour, patch, time } from './shading.js';
 import { createLacewing } from './lacewing.js';
 import { fishShape } from './fish.js';
 import { bow } from './weather.js';
@@ -91,11 +90,12 @@ export function createShuttle({ scene, tex, quality, player, look, lamps, legs }
     settle() { way = null; coming = null; sights.birds(0); cloud.style.visibility = 'hidden'; lie(Math.abs(player.at.y - HIGH.y) < 60 ? 1 : 0); spent = standing(); },
     /** One moment. True while she is carried. */
     step(dt, input, hooks) {
+      if (way && hooks.wait?.()) { player.v.set(0, 0, 0); return true; } // she reads; the boat hangs still so that nothing is missed
       if (!way) {
         const here = standing(), k = LACE.at, d = DOCKS[k];
         if (coming) glideIn(dt);
         else for (let j = 0; j < 2; j++) if (j !== k && Math.hypot(player.at.x - DOCKS[j].x, player.at.z - DOCKS[j].z) < 34 && Math.abs(player.at.y - DOCKS[j].y) < 12) coming = { to: j, t: 0 }; // she comes to where she is wanted
-        if (!here) { spent = false; wait = 0; } else if (!spent && Math.hypot(player.v.x, player.v.z) < 5 && (wait += dt) > 0.75) { off(k); hooks.open?.(); hooks.say?.('The Lacewing', false, k ? 'Down to the landing. Look around as you fly.' : 'Once round the valley, and up to the mosque. Look around as you fly.'); }
+        if (!here) { spent = false; wait = 0; } else if (!spent && !hooks.wait?.() && Math.hypot(player.v.x, player.v.z) < 5 && (wait += dt) > 0.75) { off(k); hooks.open?.(); hooks.say?.('The Lacewing', false, k ? 'Down to the landing. Look around as you fly.' : 'Once round the valley, and up to the mosque. Look around as you fly.'); }
         rest(dt);
         if (!way) return false;
       }
@@ -116,7 +116,7 @@ export function createShuttle({ scene, tex, quality, player, look, lamps, legs }
       beat += ((1.5 + 1.7 * work) - beat) * (1 - Math.exp(-2 * dt));
       boat.pose(dt, { spread: spread * (1 - 0.3 * calm), tuck, stroke: work * (1 - 0.7 * tuck), pace: beat });
       hooks.wind?.(clamp(v / 26, 0.1, 1));
-      if ((tone -= dt) < 0) { tone = 0.62; if (t < 9 || Math.abs(rising) > 0.45 || (way.to && s > way.goal)) hooks.note?.(note++, rising >= -0.05 ? 1 : -1); }
+      if ((tone -= dt) < 0) { tone = 0.62; if (t < 9 || Math.abs(rising) > 0.45 || (way.to && s > way.goal)) hooks.note?.(note++ % 12, rising >= -0.05 ? 1 : -1); }
       { const low = api.low && at.y < 4.5; if (low) { wakes.value[12].set(at.x, at.z, Math.sin(pose.yaw), Math.cos(pose.yaw)); wakes.value[13].set(v * 0.42, 0, 1.9, 0); wet = true; if (t % 0.3 < dt) hooks.skim?.(); } else if (wet) { wakes.value[12].set(1e4, 1e4, 0, 1); wet = false; } }
       sights.along(dt, { way, s, v, at, ahead, low: api.low && at.y < 5, spray: api.wetly });
       if (s >= way.long - 0.02) { // there
@@ -149,7 +149,7 @@ export function createShuttle({ scene, tex, quality, player, look, lamps, legs }
       const own = smooth(3.2, 1.6, view.rest); if (view.rest > 1.6) { const k = Math.exp(-1.6 * dt * (1 - own)); view.turn = wrap(view.turn) * k; view.tilt *= k; }
       view.heading += wrap(pose.yaw - view.heading) * (1 - Math.exp(-(tuck > 0.3 ? 4.5 : 2.8) * dt)); // it swings after the boat, softly
       let aim = 0, up = 0.07;
-      if (target) { tmp.set(target[0] - at.x, target[1] - at.y - 2, target[2] - at.z); const far = Math.hypot(tmp.x, tmp.z); aim = clamp(wrap(Math.atan2(tmp.x, tmp.z) - view.heading), -1.75, 1.75) * smooth(4, 14, far + (api.tucked ? 12 : 0)) * (tall ? 0.86 : 0.72); up = clamp(-Math.atan2(tmp.y, far) * 0.6 + 0.07, -0.42, 0.28); }
+      if (target) { tmp.set(target[0] - at.x, target[1] - at.y - 2, target[2] - at.z); const far = Math.hypot(tmp.x, tmp.z); aim = clamp(wrap(Math.atan2(tmp.x, tmp.z) - view.heading), -1.75, 1.75) * smooth(4, 14, far + (api.tucked ? 12 : 0)) * (tall ? 0.86 : 0.72); up = clamp(-Math.atan2(tmp.y, far) * 0.6 + 0.07, -0.42 + 0.2 * smooth(0.1, 0.5, tuck), 0.28); }
       view.out += ((tuck > 0.2 ? 0 : view.wide) - view.out) * (1 - Math.exp(-1.1 * dt)); const out = smooth(0, 1, view.out);
       const ease = 1 - Math.exp(-1.35 * dt); view.aim += (aim - view.aim) * ease; view.aimUp += (up - view.aimUp) * ease;
       const goal = view.aim + view.turn; view.yaw += wrap(goal - view.yaw) * (1 - Math.exp(-7 * dt)); view.pitch += (clamp(view.aimUp + view.tilt, -0.6, 1.1) - view.pitch) * (1 - Math.exp(-7 * dt));
@@ -157,7 +157,7 @@ export function createShuttle({ scene, tex, quality, player, look, lamps, legs }
       tmp.copy(player.at).addScaledVector(tmp2.copy(UP).applyQuaternion(ship.quaternion), 1.5 * player.tall); // her head, more or less
       const eye = tmp2.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp).multiplyScalar(far).add(tmp); eye.y += mix(tall ? 0.55 : 0.42, 1.8, out) + 1.7 * Math.sin(out * Math.PI); // over the stern, not through it
       const side = (tall ? 0.24 : 0.62) * (1 - out); eye.x += -Math.cos(yaw) * side; eye.z += Math.sin(yaw) * side;
-      if (tuck > 0.3) { m.copy(ship.matrixWorld).invert(); eye.applyMatrix4(m); eye.x = clamp(eye.x, -1.15, 1.15); eye.y = Math.min(eye.y, 2.35); eye.applyMatrix4(ship.matrixWorld); } // in the narrows it stays between the rails
+      if (out < 0.5) { const near = smooth(0.1, 0.5, tuck); m.copy(ship.matrixWorld).invert(); eye.applyMatrix4(m); eye.x = mix(eye.x, clamp(eye.x, -1.15, 1.15), near); eye.y = Math.max(mix(eye.y, Math.min(eye.y, 2.35), near), mix(1.4, 0, out * 2)); eye.applyMatrix4(ship.matrixWorld); } // never under the rail, and in the narrows between the two
       const jolt = 0.012 * smooth(14, 34, v); eye.y += jolt * Math.sin(t * 31); eye.x += jolt * Math.sin(t * 27 + 1);
       camera.position.copy(eye);
       camera.up.set(0, 1, 0).applyAxisAngle(before.set(Math.sin(yaw), 0, Math.cos(yaw)), pose.bank * 0.5 * along);
@@ -283,12 +283,18 @@ function escort(scene, n) {
 
 /** Fish that leap before the bow. */
 function leapers(scene) {
-  const N = 9, mesh = new THREE.InstancedMesh(fishShape(false), new THREE.MeshStandardMaterial({ color: 0x7fd9d2, emissive: 0x1c8f8a, emissiveIntensity: 0.5, roughness: 0.28, metalness: 0.15, side: THREE.DoubleSide }), N), fish = Array.from({ length: N }, () => ({ t: 9, p: v3(), v: v3(), size: 1 }));
+  const N = 9, skin = new THREE.MeshStandardMaterial({ emissive: 0x1c8f8a, emissiveIntensity: 0.2, roughness: 0.24, metalness: 0.1, side: THREE.DoubleSide }), mesh = new THREE.InstancedMesh(fishShape(false), skin, N), fish = Array.from({ length: N }, () => ({ t: 9, p: v3(), v: v3(), size: 1 }));
+  patch(skin, 'leaper', s => { // dark blue back, golden stripe, pale belly, and scales between
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFish;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFish = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFish;').replace('#include <color_fragment>', `#include <color_fragment>
+      { vec2 k_ = vFish.xy * vec2(34., 40.); k_.x += .5 * mod(floor(k_.y), 2.); float scale_ = smoothstep(.62, .3, length(fract(k_) - .5)) * smoothstep(.36, .3, vFish.x) * smoothstep(-.34, -.28, vFish.x), y_ = vFish.y + .02 * sin(vFish.x * 14.);
+        vec3 c_ = mix(vec3(.78, .8, .72), vec3(.05, .42, .5), smoothstep(-.06, .05, y_)); c_ = mix(c_, vec3(.02, .1, .2), smoothstep(.06, .15, y_)); c_ = mix(c_, vec3(1., .52, .1), smoothstep(.022, .008, abs(y_ - .035))); c_ = mix(c_, vec3(.95, .42, .12), smoothstep(-.4, -.5, vFish.x));
+        c_ *= .72 + .4 * scale_; c_ = mix(c_, vec3(.01), smoothstep(.024, .018, length(vFish.xy - vec2(.375, .028)))); diffuseColor.rgb = c_; }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= smoothstep(.022, .008, abs(vFish.y + .02 * sin(vFish.x * 14.) - .035)) * 2. + .25;'); });
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.visible = false; mesh.userData.unmirrored = mesh.userData.stay = true; scene.add(mesh);
   const m = new THREE.Matrix4(), p = v3(), d = v3(), x = v3(), y = v3(), z = v3(), G = 9.2;
   return { mesh, leap(at, vx, vy, vz, size) { const f = fish.find(f => f.t > 5); if (f) { f.p.copy(at); f.v.set(vx, vy, vz); f.t = 0; f.size = size; } },
     update(dt, drops) {
-      let any = false; mesh.material.emissiveIntensity = 0.35 + 0.9 * hour.value.x;
+      let any = false; mesh.material.emissiveIntensity = 0.2 + 1.1 * hour.value.x;
       fish.forEach((f, i) => { if (f.t < 5) { f.t += dt; p.copy(f.p).addScaledVector(f.v, f.t); p.y -= G / 2 * f.t * f.t; if (p.y < -0.5) { f.t = 9; } else { any = true; if (p.y < 0.1 && f.t > 0.5 && !f.wet) { f.wet = true; drops.splash(p.setY(0.05), 10, 0.8); } } }
         if (f.t < 5) { d.copy(f.v); d.y -= G * f.t; x.copy(d).normalize(); z.crossVectors(x, UP).normalize(); y.crossVectors(z, x); m.makeBasis(x, y, z).scale(z.setScalar(f.size)).setPosition(p); } else { f.wet = false; m.makeScale(0, 0, 0); } mesh.setMatrixAt(i, m); });
       mesh.visible = any; mesh.instanceMatrix.needsUpdate = true;
@@ -317,11 +323,11 @@ function spray(scene, n) {
 function swirl(scene, n) {
   const g = new THREE.BufferGeometry(), seed = new Float32Array(n * 3), rnd = random(64), begun = { value: -99 }; for (let i = 0; i < n * 3; i++) seed[i] = rnd();
   g.setAttribute('position', new THREE.BufferAttribute(seed, 3));
-  const mesh = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uTime: time, uFrom: begun, uMap: { value: glowTexture() }, uHigh: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  const mesh = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uTime: time, uFrom: begun, uHigh: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: `uniform float uTime, uFrom, uHigh; varying vec3 vC; ${glint} void main(){ vec3 s = position; float t = uTime - uFrom - s.x * 3.2, k = t / (9. + 5. * s.y), open_ = 1. - exp(-max(t, 0.) * .7), r = mix(1.4, 2.6 + 6. * s.z, open_), a = s.y * 6.283 * 3. + t * (1.5 - .1 * r) + s.x * 9.;
       vec3 p = vec3(cos(a) * r, .4 + (3. + 30. * s.y * s.y) * k * (1.4 - .4 * k) + 1.2 * s.z + .3 * sin(t * 2. + s.x * 30.), sin(a) * r); float lit = step(0., t) * smoothstep(0., .06, k) * smoothstep(1., .6, k) * (.55 + .45 * sin(t * (4. + 5. * s.x) + s.z * 40.));
       vC = mix(vec3(1., .58, .18), vec3(.2, 1., .75), step(.55, hash(s.x * 91. + s.z))) * lit; vec4 e = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * e; gl_PointSize = lit > 0. ? min(uHigh * (.16 + .2 * s.z) / max(.5, -e.z), uHigh * .12) : 0.; }`,
-    fragmentShader: 'uniform sampler2D uMap; varying vec3 vC; void main(){ gl_FragColor = vec4(vC * texture2D(uMap, gl_PointCoord).r * 1.5, 1.); }' }));
+    fragmentShader: 'varying vec3 vC; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vC * (pow(max(1. - d, 0.), 2.4) * .8 + 1.6 * smoothstep(.2, .04, d)), 1.); }' }));
   mesh.position.set(MX, MOTHER.level, MZ); mesh.frustumCulled = false; mesh.renderOrder = 4.6; mesh.visible = false; mesh.userData.unmirrored = mesh.userData.stay = true; scene.add(mesh);
   const size = new THREE.Vector2(); mesh.onBeforeRender = (r, s, c) => { mesh.material.uniforms.uHigh.value = r.getDrawingBufferSize(size).y * c.projectionMatrix.elements[5] * 0.5; };
   return { mesh, burst() { begun.value = time.value; }, update() { mesh.visible = time.value - begun.value < 17; } };

@@ -67,7 +67,7 @@ export function bakeRoofs(renderer, scene) {
   scene.traverse(o => { if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) { if (!o.visible) { kept.push([o, false]); o.visible = true; } return; }
     const m = [].concat(o.material)[0];
     kept.push([o, o.visible]);
-    o.visible = !!o.isMesh && !o.geometry.isInstancedBufferGeometry && !o.userData.sky && !!m && !m.transparent && !(m.alphaTest > 0); });
+    o.visible = !!o.isMesh && !o.userData.flies && !o.geometry.isInstancedBufferGeometry && !o.userData.sky && !!m && !m.transparent && !(m.alphaTest > 0); });
   const { background, environment } = scene, shadows = renderer.shadowMap.autoUpdate, clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
   Object.assign(scene, { overrideMaterial: plain, background: null, environment: null });
   renderer.shadowMap.autoUpdate = false;
