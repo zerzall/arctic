@@ -435,6 +435,7 @@ function cast() {
   return [
     { name: 'Osk', body: 'osk', ...at(pad, greet, { x: pad.x - 4.6, z: pad.z - 6 }, 'stand'), waves: true, lines: [
       'You put her down on the old stump. Nobody has managed that in nine years.',
+      'That is the Lacewing. Step aboard and she takes you round the whole valley, then up to the mosque.',
       'Both bridges lead home. Highbough goes all the way round.',
       'I tie down anything that lands here. Mostly it is leaves.'] },
     { name: 'Maren', body: 'maren', ...at(hearth, stool(3.1), fire, 'sit'), lines: [

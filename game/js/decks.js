@@ -67,6 +67,17 @@ export const WASH = { x: 15.8, z: 8.1, r: 3.3, sill: 0.1, walk: { x: 9.6, z: 10.
 /** The patio reaches far out on both sides and behind the mosque; its front edge, where the bridge comes in, is where the tree's deck would end. `x` and `z` are its middle, `off` how far that lies behind the trunk. */
 export const PATIO = { r: 28.4, off: 6.2 };
 PATIO.x = TREES.mosque.x - Math.sin(TERRACE.way) * PATIO.off; PATIO.z = TREES.mosque.z - Math.cos(TERRACE.way) * PATIO.off; PATIO.y = TREES.mosque.y;
+// The Lacewing, a winged boat, goes from the landing to the mosque and back. At each end a short pier leaves the edge at the angle `a`;
+// she lies across its end, her gate towards it. `s`: how far along her course she is, `at`: the dock she lies at, or -1 under way.
+export const LACE = { half: 3.75, beam: 1.28, gate: 1, wide: 0.85, pier: 1.2, x: 0, y: 0, z: 0, yaw: 0, at: 0 };
+/** Half her width inside the rails, so far fore or aft of her middle. */
+export const laceBeam = l => LACE.beam * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(l) / LACE.half), 2.9)), 0.66) * (l > 0 ? 1 : 1 - 0.08 * Math.min(1, -l / 2));
+export const DOCKS = [[TREES.pad, -2.02], [PATIO, Math.PI / 4]].map(([t, a]) => {
+  const half = Math.PI / 12, R = (t.r || DECK) * Math.cos(half) / Math.cos(((a / (2 * half)) % 1 + 1) % 1 * 2 * half - half), dx = Math.cos(a), dz = Math.sin(a), out = R + 0.72 + LACE.beam;
+  return { a, dx, dz, R, y: t.y, X: t.x, Z: t.z, x: t.x + dx * out, z: t.z + dz * out, yaw: Math.atan2(-dz, dx), out };
+});
+/** From the world to the boat as she lies at a dock: how far to her left, how far forward. */
+export const aboard = (d, x, z) => { const ox = x - d.x, oz = z - d.z, s = Math.sin(d.yaw), c = Math.cos(d.yaw); return [ox * c - oz * s, ox * s + oz * c]; };
 /** The food stop on it, seen from the court: where its counter stands and which way that looks. */
 export const GRILL = { x: -20.4, z: 4.6, face: 1.22 };
 /** A place in the world, seen from the mosque's court. */
@@ -208,6 +219,12 @@ for (const b of BRIDGES) {
   });
 }
 surfaces.push({ x: TREES.hall.x, z: TREES.hall.z, r: 9, at: (dx, dz) => { const out = eight(dx, dz); return out < HALL.walk ? TREES.hall.y + HALL.sill : out < HALL.step ? TREES.hall.y + HALL.sill / 2 : null; } });
+DOCKS.forEach((d, k) => surfaces.push({ x: d.x, z: d.z, r: LACE.half + 2.6, at(dx, dz, inset) { // the pier, and the boat while she is there
+  const [o, l] = aboard(d, dx + d.x, dz + d.z), here = LACE.at === k;
+  if (here && l > -1.75 + inset * 0.5 && l < 2.5 - inset * 0.5 && Math.abs(o) < laceBeam(l) - inset * 0.8) return d.y; // between the bench and the bar in the bow
+  const n = LACE.gate, side = Math.abs(l - n), far = here ? -LACE.beam + 0.6 : -LACE.beam - 0.06 - inset;
+  return side < (o > -LACE.beam - 0.02 ? LACE.wide : LACE.pier) - inset * 0.7 && o > -d.out + d.R - 1.7 && o < far ? d.y : null;
+} }));
 surfaces.push({ x: LIFT.x, z: LIFT.z, r: LIFT.r, at: (dx, dz, inset) => Math.hypot(dx, dz) < LIFT.r - inset ? LIFT.y : null });
 surfaces.push({ x: LIFT.x, z: LIFT.z, r: LIFT.ring, at(dx, dz, inset) { // the landing at the top, round the opening it comes up through
   const d = Math.hypot(dx, dz);

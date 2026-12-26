@@ -344,10 +344,10 @@ export function createLegs(bone, { width = 0.6, stance = 0.085, step: stepLength
   }
 
   /** What she stands on has moved and turned: her feet go with it. */
-  function carry(dx, dz, turn, x, z) {
+  function carry(dx, dz, turn, x, z, dy = 0) {
     const c = Math.cos(turn), s = Math.sin(turn), go = p => { const px = p.x - x, pz = p.z - z; p.x = x + dx + px * c + pz * s; p.z = z + dz - px * s + pz * c; };
     for (const f of [sides.L, sides.R]) { for (const p of [f.at, f.spot, f.from, f.heel, f.ball]) go(p); f.yaw += turn; f.spotYaw += turn; f.fromYaw += turn; }
-    go(state.last);
+    go(state.last); state.last.y += dy; if (state.level !== undefined) state.level += dy;
     if (state.yaw !== undefined) state.yaw += turn;
   }
 

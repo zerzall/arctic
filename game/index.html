@@ -109,6 +109,12 @@ body:not(.playing) :is(#tools, #count, #jump, #talk, #act) { visibility: hidden;
   #talk { bottom: auto; top: calc(98px + env(safe-area-inset-top)); }
   #toast { top: 41%; }
 }
+/* aboard the Lacewing everything small stands back, so that she can see */
+.aloft :is(#jump, #count) { visibility: hidden !important; }
+.aloft #act { bottom: calc(26px + env(safe-area-inset-bottom)); min-height: 44px; padding: 0 20px; background: var(--veil); color: var(--ink); font-size: 16px; font-weight: 400; box-shadow: none; }
+.aloft #act.on { opacity: .8; }
+.aloft #toast { top: calc(78px + env(safe-area-inset-top)); font-size: clamp(26px, 3.4vw, 38px); }
+.aloft #toast small { font-size: 17px; margin-top: 3px; }
 @media (max-height: 480px) { /* a phone held sideways */
   #title { gap: 9px; padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
   h1 { font-size: 50px; }
@@ -119,6 +125,7 @@ body:not(.playing) :is(#tools, #count, #jump, #talk, #act) { visibility: hidden;
   #talk { bottom: calc(12px + env(safe-area-inset-bottom)); max-width: min(30em, 54vw); padding: 8px 18px 10px; font-size: 17px; line-height: 1.3; }
   #talk b { font-size: 17px; }
   #ask { min-height: 40px; margin-top: 6px; }
+  .aloft #act { left: auto; right: calc(18px + env(safe-area-inset-right)); transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>

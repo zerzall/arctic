@@ -19,7 +19,7 @@ function wrap(puppet, { name, full = name, tall = 1, scarf, shoes = null, gown =
   return {
     name, full, tall, frame, group, puppet, gown, scarf, shoes, wet, day, bone: puppet.bone, head: puppet.head,
     pale: k => paleHair(k, who),
-    legs: { ...puppet.legs, carry(dx, dz, turn, x, z) { for (const o of [puppet.legs, gown]) o?.carry(dx / tall, dz / tall, turn, x / tall, z / tall); } },
+    legs: { ...puppet.legs, carry(dx, dz, turn, x, z, dy = 0) { for (const o of [puppet.legs, gown]) o?.carry(dx / tall, dz / tall, turn, x / tall, z / tall, dy / tall); } },
     /** Moves her to `at`; the rest as for `update` in heroine.js, all in metres. */
     move(dt, at, { speed, velocity, ground, gaze, act, rise, ...rest }) {
       group.position.copy(at).divideScalar(tall);

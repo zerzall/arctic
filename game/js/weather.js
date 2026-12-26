@@ -185,19 +185,21 @@ function seedfall(scene, count) {
 }
 
 /** A bow over the pool below the great fall, whenever the sun meets spray; and brightest just after rain. */
+/** Raised while the Lacewing passes the falls: her spray bends the light too. */
+export const bow = { value: 0 };
 function rainbow(scene) {
   const f = FALLS[0], much = { value: 0 }, mesh = new THREE.Mesh(new THREE.RingGeometry(15.5, 21.5, 90, 1, -0.06, Math.PI + 0.12), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uMuch: much },
-    vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec2 vP; uniform float uMuch; void main(){ float r = (length(vP) - 16.) / 4.6; vec3 c = vec3(smoothstep(.45, .9, r) + .35 * smoothstep(.2, 0., r), smoothstep(.2, .5, r) * smoothstep(.95, .62, r), smoothstep(.02, .22, r) * smoothstep(.6, .3, r));
+    vertexShader: 'varying vec2 vP; varying float vFar; void main(){ vP = position.xy; vec4 e = modelViewMatrix * vec4(position, 1.); vFar = length(e.xyz); gl_Position = projectionMatrix * e; }',
+    fragmentShader: `varying vec2 vP; varying float vFar; uniform float uMuch; void main(){ float r = (length(vP) - 16.) / 4.6; vec3 c = vec3(smoothstep(.45, .9, r) + .35 * smoothstep(.2, 0., r), smoothstep(.2, .5, r) * smoothstep(.95, .62, r), smoothstep(.02, .22, r) * smoothstep(.6, .3, r));
       float soft = smoothstep(-.1, .25, r) * smoothstep(1.1, .8, r), up = clamp(vP.y / 15., 0., 1.);
-      gl_FragColor = vec4(c * soft * uMuch * mix(.35, 1., up), 1.); }` }));
+      gl_FragColor = vec4(c * soft * uMuch * mix(.35, 1., up) * smoothstep(12., 30., vFar), 1.); }` })); // nobody ever comes near a rainbow
   mesh.position.set(f.x + f.dx * 17, 0.4, f.z + f.dz * 17);
   mesh.rotation.y = Math.atan2(f.dx, f.dz);
   mesh.scale.set(1, 0.92, 1);
   mesh.renderOrder = 4.4;
   mesh.updateMatrixWorld();
   mesh.matrixAutoUpdate = false;
-  return { mesh, show(after) { const h = hour.value, day = 1 - h.x * (1 - Math.abs(h.z)); much.value = day * 0.17 * after * (1 - 0.8 * weather.value.x); mesh.visible = much.value > 0.004; } };
+  return { mesh, show(after) { const h = hour.value, day = 1 - h.x * (1 - Math.abs(h.z)); much.value = Math.max(day * 0.17 * after * (1 - 0.8 * weather.value.x), bow.value * mix(0.075, 0.2, day)); mesh.visible = much.value > 0.004; } };
 }
 
 /** Everything that falls. Returns what keeps it going. */

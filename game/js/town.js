@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { heightAt, mix, pathAt, random, smooth, addSolid } from './world.js';
 import { PIERS } from './moor.js';
 import { CLOSE_GLSL, NOISE_GLSL, byHour, closeNormals, dusk, patch, time, SWAY_GLSL, wetted } from './shading.js';
-import { BRIDGE, BRIDGES, DECK, PATIO, RAMP, TREES, FLOORS, HOUSE, HOUSES, UPPER, bridgeHeight, rampHeight, rim, treadHeight, WIDER, mastRadius, trunkRadius } from './decks.js';
+import { BRIDGE, BRIDGES, DECK, DOCKS, LACE, PATIO, RAMP, TREES, FLOORS, HOUSE, HOUSES, UPPER, bridgeHeight, rampHeight, rim, treadHeight, WIDER, mastRadius, trunkRadius } from './decks.js';
 import { barkAt, foliage, glowTexture, lamps, rooted } from './forest.js';
 import { scatter } from './scatter.js';
 import { Kit, vec } from './kit.js';
@@ -12,6 +12,7 @@ import { POWDER, ware } from './ware.js';
 import { addPool } from './light.js';
 import { addGates } from './gates.js';
 import { addLift } from './lift.js';
+import { laceDock } from './lacewing.js';
 import { addPatio } from './patio.js';
 import { HOLY, addMosque, mosqueMaterials, turned } from './mosque.js';
 import { addPrayerHall } from './prayerhall.js';
@@ -799,7 +800,7 @@ export function addTown(scene, tex, models, forest, quality) {
 
   // -- the landing deck, on the great stump
   {
-    const t = TREES.pad, y = onTree.pad = yard(3), gaps = gapsFor(t);
+    const t = TREES.pad, y = onTree.pad = yard(3), dock = DOCKS[0], off = LACE.gate / dock.R, gaps = [...gapsFor(t), [dock.a + off, (LACE.pier + 0.2) / dock.R]];
     deck(y, t, t.y, { inner: 0.02, struts: 12, drop: 5, paved: true, slab: 5.2 });
     deckRail(y, t, t.y, gaps);
     for (let k = 0; k < 8; k++) { // landing lights round the edge
@@ -815,6 +816,7 @@ export function addTown(scene, tex, models, forest, quality) {
     coffee(y, polar(t, 0.52, 13.2, t.y), 0.52, { name: 'The Landing Cup', leaf: HUES.ember, menu: ['Black root', 'Pilot’s double', 'Honey & cream', 'Ember spice'] });
     addLanding(y, t, onDeck, fine);
     for (const [a, r, seats, shade] of [[0.2, 12.6, [0.4, 2.9], HUES.honey], [0.9, 12.6, [1.4, 3.6, 5.4], HUES.ember]]) y.seats.push(...cafeTable(y, polar(t, a, r, t.y), seats, { shade }));
+    laceDock(y, dock, { OAK, POST, sign: (at, way) => shopSign(y, at, way.clone().negate(), 'To the Mosque', { back: 'The Landing', high: 0.23, hang: false }) });
   }
   // -- where the ramp comes up
   {
@@ -939,6 +941,7 @@ export function addTown(scene, tex, models, forest, quality) {
   hangIvy(scene, ivy, fine >= 1);
 
   waymarks(yard(60));
+  laceDock(yard(62), DOCKS[1], { gate: false, OAK, POST });
   dressLedges(yard(61));
   Object.entries(onTree).forEach(([name, y]) => y.seats.forEach((s, i) => { posts[name + i] = s; }));
 
@@ -956,13 +959,14 @@ function waymarks(y) {
   const T = TREES, to = (t, q) => Math.atan2(q.z - t.z, q.x - t.x), RAMPTOP = RAMP.from + RAMP.sweep + RAMP.landing / 2;
   const { pad, garden, loft, stair, hearth, library, hall } = T, lift = BRIDGES.find(b => b.b === 'lift').q;
   const on = (t, a, r, ways) => signpost(y, polar(t, a, r, t.y), ways);
-  on(pad, -1.85, 12.6, [['Town Hall', to(pad, hall)], ['Mosque', to(pad, hall)], ['Great Library', to(pad, hearth)], ['Mountain Cave', to(pad, garden)]]);
+  on(pad, -1.772, 14.1, [['Town Hall', to(pad, hall)], ['Mosque', DOCKS[0].a - 0.35], ['Great Library', to(pad, hearth)], ['Mountain Cave', to(pad, garden)]]);
   on(hall, 1.24, 9.6, [['The Landing', to(hall, pad)], ['Mountain Cave', to(hall, garden)], ['Great Library', to(hall, hearth)], ['Coffee', 2.9]]);
   on(hall, -1.98 - 0.13, 9.3, [['Mosque & Loft', to(hall, loft)], ['Forest Ramp', to(hall, stair)], ['Great Library', to(hall, hearth)]]);
   on(garden, to(garden, hall) + 0.24, 14.3, [['Mountain Cave', to(garden, BRIDGES.find(b => b.b === 'cave').q)], ['Town Hall', to(garden, hall)], ['The Landing', to(garden, pad)], ['Mosque', to(garden, loft)]]);
   on(loft, -2.12, 14.3, [['Mosque', to(loft, lift)], ['Breathing Hollow', -2.7], ['Town Hall', to(loft, hall)], ['Forest Ramp', to(loft, stair)]]);
   on(stair, to(stair, hall) + 0.24, 14.3, [['Town Hall', to(stair, hall)], ['Great Library', to(stair, hearth)], ['Mosque', to(stair, loft)], ['Forest Ramp', RAMPTOP]]);
   on(hearth, to(hearth, library) + 0.24, 14.3, [['Great Library', to(hearth, library)], ['Town Hall', to(hearth, hall)], ['Forest Ramp', to(hearth, stair)], ['The Landing', to(hearth, pad)]]);
+  { const d = DOCKS[1], r = d.R - 0.95, s = LACE.gate - LACE.pier - 0.75; signpost(y, vec(d.X + d.dx * r - d.dz * s, d.y, d.Z + d.dz * r + d.dx * s), [['The Landing', d.a]]); }
   mapBoard(y, polar(hall, 2.22, 9.9, hall.y), 2.22 + Math.PI * 0, 1.5);
   mapBoard(y, polar(pad, -1.22, 13.4, pad.y), -1.22 + Math.PI, 1.5);
   // Down in the valley.

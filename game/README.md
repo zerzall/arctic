@@ -15,7 +15,11 @@ Warm rain, mist and glowing seeds pass through by themselves, or at the touch of
 round of dawn, day, sunset, evening and night in 24 minutes; the sun and moon button lets it run on to the next part.
 After dark the wood wakes: flowers open, moss and water glow where they are touched, and glowing creatures rise from the rivers.
 
-From the landing deck she can fly her ship, the Swallow, to Pearlwater: a ring of white sand and palms round a lagoon, far out at sea,
+At the edge of the landing deck lies the Lacewing, a boat with four glass wings. Whoever steps aboard is flown once round the
+valley: over the town, low along the river, up the falls, through the inside of the Skymother and up through the clouds to the
+mosque. One can look anywhere on the way, or go straight there, and she flies back down as well.
+
+From the landing deck she can also fly her ship, the Swallow, to Pearlwater: a ring of white sand and palms round a lagoon, far out at sea,
 with a lighthouse grown like a snail's shell, a sea door, tide pools that glow at night, and seven places of its own for the journal.
 
 The journal keeps a picture, a few words and a small keepsake from every place found, and glow moths join her as it fills.
@@ -50,6 +54,8 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `falls.js`: the waterfalls: curtains that fall as fast as real water, their foam and their spray.
 - `decks.js`: the town as plain numbers, and what is underfoot at any height. `town.js` builds what it
   describes from planks, poles and cloth, using the shapes in `kit.js`.
+- `lacewing.js`: the winged boat and her two docks. `shuttle.js`: the way she flies, whoever stands in her, the camera, and the
+  birds, fish, spray, sparks and sky lanterns along the way.
 - `rooms.js`: what stands in the seventeen houses; the household models are fetched after the valley has opened.
 - `old.js`: the hollow trees, the fallen giant and the library as plain numbers. `hollows.js`: walls and ways inside them.
   `ancients.js` and `library.js` build what is inside, with the shapes and baked lamplight in `nook.js`.

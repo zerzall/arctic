@@ -17,12 +17,13 @@ import { addWeather, bakeRoofs, createWeather, openRoofs, roofOver } from './wea
 import { addWater, dots, openAlbum, pictureMirrors, seen, turnMirrors, wading } from './water.js';
 import { ISLE, LIGHT, NAUTILUS, offshore } from './isle.js';
 import { addIsle } from './pearl.js';
+import { createShuttle } from './shuttle.js';
 import { createVoyage } from './voyage.js';
 import { FINDS, addPlaces, crossesRail, footing, humming, layDeck } from './places.js';
 import { addGliding } from './glide.js';
 import { addMysteries, inRuin } from './mysteries.js';
 import { RUIN, sunken } from './secrets.js';
-import { DECK, LIFT, PATIO, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled, inWashroom, keepWashroom, onCarpet } from './decks.js';
+import { DECK, LACE, LIFT, PATIO, RAIL, STEP, TREES, deckAt, houseAt, inHall, keepOut, layRamp, walled, inWashroom, keepWashroom, onCarpet } from './decks.js';
 import { boxed, inWood, keepHollow, keepOffBoxes } from './hollows.js';
 import { OLD, RISE, hollowGap, inMother } from './old.js';
 import { addAncients } from './ancients.js';
@@ -395,7 +396,8 @@ async function start() {
   }
   function walk(dt, input) {
     const p = player, forward = look.yaw;
-    if (voyage.step(dt, input, her.frame, flying)) return 0;
+    if (voyage.step(dt, input, her.frame, flying) ) return 0;
+    if (shuttle.step(dt, input, soaring)) return shuttle.stride;
     if (gliding.step(dt, input, player, look, { say: playing ? say : null, sound: audio.air })) return 0;
     if (animals?.carry(dt, input, player, look, { say: playing ? say : null, call: audio.call, tread: audio.tread })) return 0;
     if (ride.step(dt, input, audio.lift) || lift.step(dt, input, audio.lift, mood.amount > 0) || boating.step(dt, input, player, look, her.legs, { say: playing ? say : null, chime: audio.lift, posing: mood.amount > 0 })) return boating.stride;
@@ -513,6 +515,7 @@ async function start() {
   let indoorsy = 0; // a wider look in small rooms
   function film(dt, input) {
     if (voyage.on) { voyage.film(camera, camera.aspect < 0.8); blend = 1; smoothY.v = player.at.y; key.intensity = 0; return 1; }
+    if (shuttle.on) { shuttle.film(camera, camera.aspect < 0.8, input, dt); her.head(head); mood.head.copy(head); blend = 1; smoothY.v = player.at.y; key.intensity = 0; return 1; }
     look.yaw -= input.lookX;
     look.pitch = clamp(look.pitch + input.lookY, -0.5, 1.15);
     look.far = clamp(look.far + input.zoom, 1.7, 7.5);
@@ -570,6 +573,7 @@ async function start() {
     camera.fov = mix(wide ? (tall ? 2 * Math.atan(framed / 2 / near) * 180 / Math.PI : 30) : (tall ? 15 : 13), (tall ? 64 : 52) + 10 * indoorsy, k);  // a long lens up close, as portraits are taken
     camera.updateProjectionMatrix();
     camera.lookAt(aim);
+    shuttle.after(camera, dt);
     if (wide) key.position.copy(camera.position).add(target.set(Math.cos(a) * 0.9, 0.75, -Math.sin(a) * 0.9));
     else key.position.copy(head).add(target.set(Math.sin(a) * 1.15 - Math.cos(a) * 0.55, 0.34, Math.cos(a) * 1.15 + Math.sin(a) * 0.55));
     key.target.position.copy(head);
@@ -634,6 +638,9 @@ async function start() {
   });
   // -- the Swallow, and the island she flies to
   const voyage = createVoyage(visit.ship, player, look);
+  // -- the Lacewing, from the landing round the valley to the mosque
+  const shuttle = createShuttle({ scene, tex, quality: QUALITY, player, look, lamps, legs: () => her.legs }), aloft = () => voyage.on || shuttle.on;
+  const soaring = { say: (...words) => { if (playing) say(...words); }, chime: () => audio.chime(), whoosh: k => audio.whoosh(k), open: () => { audio.air.open(); speak(null); }, wind: k => audio.air.wind(k), skim: () => audio.air.skim(), land: () => audio.air.land(false), note: (k, way) => audio.lift(k, way) };
   let isle = null, raising = null, offered = null;
   const flying = {
     engine: (long, leg) => audio.engine(long, leg),
@@ -658,13 +665,14 @@ async function start() {
     isle = made; voyage.ready = true;
   })();
   function offer() {
-    const to = playing && !closeUp && !journal.open ? voyage.offer(player.at) : null;
+    const to = playing && !closeUp && !journal.open ? shuttle.offer() || voyage.offer(player.at) : null;
+    document.body.classList.toggle('aloft', shuttle.on);
     if (to === offered) return;
     offered = to;
     $('act').classList.toggle('on', !!to);
-    if (to) $('act').textContent = `Fly to ${to}`;
+    if (to) $('act').textContent = / /.test(to) ? to : `Fly to ${to}`;
   }
-  function board() { if (!offered) return; say(`To ${offered}`, false, offshore(player.at.x) ? 'Jump goes straight on.' : 'Steer left and right to bank. Jump goes straight on.'); speak(null); voyage.board(); offer(); }
+  function board() { if (!offered) return; if (shuttle.offer()) { speak(null); shuttle.board(); return offer(); } say(`To ${offered}`, false, offshore(player.at.x) ? 'Jump goes straight on.' : 'Steer left and right to bank. Jump goes straight on.'); speak(null); voyage.board(); offer(); }
   $('act').addEventListener('click', () => { board(); canvas.focus(); });
   /** Out there the valley is not drawn, and here the island is not. */
   function apart() {
@@ -677,7 +685,7 @@ async function start() {
   }
   const press = (id, on) => $(id).setAttribute('aria-pressed', String(on));
   function setCloseUp(on) {
-    if (on && voyage.on) return;
+    if (on && aloft()) return;
     const turned = closeUp !== on;
     closeUp = on;
     if (turned) resize();
@@ -718,6 +726,7 @@ async function start() {
     say(fine ? 'Finer picture' : 'Smoother picture');
   });
   press('detail', fine);
+  let resumed = false;
   $('begin').addEventListener('click', () => {
     playing = true;
     look.yaw = Math.PI + 0.12; // north, under the ringed giant
@@ -726,6 +735,7 @@ async function start() {
     document.body.classList.add('playing');
     audio.start();
     canvas.focus();
+    if (!resumed) setTimeout(() => { if (playing && !closeUp && !aloft() && !journal.open && Math.hypot(player.at.x - LACE.x, player.at.z - LACE.z) < 30) say('The Lacewing', false, 'Step aboard, straight ahead: she flies once round the valley and up to the mosque.'); }, 5200);
   });
   addEventListener('keydown', e => { if (playing && e.code === 'KeyF' && !e.repeat) setCloseUp(!closeUp); });
   document.addEventListener('visibilitychange', () => audio.pause(document.hidden));
@@ -746,14 +756,16 @@ async function start() {
     time.value += dt;
     const speed = walk(dt, input);
     const near = mood.amount * (1 - blend), warm = smooth(-0.3, 0.8, Math.sin(time.value * 0.31 + 1)), met = 1 - blend; // a smile that comes and goes, plainer in a portrait
-    const act = gliding.act.hang > 0 ? gliding.act : animals?.ride.act.astride > 0 ? animals.ride.act : null;
+    const beneath = shuttle.on ? () => player.at.y : under; // the boards of the boat go with her
+    const act = shuttle.on ? shuttle.act : gliding.act.hang > 0 ? gliding.act : animals?.ride.act.astride > 0 ? animals.ride.act : null;
     const stepped = her.move(dt, player.at, {
       look: [0, 0.36 + 0.1 * met + (0.14 + 0.12 * met) * warm, 0, 0.2 + 0.14 * smooth(0.2, 0.9, Math.sin(time.value * 0.23 + 2))],
-      speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise, ground: under,
+      speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise, ground: beneath,
       gaze: blend < 0.5 ? camera.position : null, portrait: near, free: !her.scarf.worn, act,
     });
     if (gliding.on) gliding.hold(her.group, player);
-    her.dress(dt, player.yaw, under, !player.grounded || !!act, act?.astride || 0);
+    if (shuttle.on) shuttle.hold(her.group);
+    her.dress(dt, player.yaw, beneath, !player.grounded || !!act && !shuttle.on, act?.astride || 0);
     gliding.update(dt, player, camera.position);
     if (stepped) { audio.step(surfaceAt(player.at), speed > 3); if (night.value > 0.02) steps.value[trod = (trod + 1) % steps.value.length].set(player.at.x, player.at.y, player.at.z, 1); }
     pass(dt);
@@ -771,24 +783,25 @@ async function start() {
     soak.value = clamp(soak.value + (weather.value.x > 0.25 && !cover && player.at.y > -1 ? dt / 24 * weather.value.x : -dt / (cover ? 16 : 34)));
     { const m = PATIO, d = Math.hypot(player.at.x - m.x, player.at.z - m.z); her.scarf.update(dt, player.at.y > m.y - 7 && d < (her.scarf.worn ? 46 : 42)); her.shoes?.update(onCarpet(player.at.x, player.at.z, player.at.y)); }
     boating.update(dt, player);
-    animals?.update(dt, player, camera, playing && !closeUp ? { say, call: audio.call } : {});
+    animals?.update(dt, player, camera, playing && !closeUp && !aloft() ? { say, call: audio.call } : {});
     town.lift.update(dt, camera.position);
-    town.washing.update(dt, player, stepped, playing ? say : null);
+    town.washing.update(dt, player, stepped, playing && !aloft() ? say : null);
     town.patio.update(player.at);
     town.gates.update(dt, player.at, playing ? audio.creak : null);
     library.update(dt, player.at, playing ? audio.creak : null);
     ancients.update(dt, player.at);
     rise.update(dt, player.at, ride.on, playing ? audio.song : null);
-    mysteries.update(dt, player.at, playing && !closeUp ? camera : null, playing ? { say, grind: audio.grind, note: audio.note } : {});
+    mysteries.update(dt, player.at, playing && !closeUp && !aloft() ? camera : null, playing && !aloft() ? { say, grind: audio.grind, note: audio.note } : {});
     { const { x, y, z } = player.at; falling(dt, y > 300 || !!houseAt(x, z, y, 0) || (y > 20 && inHall(x, z)) || mountain.inside(player.at) || mysteries.inside(player.at) || (y < 60 && hollowGap(x, z) < 0) || inMother(player.at) || Math.hypot(x - RISE.x, z - RISE.z) < 7); }
     grass.visible = meadow.visible = fallen.visible = player.at.y - heightAt(player.at.x, player.at.z) < 9;
     her.head(head);
-    crowd.update(dt, player.at, head, camera, playing && !closeUp && !voyage.on ? speak : () => {});
-    stroll.stroll(dt, player.at, head, camera, playing && !closeUp && !voyage.on && !crowd.speaking() ? speak : null);
-    if (playing && !voyage.on) { visit(dt, player.at, onFind, { say, note: audio.note }, known); known = null; }
+    crowd.update(dt, player.at, head, camera, playing && !closeUp && !aloft() ? speak : () => {});
+    stroll.stroll(dt, player.at, head, camera, playing && !closeUp && !aloft() && !crowd.speaking() ? speak : null);
+    if (playing && !aloft()) { visit(dt, player.at, onFind, { say, note: audio.note }, known); known = null; }
+    shuttle.update(dt, camera.position);
     offer(); isle?.update(dt, player.at, { whoosh: audio.whoosh });
     moths.lead(leading && offshore(leading.x) !== offshore(player.at.x) ? voyage.ship.position : leading);
-    moths.update(dt, player.at, player.tall, playing && !closeUp && blend > 0.6 && !voyage.on);
+    moths.update(dt, player.at, player.tall, playing && !closeUp && blend > 0.6 && !aloft());
     shotIn += dt;
     listen(player.at);
     const drift = 0.2 / (1 + (Math.hypot(player.at.x - LEDGE.x, player.at.y - LEDGE.y, player.at.z - LEDGE.z) / 15) ** 2), inside = mountain.inside(player.at), tune = mountain.music(player.at); // the band is heard outside the cave, too
@@ -823,7 +836,7 @@ async function start() {
     const hidden = apart() || rise.alone(scene, camera.position, her.frame) || mountain.alone(scene, camera.position) || mysteries.alone(scene, camera.position);
     post.render(scene, camera, 1 - smooth(0.02, 0.4, blend), mood);
     if (hidden) for (const o of hidden) o.visible = true;
-    journal.after(canvas, shotIn, playing && !closeUp && !voyage.on && blend > 0.99); shotIn = 0;
+    journal.after(canvas, shotIn, playing && !closeUp && !aloft() && blend > 0.99); shotIn = 0;
   }
   function frame(now) {
     const ms = now - last;
@@ -893,7 +906,7 @@ async function start() {
 
   // If the page updates while someone is playing, put them back where they were.
   const hot = window.claude?.hot;
-  hot?.snapshot?.(() => ({ ...(({ x, y, z }) => ({ x, y, z }))(voyage.on ? voyage.ahead() : boating.on && boating.ashore() || player.at), yaw: look.yaw, playing, at: day.at, who: her.name }));
+  hot?.snapshot?.(() => ({ ...(({ x, y, z }) => ({ x, y, z }))(voyage.on ? voyage.ahead() : shuttle.on ? shuttle.ahead() : boating.on && boating.ashore() || player.at), yaw: look.yaw, playing, at: day.at, who: her.name }));
   const resume = async d => {
     if (d && (d.at >= 0 || d.evening === 0)) { setHour(d.at || 0); showHour(); }
     if (d?.who) choose(d.who);
@@ -901,6 +914,8 @@ async function start() {
     if (offshore(d.x)) await raise();
     player.at.set(d.x, footing(d.x, d.z, d.y).y, d.z);
     voyage.settle();
+    shuttle.settle();
+    resumed = true;
     $('begin').click();
     look.yaw = d.yaw;
   };
@@ -930,7 +945,7 @@ async function start() {
     }
   })();
   if (window.starboughTest) await met;
-  if (window.starboughTest) window.starboughTest({ THREE, voyage, get isle() { return isle; }, sky, mysteries, roofOver, rise, boating, gliding, get animals() { return animals; }, stroll, women, choose, get aurelia() { return stroll; }, get her() { return her; }, pilot, crowd, journal, moths, FINDS, solidsNear, renderer, scene, camera, player, look, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
+  if (window.starboughTest) window.starboughTest({ THREE, voyage, shuttle, get isle() { return isle; }, sky, mysteries, roofOver, rise, boating, gliding, get animals() { return animals; }, stroll, women, choose, get aurelia() { return stroll; }, get her() { return her; }, pilot, crowd, journal, moths, FINDS, solidsNear, renderer, scene, camera, player, look, advance, draw, post, setCloseUp, setHour, day, night, steps, awake, footing, info: renderer.info, begin: () => $('begin').click(), settle: k => { blend = k; if (!k) mood.amount = closeUp ? 1 : 0; } });
   else renderer.setAnimationLoop(frame);
 }
 

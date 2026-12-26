@@ -11,7 +11,7 @@ const CHAPTERS = {
     'The Town Hall': ['In the middle of town, up a few steps, under the bell.', 'There is a map on the table. They all drew it together.', 'A brass bell clapper'],
     'The Great Library': ['The long bridge from the hearth deck goes into the biggest tree in town.', 'Three floors of books inside a living tree. It smells of rain and paper.', 'A pressed leaf bookmark'],
     'The Quiet Room': ['Under the library there is a room that is on no map. One of the shelves has a draught behind it.', 'Somebody read here for years and told nobody.', 'A key without a door'],
-    'The Mosque of Highbough': ['Take the lift at the end of the highest bridge, to where the clouds stop.', 'Cedar, coloured glass and quiet. I stayed longer than I meant to.', 'A string of olive-wood beads'],
+    'The Mosque of Highbough': ['Step aboard the Lacewing at the landing, or take the lift at the end of the highest bridge, to where the clouds stop.', 'Cedar, coloured glass and quiet. I stayed longer than I meant to.', 'A string of olive-wood beads'],
   },
   'Under the boughs': {
     'Underbough Glade': ['Walk down the ramp until your feet find grass.', 'Looking up, the town is only lanterns between the leaves.', 'A lantern seed'],

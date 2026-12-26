@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { vec } from './kit.js';
 import { arch, dome, slab, turned } from './mosque.js';
-import { PATIO, TERRACE } from './decks.js';
+import { DOCKS, LACE, PATIO, TERRACE } from './decks.js';
 import { addBox } from './hollows.js';
 import { addSolid, mix } from './world.js';
 import { basinWater, threads } from './fountain.js';
@@ -266,7 +266,8 @@ export function layCourt(yard, me, inner = 6) {
     me.block(brick, -long / 2, -0.62, -0.2, long / 2, -0.1, 0.12, BRICK, WHITE, true);
     me.starry(-long / 2 + 0.05, -0.56, long / 2 - 0.05, -0.14, 0.13, 0.42);
     { const n = 26, from = brick.count; for (let i = 0; i < n; i++) { const x = (i + 0.5) / n * long - long / 2; brick.beam(vec(x, -0.7, -0.15), vec(x, -0.7, 0.1), 0.2, 0.16, CLAY); brick.beam(vec(x, -0.86, -0.15), vec(x, -0.86, 0.0), 0.14, 0.16, shade(CLAY, 0.8)); } me.plain(from); }
-    const spans = way === null ? [[-long / 2 + 0.3, long / 2 - 0.3]] : [[-long / 2 + 0.3, way - 3.0], [way + 3.0, long / 2 - 0.3]].filter(([p, q]) => q - p > 0.7), z = -0.3;
+    const dock = Math.abs(a - DOCKS[1].a) < 0.1, gap = dock ? -LACE.gate : way, half = dock ? LACE.pier + 0.35 : 3.0; // on one side a pier goes out to the Lacewing
+    const spans = gap === null ? [[-long / 2 + 0.3, long / 2 - 0.3]] : [[-long / 2 + 0.3, gap - half], [gap + half, long / 2 - 0.3]].filter(([p, q]) => q - p > 0.7), z = -0.3;
     for (const [x0, x1] of spans) {
       const bays = Math.max(1, Math.round((x1 - x0) / 2.35)), bay = (x1 - x0) / bays;
       me.block(brick, x0, 0, z - 0.15, x1, 0.3, z + 0.15, BRICK, WHITE, true);
@@ -279,7 +280,7 @@ export function layCourt(yard, me, inner = 6) {
       { const from = glaze.count; glaze.beam(vec(x0, 0.925, z), vec(x1, 0.925, z), 0.17, 0.035, TURQUOISE); glaze.glazed(from); }
       for (let i = 0; i <= bays; i++) {
         const x = x0 + i * bay;
-        if (way === null && (i === 0 || i === bays)) continue; // the corners have their own
+        if (way === null && Math.abs(x) > long / 2 - 0.35) continue; // the corners have their own
         me.block(brick, x - 0.2, 0, z - 0.2, x + 0.2, 1.12, z + 0.2, BRICK, WHITE, true);
         for (const s of [0, Math.PI]) { me.place(shift(x, 0, z).multiply(turn(s))); me.starry(-0.15, 0.42, 0.15, 1.02, 0.206, 0.3, 0.012); }
         me.place();

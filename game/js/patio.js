@@ -339,7 +339,7 @@ export function addPatio(scene, yard, court, tools, pool, quality) {
   seats.forEach((s, i) => { posts['patio' + i] = s; });
   // Little spiral towers with a lamp on top light the ways between them.
   me.at(court);
-  for (const [x, z] of [[-16.5, 13.3], [-11.2, 6.2], [-18.6, 0.6], [12.6, 17.2], [22.6, 1.4], [24.2, -9.4]]) me.spiral(x, z, 1.7, 0.8);
+  for (const [x, z] of [[-16.5, 13.3], [-11.2, 6.2], [-18.6, 0.6], [10.1, 18.2], [22.6, 1.4], [24.2, -9.4]]) me.spiral(x, z, 1.7, 0.8);
 
   // A corner to sit long in: rugs and cushions round a low brass table, under a porch on slim columns, its back wall all painted tile.
   {

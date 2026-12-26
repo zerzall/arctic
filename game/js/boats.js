@@ -167,12 +167,10 @@ function onLoop(s) {
   return [mix(p[0], q[0], k), mix(p[1], q[1], k)];
 }
 
-export function addBoats(scene, tex, quality) {
-  const fine = quality.town === 1, rnd = random(1212);
-  layLoop();
-  for (const p of PIERS) if (p.long) boats.push({ x: p.dock.x, z: p.dock.z, yaw: p.yaw, home: p, v: 0, spin: 0, y: 0, beat: rnd() * 6 });
-  for (let k = 0; k < 3; k++) { const s = LOOP.long * (k / 3 + 0.05), [x, z] = onLoop(s), [x2, z2] = onLoop(s + 1); boats.push({ x, z, yaw: Math.atan2(x2 - x, z2 - z), s, pace: 0.62 + 0.1 * k, v: 0.6, spin: 0, y: 0, beat: rnd() * 6 }); }
-
+let stuff = null;
+/** What boats are made of: oiled wood, leaves the light comes through, and lamps. */
+export function boatStuff(tex) {
+  if (stuff) return stuff;
   const S = extra => new THREE.MeshStandardMaterial({ vertexColors: true, ...extra });
   const wood = patch(S({ map: tex.timber, normalMap: tex.timber_n, roughness: 0.55 }), 'boat-wood', () => {});
   const leafy = patch(S({ side: THREE.DoubleSide, roughness: 0.5 }), 'boat-leaf', shader => { // sunlight comes through
@@ -189,7 +187,16 @@ export function addBoats(scene, tex, quality) {
   leafy.defines = { ...leafy.defines, USE_UV: '' };
   const light = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
   byHour(k => light.color.setScalar(1.5 + 1.1 * k));
+  return stuff = { wood, leafy, light };
+}
 
+export function addBoats(scene, tex, quality) {
+  const fine = quality.town === 1, rnd = random(1212);
+  layLoop();
+  for (const p of PIERS) if (p.long) boats.push({ x: p.dock.x, z: p.dock.z, yaw: p.yaw, home: p, v: 0, spin: 0, y: 0, beat: rnd() * 6 });
+  for (let k = 0; k < 3; k++) { const s = LOOP.long * (k / 3 + 0.05), [x, z] = onLoop(s), [x2, z2] = onLoop(s + 1); boats.push({ x, z, yaw: Math.atan2(x2 - x, z2 - z), s, pace: 0.62 + 0.1 * k, v: 0.6, spin: 0, y: 0, beat: rnd() * 6 }); }
+
+  const { wood, leafy, light } = boatStuff(tex);
   const { lamp, ...parts } = pod(fine), n = boats.length, sets = [];
   for (const [key, material] of [['wood', wood], ['leaf', leafy], ['glow', light]]) {
     const mesh = new THREE.InstancedMesh(parts[key], material, n);
