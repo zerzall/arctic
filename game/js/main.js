@@ -13,8 +13,8 @@ import { addFallen, addGrass, addPlants, addSpores, eye, feet } from './plants.j
 import { addShore } from './shore.js';
 import { cullScatter } from './scatter.js';
 import { addFalling, addMist } from './air.js';
-import { addWeather, bakeRoofs, createWeather, roofOver } from './weather.js';
-import { addWater, openAlbum, pictureMirrors, seen, turnMirrors, wading } from './water.js';
+import { addWeather, bakeRoofs, createWeather, openRoofs, roofOver } from './weather.js';
+import { addWater, dots, openAlbum, pictureMirrors, seen, turnMirrors, wading } from './water.js';
 import { ISLE, LIGHT, NAUTILUS, offshore } from './isle.js';
 import { addIsle } from './pearl.js';
 import { createVoyage } from './voyage.js';
@@ -119,14 +119,14 @@ function loadAll(onProgress) {
     return g;
   }).catch(() => null);
   let coming = null; // Aurelia comes along later, unless it is she who is to be played
-  const album = phone ? openAlbum('assets/phone/mirrors.webp').catch(() => null) : null;
+  const album = phone ? openAlbum('assets/phone/mirrors.webp').catch(() => null) : null, heights = phone ? dots('assets/phone/roofs.webp').catch(() => null) : null;
   const friend = () => coming ||= gltf.loadAsync(`${ASSETS}aurelia.glb`).catch(() => coming = null);
   if (chosen() === 'Aurelia') friend();
   return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), texture('falls', true), texture('spray', true), texture('foam', true), phone ? null : texture('leaves_n'), ...MODELS.map(model)])
-    .then(async ([heroine]) => ({ heroine, tex, models, body, thing, friend, album: await album }));
+    .then(async ([heroine]) => ({ heroine, tex, models, body, thing, friend, album: await album, heights: await heights }));
 }
 const RUNWAY = Array.from({ length: 13 }, (_, k) => [k * 0.355, 4.15 + 0.25 * Math.sin(k * 1.1) + 0.95 * Math.exp(-(((k * 0.355 - 4.07) / 0.55) ** 2)) + 0.4 * Math.exp(-(((k * 0.355 - 0.93) / 0.4) ** 2))]); // where the other of the two women walks on the landing deck, round the ship: directions from its middle, and how far out; well clear of its nose and its tail
-const breathe = () => new Promise(r => setTimeout(r, 0)); // let the loading bar draw
+const breathe = () => new Promise(r => { const on = () => setTimeout(r, 0); requestAnimationFrame(() => requestAnimationFrame(on)); setTimeout(r, 120); }); // let the loading bar draw: the words must tell what is being done now
 
 // -- the game -----------------------------------------------------------------------------
 
@@ -136,16 +136,17 @@ async function start() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.info.autoReset = false;
+  if (phone && !window.starboughTest) renderer.debug.checkShaderErrors = false; // asking takes long, for every single program
   canvas.addEventListener('webglcontextlost', e => {
     e.preventDefault();
     say('The picture stopped. Reload the page to carry on.', true);
   });
 
-  const { heroine, tex, models, body, thing, friend, album } = await loadAll(p => { $('bar').style.width = `${clamp(p) * 86}%`; });
+  const { heroine, tex, models, body, thing, friend, album, heights } = await loadAll(p => { $('bar').style.width = `${clamp(p) * 86}%`; });
   const herd = loadAnimals(); // they too come when they are ready
   herd.catch(() => {});
   const faces = (plain ? FACES.slice(0, 3) : FACES).map(name => [name, phone ? null : body(name)]); // the neighbours are fetched while the valley is made, and join when they come
-  const stage = async (label, width) => { $('status').textContent = label; $('bar').style.width = `${width}%`; await breathe(); };
+  const stage = async (label, width) => { $('status').textContent = phone ? `${label} · ${Math.round(performance.now() / 1000)} s` : label; $('bar').style.width = `${width}%`; await breathe(); };
 
   installHaze();
   installSun(!phone);
@@ -254,7 +255,7 @@ async function start() {
   deep.updateMatrixWorld();
   sun.shadow.camera.updateProjectionMatrix();
   bakeShade(renderer, scene, deep, [sun, deep, fill, key], townShade());
-  bakeRoofs(renderer, scene);
+  if (!heights || !openRoofs(heights)) bakeRoofs(renderer, scene);
   paintLamps(lamps);
   lamps.push(...roomLamps); // these light only who stands under them
   let overcast = 0; // how much of the clouds has been passed on
@@ -286,6 +287,7 @@ async function start() {
   her = women.Tamsin;
   scene.add(her.frame);
   her.play(true);
+  if (phone) await stage('Waking the town', 97.5);
   for (const l of [sun, deep, fill, key]) l.layers.enable(1);
   scene.traverse(o => { if (o.isPointLight) { o.layers.enable(1); mood.lamps.push(o); } });
 
@@ -880,13 +882,11 @@ async function start() {
   advance(0.016);
   let warming = null;
   if (phone) {
-    reveal();
-    const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const shown = o => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return !o.frustumCulled || !o.geometry || view.intersectsObject(o); }, own = new Set();
+    const own = new Set(); // she comes first, and the sky; the rest is drawn plainly to begin with
     her.frame.traverse(o => own.add(o));
     lighten(scene);
-    warming = warmUp(post, scene, camera, { first: o => own.has(o) || shown(o) });
-    await warming.begin(k => { $('bar').style.width = `${98 + k * 2}%`; });
+    warming = warmUp(post, scene, camera, { sun, fill, first: o => own.has(o) || !!o.userData.sky || o.material?.customProgramCacheKey?.() === 'parquet' });
+    await warming.begin(k => { $('bar').style.width = `${98 + k * 2}%`; $('status').textContent = `Nearly there · ${Math.round(k * 100)}% · ${Math.round(performance.now() / 1000)} s`; });
   } else await post.prepare(scene, camera);
   $('bar').style.width = '100%';
   document.body.classList.add('ready');
@@ -907,7 +907,7 @@ async function start() {
   if (hot?.ready) hot.ready(resume); else if (hot?.data) resume(hot.data);
 
   const met = (async () => {
-    await warming?.rest();
+    await warming?.rest(40); // the neighbourhood
     await aurelia();
     const kinds = await herd.catch(() => null);
     if (kinds) { // made ready out of sight, so that nothing stutters
@@ -924,6 +924,7 @@ async function start() {
       for (const [things, where] of [...placeModel(name, g), setOut(scene, name, g)].filter(Boolean)) { await ready(things); where.add(things); }
     }
     if (phone) {
+      await warming.rest();
       const tidy = () => letPicturesGo(renderer, scene);
       tidy(); setInterval(tidy, 20000);
     }

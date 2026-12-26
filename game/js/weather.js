@@ -83,6 +83,19 @@ export function bakeRoofs(renderer, scene) {
   for (const [o, seen] of kept) o.visible = seen;
   target.dispose();
   plain.dispose();
+  layRoofs();
+}
+/** For tools/mirrors.js: the heights as they were looked up. */
+export const roofsNow = () => over;
+/** The same, looked up beforehand: on a phone it would mean sending the whole valley to the graphics chip at once. Red and green hold the height. */
+export function openRoofs({ data, width }) {
+  if (width !== ROOF.size) return false;
+  over = new Uint8Array(data.buffer);
+  layRoofs();
+  return true;
+}
+function layRoofs() {
+  const size = ROOF.size;
   const half = new Uint16Array(size * size);
   for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat((over[i * 4] * 256 + over[i * 4 + 1]) / 65535 * ROOF.span);
   const map = new THREE.DataTexture(half, size, size, THREE.RedFormat, THREE.HalfFloatType);

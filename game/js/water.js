@@ -20,6 +20,16 @@ export function pictureMirrors(renderer, scene, size, cull, turn, album) {
   mirror.a.value = mirror.b.value = spots[0].map;
   mirror.aLate.value = mirror.bLate.value = spots[0].late;
 }
+/** The dots of a picture file. */
+export async function dots(url) {
+  const image = new Image(), c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+  await new Promise((done, failed) => { image.onload = done; image.onerror = () => failed(new Error(url)); image.src = url; });
+  c.width = image.naturalWidth; c.height = image.naturalHeight;
+  g.drawImage(image, 0, 0);
+  const all = g.getImageData(0, 0, c.width, c.height);
+  c.width = c.height = 0;
+  return all;
+}
 const SPOTS = [[54, 112], [-14, 22], [36, -122]];
 /** The pictures as they stand, for tools/mirrors.js to put into an album. */
 export const mirrorsNow = () => [...spots.map(s => s.target), ...spots.map(s => s.lateTarget)];
@@ -28,17 +38,12 @@ export const mirrorsNow = () => [...spots.map(s => s.target), ...spots.map(s => 
  * A row for each picture, a square for each side; every colour c is kept as the root of c / (1 + c).
  */
 export async function openAlbum(url) {
-  const image = new Image();
-  image.src = url;
-  await image.decode();
-  const n = image.width / 6, rows = image.height / n, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
-  c.width = image.width; c.height = image.height;
-  g.drawImage(image, 0, 0);
+  const image = await dots(url), { data } = image, n = image.width / 6, rows = image.height / n;
   const bright = Uint16Array.from({ length: 256 }, (_, i) => { const v = (i / 255) ** 2; return THREE.DataUtils.toHalfFloat(v / Math.max(1 - v, 0.02)); }), one = THREE.DataUtils.toHalfFloat(1);
   const all = Array.from({ length: rows }, (_, r) => {
     const sides = Array.from({ length: 6 }, (_, s) => {
-      const d = g.getImageData(s * n, r * n, n, n).data, out = new Uint16Array(d.length);
-      for (let i = 0; i < d.length; i += 4) { for (let k = 0; k < 3; k++) out[i + k] = bright[d[i + k]]; out[i + 3] = one; }
+      const out = new Uint16Array(n * n * 4);
+      for (let y = 0, i = 0; y < n; y++) for (let x = 0, o = ((r * n + y) * image.width + s * n) * 4; x < n; x++, i += 4, o += 4) { for (let k = 0; k < 3; k++) out[i + k] = bright[data[o + k]]; out[i + 3] = one; }
       const side = new THREE.DataTexture(out, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
       return side;
     });
@@ -47,7 +52,6 @@ export async function openAlbum(url) {
     map.needsUpdate = true;
     return map;
   });
-  c.width = c.height = 0;
   return all;
 }
 function takePictures(renderer, scene, size, cull) {
