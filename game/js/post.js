@@ -85,7 +85,7 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
       float now = sum / all_, old = texture2D(was, vec2(.5)).r; gl_FragColor = vec4(old > -12. && old < 6. ? mix(old, now, quick) : now, 0., 0., 1.); }`,
   { t: { value: null }, was: { value: null }, quick: { value: 1 } }), eyes = [target(1, 1), target(1, 1)], stood = new THREE.Vector3(1e6, 0, 0);
   let looked = 0;
-  const finish = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t, glow, rays, nooks, eyeful; uniform vec2 dot2; uniform float aspect, fade, seed, mood, beams, uDusk, lens; uniform vec3 uHour;
+  const finish = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t, glow, rays, nooks, eyeful; uniform vec2 dot2; uniform float aspect, fade, seed, mood, beams, uDusk, lens, uEven, uDeep, uBody; uniform vec3 uHour;
     vec3 tame(vec2 at){ vec3 c = clamp(texture2D(t, at).rgb, vec3(0.), vec3(40.)); return c / (1. + c); }
     vec3 film(vec3 x){ // ACES, fitted by Stephen Hill
       const mat3 a = mat3(.59719,.076,.0284, .35458,.90834,.13383, .04823,.01566,.83777);
@@ -96,7 +96,15 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
       { // crisper: what differs from its neighbours a little more so, never past the brightest or darkest of them
         vec2 px = 1. / vec2(textureSize(t, 0)); vec3 n = tame(vUv + vec2(0., px.y)), s = tame(vUv - vec2(0., px.y)), e = tame(vUv + vec2(px.x, 0.)), w = tame(vUv - vec2(px.x, 0.)), m = c / (1. + c);
         vec3 low = min(m, min(min(n, s), min(e, w))), high = max(m, max(max(n, s), max(e, w)));
-        m = clamp(m + (m - (n + s + e + w) * .25) * mix(.55, .3, mood), low, high); c = m / max(1. - m, vec3(.02)); }
+        const vec3 seen_ = vec3(.3, .59, .11); float step_ = dot(high - low, seen_), top_ = dot(high, seen_);
+        m = clamp(m + (m - (n + s + e + w) * .25) * mix(.55, .3, mood), low, high);
+        if (step_ > max(.07, .3 * top_)) { // a hard edge: its stairs are smoothed along the way it runs
+          float a_ = dot(tame(vUv + vec2(-px.x, px.y)), seen_), b_ = dot(tame(vUv + px), seen_), c_ = dot(tame(vUv - px), seen_), d_ = dot(tame(vUv + vec2(px.x, -px.y)), seen_);
+          vec2 way = vec2(c_ + d_ - a_ - b_, a_ + c_ - b_ - d_); way = clamp(way / (min(abs(way.x), abs(way.y)) + max((a_ + b_ + c_ + d_) * .03, .008)), -6., 6.) * px;
+          vec3 near_ = (tame(vUv - way / 6.) + tame(vUv + way / 6.)) * .5, far_ = near_ * .5 + (tame(vUv - way * .5) + tame(vUv + way * .5)) * .25; float f_ = dot(far_, seen_);
+          float lo_ = min(dot(low, seen_), min(min(a_, b_), min(c_, d_))), hi_ = max(top_, max(max(a_, b_), max(c_, d_)));
+          m = mix(m, f_ < lo_ || f_ > hi_ ? near_ : far_, uEven); }
+        c = m / max(1. - m, vec3(.02)); }
       if (dot2.x > 0.) { float open = 0.; for (int i = 0; i < 9; i++) open += texture2D(nooks, vUv + vec2(float(i % 3) - 1., float(i / 3) - 1.) * dot2).r;
         float leafy = smoothstep(mix(1.02, .96, uDusk), mix(1.3, 1.1, uDusk), c.g / max(max(c.r, c.b), 1e-3)); // blades and leaves are shaded where they grow
         c *= mix(vec3(open / 9.), vec3(1.), max(.35 * smoothstep(.6, 1.6, max(c.r, c.g)), .72 * leafy)) + (1. - open / 9.) * c * vec3(.03, .07, .08); }
@@ -109,7 +117,7 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
       { float top = max(c.r, max(c.g, c.b)), over = max(top - .5, 0.); // sunlit wood, cloth and leaves keep their colour and grain instead of burning out
         c *= mix((top - over + over / (1. + over * .5)) / max(top, 1e-4), 1., lens); }
       c = film(c * mix(mix(1.86, 1.85, uDusk), mix(mix(1.58, 1.85, uDusk), 1.48, mood), lens));
-      c = max(c - .011 * late, 0.) / (1. - .011 * late); c = mix(c, c * c * (3. - 2. * c), (.4 + .12 * late) * (1. - mood) * (1. - .75 * (1. - lens) * smoothstep(.45, .9, max(c.r, max(c.g, c.b))))); // a little more body by day; portraits keep their softness
+      c = max(c - uDeep * late, 0.) / (1. - uDeep * late); c = mix(c, c * c * (3. - 2. * c), (.4 + uBody * late) * (1. - mood) * (1. - .75 * (1. - lens) * smoothstep(.45, .9, max(c.r, max(c.g, c.b))))); // a little more body by day; portraits keep their softness
       float l = dot(c, vec3(.2126, .7152, .0722));
       c = mix(c, c * vec3(.93, 1.0, 1.05) + vec3(.002, .006, .011), (1. - smoothstep(.0, .5, l)) * mix(.75, .12, mood));
       c = mix(c, c * vec3(.95, .99, 1.07) + vec3(.002, .005, .012), (1. - smoothstep(.0, .45, l)) * late * .7);
@@ -118,7 +126,7 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
       c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.)), vec3(1. / 2.4)) - .055, step(.0031308, c));
       c += (fract(sin(dot(gl_FragCoord.xy + seed, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .014;
       gl_FragColor = vec4(c * fade, 1.); }`,
-  { t: { value: null }, glow: { value: null }, rays: { value: null }, nooks: { value: shade.texture }, dot2: { value: new THREE.Vector2() }, aspect: { value: 1 }, fade: { value: 0 }, lens: { value: 0 }, seed: { value: 0 }, mood: { value: 0 }, beams: { value: 0 }, uDusk: { value: 0 }, uHour: hour, eyeful: { value: null } });
+  { t: { value: null }, glow: { value: null }, rays: { value: null }, nooks: { value: shade.texture }, dot2: { value: new THREE.Vector2() }, aspect: { value: 1 }, fade: { value: 0 }, lens: { value: 0 }, uEven: { value: 0.85 }, uDeep: { value: 0.007 }, uBody: { value: 0.07 }, seed: { value: 0 }, mood: { value: 0 }, beams: { value: 0 }, uDusk: { value: 0 }, uHour: hour, eyeful: { value: null } });
 
   // Portraits: the world behind her melts into discs of light, as through a fast lens.
   const lens = pass(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform float aspect, wide;
@@ -199,7 +207,7 @@ export function createPost(renderer, { samples, steps, sun, seen, high }) {
 
   let nooks = false;
   return {
-    fade: finish.uniforms.fade, eyes,
+    fade: finish.uniforms.fade, even: finish.uniforms.uEven, deep: finish.uniforms.uDeep, body: finish.uniforms.uBody, eyes,
     /** Have the graphics card make its programs ready beforehand, for the very picture they will draw into: otherwise the first steps stutter. */
     prepare(what, eye, world = null) {
       const was = renderer.getRenderTarget();

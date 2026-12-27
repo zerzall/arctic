@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { TAMSIN_STANDS, createHeroine, dressUp, paleHair, soak, veil, waded } from './heroine.js';
 import { createGown } from './gown.js';
+import { carryLight } from './filmlight.js';
 import { createSkirt } from './outfit.js';
 import { addScarf, addShoes } from './people.js';
 import { time } from './shading.js';
@@ -16,6 +17,7 @@ function wrap(puppet, { name, full = name, tall = 1, scarf, shoes = null, gown =
   const frame = new THREE.Group(), v = new THREE.Vector3(), g = new THREE.Vector3(), { group } = puppet;
   frame.scale.setScalar(tall);
   frame.add(group);
+  carryLight(frame);
   return {
     name, full, tall, frame, group, puppet, gown, scarf, shoes, wet, day, bone: puppet.bone, head: puppet.head,
     pale: k => paleHair(k, who),

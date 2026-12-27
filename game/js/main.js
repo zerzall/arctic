@@ -47,6 +47,7 @@ import { soak } from './heroine.js';
 import { KNOWS, createJournal } from './journal.js';
 import { createMoths } from './moths.js';
 import { createAurelia, createStroll, createTamsin } from './women.js';
+import { aimLight } from './filmlight.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
 import { createPost } from './post.js';
@@ -770,6 +771,7 @@ async function start() {
     if (stepped) { audio.step(surfaceAt(player.at), speed > 3); if (night.value > 0.02) steps.value[trod = (trod + 1) % steps.value.length].set(player.at.x, player.at.y, player.at.z, 1); }
     pass(dt);
     film(dt, input);
+    aimLight(camera, 1 - blend, indoorsy);
     feet.value.copy(player.at); chest.value.copy(player.at).y += 1.15 * player.tall;
     eye.value.set(player.at.x, player.at.z);
     followSun();

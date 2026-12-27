@@ -510,7 +510,7 @@ function leafMaterial(map, facing, side = 0, near = 0) {
         diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(ddx, ddx), dot(ddy, ddy)))) * .28;
         { float off = length(vViewPosition), edge = abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), vViewPosition / off)); diffuseColor.a *= mix(1., smoothstep(.1, .36, edge), smoothstep(${side ? '40., 26.' : '34., 16.'}, off)); } // a spray seen from its edge is only a smear
         #include <alphatest_fragment>
-        diffuseColor.rgb *= vLight;`)
+        diffuseColor.rgb *= ${side ? 'mix(.34, 1., vLight)' : 'mix(.12, 1., vLight)'}; // the heart of a bush is dim, but never a hole`)
       // Cards face both ways; keep the clump's own soft normal.
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         normal = normalize((viewMatrix * vec4(normalize(vBall + vec3(0., 1e-3, 0.)), 0.)).xyz);
@@ -525,7 +525,7 @@ function leafMaterial(map, facing, side = 0, near = 0) {
         vec3 sunDir = normalize((viewMatrix * vec4(${SUN.toArray().map(v => v.toFixed(4)).join(',')}, 0.)).xyz);
         float through = pow(max(dot(-toEye, sunDir), 0.), 3.);
         // (specular glare is cut below: whole sprays must not flash like one mirror)
-        totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.25,1.25,.42), vec3(.8,.3,.1), uDusk) * (${side ? '.2' : '.1'} * (1. - uDusk * .8) + through * .85 * vLight * vLight);`)
+        totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.25,1.25,.42), vec3(.8,.3,.1), uDusk) * (${side ? '.2' : '.1'} * (1. - uDusk * .8) + through * .85 * vLight * vLight) + diffuseColor.rgb * vec3(.26, .32, .42) * uDusk;`)
       .replace('vec3 totalSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecular;', 'vec3 totalSpecular = (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * .16;');
   });
   return material;
