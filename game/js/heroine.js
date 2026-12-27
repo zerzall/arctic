@@ -100,11 +100,15 @@ const browHairs = edge => {
 /** GLSL: how wet cloth is from wading; the water creeps up a little unevenly in it. */
 const WADED = 'smoothstep(.034, -.022, vCut.y - uWaded - .009 * sin(vCut.x * 23. + 3. * sin(vCut.z * 19. + vCut.x * 7.)) - .006 * sin(vCut.x * 61. - vCut.z * 43. + 2. * sin(vCut.x * 29. + 1.)) - .004 * sin(vCut.x * 157. + vCut.z * 131.)) * step(0., uWaded)';
 
-/** GLSL for her skin, seen close: what is known of her face by where it lies (`vRest`). */
-const SKIN_GLSL = /* glsl */`
+const SOFT_NOISE = /* glsl */`
 float vnoise_(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233))) + vec4(0., 12.9898, 78.233, 91.2228)) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
+`;
+/** GLSL for her skin, seen close: what is known of her face by where it lies (`vRest`). */
+const SKIN_GLSL = /* glsl */`${SOFT_NOISE}
 float hill(vec2 p, vec2 at, vec2 wide){ p = (p - at) / wide; return exp(-dot(p, p)); }
 /** Where her skin is a little oily and takes the light: down her nose, on her brow, along her cheekbones, on her chin. */
+float lidded(vec3 p){ return hill(vec2(abs(p.x), p.y), vec2(.0305, 1.5245), vec2(.0165, .0058)) * step(.07, p.z); } // on her upper lids
+float shelled(vec3 p){ return smoothstep(.07, .058, p.z) * smoothstep(.061, .068, abs(p.x) + max(.035 - p.z, 0.) * .4) * smoothstep(1.45, 1.465, p.y) * smoothstep(1.56, 1.545, p.y); } // on her ears
 float oily(vec3 p){ float x = abs(p.x), nose = exp(-x * x / .000075) * smoothstep(1.464, 1.474, p.y) * smoothstep(1.535, 1.515, p.y);
   return smoothstep(.03, .07, p.z) * max(max(nose, .75 * hill(vec2(x, p.y), vec2(.006, 1.553), vec2(.034, .017))), max(.8 * hill(vec2(x, p.y), vec2(.046, 1.491), vec2(.016, .0085)), .55 * hill(vec2(x, p.y), vec2(0., 1.419), vec2(.013, .009)))); }
 /** Her lips, told from the skin round them by their colour as well as by their place. */
@@ -117,12 +121,19 @@ const WET_EYES = who => `
             float lum_ = dot(outgoingLight, vec3(.3, .55, .15)); outgoingLight = mix(mix(outgoingLight, lum_ * vec3(1.36, 1.24, 1.17), .6), mix(outgoingLight, lum_ * ${who.iris}), in_);
             outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.14, .93, .87), (1. - in_) * smoothstep(.007, .0125, across_)); // redder towards the corners
             float under_ = smoothstep(1.5118, 1.5212, vBall.y); // the upper lid and its lashes throw a soft shade
-            outgoingLight *= mix(vec3(1.), vec3(.32, .27, .26), under_) * mix(1., .55, smoothstep(.0065, .0155, across_)) * mix(1., .74, smoothstep(1.5108, 1.5072, vBall.y));
+            outgoingLight *= mix(vec3(1.), vec3(.32, .27, .26), under_) * mix(1., .66, smoothstep(.0065, .0155, across_)) * mix(1., .74, smoothstep(1.5108, 1.5072, vBall.y));
+            float size_ = max(fwidth(at.x), fwidth(at.y)), nose_ = -at.x * sign(vBall.x);
+            { // hair-fine veins run in from the corners and lose themselves before the iris
+              float close_ = smoothstep(.00022, .00008, size_) * (1. - in_) * smoothstep(.0072, .0118, across_); vec2 w_ = at * vec2(330., 620.) + 1.5 * vec2(vnoise_(at * 760. + 3.), vnoise_(at * 760. + 41.));
+              float vein_ = smoothstep(.07, .0, abs(vnoise_(w_) - .5)) * .7 + smoothstep(.06, .0, abs(vnoise_(w_ * 2.3 + 17.) - .5)) * .4; outgoingLight *= mix(vec3(1.), vec3(.93, .6, .56), vein_ * close_ * .62); }
+            float flesh_ = smoothstep(.0087, .0099, nose_ + .00035 * sin(at.y * 1500. + .6) - 60. * (at.y + .0006) * (at.y + .0006)), moist_ = flesh_ * smoothstep(.45, 1., vnoise_(at * 950. + 7.)) * .6; // the small pink corner beside her nose
+            outgoingLight = mix(outgoingLight, dot(outgoingLight, vec3(.3, .55, .15)) * mix(vec3(1.72, .9, .82), vec3(1.45, .64, .56), vnoise_(at * 1500.)) * 1.12, flesh_ * .9) + moist_ * vec3(.12, .108, .104);
+            outgoingLight *= 1. - .22 * smoothstep(.0084, .0092, nose_) * (1. - flesh_); // the fold where the white of the eye ends
             { vec3 out_ = normalize(vViewPosition), n_ = normalize(vRound), back_ = reflect(-out_, n_); const vec3 lamp_ = vec3(-.2, .215, .956); vec3 u_ = normalize(cross(vec3(0., 1., 0.), lamp_)), v_ = cross(lamp_, u_);
-              vec2 q_ = vec2(dot(back_, u_), dot(back_, v_)), pane_ = abs(q_) - vec2(.06, .085); float d_ = length(max(pane_, 0.)) + min(max(pane_.x, pane_.y), 0.), e_ = clamp(fwidth(d_), .02, .3), on_ = step(0., dot(back_, lamp_));
-              float bar_ = 1. - .45 * smoothstep(.02, .0, abs(q_.x)) * smoothstep(.2, .05, e_), spot_ = smoothstep(e_, -e_, d_ - .03) * on_ * bar_, low_ = smoothstep(.55, .1, length((back_.xy - vec2(.34, -.42)) * vec2(1., 1.5)));
+              vec2 q_ = vec2(dot(back_, u_), dot(back_, v_)); q_.y += .5 * q_.x * q_.x; vec2 pane_ = abs(q_) - vec2(.02, .05); float d_ = length(max(pane_, 0.)) + min(max(pane_.x, pane_.y), 0.), e_ = clamp(fwidth(d_) * 1.2, .035, .3), on_ = step(0., dot(back_, lamp_)); // a large soft lamp, brightest above, with her lashes before it
+              float comb_ = smoothstep(.35, .75, vnoise_(vec2(q_.x * 95., 3.))) * smoothstep(-.01 + .09 * vnoise_(vec2(q_.x * 60., 9.)), .13, q_.y) * smoothstep(.2, .05, e_), spot_ = smoothstep(e_, -e_, d_ - .1) * on_ * mix(.55, 1., smoothstep(-.16, .1, q_.y)) * (1. - .6 * comb_), low_ = smoothstep(.55, .1, length((back_.xy - vec2(.34, -.42)) * vec2(1., 1.5)));
               float shine_ = mix(1., .7, uNight), wet_ = 1. - .75 * under_;
-              outgoingLight += vec3(.95, .97, 1.) * spot_ * (.35 + .65 * wet_) * shine_ + vec3(.5, .52, .54) * low_ * .035 * wet_ * shine_ + min(totalSpecular, vec3(.08)) * wet_; }
+              outgoingLight += vec3(.95, .97, 1.) * spot_ * .88 * (.3 + .7 * wet_) * shine_ + vec3(.5, .52, .54) * low_ * .05 * wet_ * shine_ + min(totalSpecular, vec3(.08)) * wet_; }
             #include <opaque_fragment>`;
 /** Light goes a little way round a curve under the skin, red the farthest, and evens out the pores. */
 const underSkin = () => THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * diffuseBRDF', `{ const vec3 round_ = vec3(.045, .027, .021); float at_ = mix(dot(geometryNormal, directLight.direction), dot(normalize(vNormal), directLight.direction), .5); irradiance = clamp((at_ + round_) / (1. + round_), 0., 1.) * directLight.color; }
@@ -285,7 +296,8 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               float brow_ = smoothstep(1.522, 1.527, vRest.y) * smoothstep(1.562, 1.555, vRest.y) * smoothstep(.068, .062, abs(vRest.x)) * step(.05, vRest.z) * smoothstep(.75, .45, own_.r / .62); // her brows are hairs over skin, not paint
               diffuseColor.rgb = mix(diffuseColor.rgb, mix(l_ * vec3(1.24, .925, .85) * mix(.72, 1., clamp(uSheen * 2. - 1., 0., 1.)), vec3(.6, .36, .28), .035), brow_);
               float cheek_ = hill(vec2(abs(vRest.x), vRest.y), vec2(.05, 1.475), vec2(.028, .03)); diffuseColor.rgb = mix(diffuseColor.rgb, l_ * vec3(1.47, .83, .7), .6 * cheek_ * (1. - lip_)); // no more colour in her cheeks than a walk gives
-              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.03, .93, .93), lip_ * .6);` : ''} }` : ''));
+              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.03, .93, .93), lip_ * .6);
+              { float ear_ = shelled(vRest), blood_ = vnoise_(vRest.yz * 260.) * .6 + vnoise_(vRest.yz * 700. + 9.) * .4 - .5; diffuseColor.rgb *= mix(vec3(1.), vec3(1.) + blood_ * vec3(.1, .26, .24), ear_); } /* blood shimmers through unevenly */` : ''} }` : ''));
         // The inner edge of her lower lip lies in the shade of the upper one, however low the sun.
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInner = smoothstep(.35, .75, normal.y) * smoothstep(.0265, .0235, abs(position.x)) * smoothstep(' + high(1.438) + ', ' + high(1.443) + ', position.y) * smoothstep(' + high(1.459) + ', ' + high(1.454) + ', position.y) * step(.105, position.z);\nvLid = smoothstep(.6, .8, normal.y) * step(.016, abs(position.x)) * smoothstep(.049, .046, abs(position.x)) * smoothstep(1.505, 1.508, position.y) * smoothstep(1.517, 1.514, position.y) * step(.105, position.z);');
@@ -300,10 +312,12 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
           .replace('#include <aomap_fragment>', `${lantern(0.36, 0.65)}{ float shut_ = max(vHid, smoothstep(1.572, 1.58, vRest.y) * .97) * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directDiffuse *= 1. - .8 * shut_; reflectedLight.directSpecular *= 1. - .95 * shut_; reflectedLight.indirectSpecular *= 1. - .6 * shut_;${who.tucked ? ' float strip_ = smoothstep(.112, .085, vRest.z) * smoothstep(.042, .062, vRest.z) * smoothstep(.03, .05, vRest.x) * smoothstep(1.4, 1.44, vRest.y) * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directSpecular *= 1. - .92 * strip_; reflectedLight.indirectSpecular *= 1. - .6 * strip_; reflectedLight.directDiffuse *= 1. - .3 * strip_;' : ''}${m.name === 'face' ? ` float ear_ = smoothstep(.07, .058, vRest.z) * smoothstep(.061, .066, abs(vRest.x) + max(.035 - vRest.z, 0.) * .4) * smoothstep(${high(1.43)}, ${high(1.45)}, vRest.y) * clamp((1. - uSheen) * 2., 0., 1.); reflectedLight.directDiffuse *= 1. - .6 * ear_; reflectedLight.directSpecular *= 1. - .85 * ear_; /* out of doors her hair and the shell of her ear keep the sun from most of it */` : ''} }\n${real ? `{ // what the pressed-down sun lost in strength it keeps in shape; and where she is thin, at her ear and the wings of her nose, light from behind shines through red
               reflectedLight.directDiffuse *= mix(1., .8, clamp((1. - uSheen) * 2., 0., 1.)); ${m.name === 'face' ? `
               #if NUM_DIR_LIGHTS > 0
-              float shell_ = smoothstep(.07, .058, vRest.z) * smoothstep(.061, .068, abs(vRest.x) + max(.035 - vRest.z, 0.) * .4) * smoothstep(1.45, 1.465, vRest.y) * smoothstep(1.56, 1.545, vRest.y), wing_ = hill(vec2(abs(vRest.x), vRest.y), vec2(.0155, 1.475), vec2(.005, .006)) * step(.1, vRest.z);
+              float shell_ = shelled(vRest), wing_ = hill(vec2(abs(vRest.x), vRest.y), vec2(.0155, 1.475), vec2(.005, .006)) * step(.1, vRest.z);
               vec3 from_ = directionalLights[0].direction; float back_ = smoothstep(.1, .9, -dot(normalize(vViewPosition), from_)), away_ = smoothstep(.35, -.5, dot(normalize(vNormal), from_)), near_ = clamp(uSheen * 2. - 1., 0., 1.);
               reflectedLight.directDiffuse *= mix(vec3(1.), vec3(.6, .33, .27), shell_ * near_); reflectedLight.directSpecular *= 1. - .7 * shell_ * near_;
-              reflectedLight.directDiffuse += directionalLights[0].color * vec3(.016, .0042, .0025) * (shell_ + .22 * wing_) * (.25 + .75 * away_) * back_ * mix(.3, 1., near_);
+              reflectedLight.directDiffuse += directionalLights[0].color * vec3(.016, .0042, .0025) * (shell_ * (.35 + .65 * vColor.g) + .22 * wing_ * vColor.g * vColor.g) * (.25 + .75 * away_) * back_ * mix(.3, 1., near_);
+              reflectedLight.indirectDiffuse *= mix(vec3(1.), (.45 + .55 * vColor.g) * mix(vec3(1.13, .95, .86), vec3(1.), near_), shell_); reflectedLight.directDiffuse *= mix(1., .55 + .45 * vColor.g, shell_); reflectedLight.indirectSpecular *= mix(1., .45 * vColor.g, shell_); // deep in her ear it is darker still
+              { float lid_ = lidded(vRest); reflectedLight.directSpecular *= 1. - .62 * lid_; reflectedLight.indirectSpecular *= 1. - .3 * lid_; } // her lids are dry and soft
               #endif
 ` : ''} }` : ''}\n#include <aomap_fragment>`)
           .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${m.name === 'arm' ? 'roughnessFactor = mix(roughnessFactor, .2, clamp(vNail, 0., 1.)); // her nails shine' : ''}`)
@@ -314,6 +328,10 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
                 vec3 up_ = pores(at) * .6 + pores(at * 2.3 + 7.) * .92, px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection;
                 normal = normalize(normal - ${m.name === 'face' ? (real ? 'mix(.00006, .000105, facial_ * (1. - .3 * oil_)) * (1. - .92 * lip_) * mix(.5, 1., clamp(uSheen * 2. - 1., 0., 1.))' : 'mix(.00006, .000085, facial_)') : '.00006'} * seen_ * smoothstep(.12, .5, dot(normal, normalize(vViewPosition))) * sign(det) / max(abs(det), 1e-12) * (dot(up_, dFdx(at)) * r1 + dot(up_, dFdy(at)) * r2)); } }`)
           .replace('#include <normal_fragment_maps>', !real || m.name !== 'face' ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
+            { // the finest folds of her lids, along the edge they close on, and the crossing lines of thin skin below her eyes
+              float x_ = abs(vRest.x) - .0305, bow_ = vRest.y + 11. * x_ * x_, fine_ = fwidth(bow_) * 1500., h_ = (vnoise_(vec2(x_ * 190., bow_ * 1500.)) * .6 + vnoise_(vec2(x_ * 420. + 5., bow_ * 2600.)) * .4) * .000085 * smoothstep(1.1, .3, fine_) * lidded(vRest);
+              float below_ = hill(vec2(x_, vRest.y), vec2(0., 1.5005), vec2(.015, .0055)) * step(.07, vRest.z), sag_ = vRest.y - 9. * x_ * x_; h_ += (vnoise_(vec2(x_ * 260. + sag_ * 240., sag_ * 1100.)) + vnoise_(vec2(x_ * 260. - sag_ * 300., sag_ * 1000. + 30.))) * .00003 * smoothstep(1.1, .3, fine_) * below_;
+              vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection; normal = normalize(normal - sign(det) / max(abs(det), 1e-12) * (dFdx(h_) * r1 + dFdy(h_) * r2)); }
             { // the fine lines of her lips
               float u_ = vRest.x * 900. + 26. * (vRest.y - 1.448) * vRest.x * 900. * .4, wide_ = fwidth(u_), seen_ = lip_ * smoothstep(1.1, .35, wide_), h_ = (vnoise_(vec2(u_, vRest.y * 260.)) * .65 + vnoise_(vec2(u_ * 2.1, vRest.y * 420.)) * .35) * .00008 * seen_;
               vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection; normal = normalize(normal - sign(det) / max(abs(det), 1e-12) * (dFdx(h_) * r1 + dFdy(h_) * r2)); }`)
@@ -452,7 +470,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
       patch(m, 'eyes' + who.tag, shader => {
         // The upper lid and its lashes shade the ball beneath them.
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;' + (real ? ' varying vec3 vRound;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = position;' + (real ? ` vRound = normalMatrix * (skinMatrix * vec4(position - vec3(sign(position.x) * ${who.eye.toFixed(4)}, 1.5149, .1102), 0.)).xyz; // the round of the ball, which the hollow of the iris must not break` : ''));
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;' + (real ? ' varying vec3 vRound; uniform float uNight;' : ''))
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;' + (real ? ' varying vec3 vRound; uniform float uNight;' + SOFT_NOISE : ''))
           .replace('#include <opaque_fragment>', real ? WET_EYES(who) : `vec2 iris = vec2(abs(vBall.x) - ${who.eye.toFixed(4)}, vBall.y - 1.5149);
             outgoingLight *= mix(vec3(1.), vec3(.4, .34, .32), smoothstep(1.5135, 1.5205, vBall.y)) * mix(1., .72, smoothstep(.007, .0155, abs(iris.x)));
             { // a bright window high on each iris, and a fainter one low on the other side

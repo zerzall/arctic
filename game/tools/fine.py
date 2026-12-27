@@ -240,10 +240,11 @@ def in_socket(b, squares, eyes):
     return hid
 
 
-def rounded(pos, normals, tris, more, bow, fixed=None, above=-1.0, times=2):
+def rounded(pos, normals, tris, more, bow, fixed=None, above=-1.0, times=2, finer=None):
     """Triangles whose sides cut a corner of the outline short are split, and the new points put where the curve between their ends runs;
     the old ones stay where they are. `bow`: how far (metres) a side may lie beneath that curve. `more`: whatever else each point has, halfway between.
-    Two parts that meet split the sides they share alike, so that no gap can open; between points that are `fixed`, and below the height `above`, nothing is split."""
+    Two parts that meet split the sides they share alike, so that no gap can open; between points that are `fixed`, and below the height `above`, nothing is split.
+    `finer`: which sides to split in any case, by their middles, the way they face there and their lengths."""
     n0, fixed = len(tris), np.zeros(len(pos), bool) if fixed is None else fixed
     for _ in range(times):
         a, b_ = np.sort(np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]), axis=1).T
@@ -258,6 +259,8 @@ def rounded(pos, normals, tris, more, bow, fixed=None, above=-1.0, times=2):
         x, y, z = np.abs(middle[:, 0]), middle[:, 1], middle[:, 2]
         still = (z > 0.088) & (((np.abs(x - 0.0305) < 0.022) & (np.abs(y - 1.5149) < 0.012)) | ((x < 0.032) & (np.abs(y - 1.449) < 0.014)))
         split = (off > bow) & (bend > 0.35) & (y > above) & ~still & ~(fixed[a] & fixed[b_])
+        if finer is not None:
+            split |= finer(middle, na + nb, long)
         if not split.any():
             break
         rise *= np.minimum(1, 0.15 * long / np.maximum(off, 1e-12))[:, None]

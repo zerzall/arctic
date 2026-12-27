@@ -22,6 +22,7 @@ from fine import Neck, in_socket, rounded, sharper, sharper_arms
 from boots import make_boots as make_leg_boots, make_leg_socks
 from canopy import covered as under_canopy, make_canopy
 from glbwrite import Glb
+import ears
 import hair
 from hair import make_hair
 from meshops import catmull_clark, hull, icosphere, nearest, ray_to_hull, ribbon, split_by_uv, tube, vertex_normals
@@ -83,11 +84,12 @@ EXPRESSIONS = {
 }
 FACE_UV = (0.636, 0.999, 0.144, 0.823)  # where the head sits in the body's texture layout
 SKIN_TONE = (211, 167, 149)
-# What is painted on her face: the colour of her skin next to that of the picture, her brows (their hairs and how strong they are),
+HOOP = 0.0062  # half as wide as the rings in her ears
+# What is painted on her face: the colour of her skin next to that of the picture, her brows (the darkest and the palest of their hairs, how strong they are, and the shade `under` them),
 # the line along her upper lashes and the shade above it, her lips, and how much red lies on her cheekbones.
 # `slim`: how wide the shaped brows are next to those of the picture; `lashes`: how long the upper ones are;
 # `wing`: how much wider the line along them grows outwards; `crease`: the fold of her lids; `rested`: how much of the shadow under her eyes is taken away.
-MAKEUP = {"tone": (1.02, 1.015, 1.01), "brows": (38, 29, 27), "ink": (80, 190), "slim": 0.8, "line": 0.95, "shade": 0.55, "lips": (0.0, -0.075, 0.0), "blush": 0.16,
+MAKEUP = {"tone": (1.02, 1.015, 1.01), "brows": (44, 33, 29), "pale": (104, 76, 63), "ink": 0.72, "under": 0.46, "slim": 0.86, "line": 0.95, "shade": 0.55, "lips": (0.0, -0.075, 0.0), "blush": 0.16,
           "lashes": 1.2, "wing": 0.0013, "crease": 0.34, "rested": 0.6, "nostrils": 0.6}
 
 
@@ -419,20 +421,21 @@ def lash_picture(size=1024):
     rim = np.array([[.399, .139], [.433, .126], [.471, .114], [.519, .114], [.579, .108], [.646, .1], [.721, .103], [.79, .117], [.837, .13], [.874, .143], [.928, .175]])
     tips = np.array([[.394, .122], [.422, .1], [.463, .078], [.513, .058], [.576, .039], [.651, .029], [.731, .029], [.801, .039], [.859, .056], [.917, .078], [.965, .118]])
     fine, scale = Image.new("L", (half * 6, half * 6)), half * 6
-    pen, hairs = ImageDraw.Draw(fine), 46
+    pen, hairs = ImageDraw.Draw(fine), 58
     at = lambda line, s: np.array([np.interp(s, np.linspace(0, 1, len(line)), c) for c in line.T])
     for i in range(hairs * 2):  # one strip for each eye
         other = np.array([-0.039, 0.207]) * (i >= hairs)
-        s = np.clip((i % hairs + 0.5 + rnd.uniform(-0.45, 0.45)) / hairs, 0.02, 0.97)
-        pair = (np.floor(s * hairs / 2.3) + 0.5) * 2.3 / hairs
-        root, tip = at(rim, s), at(tips, s + (pair - s) * 0.5 + rnd.uniform(-0.006, 0.006))
-        long = rnd.uniform(0.5, 1.0) * np.interp(s, [0, 0.25, 0.7, 1], [0.45, 0.72, 1.0, 0.8])
-        t = np.linspace(0, 1, 12)[:, None]
-        path = other + root + (tip - root) * t * long + np.array([0.007 * (s - 0.25), 0]) * t ** 2
+        s = np.clip((i % hairs + 0.5 + rnd.uniform(-0.7, 0.7)) / hairs, 0.02, 0.97)
+        pair = (np.floor(s * hairs / 3.1) + 0.5) * 3.1 / hairs
+        root, tip = at(rim, s), at(tips, np.clip(s + (pair - s) * 0.7 + 0.035 * (s - 0.2) + rnd.uniform(-0.012, 0.012), 0, 1))
+        long = rnd.beta(1.6, 1.5) * 0.75 + 0.28
+        long *= np.interp(s, [0, 0.25, 0.7, 1], [0.35, 0.62, 1.0, 0.85])
+        t = np.linspace(0, 1, 14)[:, None]
+        path = other + root + (tip - root) * t * long + np.array([0.022 * (s - 0.12), 0.004]) * t ** 2 * long
         x, y = path[:, 0] * scale, (1 - path[:, 1]) * scale
-        r = rnd.uniform(0.65, 0.95) * 3 * (1 - 0.8 * t[:, 0] ** 1.5)
-        pen.polygon(list(zip(x - r, y)) + list(zip(x[::-1] + r[::-1], y[::-1])), fill=255)
-    out[half:, :half, 3] = np.asarray(fine.resize((half, half), Image.LANCZOS), dtype=np.float32) * 0.95
+        r = rnd.uniform(0.5, 0.8) * 3 * (1 - 0.88 * t[:, 0] ** 1.3)
+        pen.polygon(list(zip(x - r, y)) + list(zip(x[::-1] + r[::-1], y[::-1])), fill=int(rnd.uniform(150, 255)))
+    out[half:, :half, 3] = np.asarray(fine.resize((half, half), Image.LANCZOS), dtype=np.float32) * 0.8
     return Image.fromarray(np.clip(out, 0, 255).astype("u1"), "RGBA")
 
 
@@ -716,29 +719,67 @@ def draw_brows(skin, thick, rng, look=MAKEUP):
         reach = reach * body
         off = (columns - line[:, None]) / np.maximum(reach[:, None], 1e-3)
         much = much * (1 - smooth(np.abs(off + 0.12), 0.72, 1.12)) * np.interp(run, [0, 0.16, 0.3], [0.3, 0.8, 1])[:, None]
-    for side in (-1, 1):
-        low = np.clip((columns - middle[:, None]) / reach[:, None], 0, 1)
-        weight = (np.clip(much - 0.2 * low, 0, 1) ** 1.1 * ((rows - 0.5) * side > 0)[:, None]).ravel()
-        for spot in rng.choice(weight.size, 1150, p=weight / weight.sum()):
-            y, x = divmod(int(spot), high)
-            along = np.clip((abs(rows[y] - 0.5) - 0.014) / 0.085, 0, 1)  # 0 beside the nose, 1 at the tail
-            above = np.clip((middle[y] - x) / reach[y], -1, 1)
-            # They stand up beside the nose; further out the lower ones climb a little and the upper ones bow down to meet them.
-            lies = 90 + side * slope[y] + np.interp(along, [0.1, 0.45, 1], [-30, -20, -8]) + (above + 0.35) * np.interp(along, [0.1, 0.5, 1], [16, 22, 12])
-            turn = np.interp(along, [0, 0.07, 0.3], [10 + 14 * above, 30 + 14 * above, lies]) + rng.normal(0, 5)
-            long = unit * np.interp(along, [0, 0.25, 1], [30, 46, 38]) * rng.uniform(0.55, 1.15) * (1 - 0.25 * max(above, 0))
-            bend, wide_, dark = rng.uniform(2, 18), rng.uniform(0.75, 1.45) * unit, int(rng.uniform(*look["ink"]))
-            back = long * 0.3 * smooth(above, -0.5, 0.4)  # along the lower edge every root stands in line
-            px, py = x + rng.random() + back * np.cos(np.radians(turn)), y + rng.random() - side * back * np.sin(np.radians(turn))
-            for k in range(9):
-                a = np.radians(turn + bend * k / 9)
-                qx, qy = px - np.cos(a) * long / 9, py + side * np.sin(a) * long / 9
-                draw.line([(px * fine, py * fine), (qx * fine, qy * fine)], fill=int(dark * (0.6 if k == 0 else 1)), width=max(1, round(wide_ * fine * (1 - 0.75 * (k / 9) ** 1.5))))
-                px, py = qx, qy
+    if "pale" not in look:  # dense and dark, as Aurelia wears them
+        for side in (-1, 1):
+            low = np.clip((columns - middle[:, None]) / reach[:, None], 0, 1)
+            weight = (np.clip(much - 0.2 * low, 0, 1) ** 1.1 * ((rows - 0.5) * side > 0)[:, None]).ravel()
+            for spot in rng.choice(weight.size, 1150, p=weight / weight.sum()):
+                y, x = divmod(int(spot), high)
+                along = np.clip((abs(rows[y] - 0.5) - 0.014) / 0.085, 0, 1)  # 0 beside the nose, 1 at the tail
+                above = np.clip((middle[y] - x) / reach[y], -1, 1)
+                # They stand up beside the nose; further out the lower ones climb a little and the upper ones bow down to meet them.
+                lies = 90 + side * slope[y] + np.interp(along, [0.1, 0.45, 1], [-30, -20, -8]) + (above + 0.35) * np.interp(along, [0.1, 0.5, 1], [16, 22, 12])
+                turn = np.interp(along, [0, 0.07, 0.3], [10 + 14 * above, 30 + 14 * above, lies]) + rng.normal(0, 5)
+                long = unit * np.interp(along, [0, 0.25, 1], [30, 46, 38]) * rng.uniform(0.55, 1.15) * (1 - 0.25 * max(above, 0))
+                bend, wide_, dark = rng.uniform(2, 18), rng.uniform(0.75, 1.45) * unit, int(rng.uniform(*look["ink"]))
+                back = long * 0.3 * smooth(above, -0.5, 0.4)  # along the lower edge every root stands in line
+                px, py = x + rng.random() + back * np.cos(np.radians(turn)), y + rng.random() - side * back * np.sin(np.radians(turn))
+                for k in range(9):
+                    a = np.radians(turn + bend * k / 9)
+                    qx, qy = px - np.cos(a) * long / 9, py + side * np.sin(a) * long / 9
+                    draw.line([(px * fine, py * fine), (qx * fine, qy * fine)], fill=int(dark * (0.6 if k == 0 else 1)), width=max(1, round(wide_ * fine * (1 - 0.75 * (k / 9) ** 1.5))))
+                    px, py = qx, qy
+        ink = np.asarray(ink.resize((high, across), Image.LANCZOS), dtype=np.float32)[..., None] / 255
+        under = np.clip(soften(much, size / 500), 0, 1)[..., None] * 0.3  # the skin beneath, a little darker for all the roots in it
+        part = part * (1 - under * np.array([0.62, 0.74, 0.76], dtype=np.float32))
+        skin[v0:v1, u0:u1] = part * (1 - ink) + np.array(look["brows"], dtype=np.float32) * ink
+        return skin
+    dye = Image.new("RGB", ink.size, tuple(look["brows"]))
+    colour = ImageDraw.Draw(dye)
+    # Three growths: the body of the brow, finer and paler hairs all over and past its edges, and a few long dark ones.
+    for many, fuller, longer, wider, inks, pale in ((860, 1.0, 1.0, 1.0, (0.55, 1.0), (0.0, 0.75)), (620, 2.6, 0.62, 0.62, (0.35, 0.7), (0.35, 1.0)), (130, 0.8, 1.08, 1.1, (0.8, 1.05), (0.0, 0.3))):
+        spread = np.clip(soften(much, size / 900) * fuller, 0, 1) if fuller > 1 else much
+        for side in (-1, 1):
+            weight = (np.clip(spread, 0, 1) ** (1.1 if longer <= 1 else 2.2) * ((rows - 0.5) * side > 0)[:, None]).ravel()
+            for spot in rng.choice(weight.size, many, p=weight / weight.sum()):
+                y, x = divmod(int(spot), high)
+                along = np.clip((abs(rows[y] - 0.5) - 0.014) / 0.085, 0, 1)  # 0 beside the nose, 1 at the tail
+                above = np.clip((middle[y] - x) / reach[y], -1, 1)
+                # They stand up beside the nose; further out the lower ones climb a little and the upper ones bow down to meet them.
+                lies = 90 + side * slope[y] + np.interp(along, [0.1, 0.45, 1], [-34, -22, -7]) + (above + 0.35) * np.interp(along, [0.1, 0.5, 1], [18, 24, 12])
+                turn = np.interp(along, [0, 0.1, 0.36], [12 + 16 * above, 34 + 16 * above, lies]) + rng.normal(0, 8)
+                long = unit * longer * np.interp(along, [0, 0.25, 1], [30, 44, 34]) * rng.uniform(0.5, 1.2) * (1 - 0.3 * max(above, 0))
+                bend, wide_ = rng.uniform(-4, 20), rng.uniform(0.7, 1.35) * wider * unit
+                dark = 255 * look["ink"] * rng.uniform(*inks) * np.interp(along, [0, 0.18, 0.4], [0.62, 0.86, 1])
+                own = np.array(look["brows"]) + (np.array(look["pale"]) - look["brows"]) * rng.uniform(*pale)
+                back = long * rng.uniform(-0.1, 0.45)
+                px, py = x + rng.random() + back * np.cos(np.radians(turn)), y + rng.random() - side * back * np.sin(np.radians(turn))
+                steps = 10
+                for k in range(steps):
+                    a = np.radians(turn + bend * k / steps)
+                    qx, qy = px - np.cos(a) * long / steps, py + side * np.sin(a) * long / steps
+                    t = (k + 0.5) / steps
+                    ends = [(px * fine, py * fine), (qx * fine, qy * fine)]
+                    thin = max(1, round(wide_ * fine * (1 - 0.7 * t ** 1.5)))
+                    draw.line(ends, fill=int(min(dark, 235) * min(1, 0.45 + 2.2 * t) * (1 - 0.65 * smooth(t, 0.45, 1.0))), width=thin)  # it comes softly out of the skin and ends in a fine point
+                    colour.line(ends, fill=tuple(int(c) for c in own), width=thin + 2)
+                    px, py = qx, qy
     ink = np.asarray(ink.resize((high, across), Image.LANCZOS), dtype=np.float32)[..., None] / 255
-    under = np.clip(soften(much, size / 500), 0, 1)[..., None] * 0.3  # the skin beneath, a little darker for all the roots in it
-    part = part * (1 - under * np.array([0.62, 0.74, 0.76], dtype=np.float32))
-    skin[v0:v1, u0:u1] = part * (1 - ink) + np.array(look["brows"], dtype=np.float32) * ink
+    dye = np.asarray(dye.resize((high, across), Image.LANCZOS), dtype=np.float32)
+    # The skin beneath is a little darker for all the roots in it, and fades out softly on every side.
+    under = np.clip(soften(much, size / 330) * 1.15, 0, 1)[..., None] * look["under"]
+    part = part * (1 - under * np.array([0.66, 0.76, 0.78], dtype=np.float32))
+    skin[v0:v1, u0:u1] = part * (1 - ink) + dye * ink
     return skin
 
 
@@ -828,6 +869,8 @@ def face_skin(hero, look=MAKEUP):
     line, shade = np.zeros(len(b.pos)), np.zeros(len(b.pos))
     outer = smooth(spot[:, 0], fine[:, 0].min() + 0.006, fine[:, 0].max())
     line[ahead] = 1 - smooth(far.min(axis=1), 0.0006, 0.0021 + look.get("wing", 0) * outer)
+    if "pale" in look:  # it begins softly beside her nose
+        line[ahead] *= 0.3 + 0.7 * smooth(spot[:, 0], fine[:, 0].min() + 0.001, fine[:, 0].min() + 0.0065)
     if look.get("crease"):
         near = far.argmin(axis=1)
         s = near / (len(fine) - 1)
@@ -1101,13 +1144,16 @@ def make_gold(hero, material):
         a, c = middle[0] + np.cos(turn) * reach, middle[1] + np.sin(turn) * reach
         owner = owners[band].mean(axis=0)
         ring(wrist + along * (up + lean * c[:, None] + 0.6 * lean * a[:, None]) + one * a[:, None] + two * c[:, None], thick, owner / owner.sum())
+    formed = ears.moved(b.pos, b.normals)
     for side in (-1, 1):
-        ear = b.pos[b.used & (b.share("head") > 0.9) & (b.pos[:, 0] * side > 0.0715) & (np.abs(b.pos[:, 2] - hero.joint["head"][2]) < 0.06)]
+        ear = formed[b.used & (b.share("head") > 0.9) & (formed[:, 0] * side > 0.0705) & (np.abs(formed[:, 2] - ears.MIDDLE[0]) < 0.02)]
         low = ear[ear[:, 1].argmin()]
+        lobe = ear[np.linalg.norm(ear[:, 1:] - low[1:] - [0.0036, 0.0], axis=1) < 0.0035]
         owner = np.zeros(len(b.names))
         owner[b.names.index("head")] = 1
-        centre = low + [side * 0.0012, -0.0028, 0.0004]
-        ring(centre + 0.0058 * np.stack([side * 0.25 * np.cos(turn), np.sin(turn), np.cos(turn)], axis=1), 0.00065, owner)
+        # The wire goes through the lobe from its outer face to its inner one, and the ring hangs from there, turned a little to the front.
+        centre = np.array([(lobe[:, 0].min() + lobe[:, 0].max()) / 2, low[1] + 0.0034 - HOOP, low[2]])
+        ring(centre + HOOP * np.stack([side * 0.72 * np.cos(turn), np.sin(turn), 0.69 * np.cos(turn)], axis=1), 0.00062, owner)
     hero.add("gold", np.array(pos), np.array(nrm), np.zeros((len(pos), 2)), np.array(wgt), np.array(tris), material)
 
 
@@ -1590,7 +1636,7 @@ def build(assets, out, outfit="canopy"):
     throat = Neck(b, arms.rest, joint)
     in_face = lambda at: np.stack([np.interp((at[..., 0] - left) / (right - left), *roomier(CLOSER[0])[::-1]),
                                    np.interp(1 - (at[..., 1] - (1 - bottom_v)) / (bottom_v - top_v), *roomier(CLOSER[1])[::-1])], axis=-1)
-    tints = {"face": ear_light(b), "body": one_skin(b, keep[on_head], arms.rest, (face_picture, in_face(corner[on_head] * [1, -1] + [0, 1]) * [1, -1] + [0, 1]), body_picture)}
+    tints = {"body": one_skin(b, keep[on_head], arms.rest, (face_picture, in_face(corner[on_head] * [1, -1] + [0, 1]) * [1, -1] + [0, 1]), body_picture)}
     face_picture = sharper(b, keep[on_head], in_face(corner[on_head] * [1, -1] + [0, 1]) * [1, -1] + [0, 1], face_picture, b.pos[np.intersect1d(b.faces[keep[on_head]], b.faces[arms.rest]), 1].min())
     looks = {"body": glb.material("skin", hero.texture(throat.picture(whole), name="neck"), roughness=0.5),
              "mouth": glb.material("mouth", hero.texture(body_picture.resize((256, 256), Image.LANCZOS), name="body"), roughness=0.5),
@@ -1600,9 +1646,20 @@ def build(assets, out, outfit="canopy"):
         if name == "face":
             coords = in_face(coords) * [1, -1] + [0, 1]
         pos, normals, tris, (coords, weights, tint, *moved) = rounded(b.pos[vertex], b.normals[vertex], tris, [
-            coords, follows[vertex], tints[name][vertex] if name in tints else np.ones((len(vertex), 3)), *(m[vertex] for m in b.moves.values())], 1.0 if name == "mouth" else 0.00008, np.isin(vertex, b.faces[keep[in_mouth]]), above=joint["neck"][1] - 0.075)  # farther down lies cloth
+            coords, follows[vertex], tints[name][vertex] if name in tints else np.ones((len(vertex), 3)), *(m[vertex] for m in b.moves.values())], 1.0 if name == "mouth" else 0.00008, np.isin(vertex, b.faces[keep[in_mouth]]), above=joint["neck"][1] - 0.075,  # farther down lies cloth
+            finer=ears.finer if name == "face" else None)
+        if name == "face":  # her ears take their shape
+            tris = tris.astype(np.int64)
+            pos = ears.moved(pos, normals, tris)
+            normals = ears.facing(pos, tris, normals)
+            tint = ears.shade(pos, normals, tris, tint)
+            # Into her nostrils little light finds its way, and that is red.
+            near = np.exp(-((np.abs(pos[:, 0]) - 0.0075) / 0.0075) ** 4 - ((pos[:, 1] - 1.4765) / 0.0085) ** 4) * (pos[:, 2] > 0.1)
+            inside = np.flatnonzero(near > 0.02)
+            open_ = np.clip(ears.reached(pos, normals, tris, inside, reach=0.012) * 1.15, 0.12, 1)[:, None] ** [0.75, 1.2, 1.3]
+            tint[inside] *= 1 - (1 - open_) * near[inside, None]
         hero.add(name, pos, normals, coords, weights, tris, looks[name],
-                 np.column_stack([tint, np.ones(len(pos))]) if name in tints else None,
+                 np.column_stack([tint, np.ones(len(pos))]) if name in ("face", "body") else None,
                  moves=dict(zip(b.moves, moved)) if name != "body" else None)
 
     b.weights = follows
@@ -1632,7 +1689,7 @@ def build(assets, out, outfit="canopy"):
     eye_mat = glb.material("eyes", hero.texture(grey_blue_eyes(hero.source("eyes_blue.png"), True), "PNG", "eyes"),
                            roughness=0.1, alpha="MASK", cutoff=0.5)
     hero.add_proxy("eyes", eyes, eye_mat)
-    lash_mat = glb.material("lashes", hero.texture(lash_picture().resize((512, 512), Image.LANCZOS), "PNG", "lashes"),
+    lash_mat = glb.material("lashes", hero.texture(lash_picture(), "PNG", "lashes"),
                             alpha="BLEND", roughness=0.8, double=True)
     lashes = hero.proxy("proxies/eyelashes_eyelashes01.pack")
     fitted = len(lashes["pos"])

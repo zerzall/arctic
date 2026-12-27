@@ -7,7 +7,7 @@ from concurrent.futures import ProcessPoolExecutor
 from PIL import Image
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets')
-HER = dict(face=2048, hair=1536, arm=1536, neck=1024, shoe=1024, eyes=1024)
+HER = dict(face=2048, hair=1536, arm=1536, neck=1024, shoe=1024, eyes=1024, lashes=1024)
 FRIEND = dict(face=1536, hair=1024, arm=1024)
 
 
