@@ -79,7 +79,7 @@ LIDS = "expression/units/caucasian/eye-$-closure"
 UNIT = "expression/units/caucasian/"
 EXPRESSIONS = {
     "open": {UNIT + "mouth-open": 1.0},
-    "smile": {UNIT + "mouth-corner-puller": 1.0},
+    "smile": {UNIT + "mouth-corner-puller": 0.62, UNIT + "mouth-retraction": 0.35, UNIT + "eye-$-slit": 0.16},  # wide rather than curled, and her eyes smile too
     "round": {UNIT + "mouth-pursing": 0.6, UNIT + "mouth-protusion": 0.5},
     "brows": {UNIT + "eyebrows-$-up": 1.0},
 }

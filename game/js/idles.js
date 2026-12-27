@@ -36,7 +36,7 @@ export const POSES = {
     other: { on: 'chest', at: [0.035, 1.075, 0.265], elbow: [1, -1, -0.2], along: [-0.55, 0.12, 0.8], palm: [-0.5, -0.8, -0.2], curl: 24 } },
   /* On the ground, her knees to the lead side and her feet to the other, leaning on her lead hand. `legs`: for the leg on the lead side and the other one how far the thigh is raised, how far it turns
    * about itself, how far the knee goes to the lead side, how far the knee and the foot are bent, all in degrees. */
-  sit: { often: 0, stay: [26, 40], trunk: { hips: [0, 0, -5], spine: [7, 0, 4], chest: [4, 0, 5], upperChest: [2, 0, 3], neck: [1, 0, -3], head: [0, 0, -3] },
+  sit: { often: 0, stay: [26, 40], trunk: { hips: [0, 0, -5], spine: [7, 0, 4], chest: [4, 0, 5], upperChest: [2, 0, 3], neck: [-4, 0, -3], head: [-5, 0, -3] },
     legs: [[84, 90, 58, 108, 34], [80, 58, 34, 130, 36]],
     lead: { on: 'hips', at: [0.26, 0.835, -0.1], elbow: [0.3, 0, -1], along: [0.62, -0.5, -0.12], palm: [-0.3, -0.9, 0], curl: 5 },
     other: { on: 'hips', at: [-0.02, 0.965, 0.22], elbow: [1, 0.1, -0.2], along: [-0.75, -0.25, 0.6], palm: [0, -1, 0.1], curl: 16 } },
@@ -78,7 +78,7 @@ export function createIdles(chance) {
         st.hands[side] = handAt(has, st.age - 1.0, way[side]);
         st.much[side] = clamp(st.much[side] + (st.leaving ? -dt * fast / 1.0 : st.age > late ? dt / 1.15 : 0));
       }
-      st.k = clamp(st.k + (st.leaving ? -dt * fast / 1.1 : dt / 1.3) * (p.legs ? 0.72 : 1));
+      st.k = clamp(st.k + (st.leaving ? -dt * fast / 1.1 : dt / 1.3) * (p.legs ? 0.58 : 1));
       if (st.leaving && st.k <= 0 && !st.much.L && !st.much.R) { st.pose = null; st.rest = 1.6 + 4.5 * chance(); }
     } else if (still > 3.2 && (st.rest -= dt) < 0) {
       st.pose = st.forced || (still > 42 && seat && !last.includes('sit') ? 'sit' : choose(low));
@@ -101,6 +101,7 @@ export function createIdles(chance) {
     const s = st.side === 'L' ? 1 : -1, k = smooth(0, 1, st.k);
     let v = (p.trunk?.[name] || NONE)[axis] * (axis ? s : 1);
     if (p.wave && axis === 2 && (name === 'spine' || name === 'chest' || name === 'upperChest')) v += 4.5 * s * Math.sin(clamp((st.age - 1) / 3.4) * Math.PI * 2); // a long stretch, first to one side, then to the other
+    if (p.legs && !axis) v += 4 * (1 - k) * ({ spine: 9, chest: 8, upperChest: 5, head: -9 }[name] || 0); // she leans forward on her way down and up
     return v * k;
   }
   return { state: st, update, turn };

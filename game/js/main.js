@@ -522,19 +522,18 @@ async function start() {
   const pose = { chase: new THREE.Vector3(), chaseAim: new THREE.Vector3(), face: new THREE.Vector3(), faceAim: new THREE.Vector3() };
   let leaning = 0, leanTo = 0, looks = 0, peek = 0, peekTo = 1, peekRoom = 0, rising = 0; // to the open side, away from trunks and walls
   let indoorsy = 0; // a wider look in small rooms
-  let swing = 0, swingTo = 0, swings = 0; // left alone for a while, the camera goes round to her face, slowly, and is back behind her as soon as anything is touched
+  let swing = 0, swings = 0, before = null, views = 0; // left alone for a while, the camera goes round to her face, slowly, and is back behind her as soon as anything is touched
   function film(dt, input) {
     if (voyage.on) { voyage.film(camera, camera.aspect < 0.8); blend = 1; smoothY.v = player.at.y; key.intensity = 0; return 1; }
     if (shuttle.on) { shuttle.film(camera, camera.aspect < 0.8, input, dt); her.head(head); mood.head.copy(head); blend = 1; smoothY.v = player.at.y; key.intensity = 0; return 1; }
     look.yaw -= input.lookX;
     const alone = quiet > 15 && playing && !closeUp && blend > 0.99 && !ride.on && !lift.on && !boating.on && !gliding.on && !animals?.ride.on && player.grounded && !crowd.speaking() && !stroll.speaking;
-    if (input.lookX || input.lookY) { look.yaw += swing; swing = swingTo = swings = 0; } // whoever turns the camera goes on from where it is
+    if (input.lookX || input.lookY) { look.yaw += swing; swing = swings = 0; } // whoever turns the camera goes on from where it is
     else if (alone) {
-      if (!swingTo) swingTo = (Math.sin(player.yaw - look.yaw) > 0 ? 1 : -1); // the shorter way round
-      let to = player.yaw + Math.PI - 0.5 * swingTo + 0.35 * Math.sin((quiet - 15) * 0.09) - look.yaw; to = ((to * swingTo) % TAU + TAU) % TAU * swingTo; if (Math.abs(to) > TAU - 0.9) to -= TAU * swingTo;
-      swings += (clamp((to - swing) * 0.5, -0.3, 0.3) - swings) * (1 - Math.exp(-0.9 * dt));
+      const to = before === null ? 0 : player.yaw + Math.PI + before + 0.12 * Math.sin((quiet - 15) * 0.13) - look.yaw, off = Math.atan2(Math.sin(to - swing), Math.cos(to - swing));
+      swings += (clamp(off * 0.5, -0.32, 0.32) - swings) * (1 - Math.exp(-0.9 * dt));
       swing += swings * dt;
-    } else { swings = swingTo = 0; swing = Math.atan2(Math.sin(swing), Math.cos(swing)) * Math.exp(-4.5 * dt); if (Math.abs(swing) < 1e-3) swing = 0; }
+    } else { swings = 0; swing = Math.atan2(Math.sin(swing), Math.cos(swing)) * Math.exp(-4.5 * dt); if (Math.abs(swing) < 1e-3) swing = 0; }
     const eyeYaw = look.yaw + swing, round = smooth(0.4, 2, Math.abs(swing));
     seated += (sits() - seated) * (1 - Math.exp(-2.2 * dt));
     look.pitch = clamp(look.pitch + input.lookY, -0.5, 1.15);
@@ -551,6 +550,14 @@ async function start() {
     indoorsy += ((home || caged || inWashroom(player.at.x, player.at.z, player.at.y) ? 1 : 0) - indoorsy) * (1 - Math.exp(-3 * dt));
     const below = sunken(player.at.x, player.at.z, player.at.y), barks = player.at.y < 60 && !below ? barkNear(player.at.x, player.at.z, reach) : [];
     const blocked = (x, y, z, clear) => y < footing(x, z, Math.max(y, target.y) - 0.3).y + 0.22 || underDeck(x, y, z) || walled(x, y, z, home) || inWood(x, y, z) || inRock(x, y, z) || inRuin(x, y, z) || (below && y < 0.2 && !sunken(x, z, y)) || inBark(barks, x, y, z, clear) || boxed(x, y, z) || solidsNear(x, z, y).some(s => s.r > 0.35 && !(below && s.low < -1e6) && Math.hypot(x - s.x, z - s.z) < s.r * 0.9 + 0.15);
+    if (!alone) before = null;
+    else if (!(++views % 20) || quiet < 15.1) { // from where, before her, nothing stands in the way: a little to the side of her face, or further round
+      const { x, y, z } = player.at, folk = [...crowd.people, ...animals?.bodies || [], ...stroll.who ? [stroll.body] : []].filter(p => Math.abs(p.at.y - y) < 2 && Math.hypot(p.at.x - x, p.at.z - z) < 5), most = Math.min(look.far * (tall ? 1.12 : 1), 3.6) + 0.3;
+      const free = way => { const u = Math.sin(way), w = Math.cos(way); for (let d = 0.6; d < most; d += 0.25) for (const side of d < 1 ? [0] : [-0.28, 0, 0.28]) { const a = x + u * d + w * side, b = z + w * d - u * side; if (blocked(a, y + 1.15, b) || solidsNear(a, b, y + 1).some(s => Math.hypot(a - s.x, b - s.z) < s.r + 0.12) || folk.some(p => Math.hypot(p.at.x - a, p.at.z - b) < p.r + 0.25)) return d; } return most; };
+      let best = null, much = Math.min(2.1, most - 0.3);
+      for (const off of [0.5, -0.5, 0.95, -0.95, 1.4, -1.4]) { const k = free(player.yaw + off) - 0.25 * Math.abs(off) + (off === before ? 0.4 : 0); if (k > much) { much = k; best = off; } }
+      before = best;
+    }
     for (let d = 0.6; d < reach; d += 0.18) if (blocked(target.x + dir.x * d, target.y + dir.y * d, target.z + dir.z * d, Math.min(0.28, d * 0.22 - 0.1))) { reach = Math.max(0.55, d - 0.2); break; }
     look.reach += (reach - look.reach) * (1 - Math.exp(-(reach < look.reach ? 18 : 3) * dt));
     pose.chase.copy(target).addScaledVector(dir, look.reach);
@@ -789,7 +796,7 @@ async function start() {
     }
     time.value += dt;
     { const stirs = Math.hypot(input.x, input.y) > 0.05 || input.jump, was = quiet; quiet = stirs || input.lookX || input.lookY || input.zoom || !playing ? 0 : quiet + dt; stirring = stirs;
-      if (quiet > 30 && Math.floor(quiet) !== Math.floor(was) && sits() < 0.1) seat = !her.scarf.worn && !!player.grounded && !weather.value.x && restful(player.at); }
+      if (quiet > 30 && Math.floor(quiet) !== Math.floor(was) && sits() < 0.1) seat = !her.scarf.worn && !!player.grounded && weather.value.x < 0.1 && soak.value < 0.3 && restful(player.at); }
     const speed = walk(dt, input);
     const near = mood.amount * (1 - blend), warm = smooth(-0.3, 0.8, Math.sin(time.value * 0.31 + 1)), met = 1 - blend; // a smile that comes and goes, plainer in a portrait
     const beneath = shuttle.on ? () => player.at.y : under; // the boards of the boat go with her

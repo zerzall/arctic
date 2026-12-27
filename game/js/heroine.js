@@ -501,7 +501,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
     } else if (m.name === 'teeth' || m.name === 'tongue' || m.name === 'mouth') {
       m.envMapIntensity = real && m.name !== 'mouth' ? 0.4 : 0.12;
       m.roughness = real && m.name !== 'mouth' ? 0.32 : 0.75; // wet
-      insideMouth(o, (real && m.name === 'teeth' ? 'mix(vec3(.78, .71, .65)' : 'mix(vec3(.5, .4, .36)') + ', vec3(.16, .075, .06), smoothstep(.006, .017, vSide))', 'outgoingLight = mix(outgoingLight, vec3(.2, .095, .075), smoothstep(.0195, .0225, vSide));'); // where the lips meet it is only a soft shade
+      insideMouth(o, (real && m.name === 'teeth' ? 'mix(vec3(1.06, 1.03, 1.05)' : 'mix(vec3(.5, .4, .36)') + ', vec3(.16, .075, .06), smoothstep(.006, .017, vSide))', 'outgoingLight = mix(outgoingLight, vec3(.2, .095, .075), smoothstep(.0195, .0225, vSide));'); // where the lips meet it is only a soft shade
     } else if (m.name === 'lashes' || m.name === 'brows') {
       o.castShadow = false;
       m.depthWrite = false;
@@ -598,7 +598,7 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     }
   }
 
-  const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3(), place = new THREE.Vector3(), tilt = new THREE.Euler(0, 0, 0, 'YXZ');
+  const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), squat = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3(), place = new THREE.Vector3(), tilt = new THREE.Euler(0, 0, 0, 'YXZ');
   const state = { air: 0, lean: 0, crouch: 0, look: new THREE.Vector2(), sway: new THREE.Vector3(), swayV: new THREE.Vector3(), lag: { L: 0, R: 0 }, still: 0 };
   const lastV = new THREE.Vector3();
   const alive = { over: 1, overV: 0, up: 1, side: 0, set: 0, breath: seed, puff: 0, pitch: 0, pitchV: 0, dip: 0, dipV: 0, give: 0, fell: 0, fly: 0, legs: 0, arms: 0, wait: 2, to: [0, 0], v: [0, 0], dice: 48271 + Math.floor(seed * 1301) };
@@ -776,7 +776,7 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     if (gaze && !waiting?.eyes && !waiting?.seek) {
       v.copy(gaze).sub(group.position).applyAxisAngle(Y, -yaw);
       lookY = clamp(Math.atan2(v.x, v.z) / RAD, -58, 58);
-      lookX = clamp(-Math.atan2(v.y - 1.5, Math.hypot(v.x, v.z)) / RAD, -24, 24);
+      lookX = clamp(-Math.atan2(v.y - 1.5 + 0.7 * (waiting?.sit || 0), Math.hypot(v.x, v.z)) / RAD, -24, 24);
     } else lookY += clamp(turn * 9, -22, 22) * m; // looks into a turn
     if (live) { // a head sets off and comes to rest softly
       const h = Math.min(dt, 0.05), v2 = alive.v;
@@ -824,9 +824,10 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     place.lerpVectors(v, place, legs.state.moving);
     place.y -= live * alive.dip; place.z -= live * alive.dip * 0.35 * idle; // the knees give, the hips go back
     legs.bend(dt, group.position, yaw, place);
-    const ride = act?.astride || 0, loose = Math.max(alive.legs, sit, ride);
+    const ride = act?.astride || 0, kneels = !act && waiting?.legs ? sit : 0, sinks = smooth(0, 0.55, kneels), turns = smooth(0.42, 1, kneels), loose = Math.max(alive.legs, kneels ? sinks : sit, ride); // sitting down she first bends her knees over her feet, then goes over to one side
     if (loose > 0.001) { // sitting or in the air, the legs follow the body instead of the ground
       bone.hips.position.lerp(v.copy(hipsRest), loose);
+      bone.hips.position.z -= 0.17 * sinks;
       for (const side of 'LR') {
         const s = side === 'L' ? 1 : -1, left = side === 'L';
         const pose = (name, x, y = 0, z = 0) => bone[name + side].quaternion.slerp(turned(x, y, z, q), loose);
@@ -835,7 +836,8 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
         if (!act && waiting?.legs) { // on the ground, legs to one side
           const [raised, about_, out_, knee, foot] = waiting.legs[side === waiting.side ? 0 : 1], w_ = waiting.side === 'L' ? 1 : -1;
           turned(-raised, 0, 0, q2).premultiply(q.setFromAxisAngle(Y, w_ * out_ * RAD)).multiply(q.setFromAxisAngle(Y, w_ * about_ * RAD));
-          bone[`thigh${side}`].quaternion.slerp(q2, loose); pose('shin', knee); pose('foot', foot);
+          turned(-86, s * 2, 0, squat).slerp(q2, turns);
+          bone[`thigh${side}`].quaternion.slerp(squat, loose); pose('shin', mix(118, knee, turns)); pose('foot', mix(-27, foot, turns));
           continue;
         }
         if (floor) { pose('thigh', -80, s * 7); pose('shin', 150); pose('foot', 42); continue; } // on the heels
@@ -856,8 +858,9 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
         let low = 1e9;
         for (const side of 'LR') low = Math.min(low, bone[`foot${side}`].localToWorld(v.set(0, -0.078, -0.045)).y, bone[`toe${side}`].localToWorld(v.set(0, -0.034, 0.055)).y);
         if (floor) for (const side of 'LR') low = Math.min(low, bone[`shin${side}`].getWorldPosition(v).y - 0.055, bone[`foot${side}`].getWorldPosition(v).y - 0.045);
+        const soles = low;
         if (!act) { low = bone.hips.getWorldPosition(v).y - 0.105; for (const side of 'LR') low = Math.min(low, bone[`shin${side}`].getWorldPosition(v).y - 0.045, bone[`foot${side}`].getWorldPosition(v).y - 0.036, bone[`toe${side}`].getWorldPosition(v).y - 0.034); } // on the ground nothing stands on its sole
-        model.position.y = (group.position.y - low) * sit;
+        model.position.y = kneels ? (group.position.y - mix(Math.min(low, soles), low, turns)) * smooth(0, 0.16, kneels) : (group.position.y - low) * sit;
       }
     }
     stride_.value = mix(legs.stride, bone.thighR.rotation.x - bone.thighL.rotation.x, loose);
