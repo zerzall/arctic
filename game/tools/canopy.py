@@ -15,12 +15,12 @@ from scipy.spatial import cKDTree
 from gown import outline
 from meshops import catmull_clark, hull, ray_to_hull, tube, vertex_normals
 
-WAIST = 0.99  # where the skirt is sewn on; metres in the scale she is modelled in
+WAIST = 1.012  # where the skirt is sewn on; metres in the scale she is modelled in
 HEM = 0.468  # the tips of the leaves, at the knee
-BELT = (0.984, 1.036)  # lower and upper edge of the belt
-SLEEVE = 0.54  # how far down the upper arm the sleeves reach
+BELT = (1.006, 1.053)  # lower and upper edge of the belt: where she is slimmest
+SLEEVE = 0.41  # how far down the upper arm the sleeves reach: short, so that the line of her arms is seen
 LEAVES, WIDE = 8, 1.5  # leaves round the skirt, and how much wider each is than its share
-OUT = np.array([0.232, 0.176, 0.188])  # how far the hem stands from her middle: to the sides, in front, behind
+OUT = np.array([0.212, 0.170, 0.182])  # how far the hem stands from her middle: to the sides, in front, behind
 TAU = 2 * np.pi
 TONE = {1.0: 0.0, 0.7: 0.32, 0.35: 0.85}  # which green each piece of the skirt has
 
@@ -68,7 +68,7 @@ class Parts:
         return pos[used], tris.reshape(-1, 3)
 
 
-def waist_owner(b, rings=(0.975, 1.045)):
+def waist_owner(b, rings=(0.997, 1.062)):
     """What the waist follows, the same all round: skirt, belt and the foot of the bodice move as one."""
     near = b.used & (b.pos[:, 1] > rings[0]) & (b.pos[:, 1] < rings[1]) & (b.share("hips", "spine", "chest", "upperChest") > 0.9)
     w = b.weights[near].mean(axis=0)
@@ -205,7 +205,7 @@ def bodice_folds(b, joint, pos, arm, inside, turn, over):
     front = smooth(z, 0.02, 0.07)
     lift = np.zeros(len(pos))
     # the upper cloth is drawn together where it is tied, at her right waist
-    px, py = x + 0.112, y - 0.982
+    px, py = x + 0.106, y - 1.0
     r, way = np.hypot(px, py), np.arctan2(py, px)
     fan = fold(way * 3.1 + 0.30 * np.sin(r * 17) + 0.1)
     lift += 0.0048 * (fan - 0.6) * smooth(r, 0.03, 0.09) * (1 - smooth(r, 0.13, 0.27)) * smooth(over, 0.004, 0.03) * front * (1 - smooth(way, 1.0, 1.35) * 0.5)
@@ -223,8 +223,8 @@ def bodice_folds(b, joint, pos, arm, inside, turn, over):
     # the sleeves: slack hangs in slanting folds under the arm and lifts at the edge
     s = smooth(arm, 0.45, 0.9)
     k = turn / TAU
-    lift += s * 0.0034 * (fold(k * 4 + inside * 7 + 0.2 + 0.18 * np.sin(k * TAU + 1)) - 0.62) * smooth(-inside, -0.1, -0.01) * (0.55 + 0.45 * np.cos(turn))
-    lift += s * 0.0012 * (fold(k * 6 - inside * 9) - 0.62) * smooth(-inside, -0.07, 0.0)
+    lift += s * 0.0017 * (fold(k * 4 + inside * 7 + 0.2 + 0.18 * np.sin(k * TAU + 1)) - 0.62) * smooth(-inside, -0.1, -0.01) * (0.55 + 0.45 * np.cos(turn))
+    lift += s * 0.0008 * (fold(k * 6 - inside * 9) - 0.62) * smooth(-inside, -0.07, 0.0)
     return lift
 
 
@@ -269,7 +269,7 @@ def make_bodice(hero, material):
 
     calm = even(b.pos.copy(), 14)
     lift = ((calm - b.pos) * b.normals).sum(axis=1)
-    off = 0.0040 + 0.0042 * smooth(limb, 0.3, 0.9) * smooth(-inside, -0.12, 0.0)
+    off = 0.0040 + 0.0012 * smooth(limb, 0.3, 0.9) * smooth(-inside, -0.05, 0.0) - 0.0008 * smooth(limb, 0.15, 0.6)
     points = calm + b.normals * (np.maximum(lift, off) - lift)[:, None]
     heights, theta = np.arange(0.9, 1.27, 0.008), np.linspace(-np.pi, np.pi, 120, endpoint=False)
     reach, middle = outline(b, heights, theta)
@@ -635,9 +635,9 @@ def make_belt(hero, material, cloth):
     heights = np.linspace(BELT[0], BELT[1], 7)
     n = 128
     theta = np.linspace(-np.pi, np.pi, n, endpoint=False)
-    around, mid = outline(b, np.arange(0.95, 1.08, 0.008), theta)
-    grid = np.arange(0.95, 1.08, 0.008)
-    reach = np.array([[np.interp(h, grid, around[:, c]) for c in range(n)] for h in heights]) + 0.0075
+    grid = np.arange(0.97, 1.1, 0.008)
+    around, mid = outline(b, grid, theta)
+    reach = np.array([[np.interp(h, grid, around[:, c]) for c in range(n)] for h in heights]) + 0.0068
     middle = np.interp(heights, grid, mid)
     tall = (heights - heights[0]) / (heights[-1] - heights[0]) * 2 - 1
     dip = -0.004 * np.cos(theta) + 0.0012 * np.sin(3 * theta + 1)  # a little lower in front

@@ -7,7 +7,7 @@ import { NOISE_GLSL, SUN, patch, time, wind } from './shading.js';
 import { clamp, smooth } from './world.js';
 
 const sun = `vec3(${SUN.toArray().map(v => v.toFixed(4)).join(',')})`, f = v => v.toFixed(4);
-const TOP = 0.985, MID = 0.012; // how high the skirt begins, and how far forward the middle of it lies
+const TOP = 1.007, MID = 0.012; // how high the skirt begins, and how far forward the middle of it lies
 const RINGS = 3;
 const MOSS = [0.057, 0.074, 0.031], LEAF = [0.100, 0.122, 0.051], AMBER = [0.54, 0.255, 0.048], CHESTNUT = [0.145, 0.060, 0.026], BRONZE = [0.66, 0.35, 0.13], LEGS = [0.030, 0.019, 0.013];
 const rgb = c => `vec3(${c.map(f).join(', ')})`;
@@ -222,7 +222,7 @@ export function clothe(mesh, m, { sway, stride, lights }) {
     if (!g.attributes.aTrim) {
       const c = cut(g);
       if (loose) leaves(g, c);
-      trim(g, kind, c, l => (loose ? lowest(l, c.P, (x, y) => y) : kind === 'belt' ? 0 : l.mid[1] < 1.05 ? -1 : Math.abs(l.mid[0]) > 0.1 ? lowest(l, c.P, x => -Math.abs(x)) : lowest(l, c.P, (x, y, z) => Math.abs(x) - z)));
+      trim(g, kind, c, l => (loose ? lowest(l, c.P, (x, y) => y) : kind === 'belt' ? 0 : l.mid[1] < 1.07 ? -1 : Math.abs(l.mid[0]) > 0.1 ? lowest(l, c.P, x => -Math.abs(x)) : lowest(l, c.P, (x, y, z) => Math.abs(x) - z)));
       if (kind === 'belt') { g.computeBoundingBox(); skirt.uBelt.value.set(g.boundingBox.min.y, g.boundingBox.max.y); }
     }
     m.color.setRGB(1, 1, 1);
@@ -312,6 +312,7 @@ export function clothe(mesh, m, { sway, stride, lights }) {
         reflectedLight.indirectDiffuse *= (1. - .72 * hid_) * mix(.5, 1.05, open_); reflectedLight.indirectSpecular *= (1. - .5 * shut) * (1. - .8 * hid_) * mix(.4, 1., open_); reflectedLight.directDiffuse *= mix(.35, 1., seen_) * mix(.75, 1., open_) * (1. - .3 * hid_); reflectedLight.directSpecular *= seen_ * ${linen ? '(1. - .75 * shut)' : '1.'};
         ${kind === 'dress' ? 'float pit_ = smoothstep(.062, .02, distance(vec3(abs(vCut.x), vCut.y, vCut.z * .7), vec3(.158, 1.182, .012))); reflectedLight.directDiffuse *= 1. - .8 * pit_; reflectedLight.indirectDiffuse *= 1. - .3 * pit_;' : ''}
         ${lantern(linen ? 0.46 : 0.36, 0.85, linen ? 0.35 : 0.4)}
+        ${linen ? '{ float gleam_ = gilt * clamp(uSheen * 2. - 1., 0., 1.); reflectedLight.directSpecular *= 1. - .9 * gleam_; reflectedLight.directDiffuse /= 1. + .8 * gleam_ * dot(reflectedLight.directDiffuse, vec3(1.)); } // gold thread, not foil, before the lamp of a portrait' : ''}
         ${linen ? `reflectedLight.directDiffuse += through_ * pow(diffuseColor.rgb, vec3(.8)) * vec3(1.04, 1., .5) * (.55 + .5 * open_) * (1. - .45 * vLeafShade) * (1. - .5 * gilt);`.replace('vLeafShade', loose ? 'vLeaf.w' : '0.') : ''} }`)
       .replace('#include <emissivemap_fragment>', `
       { // out of doors the low light catches her outline, in the soft nap of the linen
@@ -357,8 +358,8 @@ export function createSkirt(root, wet = { value: -1 }) {
     for (let n = 0; n < parts; n++) {
       for (let i = 1; i <= RINGS; i++) {
         const r = ring[i], up = ring[i - 1], low = ring[i + 1], pull = 78;
-        r.v.x += h * (pull * (up.at.x - r.at.x + (low ? low.at.x - r.at.x : 0)) + 6 * (up.v.x - r.v.x) - drag * (r.v.x - 0.5 * i * blow * wind.value.x));
-        r.v.y += h * (pull * (up.at.y - r.at.y + (low ? low.at.y - r.at.y : 0)) + 6 * (up.v.y - r.v.y) - drag * (r.v.y - 0.5 * i * blow * wind.value.y));
+        r.v.x += h * (pull * (up.at.x - r.at.x + (low ? low.at.x - r.at.x : 0)) + 6 * (up.v.x - r.v.x) - drag * (r.v.x - 0.26 * i * blow * wind.value.x));
+        r.v.y += h * (pull * (up.at.y - r.at.y + (low ? low.at.y - r.at.y : 0)) + 6 * (up.v.y - r.v.y) - drag * (r.v.y - 0.26 * i * blow * wind.value.y));
         r.spin += h * (62 * (near(up.turn - r.turn) + (low ? near(low.turn - r.turn) : 0)) - 3.4 * r.spin);
       }
       for (let i = 1; i <= RINGS; i++) {

@@ -47,6 +47,13 @@ RINGS = np.array([
     [.0685, .2380, .1585, -.0330, .2290, .1588, .1228, .1962, .50, 2.05, 2.0],
     [.0710, .2620, .1565, -.0368, .2580, .1568, .1172, .1972, .50, 2.05, 2.0],
     [.0725, .2860, .1545, -.0385, .2850, .1548, .1125, .1985, .50, 2.05, 2.0]])
+# Cut to her leg: a slender foot, close round the ankle, following her calf up to the cuff. (How far up the shaft: width, millimetres off the front, off the back.)
+_on = np.arange(len(RINGS))
+_wide = np.interp(_on, [0, 3, 6, 9, 11, 14, 17], [0.87, 0.87, 0.88, 0.86, 0.85, 0.89, 0.95])[:, None]
+_middle = RINGS[:, 6:8].mean(axis=1, keepdims=True)
+RINGS[:, 6:8] = _middle + (RINGS[:, 6:8] - _middle) * _wide
+RINGS[:, 0] -= np.interp(_on, [0, 5, 8, 11, 14, 17], [0, 0, 0.002, 0.005, 0.0052, 0.004])
+RINGS[:, 3] += np.interp(_on, [0, 7, 10, 12, 14, 17], [0, 0, 0.003, 0.0065, 0.006, 0.003])
 THROAT, HOLES, SUNK = 0.1105, 7, 0.0022  # where on the front (z) the opening begins; rows of holes for the lace; how much lower the tongue lies
 TURN, DROP = 0.286, 0.2375  # the cuff: the height where the leather turns over, and where its edge hangs
 
