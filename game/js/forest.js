@@ -306,12 +306,46 @@ export function foliage(clumps, cards, seed, kind = 0) {
       }
       all.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
+    if (own) leafed(all, { at, size: size * 0.9 }, few ? 5 : 11, rnd, kind, { flat: 0.8, long: Math.min(0.26, 0.09 / size), fine: few ? 0 : 1, steps: few ? 2 : 3 }); // planters stand at hand: real leaves over the painted ones
   }
   return all.geometry();
 }
 
 /** A bush seen from close by: many small sprays, each arched like a hand, growing out of the clump's skin. */
-function bush(clumps, sprays, seed, kind = 0) {
+const few = globalThis.matchMedia?.('(pointer: coarse)').matches; // a phone keeps to a handful of leaves for every pot
+// Single leaves in the first picture of the leaf sheet: foot, tip and half their width, in its 1400 points.
+const SINGLE = [[641, 388, 644, 254, 23], [580, 756, 617, 616, 30], [711, 441, 799, 336, 27], [710, 201, 804, 90, 28], [724, 1086, 751, 940, 29], [312, 543, 184, 517, 21], [987, 676, 850, 667, 21], [590, 639, 473, 556, 23], [859, 1082, 932, 990, 21], [516, 1161, 640, 1114, 23], [247, 758, 326, 634, 38], [684, 942, 802, 838, 42]];
+/** Real leaves on unseen twigs round a clump: each is cut out in shape and folded along its rib, so near bushes have leaves and not a picture of them. `kind` 1 has them in feathers. */
+function leafed(all, { at, size }, twigs, rnd, kind, { flat = 0.72, long = 0.165, fine = 2, steps = kind ? 7 : 5 } = {}) {
+  const o = vec(), grow = vec(), side = vec(), face = vec(), foot = vec(), rib = vec(), wide = vec(), n = vec(), p = vec(), out = vec();
+  const leaf = (dir, k, slim, lit) => {
+    rib.copy(dir).normalize(); wide.crossVectors(rib, face); if (wide.lengthSq() < 1e-4) return; wide.normalize(); n.crossVectors(wide, rib); if (n.dot(o) < 0) { n.negate(); wide.negate(); }
+    const [fx, fy, tx, ty, w] = SINGLE[Math.floor(rnd() * SINGLE.length)], ax = tx - fx, ay = ty - fy, l = Math.hypot(ax, ay), half = k * w / l * slim, base = all.count, curl = 0.1 + rnd() * 0.22;
+    const point = (f, q) => { // f along the leaf, q across it
+      p.copy(foot).addScaledVector(rib, f * k).addScaledVector(wide, q * half).addScaledVector(n, (Math.abs(q) * 0.4 * half - f * f * curl * k));
+      out.copy(p).multiplyScalar(0.75).addScaledVector(n, 0.62).addScaledVector(wide, -q * 0.34); out.y += 0.3; out.normalize();
+      const far = Math.min(1, p.length()), light = (0.42 + 0.66 * far * far) * (0.78 + 0.3 * smooth(-0.5, 0.6, p.y)) * lit;
+      p.y *= flat; p.multiplyScalar(size).add(at);
+      all.point(p, out, 0, (fx + ax * f - ay / l * q * w) / 1400, 1 - (fy + ay * f + ax / l * q * w) / 1400, 0.3 + far * 0.6, light);
+    };
+    if (fine) { point(0.02, 0); point(0.36, -1); if (fine > 1) point(0.4, 0); point(0.36, 1); point(0.72, -0.72); if (fine > 1) point(0.74, 0); point(0.72, 0.72); point(0.985, 0); } else { point(0.02, 0); point(0.45, -1); point(0.45, 1); point(0.985, 0); }
+    all.index.push(...(fine > 1 ? [0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2, 2, 5, 6, 2, 6, 3, 4, 7, 5, 5, 7, 6] : fine ? [0, 1, 2, 1, 3, 4, 1, 4, 2, 3, 5, 4] : [0, 1, 2, 1, 3, 2]).map(i => base + i));
+  };
+  for (let c = 0; c < twigs; c++) {
+    const a = (c + rnd() * 0.7) * 2.39996, z = mix(-0.72, 0.99, (c + rnd()) / twigs), q = Math.sqrt(1 - z * z);
+    o.set(Math.cos(a) * q, z, Math.sin(a) * q);
+    grow.set(rnd() - 0.5, rnd() * 1.1 - 0.15, rnd() - 0.5).multiplyScalar(1.3).add(o).normalize();
+    side.set(rnd() - 0.5, rnd() * 0.5 - 0.25, rnd() - 0.5).cross(grow).normalize(); face.crossVectors(side, grow); if (face.dot(o) + face.y * 0.4 < 0) face.negate();
+    const reach = 0.36 + rnd() * 0.16, from = 0.4 + rnd() * 0.24, bow = 0.12 + rnd() * 0.2, lit = 0.88 + rnd() * 0.3;
+    for (let k = 0; k <= steps; k++) {
+      const f = k / steps, end = k === steps; foot.copy(o).multiplyScalar(from).addScaledVector(grow, reach * f); foot.y -= f * f * bow * reach;
+      if (end) { leaf(out.copy(grow).addScaledVector(face, -0.25), kind ? long * 0.8 : long, kind ? 0.72 : 1, lit * 1.1); continue; }
+      for (const s of kind ? [-1, 1] : [k % 2 ? 1 : -1]) leaf(out.copy(grow).multiplyScalar(0.55 + rnd() * 0.3).addScaledVector(side, s * (0.8 + rnd() * 0.3)).addScaledVector(face, (rnd() - 0.4) * 0.6), long * (kind ? 0.95 * (1 - 0.35 * f) : 0.82 + rnd() * 0.42), kind ? 0.62 : 1, lit * (0.9 + rnd() * 0.2));
+    }
+  }
+}
+
+function bush(clumps, sprays, seed, kind = 0, twigs = 40, fine = 2) {
   const rnd = random(seed), all = new Leaves(), o = vec(), u = vec(), w = vec(), n = vec(), p = vec(), out = vec();
   for (const { at, size } of clumps) for (let c = 0; c < sprays; c++) {
     const core = c % 6 === 5, a = (c + rnd() * 0.6) * 2.39996, z = mix(-0.55, 0.98, (c + rnd()) / sprays), q = Math.sqrt(1 - z * z); // every sixth is a wide dark one inside, so that one never looks right through
@@ -324,12 +358,13 @@ function bush(clumps, sprays, seed, kind = 0) {
       const sx = i / 2, sy = j / 2, s = sx * 2 - 1;
       p.copy(o).multiplyScalar(start).addScaledVector(u, s * half).addScaledVector(w, sy * long).addScaledVector(n, -s * s * dome * long); p.y -= sy * sy * droop * long;
       out.copy(p).multiplyScalar(0.9).addScaledVector(n, 0.45); out.y += 0.32; out.normalize();
-      const far = Math.min(1, p.length()), light = (0.6 + 0.5 * far * far) * (0.8 + 0.28 * smooth(-0.5, 0.6, p.y)) * lit * (core ? 0.62 : 1) * (kind ? 1.35 : 1.1);
+      const far = Math.min(1, p.length()), light = (0.6 + 0.5 * far * far) * (0.8 + 0.28 * smooth(-0.5, 0.6, p.y)) * lit * (core ? 0.5 : 0.72) * (kind ? 1.35 : 1.1); // dim: the single leaves in front of it carry the light
       p.y *= 0.72; p.multiplyScalar(size).add(at);
       all.point(p, out, kind, flip ? 1 - sx : sx, sy, 0.2 + far * 0.65, light);
     }
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const k = base + j * 3 + i; all.index.push(k, k + 1, k + 3, k + 1, k + 4, k + 3); }
   }
+  for (const clump of clumps) leafed(all, clump, twigs, rnd, kind, { fine });
   return all.geometry();
 }
 
@@ -510,7 +545,7 @@ function leafMaterial(map, facing, side = 0, near = 0) {
         diffuseColor.a *= 1. + max(0., .5 * log2(max(dot(ddx, ddx), dot(ddy, ddy)))) * .28;
         { float off = length(vViewPosition), edge = abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), vViewPosition / off)); diffuseColor.a *= mix(1., smoothstep(.1, .36, edge), smoothstep(${side ? '40., 26.' : '34., 16.'}, off)); } // a spray seen from its edge is only a smear
         #include <alphatest_fragment>
-        diffuseColor.rgb *= ${side ? 'mix(.34, 1., vLight)' : 'mix(.12, 1., vLight)'}; // the heart of a bush is dim, but never a hole`)
+        diffuseColor.rgb *= ${side ? 'mix(.3, 1., vLight)' : 'mix(.12, 1., vLight)'};${side > 0 ? ' diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), diffuseColor.rgb, .86) * .92;' : ''} // the heart of a bush is dim, but never a hole`)
       // Cards face both ways; keep the clump's own soft normal.
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         normal = normalize((viewMatrix * vec4(normalize(vBall + vec3(0., 1e-3, 0.)), 0.)).xyz);
@@ -718,7 +753,7 @@ export function addForest(scene, tex, quality) {
     } }
   { const near = sides > 40 ? 30 : 12, plain = leafMaterial(tex.leaves, tex.leaves_n, -1, near), close = leafMaterial(tex.leaves, tex.leaves_n, 1, near);
     mounds.forEach((g, i) => scatter(scene, g, plain, beds[i], { cast: quality.plantShadows, far: 190, cell: 80 }));
-    heaps.forEach((clumps, i) => scatterNear(scene, bush(clumps, (sides > 40 ? 50 : 21) - KIND[i] * (sides > 40 ? 6 : 2), 300 + i, KIND[i]), close, beds[i], near)); }
+    heaps.forEach((clumps, i) => scatterNear(scene, bush(clumps, (sides > 40 ? 30 : 14), 300 + i, KIND[i], (sides > 40 ? 96 : 60) - KIND[i] * (sides > 40 ? 34 : 20), sides > 40 ? 2 : 1), close, beds[i], near)); }
 
   // Vines over the edges of the valley's cliffs.
   const veil = new Leaves(), hung = [], tufts = [];

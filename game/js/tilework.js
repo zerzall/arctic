@@ -2,7 +2,7 @@
 // glazed bricks set into it, eight-pointed stars and crosses, painted tiles with spiralling vines, and the floor that ties it all together.
 // Every picture carries in its alpha how high each spot lies: joints lowest, fired clay in the middle, glaze highest, and what is highest shines.
 import * as THREE from 'three';
-import { NOISE_GLSL, patch } from './shading.js';
+import { NOISE_GLSL, patch, thins } from './shading.js';
 import { random } from './world.js';
 import { PATIO, TERRACE, TREES } from './decks.js';
 import { allRound, bud, flower, leaf, star } from './ornament.js';
@@ -136,12 +136,11 @@ const f = v => v.toFixed(5);
 const GLSL = /* glsl */`uniform float uDusk; varying vec3 vAt; float glassy = 0.; ${NOISE_GLSL}
 vec3 raised(vec3 N, vec3 p, vec2 dh, float deep){ vec3 px = dFdx(p), py = dFdy(p), r1 = cross(py, N), r2 = cross(N, px); float det = dot(px, r1); return normalize(abs(det) * N - deep * sign(det) * (dh.x * r1 + dh.y * r2)); }`;
 const placed = shader => { shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;'); };
-const NEARLY = `{ float before = length(vViewPosition); if (before < 1.9 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(1., 1.9, before)) discard; } // a pier right before the lens thins away`;
 
 /** What stands: walls and piers. A picture moved 64 to the right is the same brickwork without its glazed bricks. */
 const walls = (map, key, { clay = 0.86, glaze = 0.2, deep = 0.006, more = {} } = {}) => patch(new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.8, envMapIntensity: 1, ...more }), key, shader => {
-  placed(shader);
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${GLSL}`).replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${NEARLY}`)
+  placed(shader); thins(shader);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${GLSL}`)
     .replace('#include <map_fragment>', `vec4 laid_ = texture2D(map, vMapUv); glassy = smoothstep(.74, .88, laid_.a);
       ${key === 'brick' ? 'if (vMapUv.x > 48.) { vec2 b = floor(vMapUv * 20.); laid_.rgb = mix(laid_.rgb, vec3(.64, .4, .175) * (.8 + .4 * hash21(b)), glassy); laid_.a = min(laid_.a, .6); glassy = 0.; }' : ''}
       diffuseColor.rgb *= laid_.rgb;`)

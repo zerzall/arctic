@@ -89,7 +89,7 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
   which the sound, the players' hands and the singer's lips all follow.
 - `light.js`: the great trees' shade over the whole valley, drawn once, and the gaps in the canopy that let the sun in; and the map of where lanterns shine.
 - `cloth.js`: folds for Tamsin's running clothes and the townspeople's clothes.
-- `shading.js`: the shared sunlight and haze. `post.js`: contact shadows, bloom, sun shafts, colour, portrait lens.
+- `shading.js`: the shared sunlight and haze. `post.js`: contact shadows, bloom, sun shafts, colour, portrait lens. `filmlight.js`: the soft light that travels with the woman one plays, so that she stands out at every hour.
 - `controls.js`: input. `audio.js`: sound made entirely in code; every place has its own chords and its own small noises.
 - `phone.js`: keeps the valley small enough for a phone's browser: shapes and pictures are held once, on the graphics chip, and
   shader programs are made a few at a time, nearest first. A phone whose browser closed the page gets a plainer valley the next time.

@@ -182,6 +182,10 @@ bool hidesHer(vec3 p){
   }
   return left < 1. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > left; }`;
 
+/** The same for what is built: a railing or a pier thins away in front of her, never the floor before her feet. For a shader with <clipping_planes_fragment>. */
+export const thins = shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${HER_GLSL}`).replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  if (cameraPosition.y - (vViewPosition * mat3(viewMatrix)).y > uHer.y - .85 && hidesHer(vViewPosition)) discard;`); };
+
 /** Patch a built-in material; `edit` receives the shader. */
 export function patch(material, key, edit) {
   material.onBeforeCompile = shader => {

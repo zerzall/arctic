@@ -512,7 +512,7 @@ async function start() {
   // -- the camera: behind her as she walks, in front of her for a portrait
   const head = new THREE.Vector3(), target = new THREE.Vector3(), from = new THREE.Vector3(), aim = new THREE.Vector3(), smoothY = { v: player.at.y };
   const pose = { chase: new THREE.Vector3(), chaseAim: new THREE.Vector3(), face: new THREE.Vector3(), faceAim: new THREE.Vector3() };
-  let leaning = 0, leanTo = 0, looks = 0; // to the open side, away from trunks and walls
+  let leaning = 0, leanTo = 0, looks = 0, peek = 0, peekTo = 1, peekRoom = 0, rising = 0; // to the open side, away from trunks and walls
   let indoorsy = 0; // a wider look in small rooms
   function film(dt, input) {
     if (voyage.on) { voyage.film(camera, camera.aspect < 0.8); blend = 1; smoothY.v = player.at.y; key.intensity = 0; return 1; }
@@ -540,12 +540,26 @@ async function start() {
     const rx = -Math.cos(look.yaw), rz = Math.sin(look.yaw), room = side => { let free = 1.8; for (const at of [0.35, 1]) for (let d = 0.2; d < free; d += 0.2) if (blocked(target.x + dir.x * look.reach * at + rx * side * d, target.y + dir.y * look.reach * at, target.z + dir.z * look.reach * at + rz * side * d)) free = d - 0.2; return free; };
     if (!(++looks % 4)) { // a few times a second is plenty
       const right = room(1), left = room(-1), way = left < 1.8 && right < 1.8 ? (right - left) / 2 : right < 1.8 ? right - 1.8 : 1.8 - left;
+      if (left > right + 0.3) peekTo = -1; else if (right > left + 0.3) peekTo = 1;
+      peekRoom = Math.max(0, (peekTo > 0 ? right : left) - 0.2);
       leanTo = home || caged ? 0 : clamp(way * (tall ? 0.28 : 0.75), -Math.max(0, left - 0.15) - aside, Math.max(0, right - 0.15 - aside));
     }
     leaning += (leanTo - leaning) * (1 - Math.exp(-2.6 * dt));
-    const most = look.reach * (tall ? 0.13 : 0.3), shoulder = clamp(aside + leaning, -most, most); // she never leaves the picture
+    const most = look.reach * (tall ? 0.13 : 0.3), tight = smooth(1.55, 0.75, look.reach);
+    // With a wall at her back the eye comes close: then it rises and looks over her head, never into her hair.
+    peek += (peekTo * Math.min(0.4, peekRoom) * tight - peek) * (1 - Math.exp(-7 * dt));
+    const shoulder = clamp(aside + leaning, -most, most) * (1 - tight) + peek; // she never leaves the picture
+    let above = 0, back = 0.12;
+    if (tight > 0.02) {
+      while (above < 0.56 && !blocked(target.x, target.y + above + 0.25, target.z, 0.05)) above += 0.08;
+      if (above < 0.4) back = look.reach; // no room over her head: stay behind her
+      while (back < look.reach && !blocked(target.x + dir.x * back, target.y + above, target.z + dir.z * back, 0.06)) back += 0.06;
+      pose.chase.copy(target).addScaledVector(dir, mix(look.reach, Math.min(look.reach, back), tight));
+    }
+    rising += (above * tight - rising) * (1 - Math.exp(-7 * dt));
     pose.chaseAim.copy(target);
-    for (const v of [pose.chase, pose.chaseAim]) v.add(aim.set(-Math.cos(look.yaw) * shoulder, 0, Math.sin(look.yaw) * shoulder));
+    for (const v of [pose.chase, pose.chaseAim]) v.add(aim.set(-Math.cos(look.yaw) * shoulder, rising, Math.sin(look.yaw) * shoulder));
+    pose.chaseAim.y -= rising * 0.2;
 
     // Portrait: slow drift in front of her, with the low sun behind.
     orbit += dt;

@@ -252,6 +252,8 @@ export function palm(yard, x, y, z, high, rnd) {
   }
 }
 
+// The glazed drop on every pier: a slender foot, a full belly, a drawn-out tip.
+const FINIAL = [[0.1, 0], [0.105, 0.025], [0.145, 0.05], [0.172, 0.085], [0.178, 0.12], [0.165, 0.16], [0.13, 0.2], [0.085, 0.238], [0.045, 0.275], [0.018, 0.32], [0.004, 0.36]];
 /** The floor of the court and its edge: one paved disc, a coping, a frieze outside, and the parapet, open only where the bridge comes in. */
 export function layCourt(yard, me, inner = 6) {
   const { paving, brick, stars, stone, glaze } = yard, R = PATIO.r, F = R * Math.cos(TAU / 24), long = 2 * R * Math.sin(TAU / 24), y = PATIO.y;
@@ -285,7 +287,7 @@ export function layCourt(yard, me, inner = 6) {
         for (const s of [0, Math.PI]) { me.place(shift(x, 0, z).multiply(turn(s))); me.starry(-0.15, 0.42, 0.15, 1.02, 0.206, 0.3, 0.012); }
         me.place();
         me.block(stone, x - 0.24, 1.12, z - 0.24, x + 0.24, 1.19, z + 0.24, 1, LIMESTONE);
-        turned(glaze, vec(x, 1.19, z), [[0.15, 0], [0.17, 0.06], [0.15, 0.14], [0.08, 0.22], [0.015, 0.31]], 12, TURQUOISE);
+        turned(glaze, vec(x, 1.19, z), FINIAL, matchMedia('(pointer: coarse)').matches ? 16 : 28, TURQUOISE);
       }
     }
     if (Math.abs(Math.atan2(Math.sin(Math.PI / 2 - k / 12 * TAU - TERRACE.way), Math.cos(Math.PI / 2 - k / 12 * TAU - TERRACE.way))) > 0.12) { // a stouter pier with a lamp on every corner

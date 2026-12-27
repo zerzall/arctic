@@ -6,7 +6,7 @@
 // door and the niche, "Enter it in peace, safe" (15:46) on the gate, and the first and the 112th
 // chapter in the open books. Keep them whole, the right way round, and off the floor. What stands inside is in prayerhall.js.
 import * as THREE from 'three';
-import { hallTurn, litHall, patch, NOISE_GLSL } from './shading.js';
+import { hallTurn, litHall, patch, thins, NOISE_GLSL } from './shading.js';
 import { basinWater, threads } from './fountain.js';
 import { addSolid, mix, random } from './world.js';
 import { TERRACE } from './decks.js';
@@ -134,6 +134,7 @@ export function mosqueMaterials(fine = 1) {
   const mats = {
     ...ornaments(), ...tilework(fine < 1 ? 0.5 : 1),
     stone: wares(patch(standard({ roughness: 0.82 }), 'plaster', shader => {
+      thins(shader);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
       // Lime laid on by hand: sweeps of the trowel, a grain of sand, a hair crack here and there, and years of weather.
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt; uniform float uDusk;\n${NOISE_GLSL}
@@ -164,7 +165,7 @@ export function mosqueMaterials(fine = 1) {
     tile: patch(standard({ map: stars_, bumpMap: starsHigh, bumpScale: 2.4, roughness: 0.55, color: new THREE.Color(1.75, 1.95, 2.05) }), 'tile', warm), // stars of joined wood
     carved: patch(standard({ map: vine, bumpMap: vineHigh, bumpScale: 2.6, roughness: 0.6, color: new THREE.Color(1.7, 1.9, 2.0) }), 'carved', warm),
     cedar: patch(standard({ map: plain, bumpMap: plainHigh, bumpScale: 0.8, roughness: 0.5, color: new THREE.Color(1, 1.12, 1.15) }), 'cedar', warm),
-    glaze: patch(standard({ map: shingles(), roughness: 0.27, envMapIntensity: 1.25 }), 'glaze', () => {}),
+    glaze: patch(standard({ map: shingles(), roughness: 0.27, envMapIntensity: 1.25 }), 'glaze', thins),
     gold: patch(standard({ metalness: 1, roughness: 0.24, envMapIntensity: 1.5, emissive: 0x3a1f06, emissiveIntensity: 0.22 }), 'gold', shader => {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt; uniform float uDusk;\n${NOISE_GLSL}`)
