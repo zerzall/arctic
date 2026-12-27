@@ -12,14 +12,17 @@ import { clamp, smooth } from './world.js';
 const BROWN = { curve: 1.9, far: [0.132, 0.077, 0.048], near: [0.136, 0.08, 0.051], shine: [0.12, 0.72], glint: [1.12, 0.92, 0.74], glow: [0.21, 0.128, 0.08], inside: [0.42, 0.4, 0.4], rim: [0.62, 0.5, 0.4], lit: [0.98, 1.2], gloss: 0.42, long: 1.3 };
 const near = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** `tall`: how much taller than Tamsin; `wet`: how high the river has wetted her clothes; `day`: how she spends her time when she is not played. */
-function wrap(puppet, { name, full = name, tall = 1, scarf, shoes = null, gown = null, who, wet, day }) {
+/** How one of them is lit for a close portrait: how high the soft lamp stands over her eyes (metres), its colour and strength; how much light the sky and everything round her add. */
+const LAMP = { high: 0.34, hue: 0xffeee8, power: 1, fill: 0.5, air: 0.42 };
+
+/** `tall`: how much taller than Tamsin; `wet`: how high the river has wetted her clothes; `day`: how she spends her time when she is not played; `calm`: how plain her face is at rest, 0 to 1. */
+function wrap(puppet, { name, full = name, tall = 1, scarf, shoes = null, gown = null, who, wet, day, lamp = LAMP, calm = 0 }) {
   const frame = new THREE.Group(), v = new THREE.Vector3(), g = new THREE.Vector3(), { group } = puppet;
   frame.scale.setScalar(tall);
   frame.add(group);
   carryLight(frame);
   return {
-    name, full, tall, frame, group, puppet, gown, scarf, shoes, wet, day, bone: puppet.bone, head: puppet.head,
+    name, full, tall, frame, group, puppet, gown, scarf, shoes, wet, day, lamp, calm, bone: puppet.bone, head: puppet.head,
     pale: k => paleHair(k, who),
     legs: { ...puppet.legs, carry(dx, dz, turn, x, z, dy = 0) { for (const o of [puppet.legs, gown]) o?.carry(dx / tall, dz / tall, turn, x / tall, z / tall, dy / tall); } },
     /** Moves her to `at`; the rest as for `update` in heroine.js, all in metres. */
@@ -45,7 +48,7 @@ function wrap(puppet, { name, full = name, tall = 1, scarf, shoes = null, gown =
 
 export function createTamsin(gltf, scene) {
   const puppet = createHeroine(gltf, { style: TAMSIN_STANDS });
-  return wrap(puppet, { name: 'Tamsin', full: 'Tamsin Vale', gown: createSkirt(gltf.scene, waded), scarf: addScarf(puppet, veil), shoes: addShoes(puppet, scene), wet: waded, day: { pace: 1.12, turn: 1.5, smile: 0.32,
+  return wrap(puppet, { name: 'Tamsin', full: 'Tamsin Vale', gown: createSkirt(gltf.scene, waded), scarf: addScarf(puppet, veil), shoes: addShoes(puppet, scene), wet: waded, lamp: { high: 0.93, hue: 0xffe8dc, power: 1.6, fill: 0.38, air: 0.33 }, calm: 1, day: { pace: 1.12, turn: 1.5, smile: 0.32,
     lines: ['Hi, Aurelia! I only just landed, and I never want to leave.', 'I ran all the way round the deck. Twice!', 'Have you been up to the nest yet? You step into the light, and it lifts you.', 'Race you to the falls? No, not in that gown.'] } });
 }
 

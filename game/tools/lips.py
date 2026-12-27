@@ -7,8 +7,8 @@ import numpy as np
 
 from ears import curve, reached
 
-UPPER = [(0, 58.7), (1.6, 59.0), (3.6, 60.1), (5.6, 60.8), (7.6, 60.3), (10.4, 58.5), (14, 55.9), (18, 53.2), (21.4, 51.0), (23.4, 50.1)]
-LOWER = [(23.4, 50.1), (21.2, 48.3), (18, 45.0), (14, 41.7), (9.5, 39.3), (4.5, 38.2), (0, 38.0)]
+UPPER = [(0, 66.8), (1.6, 66.9), (3.6, 67.4), (5.6, 67.5), (7.8, 66.9), (10.9, 65.1), (14.4, 62.6), (17.9, 59.7), (20.4, 57.6), (22.0, 56.7)]
+LOWER = [(22.0, 56.7), (19.8, 55.1), (17.4, 52.1), (14.0, 48.9), (9.6, 46.1), (4.5, 44.6), (0, 44.1)]
 SPAN = 8.0  # millimetres from 0 to 1 in what is stored; .5 is the edge itself
 
 
@@ -20,7 +20,7 @@ def edge():
 def inside(pos):
     """How many millimetres within the edge of her lips each point lies; less than 0 is skin."""
     at, out = np.stack([pos[:, 0], pos[:, 1] - 1.4], axis=1) * 1000, np.full(len(pos), -99.0)
-    near = np.flatnonzero((np.abs(at[:, 0]) < 40) & (at[:, 1] > 22) & (at[:, 1] < 76) & (pos[:, 2] > 0.06))
+    near = np.flatnonzero((np.abs(at[:, 0]) < 40) & (at[:, 1] > 29) & (at[:, 1] < 82) & (pos[:, 2] > 0.06))
     line, p = edge(), at[near]
     a, b = line[:-1], line[1:]
     t = np.clip(((p[:, None] - a) * (b - a)).sum(-1) / np.maximum(((b - a) ** 2).sum(-1), 1e-12), 0, 1)
@@ -35,7 +35,7 @@ def inside(pos):
 def shade(pos, normals, tris):
     """How much light finds its way between her lips and into their corners, as a colour for each point."""
     d = inside(pos)
-    here = np.flatnonzero((d > -7) & (pos[:, 1] < 1.462))
+    here = np.flatnonzero((d > -7) & (pos[:, 1] < 1.47))
     k = np.clip((d[here] + 7) / 4, 0, 1)[:, None]
     much = np.clip(reached(pos, normals, tris, here, reach=0.009) * 1.12, 0.1, 1)[:, None] ** [0.9, 1.12, 1.12]
     out = np.ones((len(pos), 3))

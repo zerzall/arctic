@@ -238,11 +238,11 @@ async function start() {
         mood.alone = alone;
       }
       fill.color.copy(lit.fill).lerp(coolFill, k);
-      fill.intensity = mix(lit.fillPower, 0.5, k);
+      fill.intensity = mix(lit.fillPower, her?.lamp.fill ?? 0.5, k);
       fill.groundColor.copy(lit.ground).lerp(STUDIO.ground, k);
       lampPower.value = lit.lamps * (1 - k);
       scene.environment = Math.max(k, own) > 0.5 ? air.day : air.now; // portraits look the same at any hour
-      scene.environmentIntensity = mix(own > 0.5 ? air.power : mood.air, air.power * 0.42, k);
+      scene.environmentIntensity = mix(own > 0.5 ? air.power : mood.air, air.power * (her?.lamp.air ?? 0.42), k);
       for (const l of mood.lamps) { // lanterns near by must not colour her face
         if (k > 0 && l.userData.kept === undefined) { l.userData.kept = l.intensity; l.intensity *= 1 - k; }
         else if (k === 0 && l.userData.kept !== undefined) { l.intensity = l.userData.kept; l.userData.kept = undefined; }
@@ -616,9 +616,10 @@ async function start() {
     camera.lookAt(aim);
     shuttle.after(camera, dt);
     if (wide) key.position.copy(camera.position).add(target.set(Math.cos(a) * 0.9, 0.75, -Math.sin(a) * 0.9));
-    else key.position.copy(head).add(target.set(Math.sin(a) * 1.15 - Math.cos(a) * 0.55, 0.34, Math.cos(a) * 1.15 + Math.sin(a) * 0.55));
+    else key.position.copy(head).add(target.set(Math.sin(a) * 1.15 - Math.cos(a) * 0.55, her.lamp.high, Math.cos(a) * 1.15 + Math.sin(a) * 0.55));
     key.target.position.copy(head);
-    key.intensity = (1 - k) * (wide ? 15 : mix(6, 2.3, mood.amount));
+    key.color.set(wide ? 0xffeee8 : her.lamp.hue);
+    key.intensity = (1 - k) * (wide ? 15 : mix(6, 2.3 * her.lamp.power, mood.amount));
     return k;
   }
 
@@ -802,7 +803,7 @@ async function start() {
     const beneath = shuttle.on ? () => player.at.y : under; // the boards of the boat go with her
     const act = shuttle.on ? shuttle.act : gliding.act.hang > 0 ? gliding.act : animals?.ride.act.astride > 0 ? animals.ride.act : null;
     const stepped = her.move(dt, player.at, {
-      look: [0, 0.26 + 0.08 * met + (0.16 + 0.12 * met) * warm, 0, 0.2 + 0.14 * smooth(0.2, 0.9, Math.sin(time.value * 0.23 + 2))],
+      look: [0, mix(0.26 + 0.08 * met + (0.16 + 0.12 * met) * warm, 0.02 + 0.2 * warm * warm, her.calm), 0, (0.2 + 0.14 * smooth(0.2, 0.9, Math.sin(time.value * 0.23 + 2))) * (1 - 0.85 * her.calm)],
       speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise, ground: beneath,
       gaze: blend < 0.5 || Math.abs(swing) > 1.9 && Math.sin(time.value * 0.47) > 0.25 ? camera.position : null, portrait: near, free: !her.scarf.worn, act, seat, stir: stirring, // left alone, she looks one in the eye now and then
     });

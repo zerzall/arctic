@@ -9,7 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-MIDDLE = np.array([0.04135, 1.50628])  # forwards, upwards: where the lines are measured from
+MIDDLE = np.array([0.04211, 1.50685])  # forwards, upwards: where the lines are measured from
+HIGH = 0.93  # how much lower her ears are than the ones they were drawn for
 # (how far it stands out, half its width, how far it reaches at either end before it fades, the line itself), all in mm
 LINES = {
     "rim": (0.4, 2.0, (7.4, -4), (7.0, 2.6), (4.6, 7.9), (-2.1, 11.6), (-9.2, 9.2), (-13.6, 2.4), (-14.9, -5.6), (-13.2, -13.4), (-9.9, -21.2), (-6.6, -27.0)),
@@ -64,13 +65,13 @@ def within(at):
 
 
 def seen(pos):
-    return np.stack([pos[:, 2] - MIDDLE[0], pos[:, 1] - MIDDLE[1]], axis=1) * 1000
+    return np.stack([pos[:, 2] - MIDDLE[0], (pos[:, 1] - MIDDLE[1]) / HIGH], axis=1) * 1000
 
 
 def moved(pos, normals, tris=None):
     """Where the points of her ears go. With `tris` what was drawn there is softened a little, as skin lies over gristle."""
     out = np.array(pos, dtype=float)
-    here = np.flatnonzero((np.abs(pos[:, 0]) > 0.06) & (np.abs(pos[:, 1] - MIDDLE[1] + 0.012) < 0.045) & (np.abs(pos[:, 2] - MIDDLE[0]) < 0.03))
+    here = np.flatnonzero((np.abs(pos[:, 0]) > 0.058) & (np.abs(pos[:, 1] - MIDDLE[1] + 0.012) < 0.045) & (np.abs(pos[:, 2] - MIDDLE[0]) < 0.03))
     p, side = out[here], np.sign(out[here, 0])
     at, face = seen(p), normals[here, 0] * side
     on = within(at) * smooth(face, -0.3, 0.75)
@@ -83,40 +84,45 @@ def moved(pos, normals, tris=None):
     way = at - [3.0, -30.5]
     far = np.maximum(np.linalg.norm(way, axis=1), 1e-6)
     way = way / far[:, None]
-    much = 1.5 * smooth(far, 2.5, 7.5) * smooth(far, 14, 9) * smooth(way @ np.array([-0.62, -0.78]), 0.1, 0.9) * smooth(np.abs(p[:, 0]) * 1000, 66.5, 71)
+    much = 1.5 * smooth(far, 2.5, 7.5) * smooth(far, 14, 9) * smooth(way @ np.array([-0.62, -0.78]), 0.1, 0.9) * smooth(np.abs(p[:, 0]) * 1000, 64.2, 68.7)
     p[:, 2] += way[:, 0] * much * 0.001
-    p[:, 1] += way[:, 1] * much * 0.001
+    p[:, 1] += way[:, 1] * much * 0.001 * HIGH
     out[here] = p
     if tris is not None:
-        place = np.unique(np.round(out * 1e6).astype(np.int64), axis=0, return_inverse=True)[1].ravel()  # one spot may be several points, where the picture is cut
         much = np.zeros(len(pos))
         much[here] = on
-        near = tris[(much[tris] > 0).any(axis=1)]
-        ends = np.unique(np.sort(place[np.concatenate([near[:, [0, 1]], near[:, [1, 2]], near[:, [2, 0]]])], axis=1), axis=0)
-        n = place.max() + 1
-        count, p, k = np.bincount(place, minlength=n), np.zeros((n, 3)), np.zeros(n)
-        np.add.at(p, place, out)
-        np.maximum.at(k, place, much)
-        p /= count[:, None]
-        for much_ in (0.6, -0.3, 0.6, -0.3, 0.6, -0.3, 0.55, 0.4):  # forth and a little back, so that bumps go and the shape stays
-            total, links = np.zeros((n, 3)), np.maximum(np.bincount(ends.ravel(), minlength=n), 1)
-            np.add.at(total, ends[:, 0], p[ends[:, 1]])
-            np.add.at(total, ends[:, 1], p[ends[:, 0]])
-            p += (total / links[:, None] - p) * (much_ * k * (links > 1))[:, None]
-        out = np.where(much[:, None] > 0, p[place], out)
+        out = relaxed(out, tris, much)
     return out
 
 
-def facing(pos, tris, normals):
-    """Which way the skin faces after it has moved: anew on the ears, as before elsewhere."""
+def relaxed(out, tris, much, forth=(0.6, -0.3, 0.6, -0.3, 0.6, -0.3, 0.55, 0.4)):
+    """Forth and a little back, so that bumps go and the shape stays; `much`: how far each point takes part."""
+    place = np.unique(np.round(out * 1e6).astype(np.int64), axis=0, return_inverse=True)[1].ravel()  # one spot may be several points, where the picture is cut
+    near = tris[(much[tris] > 0).any(axis=1)]
+    ends = np.unique(np.sort(place[np.concatenate([near[:, [0, 1]], near[:, [1, 2]], near[:, [2, 0]]])], axis=1), axis=0)
+    n = place.max() + 1
+    count, p, k = np.bincount(place, minlength=n), np.zeros((n, 3)), np.zeros(n)
+    np.add.at(p, place, out)
+    np.maximum.at(k, place, much)
+    p /= count[:, None]
+    for much_ in forth:
+        total, links = np.zeros((n, 3)), np.maximum(np.bincount(ends.ravel(), minlength=n), 1)
+        np.add.at(total, ends[:, 0], p[ends[:, 1]])
+        np.add.at(total, ends[:, 1], p[ends[:, 0]])
+        p += (total / links[:, None] - p) * (much_ * k * (links > 1))[:, None]
+    return np.where(much[:, None] > 0, p[place], out)
+
+
+def facing(pos, tris, normals, much=None):
+    """Which way the skin faces after it has moved: anew on the ears (or as far as `much` says), as before elsewhere."""
     place = np.unique(np.round(pos * 1e6).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
     n, face = np.zeros((place.max() + 1, 3)), np.cross(pos[tris[:, 1]] - pos[tris[:, 0]], pos[tris[:, 2]] - pos[tris[:, 0]])
     for k in range(3):
         np.add.at(n, place[tris[:, k]], face)
     n = n[place]
     n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-    k = np.where(np.abs(pos[:, 0]) > 0.055, within(seen(pos)), 0)[:, None]
-    k = smooth(k, 0.0, 0.4)
+    k = np.where(np.abs(pos[:, 0]) > 0.055, within(seen(pos)), 0) if much is None else much
+    k = smooth(k[:, None], 0.0, 0.4)
     n = n * k + normals * (1 - k)
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
 
@@ -124,7 +130,7 @@ def facing(pos, tris, normals):
 def finer(middle, way, long):
     """Which sides are split so that these lines find enough points."""
     at = seen(middle)
-    return (long > 0.0015) & (np.abs(middle[:, 0]) > 0.0605) & (within(at) > 0.2) & (way[:, 0] * np.sign(middle[:, 0]) > -0.5)
+    return (long > 0.0015) & (np.abs(middle[:, 0]) > 0.0585) & (within(at) > 0.2) & (way[:, 0] * np.sign(middle[:, 0]) > -0.5)
 
 
 def reached(pos, normals, tris, here, count=48, reach=0.017, close=1400, chunk=250):
@@ -164,7 +170,7 @@ def shade(pos, normals, tris, tint, **how):
     out, at = np.array(tint, dtype=float), seen(pos)
     x, y = at.T
     r = (np.abs((x + 3) / 25) ** 2.4 + np.abs((y + 11) / 39) ** 2.4) ** (1 / 2.4)  # farther out than the ear itself: it throws shade on her head
-    k = (1 - smooth(r, 0.78, 1.0)) * smooth(np.abs(pos[:, 0]) * 1000, 54, 60)
+    k = (1 - smooth(r, 0.78, 1.0)) * smooth(np.abs(pos[:, 0]) * 1000, 52, 58)
     left = np.flatnonzero((k > 0) & (pos[:, 0] > 0))
     much = np.ones(len(pos))
     much[left] = reached(pos, normals, tris, left, **how)
@@ -172,7 +178,8 @@ def shade(pos, normals, tris, tint, **how):
     for lo in range(0, len(right), 500):  # both alike
         some = right[lo:lo + 500]
         much[some] = much[left[((pos[some, None] * [-1, 1, 1] - pos[None, left]) ** 2).sum(-1).argmin(1)]]
-    much = np.clip(much * 1.06, 0.05, 1)[:, None] ** np.array([0.62, 1.3, 1.5])
+    much = 1 - (1 - np.clip(much * 1.06, 0.05, 1)) * (0.5 + 0.5 * within(at))  # beside the ear it is only a breath of shade
+    much = much[:, None] ** np.array([0.66, 1.06, 1.16])
     edge = np.exp(-(beside(at, curve(LINES["rim"][2:]))[0] / 2.6) ** 2) + np.exp(-(np.linalg.norm(at - [2.4, -32.5], axis=1) / 6.5) ** 2)
     much *= 1 - (np.clip(edge, 0, 1) * within(at))[:, None] * [0.0, 0.085, 0.075]
     return out * (1 - k[:, None]) + much * k[:, None]

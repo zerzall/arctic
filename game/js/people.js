@@ -991,7 +991,9 @@ export function addPeople(scene, tex, quality) {
     let closest = null, best = 2.7;
     for (const p of people) {
       const gap = Math.hypot(player.x - p.at.x, player.z - p.at.z, (player.y - p.at.y) * 2), seen = camera.position.distanceTo(p.at) < quality.crowd;
-      p.puppet.group.visible = seen;
+      const eye = camera.position; // whoever stands right before the camera would fill the whole picture
+      p.close = Math.hypot(eye.x - p.at.x, eye.z - p.at.z) < (p.close ? 0.95 : 0.75) && eye.y > p.at.y - 0.3 && eye.y < p.at.y + 2.2;
+      p.puppet.group.visible = seen && !p.close;
       if (gap < best && p.lines.length) { best = gap; closest = p; }
       p.owed += dt;
       // People far away move in coarser steps, which nobody can see.

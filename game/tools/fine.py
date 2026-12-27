@@ -171,7 +171,7 @@ class Neck:
 
 def throat(p):
     """The skin of her neck: its grain, and two faint creases that run round the front of it."""
-    out, mm = grain(p, 0.55, 1.0, 0.7), p * 1000
+    out, mm = grain(p, 0.12, 0.4, 0.3), p * 1000
     front = smooth(p[:, 2], 0.03, 0.06)
     for high, deep, seed in ((1383.0, 0.045, 41), (1364.5, 0.035, 42)):
         off = mm[:, 1] - high - 0.0022 * mm[:, 0] ** 2 - (noise3(mm / 19, seed) - 0.5) * 5
@@ -192,11 +192,11 @@ def sharper(b, squares, at, face, seam):
     p, lip = q[:, :3], smooth(q[:, 3], 0.3, 0.6) * smooth(red / np.median(red), 1.05, 1.2)  # only what is really red
     x, y = np.abs(p[:, 0]), p[:, 1]
     eye = np.exp(-((x - 0.031) / 0.017) ** 2 - ((y - 1.514) / 0.011) ** 2)  # thin and smooth round her eyes
-    close = np.clip(0.3 + 0.7 * np.exp(-(x / 0.03) ** 2 - ((y - 1.478) / 0.024) ** 2) + 0.3 * np.exp(-(x / 0.035) ** 2 - ((y - 1.552) / 0.02) ** 2), 0, 1)
-    brow = smooth(y, 1.6, 1.565)
+    close = np.clip(0.3 + 0.7 * np.exp(-(x / 0.03) ** 2 - ((y - 1.482) / 0.024) ** 2) + 0.3 * np.exp(-(x / 0.035) ** 2 - ((y - 1.552) / 0.02) ** 2), 0, 1)
+    brow = smooth(y, 1.596, 1.561)
     down = smooth(y, seam + 0.012, seam - 0.006)  # below her chin it is the skin of her neck
     calm = (1 - 0.85 * eye) * (1 - lip) * brow
-    much = grain(p, close * calm, 0.55 * (1 - 0.5 * eye) * (1 - lip) * brow, 0.35 * calm)
+    much = grain(p, 0.1 * close * calm, 0.25 * (1 - 0.5 * eye) * (1 - lip) * brow, 0.2 * calm)  # her skin is smooth: one has to come close to see its pores
     much += (throat(p) - much) * down[:, None]
     mm = p * 1000
     fan = mm[:, 0] * (1 + 0.012 * (mm[:, 1] - 1449)) + 0.35 * (noise3(mm / 3, 51) - 0.5)
@@ -213,7 +213,7 @@ def sharper(b, squares, at, face, seam):
     return Image.fromarray(np.clip(out, 0, 255).astype("u1"))
 
 
-def sharper_arms(arms, picture):
+def sharper_arms(arms, picture, strong=1.0):
     """The net of fine lines on the backs of her hands and the grain of her forearms, over the picture of her arms."""
     b = arms.b
     laid, got = arms.spread(np.column_stack([b.pos, b.share("hand", "finger")]))
@@ -222,7 +222,7 @@ def sharper_arms(arms, picture):
         shine = np.maximum(shine, arms.nail(q[:, :3], f)[0])
     hand = smooth(q[:, 3], 0.2, 0.8)
     out = np.asarray(picture, dtype=np.float32).copy()
-    much = grain(q[:, :3], (0.7 - 0.4 * hand), 0.7 + 0.5 * hand, 0.0)
+    much = grain(q[:, :3], (0.7 - 0.4 * hand) * strong, (0.7 + 0.5 * hand) * min(1, 2 * strong), 0.0)
     out[got] *= 1 + (much - 1) * (1 - shine[:, None])
     return Image.fromarray(np.clip(out, 0, 255).astype("u1"))
 
@@ -257,7 +257,7 @@ def rounded(pos, normals, tris, more, bow, fixed=None, above=-1.0, times=2, fine
         middle = (pos[a] + pos[b_]) / 2
         # Her lids and lips fit against each other as they are.
         x, y, z = np.abs(middle[:, 0]), middle[:, 1], middle[:, 2]
-        still = (z > 0.088) & (((np.abs(x - 0.0305) < 0.022) & (np.abs(y - 1.5149) < 0.012)) | ((x < 0.032) & (np.abs(y - 1.449) < 0.014)))
+        still = (z > 0.088) & (((np.abs(x - 0.0305) < 0.022) & (np.abs(y - 1.5149) < 0.012)) | ((x < 0.032) & (np.abs(y - 1.4565) < 0.014)))
         split = (off > bow) & (bend > 0.35) & (y > above) & ~still & ~(fixed[a] & fixed[b_])
         if finer is not None:
             split |= finer(middle, na + nb, long)

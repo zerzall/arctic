@@ -23,9 +23,11 @@ from boots import make_boots as make_leg_boots, make_leg_socks
 from canopy import covered as under_canopy, make_canopy
 from glbwrite import Glb
 import ears
+import features
 import hair
 from hair import make_hair
 import lips
+import portrait
 from meshops import catmull_clark, hull, icosphere, nearest, ray_to_hull, ribbon, split_by_uv, tube, vertex_normals
 from mhdata import Targets, fetch, load_pack
 from sweats import BAND, END, TOP, make_sweats
@@ -84,14 +86,11 @@ EXPRESSIONS = {
     "brows": {UNIT + "eyebrows-$-up": 1.0},
 }
 FACE_UV = (0.636, 0.999, 0.144, 0.823)  # where the head sits in the body's texture layout
-SKIN_TONE = (211, 167, 149)
+SKIN_TONE = (211, 167, 149)  # the skin in the photographs, and Aurelia's; Tamsin's own is portrait.BASE
 HOOP = 0.0062  # half as wide as the rings in her ears
-# What is painted on her face: the colour of her skin next to that of the picture, her brows (the darkest and the palest of their hairs, how strong they are, and the shade `under` them),
-# the line along her upper lashes and the shade above it, her lips, and how much red lies on her cheekbones.
-# `slim`: how wide the shaped brows are next to those of the picture; `lashes`: how long the upper ones are;
-# `wing`: how much wider the line along them grows outwards; `crease`: the fold of her lids; `rested`: how much of the shadow under her eyes is taken away.
-MAKEUP = {"tone": (1.02, 1.015, 1.01), "brows": (44, 33, 29), "pale": (104, 76, 63), "ink": 0.72, "under": 0.46, "slim": 0.86, "line": 0.95, "shade": 0.55, "lips": (0.0, -0.075, 0.0), "blush": 0.08,
-          "lashes": 1.2, "wing": 0.0013, "crease": 0.34, "rested": 0.6, "nostrils": 0.6}
+# What is painted on her face (portrait.py): the colour of her skin, her brows (the darkest and the palest of their hairs, how strong they are, and the shade `under` them),
+# the line along her upper lashes, the fold above it, the cool `band` between them and the `dusk` towards her temples; how long her upper lashes are, how much red lies on her cheekbones.
+MAKEUP = {"tone": (1.0, 1.0, 1.0), "brows": (66, 52, 46), "pale": (119, 98, 86), "ink": 0.66, "under": 0.76, "line": 0.66, "crease": 0.7, "band": 1.0, "dusk": 0.8, "blush": 0.04, "lashes": 0.66}
 
 
 def skeleton_spec():
@@ -143,6 +142,15 @@ def smooth(a, lo, hi):
     return t * t * (3 - 2 * t)
 
 
+def raised_eyes(positions, floor, ball):
+    """How far up each point goes (MakeHuman units): Tamsin's irises lie two millimetres higher between the corners of her eyes than the source head's,
+    and her lids are not so far apart, the upper ones a little heavy; the corners, the folds and her brows stay. `ball`: the points of her eyeballs, which move whole."""
+    x, y, z = np.abs(positions[:, 0]) * 100, (positions[:, 1] - floor - 14) * 100, positions[:, 2] * 100
+    up = np.interp(y, [109.5, 118.6], [2.4, 0.6]) * smooth(y, 99, 108) * smooth(y, 126.5, 118.8) * smooth(np.abs(x - 29), 13.2, 5.5) * smooth(z, 85, 98)
+    up[ball] = 1.95
+    return up / 100
+
+
 def fill_cheeks(points):
     """Between cheekbone and ear lies a shallow dent, whose edge stood out like a ridge from in front: it is filled by a millimetre and a half."""
     x, y, z = np.abs(points[:, 0]), points[:, 1], points[:, 2]
@@ -184,9 +192,9 @@ def toned_arms(b):
 
 
 class Body:
-    """One person's surface and joints. `fine` smooths the skin once more; `low_brow` is Tamsin's own."""
+    """One person's surface and joints. `fine` smooths the skin once more; `low_brow` is the skull of both heroines, `own_eyes` Tamsin's alone."""
 
-    def __init__(self, assets, shape=SHAPE, fine=True, low_brow=True):
+    def __init__(self, assets, shape=SHAPE, fine=True, low_brow=True, own_eyes=False):
         meta, a = load_pack(assets / "base.pack")
         positions = a["positions"].reshape(-1, 3).astype(np.float64).copy()
         targets = Targets(assets / "targets.pack")
@@ -203,9 +211,13 @@ class Body:
         for p in (positions, *moved.values()) if low_brow else ():
             above = np.clip(p[:, 1] - 7.2, 0, None)
             p[:, 1] -= 0.19 * (above / 0.89) ** 2
+        helper = a["regions"] == 255
+        if own_eyes:
+            up = raised_eyes(positions, positions[~helper, 1].min(), np.unique(load_pack(assets / "proxies/eyes_high-poly.pack")[1]["refs"].astype(np.int64)))
+            for p in (positions, *moved.values()):
+                p[:, 1] += up
         self.raw_moves = {face: p - positions for face, p in moved.items()}
         self.raw = positions  # MakeHuman units, used to fit hair, eyes and shoes
-        helper = a["regions"] == 255
         quads = a["faceVerts"].reshape(-1, 4).astype(np.int64)
         face_uvs = a["faceUVs"].reshape(-1, 4).astype(np.int64)
         uvs = a["uvs"].reshape(-1, 2).astype(np.float64)
@@ -279,7 +291,7 @@ class Body:
 class Heroine:
     def __init__(self, assets, body=None):
         self.assets = assets
-        self.body = body or Body(assets)
+        self.body = body or Body(assets, own_eyes=True)
         self.glb = Glb()
         self.glb.skeleton(self.body.names, self.body.parents, self.body.joints)
         b = self.body
@@ -371,12 +383,13 @@ def upper_lashes(part, much=1.0):
         line, heavy = along(root), along(part["weights"][front])
         for _ in range(3):
             line[1:-1] = line[1:-1] * 0.5 + (line[:-2] + line[2:]) * 0.25
-        turn = np.interp(s, [0, 0.35, 0.7, 1], [-0.25, 0.04, 0.5, 1.0])
+        turn = np.interp(s, [0, 0.3, 0.6, 0.85, 1], [-0.3, 0.12, 0.62, 1.02, 1.25])
         out = np.stack([np.sin(turn) * side, np.zeros(n + 1), np.cos(turn)], axis=1)
-        long = np.interp(s, [0, 0.2, 0.55, 0.85, 1], [0.0042, 0.0062, 0.0079, 0.0085, 0.0068])[:, None] * much
+        long = np.interp(s, [0, 0.2, 0.55, 0.85, 1], [0.0036, 0.0058, 0.0078, 0.0094, 0.0084])[:, None] * much
+        rise = np.interp(s, [0, 0.45, 0.8, 1], [0.56, 0.54, 0.44, 0.34])[:, None]  # those beside her temple lie flatter, so that they draw the line of the lid on
         for j in range(m + 1):
             t = j / m
-            pos.append(line + out * long * (0.86 * t - 0.2 * t * t) + np.array([0, 1, 0]) * long * (-0.06 * t + 0.66 * t ** 2))
+            pos.append(line + out * long * (0.94 * t - 0.12 * t * t) + np.array([0, 1, 0]) * long * (-0.12 * t + rise * t ** 2))
             weights.append(heavy)
             for k, part_moves in part["moves"].items():
                 moves[k].append(along(part_moves[front]) * (1 + 0.45 * t))
@@ -391,20 +404,20 @@ def upper_lashes(part, much=1.0):
             "moves": {k: np.concatenate(v) for k, v in moves.items()}, "faces": new_faces, "face_uvs": new_uvs}
 
 
-def lash_picture(size=1024):
-    """The lower lashes in the lower left quarter, few and fine; above them the upper ones, hair by hair, with a dark line at the lid."""
+def lash_picture(size=1024, line=235, bare=0):
+    """The lower lashes in the lower left quarter, few and fine; above them the upper ones, hair by hair, with a dark `line` at the lid that begins `bare` of the way out from her nose."""
     rnd, big, half = np.random.default_rng(23), 3, size // 2
     sheet = Image.new("L", (size * big, half * big))
     pen = ImageDraw.Draw(sheet)
     w, h = size * big, half * big
-    hairs = 74
+    hairs = 92
     for i in range(hairs * 2):
         small = i >= hairs
         s = ((i % hairs) + 0.5 + rnd.uniform(-0.4, 0.4)) / hairs
         group = (np.floor(s * hairs / 3.2) + 0.5) * 3.2 / hairs  # they lean together in twos and threes
         long = (rnd.uniform(0.74, 0.99) if not small else rnd.uniform(0.3, 0.62))
-        tip = s + (group - s) * 0.62 + rnd.uniform(-0.004, 0.004) + 0.012 * (s - 0.3)
-        thick = (5.4 if not small else 3.6) * big * rnd.uniform(0.8, 1.15)
+        tip = s + (group - s) * 0.5 + rnd.uniform(-0.007, 0.007) + 0.035 * (s - 0.15)
+        thick = (4.3 if not small else 3.0) * big * rnd.uniform(0.75, 1.15)
         t = np.linspace(0, 1, 14)
         x = (s + (tip - s) * t ** 1.4 + 0.004 * np.sin(t * np.pi) * rnd.uniform(-1, 1)) * w
         y = h - (0.0 + long * t) * h
@@ -412,7 +425,9 @@ def lash_picture(size=1024):
         pen.polygon(list(zip(x - r, y)) + list(zip(x[::-1] + r[::-1], y[::-1])), fill=255 if not small else 215)
     ink = np.asarray(sheet.resize((size, half), Image.LANCZOS), dtype=np.float32)
     up = 1 - (np.arange(half)[:, None] + 0.5) / half
-    ink = np.maximum(ink, 225 * (1 - smooth(up, 0.03, 0.1)))  # the line they grow from
+    thick = 0.05 + 0.1 * smooth((np.arange(size)[None] + 0.5) / size, 0.1, 0.75)
+    begins = smooth((np.arange(size)[None] + 0.5) / size, bare * 0.5, bare * 1.6) if bare else 1
+    ink = np.maximum(ink * (0.35 + 0.65 * begins), line * begins * (1 - smooth(up, thick, thick * 2.6)))  # the line they grow from, heavier towards the temple
     ends = (np.arange(size)[None] + 0.5) / size
     ink = np.round(ink / 12) * 12 * smooth(ends, 0.0, 0.1) * (1 - smooth(ends, 0.965, 1.0))
     out = np.zeros((size, size, 4), dtype=np.float32)
@@ -430,12 +445,12 @@ def lash_picture(size=1024):
         pair = (np.floor(s * hairs / 3.1) + 0.5) * 3.1 / hairs
         root, tip = at(rim, s), at(tips, np.clip(s + (pair - s) * 0.7 + 0.035 * (s - 0.2) + rnd.uniform(-0.012, 0.012), 0, 1))
         long = rnd.beta(1.6, 1.5) * 0.75 + 0.28
-        long *= np.interp(s, [0, 0.25, 0.7, 1], [0.35, 0.62, 1.0, 0.85])
+        long *= np.interp(s, [0, 0.25, 0.7, 1], [0.2, 0.34, 0.62, 0.6])
         t = np.linspace(0, 1, 14)[:, None]
         path = other + root + (tip - root) * t * long + np.array([0.022 * (s - 0.12), 0.004]) * t ** 2 * long
         x, y = path[:, 0] * scale, (1 - path[:, 1]) * scale
         r = rnd.uniform(0.5, 0.8) * 3 * (1 - 0.88 * t[:, 0] ** 1.3)
-        pen.polygon(list(zip(x - r, y)) + list(zip(x[::-1] + r[::-1], y[::-1])), fill=int(rnd.uniform(150, 255)))
+        pen.polygon(list(zip(x - r, y)) + list(zip(x[::-1] + r[::-1], y[::-1])), fill=int(rnd.uniform(90, 190)))
     out[half:, :half, 3] = np.asarray(fine.resize((half, half), Image.LANCZOS), dtype=np.float32) * 0.8
     return Image.fromarray(np.clip(out, 0, 255).astype("u1"), "RGBA")
 
@@ -477,6 +492,35 @@ def grey_blue_eyes(image, calm=False):
     return Image.fromarray(np.clip(data, 0, 255).astype("u1"), "RGBA")
 
 
+def her_eyes(image, wide=6.2):
+    """Tamsin's irises: a little smaller than the ones that were painted, a muted grey-green with a soft darker rim, as in the pictures of her. `wide`: from the middle to the rim, in millimetres."""
+    data = np.asarray(grey_blue_eyes(image, True), dtype=np.float32)
+    size, scale, was = len(data), 17.2, 6.9  # dots a millimetre; how wide they were painted
+    y, x = np.mgrid[:size, :size].astype(np.float32)
+    out = data.copy()
+    for cx, cy in ((301, 719), (722, 304.5)):
+        r = np.hypot(x - cx, y - cy) / scale
+        here = r < 11
+        from_ = np.minimum(r, wide * 1.08) * was / wide + np.maximum(r - wide * 1.08, 0)
+        from_ += (r - from_) * smooth(r, wide * 1.08, 10.5)
+        k = (from_ / np.maximum(r, 1e-6))[here]
+        near = read_at(data, cx + (x[here] - cx) * k, cy + (y[here] - cy) * k)
+        inner = (1 - smooth(r, wide - 0.35, wide + 0.25))[here][:, None]
+        rim = np.exp(-((r - wide + 0.45) / 0.62) ** 2)[here][:, None]
+        near[:, :3] *= 1 - 0.16 * rim * inner
+        dark = np.clip(64 - near[:, :3], 0, None) * smooth(r, 2.6, 3.4)[here][:, None] * inner  # no black ring, and no black spokes
+        near[:, :3] += dark * 0.55
+        out[here] = near
+    return Image.fromarray(np.clip(out, 0, 255).astype("u1"), "RGBA")
+
+
+def read_at(picture, x, y):
+    """The colours between the dots of a picture."""
+    i, j = np.clip(np.floor(y).astype(int), 0, len(picture) - 2), np.clip(np.floor(x).astype(int), 0, picture.shape[1] - 2)
+    f, g = (y - i)[:, None], (x - j)[:, None]
+    return (picture[i, j] * (1 - g) + picture[i, j + 1] * g) * (1 - f) + (picture[i + 1, j] * (1 - g) + picture[i + 1, j + 1] * g) * f
+
+
 def paint_mask(body, strength, size, box=None):
     """Rasterise a per-vertex strength into texture space, softly. `box` is a part of that space to fill `size`."""
     mask = Image.new("F", (size, size), 0.0)
@@ -516,8 +560,9 @@ def paint_even(body, strength, size, box=None):
     return np.clip(np.asarray(soft, dtype=np.float32), 0, 1)[..., None]
 
 
-def complexion(hero):
-    """Body skin: the source photograph, calmed and brought to the tone of her face."""
+def complexion(hero, fair=None):
+    """Body skin: the source photograph, calmed and brought to the tone of her face. `fair`: the colour of clear skin, which keeps no mark
+    and no shade of the photograph."""
     size = 2048
     skin = np.asarray(hero.source("skin_young_caucasian_female.jpg").convert("RGB").resize((size, size)),
                       dtype=np.float32)
@@ -526,6 +571,9 @@ def complexion(hero):
     target = np.array(SKIN_TONE, dtype=np.float32)
     even = target * (0.3 + 0.7 * light)
     skin = even * 0.72 + skin * target / tone * 0.28
+    if fair:
+        broad = np.asarray(Image.fromarray(np.clip(even, 0, 255).astype("u1")).filter(ImageFilter.GaussianBlur(size / 100)), dtype=np.float32)
+        skin = np.array(fair, dtype=np.float32) * (1 + 0.12 * np.clip(broad / target - 1, -0.3, 0.3))
     # The small hairs at the nape of the photograph look like scratches: her neck is smooth.
     b = hero.body
     wide = np.asarray(Image.fromarray(np.clip(skin, 0, 255).astype("u1")).filter(ImageFilter.GaussianBlur(9)), dtype=np.float32)
@@ -691,7 +739,7 @@ def soften(a, radius):
     return a.astype(np.float32)
 
 
-def draw_brows(skin, thick, rng, look=MAKEUP):
+def draw_brows(skin, thick, rng, look):
     """Take the smudge that stands for each brow out of the picture, and set single hairs there: upright beside the nose, lying outwards further on."""
     size = skin.shape[0]
     thick = thick * smooth(np.arange(size)[None] / size, 0.531, 0.524)  # clean below, feathered above
@@ -714,77 +762,33 @@ def draw_brows(skin, thick, rng, look=MAKEUP):
     sure = np.repeat(np.maximum(total - 1, 0)[:, None], 3, axis=1).astype(np.float32)
     line = (soften(middle[:, None] * sure, size / 200) / np.maximum(soften(sure, size / 200), 1e-3))[:, 1]
     slope = np.clip(np.degrees(np.arctan(np.gradient(line))), -32, 32)  # how the brow itself runs, rising or falling outwards
-    if look.get("slim"):  # shaped: narrower, soft and thin where it begins, fullest under the arch, fine at the tail
-        run = np.clip((np.abs(rows - 0.5) - 0.012) / 0.085, 0, 1)
-        body = look["slim"] * np.interp(run, [0, 0.12, 0.5, 0.72, 1], [0.7, 0.92, 1.0, 0.78, 0.42])
-        reach = reach * body
-        off = (columns - line[:, None]) / np.maximum(reach[:, None], 1e-3)
-        much = much * (1 - smooth(np.abs(off + 0.12), 0.72, 1.12)) * np.interp(run, [0, 0.16, 0.3], [0.3, 0.8, 1])[:, None]
-    if "pale" not in look:  # dense and dark, as Aurelia wears them
-        for side in (-1, 1):
-            low = np.clip((columns - middle[:, None]) / reach[:, None], 0, 1)
-            weight = (np.clip(much - 0.2 * low, 0, 1) ** 1.1 * ((rows - 0.5) * side > 0)[:, None]).ravel()
-            for spot in rng.choice(weight.size, 1150, p=weight / weight.sum()):
-                y, x = divmod(int(spot), high)
-                along = np.clip((abs(rows[y] - 0.5) - 0.014) / 0.085, 0, 1)  # 0 beside the nose, 1 at the tail
-                above = np.clip((middle[y] - x) / reach[y], -1, 1)
-                # They stand up beside the nose; further out the lower ones climb a little and the upper ones bow down to meet them.
-                lies = 90 + side * slope[y] + np.interp(along, [0.1, 0.45, 1], [-30, -20, -8]) + (above + 0.35) * np.interp(along, [0.1, 0.5, 1], [16, 22, 12])
-                turn = np.interp(along, [0, 0.07, 0.3], [10 + 14 * above, 30 + 14 * above, lies]) + rng.normal(0, 5)
-                long = unit * np.interp(along, [0, 0.25, 1], [30, 46, 38]) * rng.uniform(0.55, 1.15) * (1 - 0.25 * max(above, 0))
-                bend, wide_, dark = rng.uniform(2, 18), rng.uniform(0.75, 1.45) * unit, int(rng.uniform(*look["ink"]))
-                back = long * 0.3 * smooth(above, -0.5, 0.4)  # along the lower edge every root stands in line
-                px, py = x + rng.random() + back * np.cos(np.radians(turn)), y + rng.random() - side * back * np.sin(np.radians(turn))
-                for k in range(9):
-                    a = np.radians(turn + bend * k / 9)
-                    qx, qy = px - np.cos(a) * long / 9, py + side * np.sin(a) * long / 9
-                    draw.line([(px * fine, py * fine), (qx * fine, qy * fine)], fill=int(dark * (0.6 if k == 0 else 1)), width=max(1, round(wide_ * fine * (1 - 0.75 * (k / 9) ** 1.5))))
-                    px, py = qx, qy
-        ink = np.asarray(ink.resize((high, across), Image.LANCZOS), dtype=np.float32)[..., None] / 255
-        under = np.clip(soften(much, size / 500), 0, 1)[..., None] * 0.3  # the skin beneath, a little darker for all the roots in it
-        part = part * (1 - under * np.array([0.62, 0.74, 0.76], dtype=np.float32))
-        skin[v0:v1, u0:u1] = part * (1 - ink) + np.array(look["brows"], dtype=np.float32) * ink
-        return skin
-    dye = Image.new("RGB", ink.size, tuple(look["brows"]))
-    colour = ImageDraw.Draw(dye)
-    # Three growths: the body of the brow, finer and paler hairs all over and past its edges, and a few long dark ones.
-    for many, fuller, longer, wider, inks, pale in ((860, 1.0, 1.0, 1.0, (0.55, 1.0), (0.0, 0.75)), (620, 2.6, 0.62, 0.62, (0.35, 0.7), (0.35, 1.0)), (130, 0.8, 1.08, 1.1, (0.8, 1.05), (0.0, 0.3))):
-        spread = np.clip(soften(much, size / 900) * fuller, 0, 1) if fuller > 1 else much
-        for side in (-1, 1):
-            weight = (np.clip(spread, 0, 1) ** (1.1 if longer <= 1 else 2.2) * ((rows - 0.5) * side > 0)[:, None]).ravel()
-            for spot in rng.choice(weight.size, many, p=weight / weight.sum()):
-                y, x = divmod(int(spot), high)
-                along = np.clip((abs(rows[y] - 0.5) - 0.014) / 0.085, 0, 1)  # 0 beside the nose, 1 at the tail
-                above = np.clip((middle[y] - x) / reach[y], -1, 1)
-                # They stand up beside the nose; further out the lower ones climb a little and the upper ones bow down to meet them.
-                lies = 90 + side * slope[y] + np.interp(along, [0.1, 0.45, 1], [-34, -22, -7]) + (above + 0.35) * np.interp(along, [0.1, 0.5, 1], [18, 24, 12])
-                turn = np.interp(along, [0, 0.1, 0.36], [12 + 16 * above, 34 + 16 * above, lies]) + rng.normal(0, 8)
-                long = unit * longer * np.interp(along, [0, 0.25, 1], [30, 44, 34]) * rng.uniform(0.5, 1.2) * (1 - 0.3 * max(above, 0))
-                bend, wide_ = rng.uniform(-4, 20), rng.uniform(0.7, 1.35) * wider * unit
-                dark = 255 * look["ink"] * rng.uniform(*inks) * np.interp(along, [0, 0.18, 0.4], [0.62, 0.86, 1])
-                own = np.array(look["brows"]) + (np.array(look["pale"]) - look["brows"]) * rng.uniform(*pale)
-                back = long * rng.uniform(-0.1, 0.45)
-                px, py = x + rng.random() + back * np.cos(np.radians(turn)), y + rng.random() - side * back * np.sin(np.radians(turn))
-                steps = 10
-                for k in range(steps):
-                    a = np.radians(turn + bend * k / steps)
-                    qx, qy = px - np.cos(a) * long / steps, py + side * np.sin(a) * long / steps
-                    t = (k + 0.5) / steps
-                    ends = [(px * fine, py * fine), (qx * fine, qy * fine)]
-                    thin = max(1, round(wide_ * fine * (1 - 0.7 * t ** 1.5)))
-                    draw.line(ends, fill=int(min(dark, 235) * min(1, 0.45 + 2.2 * t) * (1 - 0.65 * smooth(t, 0.45, 1.0))), width=thin)  # it comes softly out of the skin and ends in a fine point
-                    colour.line(ends, fill=tuple(int(c) for c in own), width=thin + 2)
-                    px, py = qx, qy
+    for side in (-1, 1):
+        low = np.clip((columns - middle[:, None]) / reach[:, None], 0, 1)
+        weight = (np.clip(much - 0.2 * low, 0, 1) ** 1.1 * ((rows - 0.5) * side > 0)[:, None]).ravel()
+        for spot in rng.choice(weight.size, 1150, p=weight / weight.sum()):
+            y, x = divmod(int(spot), high)
+            along = np.clip((abs(rows[y] - 0.5) - 0.014) / 0.085, 0, 1)  # 0 beside the nose, 1 at the tail
+            above = np.clip((middle[y] - x) / reach[y], -1, 1)
+            # They stand up beside the nose; further out the lower ones climb a little and the upper ones bow down to meet them.
+            lies = 90 + side * slope[y] + np.interp(along, [0.1, 0.45, 1], [-30, -20, -8]) + (above + 0.35) * np.interp(along, [0.1, 0.5, 1], [16, 22, 12])
+            turn = np.interp(along, [0, 0.07, 0.3], [10 + 14 * above, 30 + 14 * above, lies]) + rng.normal(0, 5)
+            long = unit * np.interp(along, [0, 0.25, 1], [30, 46, 38]) * rng.uniform(0.55, 1.15) * (1 - 0.25 * max(above, 0))
+            bend, wide_, dark = rng.uniform(2, 18), rng.uniform(0.75, 1.45) * unit, int(rng.uniform(*look["ink"]))
+            back = long * 0.3 * smooth(above, -0.5, 0.4)  # along the lower edge every root stands in line
+            px, py = x + rng.random() + back * np.cos(np.radians(turn)), y + rng.random() - side * back * np.sin(np.radians(turn))
+            for k in range(9):
+                a = np.radians(turn + bend * k / 9)
+                qx, qy = px - np.cos(a) * long / 9, py + side * np.sin(a) * long / 9
+                draw.line([(px * fine, py * fine), (qx * fine, qy * fine)], fill=int(dark * (0.6 if k == 0 else 1)), width=max(1, round(wide_ * fine * (1 - 0.75 * (k / 9) ** 1.5))))
+                px, py = qx, qy
     ink = np.asarray(ink.resize((high, across), Image.LANCZOS), dtype=np.float32)[..., None] / 255
-    dye = np.asarray(dye.resize((high, across), Image.LANCZOS), dtype=np.float32)
-    # The skin beneath is a little darker for all the roots in it, and fades out softly on every side.
-    under = np.clip(soften(much, size / 330) * 1.15, 0, 1)[..., None] * look["under"]
-    part = part * (1 - under * np.array([0.66, 0.76, 0.78], dtype=np.float32))
-    skin[v0:v1, u0:u1] = part * (1 - ink) + dye * ink
+    under = np.clip(soften(much, size / 500), 0, 1)[..., None] * 0.3  # the skin beneath, a little darker for all the roots in it
+    part = part * (1 - under * np.array([0.62, 0.74, 0.76], dtype=np.float32))
+    skin[v0:v1, u0:u1] = part * (1 - ink) + np.array(look["brows"], dtype=np.float32) * ink
     return skin
 
 
-def living(skin, lips, rng, ears, smooth_=0):
+def living(skin, lips, rng, ears, smooth_=0, pores_=1.0):
     """What makes skin skin from close by: fine pores, a little red and a little pale, and the creases of the lips."""
     size = skin.shape[0]
 
@@ -797,7 +801,7 @@ def living(skin, lips, rng, ears, smooth_=0):
     pores = np.clip(grain(1500) + 0.55 * grain(2300) - 0.2, 0, 1)[..., None] * np.array([0.13, 0.2, 0.2], dtype=np.float32)
     fine = grain(3000)[..., None] * 0.028
     bare = (1 - np.clip(lips * 1.4, 0, 1)) * (1 - smooth_)
-    skin = skin * (1 + front[..., None] * (red - pores * bare + fine))
+    skin = skin * (1 + front[..., None] * (red * min(1, 0.4 + 0.6 * pores_) - pores * bare * pores_ + fine * min(1, 0.4 + 0.6 * pores_)))
     # The creases run from the inside of the lip outwards, and fan out a little towards the corners.
     v = (np.arange(size)[:, None] + 0.5) / size - 0.5
     middle = float((lips[..., 0] * u).sum() / max(lips.sum(), 1e-6))
@@ -814,43 +818,9 @@ def living(skin, lips, rng, ears, smooth_=0):
     return skin * (1 - crease * np.array([0.075, 0.11, 0.1], dtype=np.float32))
 
 
-def face_skin(hero, look=MAKEUP):
-    """The painted face, with hair roots on the scalp so no skin shows through the parting."""
-    b, rng = hero.body, np.random.default_rng(41)
-    drawn = Image.open(FACE / "skin.webp").convert("RGB")
-    skin = np.asarray(drawn.resize((4096, 4096), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.3)), dtype=np.float32)
-    # The ears in the photograph are not where hers are: theirs is plain skin, and its light and shade comes with the points (ear_light).
-    q = b.pos - b.to_metres(np.zeros((1, 3)))
-    ears = smooth(np.abs(q[:, 0]), 0.055, 0.064) * smooth(q[:, 1], 0.61, 0.635) * (1 - smooth(q[:, 1], 0.76, 0.785)) * smooth(q[:, 2], -0.03, 0.0) * (1 - smooth(q[:, 2], 0.075, 0.09))
-    ears = paint_mask(b, ears * (b.share("head") > 0.5) * b.used, 1024, FACE_UV)[..., 0]
-    small = np.asarray(drawn.resize((1024, 1024), Image.LANCZOS), dtype=np.float32)
-    free = np.maximum(soften(1 - ears, 34), 1e-3)
-    plain = np.stack([soften(small[..., i] * (1 - ears), 34) / free for i in range(3)], axis=-1)
-    large = lambda a: np.asarray(Image.fromarray(a.astype(np.float32), "F").resize((4096, 4096), Image.BICUBIC), dtype=np.float32)
-    ears = np.clip(large(ears), 0, 1)
-    skin = skin + (np.stack([large(plain[..., i]) for i in range(3)], axis=-1) - skin) * ears[..., None]
-    skin = np.clip(skin * np.array(look["tone"], dtype=np.float32), 0, 255)
-    grey = skin.mean(axis=-1)
-    p = b.pos - skull(hero)
-    if look["blush"]:
-        eye = hero.proxy("proxies/eyes_high-poly.pack")["pos"]
-        eye = eye[eye[:, 0] > 0].mean(axis=0)
-        far = np.stack([(np.abs(b.pos[:, 0]) - eye[0] - 0.013) / 0.02, (b.pos[:, 1] - eye[1] + 0.034 - 0.35 * (np.abs(b.pos[:, 0]) - eye[0] - 0.013)) / 0.0125], axis=1)
-        k = paint_mask(b, np.exp(-(far ** 2).sum(axis=1)) * (b.pos[:, 2] > 0.02) * (b.share("head") > 0.5), 1024, FACE_UV)[..., 0]
-        k = np.asarray(Image.fromarray(soften(k, 14), "F").resize((4096, 4096), Image.BICUBIC), dtype=np.float32)[..., None] * look["blush"]
-        skin = skin * (1 - k * np.array([0.05, 0.34, 0.32], dtype=np.float32))
-    scalp = smooth(p[:, 1] - hairline(np.arctan2(p[:, 0], p[:, 2])), -0.002, 0.007) * (b.share("head") > 0.5) * b.used
-    scalp = paint_even(b, scalp * (np.abs(p[:, 0]) < 0.075) * (1 - on_ears(b)), skin.shape[0], FACE_UV) * 0.9
-    part = paint_mask(b, smooth(-np.abs(p[:, 0]), -0.006, -0.001) * smooth(p[:, 1], 0.04, 0.08), skin.shape[0], FACE_UV)
-    above = p[:, 1] - hairline(np.arctan2(p[:, 0], p[:, 2]))
-    temple = paint_even(b, (1 - smooth(above, 0.012, 0.034)) * (b.share("head") > 0.5), skin.shape[0], FACE_UV)  # finer hairs along the hairline
-    above_ear = paint_even(b, smooth(np.abs(np.arctan2(p[:, 0], p[:, 2])), 1.0, 1.3) * (b.share("head") > 0.5), skin.shape[0], FACE_UV)
-    temple = temple * (1 - 0.9 * above_ear)  # behind the temples it is thick from the start
-    ground = np.array(look.get("roots", (36, 27, 24)), dtype=np.float32) * (1 - temple) + np.array([80, 54, 43], dtype=np.float32) * temple
-    scalp = scalp * (1 - 0.85 * temple)  # there the hairs are drawn one by one (heroine.js)
-    skin = skin * (1 - scalp) + (ground * (1 - part) + np.array([176, 140, 120], dtype=np.float32) * part) * scalp
-    # Her brows: a soft dark brown, as goes with black hair.
-    size = skin.shape[0]
+def drawn_features(hero, skin, grey, look, rng):
+    """Brows, lids and lips over a face whose photograph had them already."""
+    b, size = hero.body, skin.shape[0]
     v, u = np.arange(size)[:, None] / size, np.arange(size)[None] / size
     lower = 0.531 - 0.004 * smooth(np.abs(v - 0.5), 0.045, 0.02)  # above the fold of her lids
     near = smooth(u, 0.496, 0.503) * (1 - smooth(u, lower, lower + 0.004)) * smooth(np.abs(v - 0.5), 0.01, 0.016) * (1 - smooth(np.abs(v - 0.5), 0.09, 0.1))
@@ -869,28 +839,7 @@ def face_skin(hero, look=MAKEUP):
     far = np.sqrt(((spot[:, None] - fine[None]) ** 2).sum(-1))
     line, shade = np.zeros(len(b.pos)), np.zeros(len(b.pos))
     outer = smooth(spot[:, 0], fine[:, 0].min() + 0.006, fine[:, 0].max())
-    line[ahead] = 1 - smooth(far.min(axis=1), 0.0006, 0.0021 + look.get("wing", 0) * outer)
-    if "pale" in look:  # it begins softly beside her nose
-        line[ahead] *= 0.3 + 0.7 * smooth(spot[:, 0], fine[:, 0].min() + 0.001, fine[:, 0].min() + 0.0065)
-    if look.get("crease"):
-        near = far.argmin(axis=1)
-        s = near / (len(fine) - 1)
-        s = s if fine[-1, 0] > fine[0, 0] else 1 - s
-        fold = np.interp(s, [0, 0.3, 0.7, 1], [0.0036, 0.0056, 0.006, 0.0048])
-        crease = np.zeros(len(b.pos))
-        crease[ahead] = np.exp(-(((far.min(axis=1) - fold) / 0.0011) ** 2)) * (spot[:, 1] > fine[near, 1]) * smooth(s, 0.03, 0.2) * (1 - smooth(s, 0.93, 1))
-        k = paint_mask(b, crease, size, FACE_UV) * look["crease"]
-        skin = skin * (1 - k) + np.array((104, 62, 50), dtype=np.float32) * k
-    if look.get("nostrils"):  # soft shade in them, or they are two black dots from a few steps away
-        k = paint_mask(b, np.exp(-(((np.abs(b.pos[:, 0]) - 0.0064) / 0.0042) ** 2) - ((b.pos[:, 1] - 1.4774) / 0.0032) ** 2) * (b.pos[:, 2] > 0.12) * (b.share("head") > 0.5), size, FACE_UV) * look["nostrils"]
-        skin = skin + np.maximum(np.array((172, 112, 94), dtype=np.float32) - skin, 0) * k
-    if look.get("rested"):  # the shadow below her eyes goes, the pores stay
-        x, y = np.abs(b.pos[:, 0]), b.pos[:, 1]
-        k = paint_mask(b, np.exp(-(((x - 0.027) / 0.0165) ** 2) - ((y - 1.4985 - 0.12 * (x - 0.027)) / 0.0062) ** 2) * (b.pos[:, 2] > 0.06) * (b.share("head") > 0.5), 1024, FACE_UV)[..., 0]
-        k = np.asarray(Image.fromarray(k.astype(np.float32), "F").resize((size, size), Image.BICUBIC), dtype=np.float32)[..., None] * look["rested"]
-        tones = [np.stack([soften(small_, r) for small_ in np.moveaxis(np.asarray(Image.fromarray(np.clip(skin, 0, 255).astype("u1")).resize((1024, 1024), Image.BOX), dtype=np.float32), -1, 0)], axis=-1) for r in (5, 46)]
-        lighter = np.clip(tones[1] * 1.03 / np.maximum(tones[0], 1), 1, 1.6)
-        skin = skin * (1 + (np.stack([large(lighter[..., i]) for i in range(3)], axis=-1) - 1) * k)
+    line[ahead] = 1 - smooth(far.min(axis=1), 0.0006, 0.0021)
     shade[ahead] = (1 - smooth(far.min(axis=1), 0.001, 0.0075)) * (0.25 + 0.75 * outer)
     for strength, colour, much in ((shade, (132, 88, 74), look["shade"]), (line, (48, 30, 26), look["line"])):
         k = paint_mask(b, strength, size, FACE_UV) * much
@@ -901,20 +850,64 @@ def face_skin(hero, look=MAKEUP):
     usual = np.median(red[near[..., 0] < 0.01])
     mouth = near * smooth(red / usual, 1.08, 1.3)[..., None]
     print(f"lips: {usual:.2f} beside, {np.median(red[mouth[..., 0] > 0.5]):.2f} on them, {100 * (mouth > 0.5).mean():.2f}% of the picture")
-    skin = skin * (1 + mouth * np.array(look["lips"], dtype=np.float32))
+    return skin * (1 + mouth * np.array(look["lips"], dtype=np.float32)), mouth
+
+
+def face_skin(hero, look=MAKEUP):
+    """The painted face, with hair roots on the scalp so no skin shows through the parting."""
+    b, rng = hero.body, np.random.default_rng(41)
+    hers, size = "pale" in look, 4096  # Tamsin's is painted place by place
+    v, u = np.arange(size)[:, None] / size, np.arange(size)[None] / size
+    # The ears in the photograph are not where hers are: theirs is plain skin, and its light and shade comes with the points (ear_light).
+    q = b.pos - b.to_metres(np.zeros((1, 3)))
+    ears = smooth(np.abs(q[:, 0]), 0.055, 0.064) * smooth(q[:, 1], 0.61, 0.635) * (1 - smooth(q[:, 1], 0.76, 0.785)) * smooth(q[:, 2], -0.03, 0.0) * (1 - smooth(q[:, 2], 0.075, 0.09))
+    ears = paint_mask(b, ears * (b.share("head") > 0.5) * b.used, 1024, FACE_UV)[..., 0]
+    large = lambda a: np.asarray(Image.fromarray(a.astype(np.float32), "F").resize((size, size), Image.BICUBIC), dtype=np.float32)
+    if hers:
+        skin, ears = portrait.paint(hero, look, rng, FACE_UV, LID_FRONT), np.clip(large(ears), 0, 1)
+    else:
+        drawn = Image.open(FACE / "skin.webp").convert("RGB")
+        skin = np.asarray(drawn.resize((size, size), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.3)), dtype=np.float32)
+        small = np.asarray(drawn.resize((1024, 1024), Image.LANCZOS), dtype=np.float32)
+        free = np.maximum(soften(1 - ears, 34), 1e-3)
+        plain = np.stack([soften(small[..., i] * (1 - ears), 34) / free for i in range(3)], axis=-1)
+        ears = np.clip(large(ears), 0, 1)
+        skin = skin + (np.stack([large(plain[..., i]) for i in range(3)], axis=-1) - skin) * ears[..., None]
+        skin = np.clip(skin * np.array(look["tone"], dtype=np.float32), 0, 255)
+    grey = skin.mean(axis=-1)
+    p = b.pos - skull(hero)
+    if look["blush"]:
+        eye = hero.proxy("proxies/eyes_high-poly.pack")["pos"]
+        eye = eye[eye[:, 0] > 0].mean(axis=0)
+        far = np.stack([(np.abs(b.pos[:, 0]) - eye[0] - 0.013) / 0.02, (b.pos[:, 1] - eye[1] + 0.034 - 0.35 * (np.abs(b.pos[:, 0]) - eye[0] - 0.013)) / 0.0125], axis=1)
+        k = paint_mask(b, np.exp(-(far ** 2).sum(axis=1)) * (b.pos[:, 2] > 0.02) * (b.share("head") > 0.5), 1024, FACE_UV)[..., 0]
+        k = np.asarray(Image.fromarray(soften(k, 14), "F").resize((4096, 4096), Image.BICUBIC), dtype=np.float32)[..., None] * look["blush"]
+        skin = skin * (1 - k * np.array([0.05, 0.34, 0.32], dtype=np.float32))
+    scalp = smooth(p[:, 1] - hairline(np.arctan2(p[:, 0], p[:, 2])), -0.002, 0.007) * (b.share("head") > 0.5) * b.used
+    scalp = paint_even(b, scalp * (np.abs(p[:, 0]) < 0.075) * (1 - on_ears(b)), skin.shape[0], FACE_UV) * 0.9
+    part = paint_mask(b, smooth(-np.abs(p[:, 0]), -0.006, -0.001) * smooth(p[:, 1], 0.04, 0.08), skin.shape[0], FACE_UV)
+    above = p[:, 1] - hairline(np.arctan2(p[:, 0], p[:, 2]))
+    temple = paint_even(b, (1 - smooth(above, 0.012, 0.034)) * (b.share("head") > 0.5), skin.shape[0], FACE_UV)  # finer hairs along the hairline
+    above_ear = paint_even(b, smooth(np.abs(np.arctan2(p[:, 0], p[:, 2])), 1.0, 1.3) * (b.share("head") > 0.5), skin.shape[0], FACE_UV)
+    temple = temple * (1 - 0.9 * above_ear)  # behind the temples it is thick from the start
+    ground = np.array(look.get("roots", (36, 27, 24)), dtype=np.float32) * (1 - temple) + np.array([66, 54, 50] if hers else [80, 54, 43], dtype=np.float32) * temple
+    scalp = scalp * (1 - 0.85 * temple)  # there the hairs are drawn one by one (heroine.js)
+    skin = skin * (1 - scalp) + (ground * (1 - part) + np.array([176, 140, 120], dtype=np.float32) * part) * scalp
+    if not hers:
+        skin, mouth = drawn_features(hero, skin, grey, look, rng)
     # The rims of the lips, where they meet, are out of sight of any picture.
     rim = paint_mask(b, np.clip(b.lips * smooth(np.abs(b.normals[:, 1]), 0.45, 0.8) * 1.6, 0, 1) * inner_lips(b), skin.shape[0], FACE_UV) * 0.85
     skin = skin * (1 - rim) + np.array([132, 62, 56], dtype=np.float32) * rim
     even = 0
-    if "pale" in look:  # her lips are drawn as she is seen (lips.py, heroine.js): beneath them lies plain skin
+    if hers:  # her lips are drawn as she is seen (lips.py, heroine.js): beneath them lies plain skin
         k = smooth(paint_even(b, np.where(b.used & (b.share("head") > 0.5), np.clip(0.5 + lips.inside(b.pos) / 16, 0, 1), 0), 2048, FACE_UV)[..., 0], 0.5 - 3.6 / 16, 0.5 - 1.6 / 16)
         k = np.asarray(Image.fromarray(k.astype(np.float32), "F").resize((512, 512), Image.BOX), dtype=np.float32)
         low = np.stack([np.asarray(Image.fromarray(skin[..., i].astype(np.float32), "F").resize((512, 512), Image.BOX), dtype=np.float32) for i in range(3)], axis=-1)
         free = np.maximum(soften(1 - k, 16), 1e-3)
         plain = np.stack([large(soften(low[..., i] * (1 - k), 16) / free) for i in range(3)], axis=-1)
         k = np.clip(large(k), 0, 1)[..., None]
-        skin, mouth, even = skin + (plain - skin) * k, mouth * 0, k
-    skin = np.clip(living(skin, mouth, rng, ears, even), 0, 255)
+        skin, mouth, even = skin + (plain - skin) * k, k * 0, k
+    skin = np.clip(living(skin, mouth, rng, ears, even, 0.08 if hers else 1.0), 0, 255)
     # Into the stored picture, where the face has more room; what gets less there is blurred first, so that nothing in it glitters.
     blurred = np.asarray(Image.fromarray(skin.astype("u1")).filter(ImageFilter.GaussianBlur(1.8)), dtype=np.float32)
     outside = 1 - (smooth(u, 0.46, 0.5) * (1 - smooth(u, 0.79, 0.83)) * smooth(v, 0.32, 0.36) * (1 - smooth(v, 0.64, 0.68)))[..., None]
@@ -1156,7 +1149,7 @@ def make_gold(hero, material):
         ring(wrist + along * (up + lean * c[:, None] + 0.6 * lean * a[:, None]) + one * a[:, None] + two * c[:, None], thick, owner / owner.sum())
     formed = ears.moved(b.pos, b.normals)
     for side in (-1, 1):
-        ear = formed[b.used & (b.share("head") > 0.9) & (formed[:, 0] * side > 0.0705) & (np.abs(formed[:, 2] - ears.MIDDLE[0]) < 0.02)]
+        ear = formed[b.used & (b.share("head") > 0.9) & (formed[:, 0] * side > formed[b.used & (b.share("head") > 0.9), 0].max() - 0.0029) & (np.abs(formed[:, 2] - ears.MIDDLE[0]) < 0.02)]
         low = ear[ear[:, 1].argmin()]
         lobe = ear[np.linalg.norm(ear[:, 1:] - low[1:] - [0.0036, 0.0], axis=1) < 0.0035]
         owner = np.zeros(len(b.names))
@@ -1639,8 +1632,8 @@ def build(assets, out, outfit="canopy"):
     vertex, coords, tris, extra = arms.corners()
     pos, normals, tris, (coords, weights, extra) = rounded(b.pos[vertex], b.normals[vertex], tris, [coords, follows[vertex], extra], 0.00012)
     hero.add("arms", pos, normals, coords, weights, tris,
-             glb.material("arm", hero.texture(sharper_arms(arms, arms.picture()), name="arm"), roughness=0.5), along=extra)
-    whole = complexion(hero)
+             glb.material("arm", hero.texture(sharper_arms(arms, arms.picture(portrait.BASE), 0.25), name="arm"), roughness=0.5), along=extra)
+    whole = complexion(hero, portrait.BASE)
     body_picture, face_picture = whole.resize((1024, 1024), Image.LANCZOS), face_skin(hero)
     face_picture = onto_neck(b, keep[on_head], arms.rest, face_picture, body_picture)
     throat = Neck(b, arms.rest, joint)
@@ -1657,18 +1650,24 @@ def build(assets, out, outfit="canopy"):
             coords = in_face(coords) * [1, -1] + [0, 1]
         pos, normals, tris, (coords, weights, tint, *moved) = rounded(b.pos[vertex], b.normals[vertex], tris, [
             coords, follows[vertex], tints[name][vertex] if name in tints else np.ones((len(vertex), 3)), *(m[vertex] for m in b.moves.values())], 1.0 if name == "mouth" else 0.00008, np.isin(vertex, b.faces[keep[in_mouth]]), above=joint["neck"][1] - 0.075,  # farther down lies cloth
-            finer=ears.finer if name == "face" else None)
-        if name == "face":  # her ears take their shape
+            finer=(lambda *at: ears.finer(*at) | features.finer(*at)) if name == "face" else None)
+        if name == "face":  # her nose, her lids and her ears take their shape
             tris = tris.astype(np.int64)
+            pos, normals = features.moved(pos, normals, tris)
             pos = ears.moved(pos, normals, tris)
             normals = ears.facing(pos, tris, normals)
             tint = ears.shade(pos, normals, tris, tint)
-            # Into her nostrils little light finds its way, and that is red.
-            near = np.exp(-((np.abs(pos[:, 0]) - 0.0075) / 0.0075) ** 4 - ((pos[:, 1] - 1.4765) / 0.0085) ** 4) * (pos[:, 2] > 0.1)
+            # Into her nostrils hardly any light finds its way, and what does is red.
+            near = np.exp(-((np.abs(pos[:, 0]) - 0.009) / 0.0105) ** 4 - ((pos[:, 1] - 1.479) / 0.0105) ** 4) * (pos[:, 2] > 0.1)
             inside = np.flatnonzero(near > 0.02)
-            open_ = np.clip(ears.reached(pos, normals, tris, inside, reach=0.012) * 1.15, 0.12, 1)[:, None] ** [0.75, 1.2, 1.3]
+            open_ = np.array([0.2, 0.115, 0.105]) + smooth(ears.reached(pos, normals, tris, inside, reach=0.012), 0.52, 0.86)[:, None] ** [0.85, 1.0, 1.02] * [0.8, 0.885, 0.895]
+            at = np.column_stack([np.abs(pos[inside, 0]), pos[inside, 1] - 1.4, pos[inside, 2]]) * 1000  # the openings themselves are dark, whichever way they are seen
+            hole = smooth(at[:, 2], 145.5, 142.0) * smooth(at[:, 0], 5.8, 8.8) * smooth(at[:, 0], 13.2, 10.6) * smooth(at[:, 1], 73.6, 77.2) * smooth(at[:, 1], 84.0, 81.0)
+            open_ = np.minimum(open_, 1 - hole[:, None] * [0.85, 0.92, 0.925])
             tint[inside] *= 1 - (1 - open_) * near[inside, None]
             tint *= lips.shade(pos, normals, tris)
+        if name in ("face", "body"):
+            tint = tint * features.framed(pos)
         hero.add(name, pos, normals, coords, weights, tris, looks[name],
                  np.column_stack([tint, np.clip(0.5 + lips.inside(pos) / lips.SPAN, 0, 1) if name == "face" else np.ones(len(pos))]) if name in ("face", "body") else None,
                  moves=dict(zip(b.moves, moved)) if name != "body" else None)
@@ -1697,10 +1696,10 @@ def build(assets, out, outfit="canopy"):
     make_gold(hero, glb.material("gold", color=(0.86, 0.62, 0.3, 1), roughness=0.28, metalness=0.9))
 
     # Face.
-    eye_mat = glb.material("eyes", hero.texture(grey_blue_eyes(hero.source("eyes_blue.png"), True), "PNG", "eyes"),
+    eye_mat = glb.material("eyes", hero.texture(her_eyes(hero.source("eyes_blue.png")), "PNG", "eyes"),
                            roughness=0.1, alpha="MASK", cutoff=0.5)
     hero.add_proxy("eyes", eyes, eye_mat)
-    lash_mat = glb.material("lashes", hero.texture(lash_picture(), "PNG", "lashes"),
+    lash_mat = glb.material("lashes", hero.texture(lash_picture(line=120, bare=0.36), "PNG", "lashes"),
                             alpha="BLEND", roughness=0.8, double=True)
     lashes = hero.proxy("proxies/eyelashes_eyelashes01.pack")
     fitted = len(lashes["pos"])
@@ -1711,6 +1710,7 @@ def build(assets, out, outfit="canopy"):
     add_teeth(hero)
 
     hair.WAVE, hair.CROWN, hair.HOLD, hair.BROW = 1.55, 0.04, 0.2, 0.62  # soft waves, and a little air at the roots
+    hair.GUIDES[0], hair.TUCKED[0], hair.LOOSE, hair.HAIRLINE, hair.CLOSE, hair.ROOTS, hair.EVEN = hair.CURTAIN, hair.SWEPT, 0.2, 0.21, 0.62, 0.007, True  # it frames her face on both sides; her left ear shows behind it
     make_hair(hero)
 
     out.parent.mkdir(parents=True, exist_ok=True)

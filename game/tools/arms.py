@@ -152,7 +152,8 @@ class Arms:
                     got[y0:y1 + 1, x0:x1 + 1][inside] = True
         return out, got
 
-    def picture(self):
+    def picture(self, fair=None):
+        """The skin of her arms and hands. `fair`: the colour of clear skin without freckles, whose veins and patches hardly show."""
         b, rng = self.b, np.random.default_rng(23)
         shares = [b.share(f"finger{f}") for f in NAILS]
         near_hand = b.share("hand", "finger")
@@ -212,12 +213,14 @@ class Arms:
         behind = smooth(n[:, 2], -0.1, -0.7)
         tint((214, 148, 130), 0.4 * np.exp(-(elbow / 34) ** 2) * behind)
         shade -= 0.05 * np.exp(-(elbow / 26) ** 2) * behind * smooth(np.abs(noise3(mm / [3.5, 1.6, 3.5], 72) - 0.5), 0.09, 0.0)
-        for spot in rng.choice(np.flatnonzero(hand < 0.5), 16, replace=False):
+        for spot in () if fair else rng.choice(np.flatnonzero(hand < 0.5), 16, replace=False):
             d = np.linalg.norm(p - p[spot], axis=1) * 1000
             shade -= rng.uniform(0.08, 0.24) * smooth(d, rng.uniform(0.7, 1.3), 0.3)
 
-        c = TONE + (c - TONE) * 1.35  # daylight washes much of it out again
-        c *= (1 - (1 - np.clip(shade, 0.5, 1.1))[:, None] * [1.15, 1.5, 1.56])
+        c = TONE + (c - TONE) * (0.6 if fair else 1.35)  # daylight washes much of it out again
+        c *= (1 - (1 - np.clip(shade, 0.5, 1.1))[:, None] * ([0.6, 0.95, 1.0] if fair else [1.15, 1.5, 1.56]))
+        tone = np.array(fair or TONE, dtype=np.float32)
+        c *= tone / TONE
         full = np.zeros((*got.shape, 3), np.float32)
         full[got] = c
         # Past the edges of the skin the colour goes on, so that no seam shows from afar.
@@ -229,7 +232,7 @@ class Arms:
             empty = (on == 0) & (weight[..., 0] > 0.02)
             fill[empty] = fresh[empty]
             on = np.maximum(on, empty)
-        fill[on == 0] = TONE
+        fill[on == 0] = tone
         return Image.fromarray(np.clip(fill, 0, 255).astype("u1"))
 
     def digit(self, k, f, g, p, n, own, c, shade):

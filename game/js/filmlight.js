@@ -8,6 +8,9 @@ const fill = { value: new THREE.Color() }, warm = { value: new THREE.Color() }, 
 const GLSL = /* glsl */`
   { vec3 n_ = normalize(normal), e_ = normalize(vViewPosition); float light_ = dot(outgoingLight, vec3(.2126, .7152, .0722)), own_ = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
     float lost_ = smoothstep(uEnough, 0., light_), edge_ = pow(1. - clamp(dot(n_, e_), 0., 1.), 2.6);
+    #ifdef EDGE_HELD
+    edge_ *= 1. - EDGE_HELD; // where something of her own stands behind, such as her cheek behind her nose
+    #endif
     vec3 cloth_ = diffuseColor.rgb / (1. + 6. * own_); // fair skin and white cloth need less of it
     outgoingLight += cloth_ * uFill * lost_ * (.5 + .5 * dot(n_, vec3(-.45, .62, .64)));
     outgoingLight += (cloth_ + .012) * edge_ * (uWarm * smoothstep(-.15, .75, dot(n_, uSunward)) + uCool * smoothstep(-.15, .75, dot(n_, uSkyward))); }

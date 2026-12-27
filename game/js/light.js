@@ -109,7 +109,10 @@ export function installSun(fine) {
         directLight.color *= lit;
       }
     #elif defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS < 2 && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )`)
-    .replace('RE_Direct( directLight', `#if NUM_DIR_LIGHT_SHADOWS < 2 || UNROLLED_LOOP_INDEX == 0
+    .replace('RE_Direct( directLight', `#if defined( SUN_HELD ) && UNROLLED_LOOP_INDEX == 0
+      directLight.color *= 1. - SUN_HELD; // what a material itself knows to lie in the shade
+    #endif
+    #if NUM_DIR_LIGHT_SHADOWS < 2 || UNROLLED_LOOP_INDEX == 0
       RE_Direct( directLight`)
     .replace('material, reflectedLight );', 'material, reflectedLight );\n\t\t#endif');
   C.lights_fragment_begin = '#ifndef SHADE_SLACK\n#define SHADE_SLACK 0.\n#endif\n' + head + body;
