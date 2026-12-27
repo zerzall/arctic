@@ -110,6 +110,9 @@ These tools rebuild the files in `assets/`, and `js/gait.js`:
     python3 tools/build_gait.py             # also needs scipy and h5py; writes js/gait.js, downloads 480 MB of recordings
     cd tools && npm install && node fetch_assets.mjs && node shrink_people.mjs
 
+For a web host, copy `index.html`, `js/` and `assets/` into a folder and run `node tools/stamp.mjs <folder>` on that copy: browsers keep the models
+for a while, and the stamp gives each changed model a new address, so an old body never meets new code.
+
 ## Credits
 
 - Tamsin's base body, eyes and lashes: [MakeHuman](http://www.makehumancommunity.org/) data, CC0, read from the
