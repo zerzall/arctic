@@ -15,7 +15,7 @@ const PARTS = ['dress', 'skirt', 'belt', 'leggings', 'shoe', 'sock'];
 
 /** The skirt as it hangs, found from its mesh: how long it is. Shared by the skirt itself and by what lies in its shade. */
 const skirt = { uLong: { value: 0.52 }, uBelt: { value: new THREE.Vector2(0.93, 1) }, uRing: { value: Array.from({ length: RINGS + 1 }, () => new THREE.Vector4()) }, uLeg: { value: Array.from({ length: 6 }, () => new THREE.Vector3(0, 0.5, 0)) },
-  uFlare: { value: 0 }, uLap: { value: 0 }, uBreeze: { value: new THREE.Vector3() }, uHeavy: { value: 0 }, uAstride: { value: 0 }, uRaise: { value: 0 }, uUnder: { value: 0 } };
+  uFlare: { value: 0 }, uLap: { value: 0 }, uBreeze: { value: new THREE.Vector3() }, uHeavy: { value: 0 }, uAstride: { value: 0 }, uRaise: { value: 0 }, uUnder: { value: 0 }, uSeat: { value: new THREE.Vector2() } };
 
 // -- what the mesh tells about the cut: its open edges, its leaves, which of them lies outside
 
@@ -116,7 +116,7 @@ function leaves(geometry, { P, piece, index }) {
 // -- how the skirt moves
 
 const HANG = /* glsl */`
-  attribute float aOut; uniform vec4 uRing[${RINGS + 1}]; uniform vec3 uLeg[6]; uniform float uTime, uLong, uFlare, uLap, uHeavy, uAstride, uRaise; uniform vec3 uBreeze;
+  attribute float aOut; uniform vec4 uRing[${RINGS + 1}]; uniform vec3 uLeg[6]; uniform float uTime, uLong, uFlare, uLap, uHeavy, uAstride, uRaise; uniform vec3 uBreeze; uniform vec2 uSeat;
   vec2 turned(vec2 p, float a){ float c = cos(a), s = sin(a); return vec2(c * p.x + s * p.y, c * p.y - s * p.x); }
   float past(float x, float soft){ return .5 * (x + sqrt(x * x + soft)); } // max(x, 0.) without a corner
   float far_(vec2 c, vec2 way, float r, float best){ float d = dot(c, way) + r, h = clamp(.5 + .5 * (d - best) / .07, 0., 1.); return mix(best, d, h) + .07 * h * (1. - h); }
@@ -165,7 +165,11 @@ const HANG = /* glsl */`
       for (int n = 0; n < 2; n++) { lap = clear(lap, uLeg[n * 3], uLeg[n * 3 + 1], .074 + out3); lap = clear(lap, uLeg[n * 3 + 1], uLeg[n * 3 + 2], .062 + out3); }
       lap += (q - lap) * smoothstep(.3, .0, down); lap.xz += ring.xy * soft * .4; q = mix(q, lap, uLap);
     }
-    return mix(sewn, q, smoothstep(.02, .24, down));
+    q = mix(sewn, q, smoothstep(.02, .24, down));
+    if (uSeat.x > 0.) { // on the ground: what would hang into it lies spread round her
+      vec3 seat = (uLeg[0] + uLeg[3]) * .5; float low = uSeat.y + .006 + .012 * down + out3, into = past(low - q.y, .0003) * uSeat.x; vec2 off = q.xz - seat.xz;
+      q.xz += off / max(length(off), .04) * into * .62; q.y += into; q.y += .012 * uSeat.x * smoothstep(0., .1, into) * (.5 + .5 * sin(atan(off.x, off.y) * 17. + into * 9.)); }
+    return q;
   }`;
 
 // -- what it is made of
@@ -244,17 +248,18 @@ export function clothe(mesh, m, { sway, stride, lights }) {
     mesh.customDepthMaterial.customProgramCacheKey = () => 'canopy-skirt-shade';
   }
   patch(m, `canopy-${kind}${pictured ? '-pictured' : ''}`, shader => {
-    Object.assign(shader.uniforms, { uRim: rim, uSheen: sheen, uSoak: soak, uWaded: waded, uBelt: skirt.uBelt, uLong: skirt.uLong, uUnder: skirt.uUnder, uLegs: { value: 0.62 } }); // under the skirt her leggings lie a little closer, so that they never show through it
+    Object.assign(shader.uniforms, { uRim: rim, uSheen: sheen, uSoak: soak, uWaded: waded, uBelt: skirt.uBelt, uLong: skirt.uLong, uUnder: skirt.uUnder, uSeat: skirt.uSeat, uLegs: { value: 0.62 } }); // under the skirt her leggings lie a little closer, so that they never show through it
     if (loose) moves(shader, true);
     const cutAt = kind === 'dress' ? '' : 'varying vec3 vCut;';
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${cutAt} ${kind === 'leggings' ? 'uniform float uLegs;' : ''} varying vec2 vAt; ${linen || kind === 'belt' ? 'varying vec3 vTrim; attribute vec3 aTrim;' : ''} ${loose ? 'varying vec4 vLeaf; attribute vec4 aLeaf;' : kind === 'belt' && g.attributes._along ? 'varying vec4 vLeaf; attribute vec4 _along;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${cutAt && 'vCut = position;'} vAt = ${loose ? 'aLeaf.xy' : 'uv'}; ${linen || kind === 'belt' ? 'vTrim = aTrim;' : ''} ${loose ? 'vLeaf = aLeaf;' : kind === 'belt' && g.attributes._along ? 'vLeaf = _along;' : kind === 'leggings' ? 'transformed -= objectNormal * .009 * smoothstep(uLegs - .02, uLegs + .16, position.y);' : ''}`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${cutAt} varying vec2 vAt; ${linen || kind === 'belt' ? 'varying vec3 vTrim;' : ''} ${loose || kind === 'belt' && g.attributes._along ? 'varying vec4 vLeaf;' : ''}
-      uniform float uSheen, uSoak, uWaded, uLong, uUnder; uniform vec3 uRim; uniform vec2 uBelt; ${kind === 'dress' ? STUFF.replace(NOISE_GLSL, '') : STUFF}
+      uniform float uSheen, uSoak, uWaded, uLong, uUnder; ${kind === 'leggings' ? 'uniform vec2 uSeat;' : ''} uniform vec3 uRim; uniform vec2 uBelt; ${kind === 'dress' ? STUFF.replace(NOISE_GLSL, '') : STUFF}
       vec3 rises = vec3(0.), through_ = vec3(0.); float shut = 0., gilt = 0., open_ = 1.;`);
     if (kind === 'dress') drape(shader, { hip: 0.8, hem: 0.7, waist: 1.03, chest: 1.17, deep: 0.002, calm: 0.3, creased: 1, sleeves: true, swing: 0, stride, sway }); // it brings the noise with it
     trueColour(shader, 0.4, '1.02, 1., .94', `${linen ? '.9' : '1.1'} * clamp((1. - uSheen) * 2., 0., 1.)`);
     let F = shader.fragmentShader;
+    if (kind === 'leggings') F = F.replace('#include <map_fragment>', '#include <map_fragment>\nif (uSeat.x > .3 && vCut.y > .6) discard; // folded so far, her thighs would come through the skirt that hides them');
     // -- colour
     const opened = '\n#if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)\nopen_ = vColor.r;\n#endif\n';
     const paint = {
@@ -390,6 +395,7 @@ export function createSkirt(root, wet = { value: -1 }) {
     skirt.uAstride.value = rides;
     skirt.uFlare.value = (flare + puff) * (1 - 0.6 * heavy) * (1 - lap);
     skirt.uUnder.value = TOP - skirt.uLong.value + 0.05 + 2 * Math.max(0, puff);
+    skirt.uSeat.value.set(puppet.idles?.state.sit || 0, v.set(gx, gy, gz).applyMatrix4(inside).y); // the ground she sits on
     a.set(wind.value.x, wind.value.y).multiplyScalar(0.008 * blow);
     skirt.uBreeze.value.set(cy * a.x - sy * a.y, sy * a.x + cy * a.y, Math.min(2.2, 0.5 + 0.22 * blown) * (1 - 0.7 * heavy));
   }

@@ -8,6 +8,7 @@ import { along, createLegs, turnBy } from './motion.js';
 import { NOISE_GLSL, SUN, patch, time, wind } from './shading.js';
 import { slack } from './light.js';
 import { clamp, mix, random, smooth } from './world.js';
+import { createIdles } from './idles.js';
 
 const RAD = Math.PI / 180, TAU = Math.PI * 2;
 const Y = new THREE.Vector3(0, 1, 0);
@@ -111,8 +112,9 @@ float lidded(vec3 p){ return hill(vec2(abs(p.x), p.y), vec2(.0305, 1.5245), vec2
 float shelled(vec3 p){ return smoothstep(.07, .058, p.z) * smoothstep(.061, .068, abs(p.x) + max(.035 - p.z, 0.) * .4) * smoothstep(1.45, 1.465, p.y) * smoothstep(1.56, 1.545, p.y); } // on her ears
 float oily(vec3 p){ float x = abs(p.x), nose = exp(-x * x / .000075) * smoothstep(1.464, 1.474, p.y) * smoothstep(1.535, 1.515, p.y);
   return smoothstep(.03, .07, p.z) * max(max(nose, .75 * hill(vec2(x, p.y), vec2(.006, 1.553), vec2(.034, .017))), max(.8 * hill(vec2(x, p.y), vec2(.046, 1.491), vec2(.016, .0085)), .55 * hill(vec2(x, p.y), vec2(0., 1.419), vec2(.013, .009)))); }
-/** Her lips, told from the skin round them by their colour as well as by their place. */
-float lips(vec3 p, vec3 c){ return smoothstep(.535, .47, c.g / max(c.r, .02)) * smoothstep(.034, .028, abs(p.x)) * smoothstep(1.428, 1.434, p.y) * smoothstep(1.468, 1.462, p.y) * step(.09, p.z); }`;
+/** The upright folds of her lips, 0 between them and 1 deep in one: fine lines that lean outwards from the middle, some of them running together. */
+float folds(vec2 p){ float dy = p.y - 1.4502, u = p.x * (1. - 9. * abs(dy)) * 600. + .9 * vnoise_(vec2(p.x * 330., p.y * 200.)), a = abs(2. * vnoise_(vec2(u, p.y * 60. + 3.)) - 1.), b = abs(2. * vnoise_(vec2(u * 1.9 + 11., p.y * 80.)) - 1.);
+  float long_ = .45 + .75 * vnoise_(vec2(p.x * 210. + 40., 2.)); return (pow(1. - a, 2.4) * .6 + pow(1. - b, 2.2) * .34) * smoothstep(1.15, .3, abs(dy) / (.0095 * long_)); }`;
 /** GLSL: the shade of her lids on the ball, the bowl of the iris, and what the wet eye mirrors. The bright window stays where the light is, wherever she looks. */
 const WET_EYES = who => `
             vec2 at = vec2(vBall.x - sign(vBall.x) * ${who.eye.toFixed(4)}, vBall.y - 1.5149); float r_ = length(at), in_ = smoothstep(.0063, .0052, r_), across_ = abs(at.x);
@@ -126,9 +128,9 @@ const WET_EYES = who => `
             { // hair-fine veins run in from the corners and lose themselves before the iris
               float close_ = smoothstep(.00022, .00008, size_) * (1. - in_) * smoothstep(.0072, .0118, across_); vec2 w_ = at * vec2(330., 620.) + 1.5 * vec2(vnoise_(at * 760. + 3.), vnoise_(at * 760. + 41.));
               float vein_ = smoothstep(.07, .0, abs(vnoise_(w_) - .5)) * .7 + smoothstep(.06, .0, abs(vnoise_(w_ * 2.3 + 17.) - .5)) * .4; outgoingLight *= mix(vec3(1.), vec3(.93, .6, .56), vein_ * close_ * .62); }
-            float flesh_ = smoothstep(.0087, .0099, nose_ + .00035 * sin(at.y * 1500. + .6) - 60. * (at.y + .0006) * (at.y + .0006)), moist_ = flesh_ * smoothstep(.45, 1., vnoise_(at * 950. + 7.)) * .6; // the small pink corner beside her nose
-            outgoingLight = mix(outgoingLight, dot(outgoingLight, vec3(.3, .55, .15)) * mix(vec3(1.72, .9, .82), vec3(1.45, .64, .56), vnoise_(at * 1500.)) * 1.12, flesh_ * .9) + moist_ * vec3(.12, .108, .104);
-            outgoingLight *= 1. - .22 * smoothstep(.0084, .0092, nose_) * (1. - flesh_); // the fold where the white of the eye ends
+            float flesh_ = smoothstep(.0091, .0104, nose_ + .00035 * sin(at.y * 1500. + .6) - 60. * (at.y + .0006) * (at.y + .0006)), moist_ = flesh_ * smoothstep(.45, 1., vnoise_(at * 950. + 7.)) * .6; // the small pink corner beside her nose
+            outgoingLight = mix(outgoingLight, dot(outgoingLight, vec3(.3, .55, .15)) * mix(vec3(1.72, .9, .82), vec3(1.45, .64, .56), vnoise_(at * 1500.)) * 1.05, flesh_ * .75) + moist_ * vec3(.12, .108, .104);
+            outgoingLight *= 1. - .22 * smoothstep(.0088, .0096, nose_) * (1. - flesh_); // the fold where the white of the eye ends
             { vec3 out_ = normalize(vViewPosition), n_ = normalize(vRound), back_ = reflect(-out_, n_); const vec3 lamp_ = vec3(-.2, .215, .956); vec3 u_ = normalize(cross(vec3(0., 1., 0.), lamp_)), v_ = cross(lamp_, u_);
               vec2 q_ = vec2(dot(back_, u_), dot(back_, v_)); q_.y += .5 * q_.x * q_.x; vec2 pane_ = abs(q_) - vec2(.02, .05); float d_ = length(max(pane_, 0.)) + min(max(pane_.x, pane_.y), 0.), e_ = clamp(fwidth(d_) * 1.2, .035, .3), on_ = step(0., dot(back_, lamp_)); // a large soft lamp, brightest above, with her lashes before it
               float comb_ = smoothstep(.35, .75, vnoise_(vec2(q_.x * 95., 3.))) * smoothstep(-.01 + .09 * vnoise_(vec2(q_.x * 60., 9.)), .13, q_.y) * smoothstep(.2, .05, e_), spot_ = smoothstep(e_, -e_, d_ - .1) * on_ * mix(.55, 1., smoothstep(-.16, .1, q_.y)) * (1. - .6 * comb_), low_ = smoothstep(.55, .1, length((back_.xy - vec2(.34, -.42)) * vec2(1., 1.5)));
@@ -228,8 +230,8 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(${HAIR.curve})) * mix(${rgb(HAIR.far)}, ${rgb(HAIR.near)}, near_); thread_ = pale.g; part_ = mix(1., ${real ? 'mix(.66, .42, near_) + mix(.34, .58, near_) * smoothstep(.001, mix(.011, .022, near_), abs(vLock.x))' : '.42 + .58 * smoothstep(.001, .022, abs(vLock.x))'}, smoothstep(1.56, 1.6, vLock.y)); // the two sides meet in the dark
               { // the parting: a thin line of scalp, and hairs that begin at either side of it, none quite where its neighbour does
                 float on_ = smoothstep(1.585, 1.6, vLock.y) * (.35 * smoothstep(-.02, .03, vLock.z) + .65 * smoothstep(.04, .105, vLock.z)) * (1. - ${real ? '.9' : '0.'} * smoothstep(.00035, .0011, fwidth(vLock.x))), side_ = abs(vLock.x - .0007 * sin(vLock.z * 70.) - .0004 * sin(vLock.z * 190.)), slant_ = vLock.z + .22 * abs(vLock.x), ragged = vnoise(vec2(slant_ * 3100., vLock.x > 0. ? 3. : 9.)) * .8 + vnoise(vec2(slant_ * 600., vLock.x > 0. ? 5. : 1.)) * .2;
-                ${top && real ? `ragged = mix(ragged, .42, smoothstep(.6, 1.8, fwidth(slant_) * 2000.)); float off_ = side_ - (.0004 + .0034 * ragged * ragged) * on_ + .004 * (1. - smoothstep(.1, .3, on_)); diffuseColor.a *= clamp(off_ / max(fwidth(off_), 1e-5) + .5, 0., 1.);` : top ? `if (side_ < (.0011 + .0046 * ragged * ragged) * on_) discard;` : real ? `ragged = mix(ragged, .42, smoothstep(.6, 1.8, fwidth(slant_) * 2000.)); float brow_ = smoothstep(.1215, .1285, vLock.z); scalp_ = on_ * (1. - smoothstep(ragged * .8, ragged * .8 + .35, 1.3 * smoothstep(.0002, .0034 - .0016 * brow_, side_)));
-                float over_ = mix(vnoise(vec2(slant_ * 2300., side_ * 260.)), .5, smoothstep(.3, .8, fwidth(slant_) * 2300.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.47, .3, .24) * (.45 + .75 * smoothstep(.3, .75, over_)), .85 * scalp_); part_ *= (1. - scalp_) * (1. - .8 * smoothstep(.055, .09, vLock.z)); /* single hairs cross it; what lies under her locks at her brow is in their shade */` : 'float brow_ = smoothstep(.1215, .1285, vLock.z); scalp_ = on_ * (1. - smoothstep(ragged, ragged + .3, 1.25 * smoothstep(.0006, .0046 - .0024 * brow_, side_))); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.23, .14, .11), vec3(.34, .21, .165), brow_), .8 * scalp_); part_ *= (1. - scalp_) * (1. - .85 * brow_);'} }
+                ${top && real ? `ragged = mix(ragged, .42, smoothstep(.6, 1.8, fwidth(slant_) * 2000.)); float off_ = side_ - (.0003 + .0017 * ragged * ragged) * on_ + .004 * (1. - smoothstep(.1, .3, on_)); diffuseColor.a *= clamp(off_ / max(fwidth(off_), 1e-5) + .5, 0., 1.);` : top ? `if (side_ < (.0011 + .0046 * ragged * ragged) * on_) discard;` : real ? `ragged = mix(ragged, .42, smoothstep(.6, 1.8, fwidth(slant_) * 2000.)); float brow_ = smoothstep(.1215, .1285, vLock.z); scalp_ = on_ * (1. - smoothstep(ragged * .6, ragged * .6 + .5, 1.3 * smoothstep(.0001, .0021 - .0007 * brow_, side_)));
+                float over_ = mix(vnoise(vec2(slant_ * 2300., side_ * 260.)), .5, smoothstep(.3, .8, fwidth(slant_) * 2300.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.4, .25, .2) * (.3 + .75 * smoothstep(.25, .7, over_)), .8 * scalp_ * (1. - .55 * brow_)); part_ *= (1. - scalp_) * (1. - .8 * smoothstep(.055, .09, vLock.z)); /* single hairs cross it; what lies under her locks at her brow is in their shade */` : 'float brow_ = smoothstep(.1215, .1285, vLock.z); scalp_ = on_ * (1. - smoothstep(ragged, ragged + .3, 1.25 * smoothstep(.0006, .0046 - .0024 * brow_, side_))); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.23, .14, .11), vec3(.34, .21, .165), brow_), .8 * scalp_); part_ *= (1. - scalp_) * (1. - .85 * brow_);'} }
               diffuseColor.rgb *= mix(${rgb(HAIR.inside)}, vec3(1.), smoothstep(-.35, .1, dot(normalize(vNormal), normalize(vViewPosition))));
               if (uSoak > 0.) { float turn_ = vFall, clump = vnoise(vec2(turn_ * 14., vLock.y * 5.)) * .6 + vnoise(vec2(turn_ * 41., vLock.y * 9.)) * .4; // rain draws it together into darker strands
                 diffuseColor.rgb *= mix(vec3(1.), vec3(.8, .77, .73) * (.72 + .56 * clump), uSoak * (1. - near_)); } }`) // in a portrait she has dried it // the inside of it, behind her neck, lies in the dark
@@ -288,15 +290,24 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
         // On her neck, where the picture of her face ends, its fine grain fades into the smoother skin of her body.
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSheen, uSoak; float facial_ = 1.;')
           .replace('#include <map_fragment>', m.name === 'face' ? `facial_ = smoothstep(${high(1.41)}, ${high(1.445)}, vRest.y - .35 * max(.07 - vRest.z, 0.)) * smoothstep(-.03, .02, vRest.z);\n#include <map_fragment>` : m.name === 'skin' ? `facial_ = 1. - smoothstep(${high(1.35)}, ${high(1.385)}, vRest.y);\n#include <map_fragment>` : '#include <map_fragment>')
-          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);' + (real ? ' roughnessFactor *= mix(mix(1.08, .72, oil_), .68, lip_) * (.94 + .12 * grain_(floor(vRest * 900.)));' : ''))
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .3 * uSoak * clamp((1. - uSheen) * 2., 0., 1.);' + (real ? ' roughnessFactor *= mix(mix(1.08, .72, oil_), mix(1., .7, smoothstep(.2, 2.6, lipd_)), lip_) * (.94 + .12 * grain_(floor(vRest * 900.)));' : ''))
           .replace('#include <map_fragment>', '#include <map_fragment>\n' + (m.name !== 'arm' ? 'diffuseColor.rgb *= mix(max(texture2D(map, vMapUv, 3.2).rgb, vec3(.02)) / max(sampledDiffuseColor.rgb, vec3(.02)), vec3(1.), ' + (who.tag ? 'facial_' : m.name === 'face' ? 'smoothstep(-.03, .02, vRest.z)' : '1.') + ');\n' : '') + 'diffuseColor.rgb = mix(diffuseColor.rgb * vec3(.94, 1., 1.08), pow(diffuseColor.rgb, vec3(.93, .9, .89)) * vec3(.95, .93, .92), (1. - uSheen) * 2.);' + (m.name === 'face' && who.edge ? '\n' + browHairs(who.edge) : '') + (real ? `
-            float lip_ = 0., oil_ = 0.;
+            float lip_ = 0., oil_ = 0., lipd_ = -9., fold_ = 0., lipform_ = 0.;
             { vec3 own_ = max(sampledDiffuseColor.rgb, vec3(.01)); float l_ = dot(diffuseColor.rgb, vec3(.3, .59, .11));
-              ${m.name === 'face' ? `lip_ = lips(vRest, own_); oil_ = oily(vRest) * facial_;
+              ${m.name === 'face' ? `lipd_ = (vColor.a - .5) * 8. + (vnoise_(vRest.xy * vec2(1500., 700.)) - .5) * .5 + (vnoise_(vRest.xy * vec2(3100., 1300.) + 5.) - .5) * .25; lip_ = smoothstep(-.95, 1.25, lipd_) * smoothstep(.0232, .0192, abs(vRest.x)); oil_ = oily(vRest) * facial_;
               float brow_ = smoothstep(1.522, 1.527, vRest.y) * smoothstep(1.562, 1.555, vRest.y) * smoothstep(.068, .062, abs(vRest.x)) * step(.05, vRest.z) * smoothstep(.75, .45, own_.r / .62); // her brows are hairs over skin, not paint
               diffuseColor.rgb = mix(diffuseColor.rgb, mix(l_ * vec3(1.24, .925, .85) * mix(.72, 1., clamp(uSheen * 2. - 1., 0., 1.)), vec3(.6, .36, .28), .035), brow_);
-              float cheek_ = hill(vec2(abs(vRest.x), vRest.y), vec2(.05, 1.475), vec2(.028, .03)); diffuseColor.rgb = mix(diffuseColor.rgb, l_ * vec3(1.47, .83, .7), .6 * cheek_ * (1. - lip_)); // no more colour in her cheeks than a walk gives
-              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.03, .93, .93), lip_ * .6);
+              float cheek_ = hill(vec2(abs(vRest.x), vRest.y), vec2(.05, 1.475), vec2(.028, .03)); diffuseColor.rgb = mix(diffuseColor.rgb, l_ * vec3(1.4, .875, .75), .42 * cheek_ * (1. - lip_)); // no more colour in her cheeks than a walk gives
+              { float speck_ = smoothstep(.00085, .00035, length(vRest.xy - vec2(-.0402, 1.4842))) + .55 * smoothstep(.0006, .0002, length(vRest.xy - vec2(-.0385, 1.4738))) + .4 * smoothstep(.0006, .0002, length(vRest.xy - vec2(.0465, 1.4795))); diffuseColor.rgb *= 1. - speck_ * vec3(.46, .55, .56) * step(.05, vRest.z); } // the small mole on her right cheek, and two that hardly show
+              diffuseColor.rgb *= 1. + .055 * exp(-(lipd_ + 1.1) * (lipd_ + 1.1) * 2.6) * smoothstep(1.449, 1.455, vRest.y); /* the pale rim above her upper lip */
+              { float up_ = smoothstep(1.4495, 1.451, vRest.y), dy_ = (vRest.y - 1.4502) / .0024, wet_ = exp(-dy_ * dy_), full_ = (1. - up_) * hill(vRest.xy, vec2(0., 1.4435), vec2(.0125, .0042)), blot_ = vnoise_(vRest.xy * 420.) - .5; float size_ = max(fwidth(vRest.x), fwidth(vRest.y));
+                l_ *= mix(1., dot(texture2D(map, vMapUv, 3.6).rgb, vec3(.3, .59, .11)) / max(dot(sampledDiffuseColor.rgb, vec3(.3, .59, .11)), .02), .92); // no pores on her lips
+                float pad_ = up_ * (hill(vRest.xy, vec2(0., 1.4532), vec2(.0036, .003)) + .55 * hill(vec2(abs(vRest.x), vRest.y), vec2(.0082, 1.4562), vec2(.0055, .0026))) + (1. - up_) * .7 * hill(vec2(abs(vRest.x), vRest.y), vec2(.0068, 1.4445), vec2(.0055, .0035)), side_ = smoothstep(.009, .021, abs(vRest.x)); // the full places of her lips
+                float rim_ = smoothstep(2.2, .3, lipd_);
+                fold_ = folds(vRest.xy) * smoothstep(.0011, .00025, size_) * lip_;
+                vec3 rose_ = mix(vec3(.9, .655, .68), vec3(.85, .6, .63), up_); rose_ = mix(rose_, rose_ * vec3(.86, .68, .7), wet_); rose_ *= 1. + full_ * vec3(.05, .09, .08) + pad_ * vec3(.07, .11, .1) - side_ * vec3(.05, .09, .08) + rim_ * vec3(.03, .07, .06) + blot_ * vec3(.05, .12, .1);
+                lipform_ = pad_;
+                diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l_, l_, l_) * vec3(1.42, .93, .82) * rose_ * (1. - fold_ * vec3(.1, .19, .17)), lip_ * .94); }
               { float ear_ = shelled(vRest), blood_ = vnoise_(vRest.yz * 260.) * .6 + vnoise_(vRest.yz * 700. + 9.) * .4 - .5; diffuseColor.rgb *= mix(vec3(1.), vec3(1.) + blood_ * vec3(.1, .26, .24), ear_); } /* blood shimmers through unevenly */` : ''} }` : ''));
         // The inner edge of her lower lip lies in the shade of the upper one, however low the sun.
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vInner, vLid;')
@@ -317,6 +328,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               reflectedLight.directDiffuse *= mix(vec3(1.), vec3(.6, .33, .27), shell_ * near_); reflectedLight.directSpecular *= 1. - .7 * shell_ * near_;
               reflectedLight.directDiffuse += directionalLights[0].color * vec3(.016, .0042, .0025) * (shell_ * (.35 + .65 * vColor.g) + .22 * wing_ * vColor.g * vColor.g) * (.25 + .75 * away_) * back_ * mix(.3, 1., near_);
               reflectedLight.indirectDiffuse *= mix(vec3(1.), (.45 + .55 * vColor.g) * mix(vec3(1.13, .95, .86), vec3(1.), near_), shell_); reflectedLight.directDiffuse *= mix(1., .55 + .45 * vColor.g, shell_); reflectedLight.indirectSpecular *= mix(1., .45 * vColor.g, shell_); // deep in her ear it is darker still
+              { float sheen_ = mix(1., mix(.3, .85, smoothstep(.2, 2.8, lipd_)) * (1. - .45 * fold_) * mix(1., .6, smoothstep(1.45, 1.453, vRest.y)), lip_); reflectedLight.directSpecular *= sheen_; reflectedLight.directSpecular = mix(reflectedLight.directSpecular, .22 * reflectedLight.directSpecular / (reflectedLight.directSpecular + .22), lip_); reflectedLight.indirectSpecular *= mix(1., .8, lip_); } // satin, not varnish
               { float lid_ = lidded(vRest); reflectedLight.directSpecular *= 1. - .62 * lid_; reflectedLight.indirectSpecular *= 1. - .3 * lid_; } // her lids are dry and soft
               #endif
 ` : ''} }` : ''}\n#include <aomap_fragment>`)
@@ -333,7 +345,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               float below_ = hill(vec2(x_, vRest.y), vec2(0., 1.5005), vec2(.015, .0055)) * step(.07, vRest.z), sag_ = vRest.y - 9. * x_ * x_; h_ += (vnoise_(vec2(x_ * 260. + sag_ * 240., sag_ * 1100.)) + vnoise_(vec2(x_ * 260. - sag_ * 300., sag_ * 1000. + 30.))) * .00003 * smoothstep(1.1, .3, fine_) * below_;
               vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection; normal = normalize(normal - sign(det) / max(abs(det), 1e-12) * (dFdx(h_) * r1 + dFdy(h_) * r2)); }
             { // the fine lines of her lips
-              float u_ = vRest.x * 900. + 26. * (vRest.y - 1.448) * vRest.x * 900. * .4, wide_ = fwidth(u_), seen_ = lip_ * smoothstep(1.1, .35, wide_), h_ = (vnoise_(vec2(u_, vRest.y * 260.)) * .65 + vnoise_(vec2(u_ * 2.1, vRest.y * 420.)) * .35) * .00008 * seen_;
+              float h_ = -fold_ * .000105 + lip_ * (vnoise_(vRest.xy * vec2(1500., 900.)) * .000018 + .00012 * smoothstep(-.4, 1.4, lipd_) + .00042 * lipform_);
               vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection; normal = normalize(normal - sign(det) / max(abs(det), 1e-12) * (dFdx(h_) * r1 + dFdy(h_) * r2)); }`)
           // Under the skin of her neck and chest: the two cords from behind her ears to the pit of her throat, her collarbones and the hollows above them.
           .replace('#include <normal_fragment_maps>', m.name !== 'skin' ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
@@ -519,8 +531,8 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
   });
 }
 
-/** How Tamsin stands: arms loose, and now and then a hand on her waist; `live`: she shifts, glances, breathes and lands as a living person does. */
-export const TAMSIN_STANDS = { hang: [10.5, 12], poise: 1.7, stance: 0.066, waist: [0.186, 0.99, -0.05], live: 1, lids: 0.07 };
+/** How Tamsin stands: arms loose, and after a while in one of many postures (idles.js); `live`: she shifts, glances, breathes and lands as a living person does. */
+export const TAMSIN_STANDS = { hang: [10.5, 12], poise: 1.7, stance: 0.066, idles: true, live: 1, lids: 0.07 };
 
 /** Behind the lips it is dim: towards the corners, and more and more the farther back. Teeth, tongue and the hollow itself share this. */
 export function insideMouth(mesh, sides = 'vec3(1.)', last = '') {
@@ -563,7 +575,7 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
   dress(model, sway, stride_);
   model.traverse(o => { if (o.isMesh) o.material.defines = { ...o.material.defines, OWN_LIGHT: '' }; });
 
-  const { width = 0.6, step = 1, hips = 1.12, arms = 1, kick = 1, stride: run = 1, hang = [10.5, 12], waist = null, live = 0, poise: rests_ = hips, stance } = style;
+  const { width = 0.6, step = 1, hips = 1.12, arms = 1, kick = 1, stride: run = 1, hang = [10.5, 12], idles: waits = false, live = 0, poise: rests_ = hips, stance } = style;
   const legs = createLegs(bone, { width, step, kick, stride: run, live, stance }), IS = legs.is;
   const hipsRest = bone.hips.position.clone();
   const rest = {};
@@ -587,15 +599,16 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
   }
 
   const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3(), place = new THREE.Vector3(), tilt = new THREE.Euler(0, 0, 0, 'YXZ');
-  const state = { air: 0, lean: 0, crouch: 0, look: new THREE.Vector2(), sway: new THREE.Vector3(), swayV: new THREE.Vector3(), lag: { L: 0, R: 0 }, still: 0, hold: 0, hand: 'L' };
+  const state = { air: 0, lean: 0, crouch: 0, look: new THREE.Vector2(), sway: new THREE.Vector3(), swayV: new THREE.Vector3(), lag: { L: 0, R: 0 }, still: 0 };
   const lastV = new THREE.Vector3();
   const alive = { over: 1, overV: 0, up: 1, side: 0, set: 0, breath: seed, puff: 0, pitch: 0, pitchV: 0, dip: 0, dipV: 0, give: 0, fell: 0, fly: 0, legs: 0, arms: 0, wait: 2, to: [0, 0], v: [0, 0], dice: 48271 + Math.floor(seed * 1301) };
   const chance = () => (alive.dice = (alive.dice * 16807) % 2147483647) / 2147483647;
+  const idles = waits ? createIdles(chance) : null, waiting = idles?.state, more = (name, axis) => idles ? idles.turn(name, axis) : 0;
   /** What a recording of steps does not hold: where her weight is, how she breathes, looks about, leans into a start and gives way as she lands. */
   function live_(dt, t, { speed, velocity, yaw, grounded, rise, ground, gaze, idle, run }) {
     const a = alive, st = state, h = Math.min(dt, 0.05), ease = k => 1 - Math.exp(-k * dt);
     // Her weight goes from one leg to the other every few seconds, never evenly; the shoulders follow the hips.
-    const wave = Math.sin(t * 0.61 + 0.5) + 0.65 * Math.sin(t * 0.37 + 2) + 0.12, goal = st.hold > 0 ? (st.hand === 'L' ? 1 : -1) : clamp(wave * 5, -1, 1);
+    const wave = Math.sin(t * 0.61 + 0.5) + 0.65 * Math.sin(t * 0.37 + 2) + 0.12, goal = waiting?.pose === 'hip' ? (waiting.side === 'L' ? 1 : -1) : clamp(wave * 5, -1, 1) * (1 - 0.85 * (waiting?.even || 0));
     a.overV += (12 * (goal - a.over) - 6.6 * a.overV) * h;
     a.over += a.overV * h;
     a.up += (a.over - a.up) * ease(3.2);
@@ -663,17 +676,26 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
 
   const reach = new THREE.Vector3(), axis = new THREE.Vector3();
 
-  const hold = { place: new THREE.Vector3(), turn: new THREE.Quaternion(), to: new THREE.Vector3(), pole: new THREE.Vector3(), knee: new THREE.Vector3(), up: new THREE.Quaternion(), low: new THREE.Quaternion(), hand: new THREE.Quaternion(), palm: new THREE.Vector3(), along: new THREE.Vector3() };
-  /** Lays a hand on her waist, fingers forward, by `k`: worked out as seen from her hips, so that it stays there as she breathes and sways. */
-  function handOnHip(side, k) {
+  const hold = { place: new THREE.Vector3(), turn: new THREE.Quaternion(), to: new THREE.Vector3(), pole: new THREE.Vector3(), knee: new THREE.Vector3(), up: new THREE.Quaternion(), low: new THREE.Quaternion(), hand: new THREE.Quaternion(), palm: new THREE.Vector3(), along: new THREE.Vector3(), at: new THREE.Vector3(), held: new THREE.Quaternion() };
+  const UP = { hips: [], chest: ['spine', 'chest'], head: ['spine', 'chest', 'upperChest', 'neck', 'head'] }, restAt = {};
+  for (const name in UP) { const p = restAt[name] = hipsRest.clone(); for (const part of UP[name]) p.add(bone[part].position); }
+  /** Where something she carries on a bone is now, and how it has turned, as seen from her hips. */
+  function carried(on, side, at, out, turn) {
+    out.set(0, 0, 0); turn.identity();
+    for (const part of UP[on]) { out.add(v.copy(bone[part].position).applyQuaternion(turn)); turn.multiply(bone[part].quaternion); }
+    return out.add(v.set(side * at[0], at[1], at[2]).sub(restAt[on]).applyQuaternion(turn));
+  }
+  /** Lays a hand somewhere by `k` (see idles.js): worked out as seen from her hips, so that it stays there as she breathes and sways. */
+  function layHand(side, k, hand) {
     const s = side === 'L' ? 1 : -1, r = rest[side], H = hold;
+    carried(hand.on, s, hand.at, H.to, H.held);
+    if (hand.then) { carried(hand.then, s, hand.at, H.at, H.turn); H.to.lerp(H.at, hand.k); H.held.slerp(H.turn, hand.k); }
     H.place.set(0, 0, 0); H.turn.identity();
     for (const name of ['spine', 'chest', 'upperChest', `clavicle${side}`]) { H.place.add(v.copy(bone[name].position).applyQuaternion(H.turn)); H.turn.multiply(bone[name].quaternion); }
-    H.place.add(v.copy(bone[`upperArm${side}`].position).applyQuaternion(H.turn));
-    H.to.set(s * waist[0], waist[1], waist[2]).sub(hipsRest).sub(H.place);
-    const a = bone[`foreArm${side}`].position.length(), b = bone[`hand${side}`].position.length(), far = Math.min(H.to.length(), a + b - 0.002);
+    H.to.sub(H.place.add(v.copy(bone[`upperArm${side}`].position).applyQuaternion(H.turn)));
+    const a = bone[`foreArm${side}`].position.length(), b = bone[`hand${side}`].position.length(), far = Math.min(H.to.length(), a + b - 0.002), way = ([x, y, z], out) => out.set(s * x, y, z).applyQuaternion(H.held);
     H.to.setLength(far);
-    H.pole.set(s, -0.1, -0.62).addScaledVector(H.to, -(s * H.to.x - 0.1 * H.to.y - 0.62 * H.to.z) / (far * far)).normalize();
+    way(hand.elbow, H.pole); H.pole.addScaledVector(H.to, -H.pole.dot(H.to) / (far * far)).normalize();
     const on_ = (a * a - b * b + far * far) / (2 * far), off = Math.sqrt(Math.max(a * a - on_ * on_, 0));
     H.knee.copy(H.to).multiplyScalar(on_ / far).addScaledVector(H.pole, off); // the elbow
     v.copy(H.knee).normalize();
@@ -683,8 +705,8 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     H.low.setFromAxisAngle(r.hinge, v.angleTo(w) - r.bent);
     bone[`foreArm${side}`].quaternion.slerp(H.low, k);
     H.low.premultiply(H.up);
-    H.along.set(s * 0.02, -0.42, 0.9).normalize(); // where her fingers point, and where her palm faces
-    H.palm.set(-s * 0.97, -0.2, -0.1); H.palm.addScaledVector(H.along, -H.palm.dot(H.along)).normalize();
+    way(hand.along, H.along).normalize(); // where her fingers point, and where her palm faces
+    way(hand.palm, H.palm); H.palm.addScaledVector(H.along, -H.palm.dot(H.along)).normalize();
     along(H.along, H.palm, H.hand).multiply(r.lay);
     bone[`hand${side}`].quaternion.slerp(H.hand.premultiply(H.low.invert()), k);
     bone[`upperArm${side}`].quaternion.slerp(H.up.premultiply(H.turn.invert()), k);
@@ -718,11 +740,12 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
    * portrait: 0 to 1, how far she tilts her head for a close-up.
    * act: for the townspeople. sit: 0 to 1; bow: degrees; L and R: where an arm goes, [forward, out, elbow, how much].
    * act.floor: kneels on the floor instead of sitting on a stool.
-   * free: whether she may lift a hand to her waist (not under a scarf that lies over her arms).
+   * free: whether she may raise her arms as she waits (not under a scarf that lies over them).
+   * seat: whether the ground is fit for sitting down when she has waited for long. stir: she is about to go: whatever she is doing, she leaves off.
    * look: optional [mouth open, smile, lips rounded, brows raised], each 0 to 1.
    */
-  function update(dt, { speed, velocity, yaw, turn, grounded, rise, ground, gaze, portrait = 0, act = null, look = null, free: ease_ = true }) {
-    const t = time.value + seed, sit = act?.sit || 0, bow = act?.bow || 0, st = state, ease = k => 1 - Math.exp(-k * dt);
+  function update(dt, { speed, velocity, yaw, turn, grounded, rise, ground, gaze, portrait = 0, act = null, look = null, free: ease_ = true, seat = false, stir = false }) {
+    const t = time.value + seed, sit = act?.sit || waiting?.sit || 0, floor = act ? act.floor : sit > 0, bow = act?.bow || 0, st = state, ease = k => 1 - Math.exp(-k * dt);
     st.air += ((grounded ? 0 : 1) - st.air) * ease(grounded ? 13 : 8);
     st.lean += (clamp(turn * speed * 0.03, -0.15, 0.15) - st.lean) * ease(5);
     const steps = legs.step(dt, { at: group.position, yaw, speed, grounded, ground: sit > 0.5 ? null : ground }) && speed > 0.3;
@@ -737,16 +760,20 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     const over = clamp((Math.sin(t * 0.19 + 0.5) + 0.3) * 6, -1, 1), even = k => k * (k < 0 ? 0.72 : 1), on = live ? even(alive.over) : over * (1.5 - 0.5 * over * over) * (over < 0 ? 0.72 : 1), poise = rests_ * free * (1 - 0.55 * portrait) * (act ? 0.5 : 1), lie = on * poise, high = live ? even(alive.up) * poise : lie;
     const pitch = live * (alive.pitch + 170 * alive.give) * (1 - sit) * (act ? 0 : 1), about = live * st.look.x * 0.16 * idle * (1 - 0.7 * portrait); // her shoulders turn a little with a look
 
+    // After a while of standing she takes up a posture, and later another.
+    if (idles) { st.still = !act && !stir && grounded && idle > 0.98 && portrait < 0.5 ? st.still + dt : 0; idles.update(dt, st.still, on, !ease_, seat); }
+
     // Standing, sitting and jumping: the trunk.
-    spin('hips', -5 * sit + bow * 0.4 + 0.3 * pitch, 4 * lie, (4 + 1.2 * live) * lie + shift * 0.5);
-    spin('spine', (live ? mix(-7, 9, smooth(2.6, -2.4, alive.fly)) : -6) * air + 7 * sit + bow * 0.3 + 0.35 * pitch, about * 0.3, -3.1 * lie - shift * 0.4);
-    spin('chest', breath * 0.5 + bow * 0.3 + 0.2 * pitch, -2.4 * high + about * 0.3, -2.2 * high - shift * 0.4);
-    spin('upperChest', -breath * 0.7 - 1.6 * poise + 0.15 * pitch, -2.4 * high + about * 0.4, -1.1 * high);
+    spin('hips', -5 * sit + bow * 0.4 + 0.3 * pitch, 4 * lie, (4 + 1.2 * live) * lie + shift * 0.5 * (1 - sit) + more('hips', 2));
+    spin('spine', (live ? mix(-7, 9, smooth(2.6, -2.4, alive.fly)) : -6) * air + 7 * sit + bow * 0.3 + 0.35 * pitch + more('spine', 0), about * 0.3 + more('spine', 1), -3.1 * lie - shift * 0.4 + more('spine', 2));
+    spin('chest', breath * 0.5 + bow * 0.3 + 0.2 * pitch + more('chest', 0), -2.4 * high + about * 0.3 + more('chest', 1), -2.2 * high - shift * 0.4 + more('chest', 2));
+    spin('upperChest', -breath * 0.7 - 1.6 * poise + 0.15 * pitch + more('upperChest', 0), -2.4 * high + about * 0.4 + more('upperChest', 1), -1.1 * high + more('upperChest', 2));
 
     // Her head stays level and drifts towards whatever has her attention.
     let lookY = Math.sin(t * 0.21) * mix(16, 7, m) * smooth(-0.2, 0.7, Math.sin(t * 0.13 + 1)), lookX = Math.sin(t * 0.17 + 2) * mix(4, 2, m);
     if (live) { lookY = alive.to[0]; lookX = alive.to[1]; }
-    if (gaze) {
+    if (waiting?.eyes) { lookY = waiting.eyes[0] * (waiting.side === 'L' ? 1 : -1); lookX = waiting.eyes[1]; } else if (waiting?.seek) { lookY = 34 * Math.sin((waiting.age - 1) * 0.75) * waiting.seek; lookX = -3; } // she searches the distance
+    if (gaze && !waiting?.eyes && !waiting?.seek) {
       v.copy(gaze).sub(group.position).applyAxisAngle(Y, -yaw);
       lookY = clamp(Math.atan2(v.x, v.z) / RAD, -58, 58);
       lookX = clamp(-Math.atan2(v.y - 1.5, Math.hypot(v.x, v.z)) / RAD, -24, 24);
@@ -759,34 +786,28 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
       st.look.x += (lookY - st.look.x) * ease(4);
       st.look.y += (lookX - st.look.y) * ease(4);
     }
-    spin('neck', st.look.y * 0.4 - bow * 0.3 + 0.8 * poise - 0.4 * pitch, st.look.x * 0.4 - about * 0.5, 1.1 * high - 2.5 * portrait);
-    spin('head', st.look.y * 0.6 + 1.5 * idle + 3.5 * portrait - 0.35 * pitch, st.look.x * 0.6 - about * 0.5, 0.7 * high + shift * 0.7 + about * 0.35 - 6 * portrait);
+    spin('neck', st.look.y * 0.4 - bow * 0.3 + 0.8 * poise - 0.4 * pitch + more('neck', 0), st.look.x * 0.4 - about * 0.5 + more('neck', 1), 1.1 * high - 2.5 * portrait + more('neck', 2));
+    spin('head', st.look.y * 0.6 + 1.5 * idle + 3.5 * portrait - 0.35 * pitch + more('head', 0), st.look.x * 0.6 - about * 0.5 + more('head', 1), 0.7 * high + shift * 0.7 + about * 0.35 - 6 * portrait + more('head', 2));
     walkingTrunk(m, st.lean, run, pitch);
     // Her arms take up the swing with her steps, but when she stops they come to rest later than she does.
     alive.arms = live ? Math.min(free, alive.arms + (m - alive.arms) * ease(m > alive.arms ? 14 : 5.5)) : m;
     if (alive.arms < 2e-3) alive.arms = 0;
     const mArm = alive.arms, lead = Math.abs(legs.state.land % 1) < 0.25 ? 1 : -1, leaps = smooth(0.6, 2.6, speed), rising = clamp(alive.fly / 4.7, -1, 1);
 
-    // After a while of standing she lays a hand on her waist, on the side she rests on, and later lets it fall again.
-    st.still = waist && ease_ && !act && grounded && idle > 0.98 && portrait < 0.5 ? st.still + dt : 0;
-    const wants = st.still > 4 && (st.still - 4) % 21 < (live ? 7 : 9);
-    if (wants && st.hold === 0) st.hand = on > 0 ? 'L' : 'R';
-    st.hold = clamp(st.hold + (wants ? dt / 1.15 : -dt / 0.9));
     for (const side of 'LR') {
       const s = side === 'L' ? 1 : -1, p = legs.sides[side].pose;
       const loose = (0.5 - 0.5 * s * on) * poise; // the arm over her resting leg hangs a little forward and bent
       const flies = live ? mix(mix(10, 26, smooth(-0.8, 0.6, rising)), s === lead ? -26 : 34, leaps) : side === 'L' ? -18 : 26; // the arm across from the leading leg goes forward
       const swing = (0.5 + 4.5 * loose) * idle + flies * air;
-      const [forward, out, elbow, held] = act?.[side] || [0, 0, 0, 0];
+      const [forward, out, elbow, held] = act?.[side] || [0, 0, 0, 0], laid = waiting?.hands[side], rests = laid ? smooth(0, 1, waiting.much[side]) * idle : 0;
       if (live) { // the shoulder goes with its arm, forward and back, and up with her breath; the recordings do not hold this
         const fore = (usually('armx') - legs.sides[side].arm[IS.armx]) * mArm;
-        spin(`clavicle${side}`, 0, -s * clamp(fore * 0.26, -5, 5), s * (-7 + breath * 0.9 + 0.07 * Math.abs(fore) + 4 * air + 50 * alive.give));
+        spin(`clavicle${side}`, 0, -s * clamp(fore * 0.26, -5, 5), s * (-7 + breath * 0.9 + 0.07 * Math.abs(fore) + 4 * air + 50 * alive.give + (laid?.lift || 0) * rests));
       } else spin(`clavicle${side}`, 0, p[IS.shouldery] * 0.6 * m, s * (-7 + breath * 0.5 * idle) + p[IS.shoulderz] * 0.6 * m);
       arm(side, mix(swing, forward, held), mix(hang[0] + 3.2 * s * lie * idle + (live ? mix(18, 32, smooth(0.5, -0.8, rising)) + 60 * alive.give : 26) * air + breath * 0.4 + live * 150 * alive.give * (1 - air), out, held), mix((hang[1] + 11 * loose) * idle + 46 * air, elbow, held));
       if (mArm > 0) walkingArm(side, mArm * (1 - held), run, dt);
-      const rests = side === st.hand ? smooth(0, 1, st.hold) * idle : 0;
-      if (rests > 0) handOnHip(side, rests);
-      const curl = mix(mix(20, live ? 42 : 46, run * m) + breath * (live ? 0.5 : 1.2), 3, rests), trail = live * state.lag[side] * mArm * 5, loosely = live * (1 - rests) * (1 - 0.6 * run);
+      if (rests > 0) layHand(side, rests, laid);
+      const curl = mix(mix(20, live ? 42 : 46, run * m) + breath * (live ? 0.5 : 1.2), laid?.curl || 0, rests), trail = live * state.lag[side] * mArm * 5, loosely = live * (1 - rests) * (1 - 0.6 * run);
       for (const { b, f, k, axis, gather } of rest[side].fingers) {
         // Each finger has its own way, a little open or closed as time goes by, and trails behind the swinging hand.
         const own = loosely ? loosely * ((f === 2 ? -5 : f === 5 ? 3 : 0) + s * 1.5 + 4 * Math.sin(t * (0.31 + 0.07 * f) + f * 1.9 + s * 1.3) + trail * (0.5 + 0.14 * f)) * (f === 1 ? 0.5 : 1) : 0;
@@ -811,7 +832,13 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
         const pose = (name, x, y = 0, z = 0) => bone[name + side].quaternion.slerp(turned(x, y, z, q), loose);
         if (act?.hang > 0 && !sit) { pose('thigh', left ? 6 : 15, s * 2); pose('shin', left ? 16 : 34); pose('foot', 38); continue; } // hanging from her hands, legs trailing
         if (ride) { pose('thigh', -62, s * 6, s * 30); pose('shin', 72); pose('foot', 4); continue; } // astride a broad back
-        if (act?.floor) { pose('thigh', -80, s * 7); pose('shin', 150); pose('foot', 42); continue; } // on the heels
+        if (!act && waiting?.legs) { // on the ground, legs to one side
+          const [raised, about_, out_, knee, foot] = waiting.legs[side === waiting.side ? 0 : 1], w_ = waiting.side === 'L' ? 1 : -1;
+          turned(-raised, 0, 0, q2).premultiply(q.setFromAxisAngle(Y, w_ * out_ * RAD)).multiply(q.setFromAxisAngle(Y, w_ * about_ * RAD));
+          bone[`thigh${side}`].quaternion.slerp(q2, loose); pose('shin', knee); pose('foot', foot);
+          continue;
+        }
+        if (floor) { pose('thigh', -80, s * 7); pose('shin', 150); pose('foot', 42); continue; } // on the heels
         if (live && !sit) { // off the ground: a push, a tuck, and legs that reach for the ground again
           const ahead = s === lead, up = smooth(0.25, 1, rising), down = smooth(0.1, -0.75, rising), way = (a, b, c) => mix(mix(b, a, up), c, down);
           pose('thigh', mix(ahead ? way(-10, -36, -20) : way(-3, -27, -13), ahead ? way(-46, -50, -30) : way(20, 8, 2), leaps), s * 3);
@@ -828,7 +855,8 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
         group.updateMatrixWorld(true);
         let low = 1e9;
         for (const side of 'LR') low = Math.min(low, bone[`foot${side}`].localToWorld(v.set(0, -0.078, -0.045)).y, bone[`toe${side}`].localToWorld(v.set(0, -0.034, 0.055)).y);
-        if (act.floor) for (const side of 'LR') low = Math.min(low, bone[`shin${side}`].getWorldPosition(v).y - 0.055, bone[`foot${side}`].getWorldPosition(v).y - 0.045);
+        if (floor) for (const side of 'LR') low = Math.min(low, bone[`shin${side}`].getWorldPosition(v).y - 0.055, bone[`foot${side}`].getWorldPosition(v).y - 0.045);
+        if (!act) { low = bone.hips.getWorldPosition(v).y - 0.105; for (const side of 'LR') low = Math.min(low, bone[`shin${side}`].getWorldPosition(v).y - 0.045, bone[`foot${side}`].getWorldPosition(v).y - 0.036, bone[`toe${side}`].getWorldPosition(v).y - 0.034); } // on the ground nothing stands on its sole
         model.position.y = (group.position.y - low) * sit;
       }
     }
@@ -862,5 +890,5 @@ export function createHeroine(gltf, { dress = dressUp, style = {}, seed = 0 } = 
     return steps;
   }
 
-  return { group, bone, update, legs, head: out => bone.head.getWorldPosition(out) };
+  return { group, bone, update, legs, idles, head: out => bone.head.getWorldPosition(out) };
 }

@@ -395,6 +395,14 @@ async function start() {
     if (f.y > 9 && f.y > player.at.y) return true; // the valley's walls are for looking at
     return f.y > player.at.y + 0.02 && slopeAt(x, z) > 1.05;
   }
+  const sits = () => her.puppet.idles?.state.sit || 0;
+  let quiet = 0, seat = false, seated = 0, stirring = false; // how long nobody has touched anything; whether she may sit down here
+  /** Level, dry and with room for her knees. */
+  function restful({ x, y, z }) {
+    if (heightAt(x, z) < 0.05 && y < 0.3) return false;
+    for (let i = 0; i < 12; i++) { const a = i * TAU / 6, r = i < 6 ? 0.35 : 0.7, u = x + Math.sin(a) * r, w = z + Math.cos(a) * r; if (Math.abs(footing(u, w, y + 0.3).y - y) > 0.03 || solidsNear(u, w, y).some(s => Math.hypot(u - s.x, w - s.z) < s.r + 0.05) || walled(u, y + 0.3, w, null)) return false; }
+    return true;
+  }
   function walk(dt, input) {
     const p = player, forward = look.yaw;
     if (voyage.step(dt, input, her.frame, flying) ) return 0;
@@ -407,7 +415,7 @@ async function start() {
     // On a phone the stick goes from a stroll through a jog to a run; keys walk, or run with Shift.
     const thumb = input.touch && push > 0.68 ? mix(1.5, 4.7, smooth(0.68, 0.96, push)) : mix(0.8, 1.5, clamp(push / 0.68));
     const pace = (input.run ? 4.7 : input.touch ? thumb : 1.45) * wade;
-    if (push > 0.05) wish.normalize().multiplyScalar(pace);
+    if (push > 0.05 && !(sits() > 0.45)) wish.normalize().multiplyScalar(pace); // from the ground she gets up first
     else wish.set(0, 0, 0);
     const grip = 1 - Math.exp(-(p.grounded ? (push > 0.05 ? 5 : 8) : 1.6) * dt);
     p.v.x += (wish.x - p.v.x) * grip;
@@ -415,7 +423,7 @@ async function start() {
 
     const speed = Math.hypot(p.v.x, p.v.z);
     let turned = 0;
-    if (push > 0.05) {
+    if (push > 0.05 && !(sits() > 0.45)) {
       let d = Math.atan2(wish.x, wish.z) - p.yaw;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       // She gathers speed into a turn, and nobody spins faster than their feet can follow.
@@ -475,7 +483,7 @@ async function start() {
 
     const ground = footing(p.at.x, p.at.z, p.at.y).y;
     p.coyote = p.grounded ? 0.1 : p.coyote - dt;
-    if (input.jump && p.coyote > 0) {
+    if (input.jump && p.coyote > 0 && sits() < 0.45) {
       p.rise = 4.7;
       p.grounded = false;
       p.coyote = 0;
@@ -514,18 +522,29 @@ async function start() {
   const pose = { chase: new THREE.Vector3(), chaseAim: new THREE.Vector3(), face: new THREE.Vector3(), faceAim: new THREE.Vector3() };
   let leaning = 0, leanTo = 0, looks = 0, peek = 0, peekTo = 1, peekRoom = 0, rising = 0; // to the open side, away from trunks and walls
   let indoorsy = 0; // a wider look in small rooms
+  let swing = 0, swingTo = 0, swings = 0; // left alone for a while, the camera goes round to her face, slowly, and is back behind her as soon as anything is touched
   function film(dt, input) {
     if (voyage.on) { voyage.film(camera, camera.aspect < 0.8); blend = 1; smoothY.v = player.at.y; key.intensity = 0; return 1; }
     if (shuttle.on) { shuttle.film(camera, camera.aspect < 0.8, input, dt); her.head(head); mood.head.copy(head); blend = 1; smoothY.v = player.at.y; key.intensity = 0; return 1; }
     look.yaw -= input.lookX;
+    const alone = quiet > 15 && playing && !closeUp && blend > 0.99 && !ride.on && !lift.on && !boating.on && !gliding.on && !animals?.ride.on && player.grounded && !crowd.speaking() && !stroll.speaking;
+    if (input.lookX || input.lookY) { look.yaw += swing; swing = swingTo = swings = 0; } // whoever turns the camera goes on from where it is
+    else if (alone) {
+      if (!swingTo) swingTo = (Math.sin(player.yaw - look.yaw) > 0 ? 1 : -1); // the shorter way round
+      let to = player.yaw + Math.PI - 0.5 * swingTo + 0.35 * Math.sin((quiet - 15) * 0.09) - look.yaw; to = ((to * swingTo) % TAU + TAU) % TAU * swingTo; if (Math.abs(to) > TAU - 0.9) to -= TAU * swingTo;
+      swings += (clamp((to - swing) * 0.5, -0.3, 0.3) - swings) * (1 - Math.exp(-0.9 * dt));
+      swing += swings * dt;
+    } else { swings = swingTo = 0; swing = Math.atan2(Math.sin(swing), Math.cos(swing)) * Math.exp(-4.5 * dt); if (Math.abs(swing) < 1e-3) swing = 0; }
+    const eyeYaw = look.yaw + swing, round = smooth(0.4, 2, Math.abs(swing));
+    seated += (sits() - seated) * (1 - Math.exp(-2.2 * dt));
     look.pitch = clamp(look.pitch + input.lookY, -0.5, 1.15);
     look.far = clamp(look.far + input.zoom, 1.7, 7.5);
     const tall = camera.aspect < 0.8;
     smoothY.v += (player.at.y - smoothY.v) * (1 - Math.exp(-(ride.on || lift.on || boating.on || gliding.on || animals?.ride.on ? 40 : player.grounded ? 12 : 7) * dt));
     if (ride.on && !input.lookX && !input.lookY) { look.yaw += 0.16 * dt; look.pitch += (0.16 - look.pitch) * (1 - Math.exp(-0.9 * dt)); } // turning slowly in the light
 
-    target.set(player.at.x, smoothY.v + 1.42 * player.tall, player.at.z);
-    const cp = Math.cos(look.pitch), dir = from.set(-Math.sin(look.yaw) * cp, Math.sin(look.pitch), -Math.cos(look.yaw) * cp);
+    target.set(player.at.x, smoothY.v + (1.42 - 0.68 * seated - 0.2 * round * (1 - seated)) * player.tall, player.at.z);
+    const steep = mix(look.pitch, 0.07 + 0.1 * seated, round), cp = Math.cos(steep), dir = from.set(-Math.sin(eyeYaw) * cp, Math.sin(steep), -Math.cos(eyeYaw) * cp);
     let reach = look.far * (tall ? 1.12 : 1);
     const home = houseAt(player.at.x, player.at.z, player.at.y, -0.2), caged = player.at.y < LIFT.top - 2.5 && player.at.y > LIFT.low - 0.5 && Math.hypot(player.at.x - LIFT.x, player.at.z - LIFT.z) < 1.7;
     if (caged) reach = Math.min(reach, 1.95 / Math.max(cp, 0.5)); // on the lift the eye stays between the roots
@@ -537,7 +556,7 @@ async function start() {
     pose.chase.copy(target).addScaledVector(dir, look.reach);
     aside += ((crowd.speaking() || stroll.speaking ? (tall ? 0.42 : 0.62) : (tall ? 0.12 : 0.34)) - aside) * (1 - Math.exp(-2.5 * dt)); // step aside for whoever is talking
     // Give trunks and walls beside her some room: lean to whichever side is open.
-    const rx = -Math.cos(look.yaw), rz = Math.sin(look.yaw), room = side => { let free = 1.8; for (const at of [0.35, 1]) for (let d = 0.2; d < free; d += 0.2) if (blocked(target.x + dir.x * look.reach * at + rx * side * d, target.y + dir.y * look.reach * at, target.z + dir.z * look.reach * at + rz * side * d)) free = d - 0.2; return free; };
+    const rx = -Math.cos(eyeYaw), rz = Math.sin(eyeYaw), room = side => { let free = 1.8; for (const at of [0.35, 1]) for (let d = 0.2; d < free; d += 0.2) if (blocked(target.x + dir.x * look.reach * at + rx * side * d, target.y + dir.y * look.reach * at, target.z + dir.z * look.reach * at + rz * side * d)) free = d - 0.2; return free; };
     if (!(++looks % 4)) { // a few times a second is plenty
       const right = room(1), left = room(-1), way = left < 1.8 && right < 1.8 ? (right - left) / 2 : right < 1.8 ? right - 1.8 : 1.8 - left;
       if (left > right + 0.3) peekTo = -1; else if (right > left + 0.3) peekTo = 1;
@@ -558,7 +577,7 @@ async function start() {
     }
     rising += (above * tight - rising) * (1 - Math.exp(-7 * dt));
     pose.chaseAim.copy(target);
-    for (const v of [pose.chase, pose.chaseAim]) v.add(aim.set(-Math.cos(look.yaw) * shoulder, rising, Math.sin(look.yaw) * shoulder));
+    for (const v of [pose.chase, pose.chaseAim]) v.add(aim.set(-Math.cos(eyeYaw) * shoulder, rising, Math.sin(eyeYaw) * shoulder));
     pose.chaseAim.y -= rising * 0.2;
 
     // Portrait: slow drift in front of her, with the low sun behind.
@@ -769,14 +788,16 @@ async function start() {
       input.lookX = input.lookY = 0;
     }
     time.value += dt;
+    { const stirs = Math.hypot(input.x, input.y) > 0.05 || input.jump, was = quiet; quiet = stirs || input.lookX || input.lookY || input.zoom || !playing ? 0 : quiet + dt; stirring = stirs;
+      if (quiet > 30 && Math.floor(quiet) !== Math.floor(was) && sits() < 0.1) seat = !her.scarf.worn && !!player.grounded && !weather.value.x && restful(player.at); }
     const speed = walk(dt, input);
     const near = mood.amount * (1 - blend), warm = smooth(-0.3, 0.8, Math.sin(time.value * 0.31 + 1)), met = 1 - blend; // a smile that comes and goes, plainer in a portrait
     const beneath = shuttle.on ? () => player.at.y : under; // the boards of the boat go with her
     const act = shuttle.on ? shuttle.act : gliding.act.hang > 0 ? gliding.act : animals?.ride.act.astride > 0 ? animals.ride.act : null;
     const stepped = her.move(dt, player.at, {
-      look: [0, 0.36 + 0.1 * met + (0.14 + 0.12 * met) * warm, 0, 0.2 + 0.14 * smooth(0.2, 0.9, Math.sin(time.value * 0.23 + 2))],
+      look: [0, 0.26 + 0.08 * met + (0.16 + 0.12 * met) * warm, 0, 0.2 + 0.14 * smooth(0.2, 0.9, Math.sin(time.value * 0.23 + 2))],
       speed, velocity: player.v, yaw: player.yaw, turn: player.turn, grounded: player.grounded, rise: player.rise, ground: beneath,
-      gaze: blend < 0.5 ? camera.position : null, portrait: near, free: !her.scarf.worn, act,
+      gaze: blend < 0.5 || Math.abs(swing) > 1.9 && Math.sin(time.value * 0.47) > 0.25 ? camera.position : null, portrait: near, free: !her.scarf.worn, act, seat, stir: stirring, // left alone, she looks one in the eye now and then
     });
     if (gliding.on) gliding.hold(her.group, player);
     if (shuttle.on) shuttle.hold(her.group);
