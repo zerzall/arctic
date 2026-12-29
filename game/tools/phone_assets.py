@@ -14,7 +14,7 @@ FRIEND = dict(face=1536, hair=1024, arm=1024)
 def most(path, name):
     """The longest side a picture may have."""
     if path == 'heroine.glb': return HER.get(name, 512)
-    if path == 'aurelia.glb': return FRIEND.get(name, 512)
+    if path in ('aurelia.glb', 'elio.glb'): return FRIEND.get(name, 512)
     if path.startswith('people/'): return 512
     if path.startswith('models/'): return 512 if '_diff' in name else 256
     return 1024 if not name.endswith('_n') or name == 'leaves_n' else 512
@@ -66,6 +66,6 @@ def make(path):
 
 
 if __name__ == '__main__':
-    todo = ['heroine.glb', 'aurelia.glb'] + [f'{d}/{f}' for d in ('models', 'people', 'textures') for f in sorted(os.listdir(os.path.join(HERE, d)))]
+    todo = ['heroine.glb', 'aurelia.glb', 'elio.glb'] + [f'{d}/{f}' for d in ('models', 'people', 'textures') for f in sorted(os.listdir(os.path.join(HERE, d)))]
     with ProcessPoolExecutor() as pool: done = list(pool.map(make, todo))
     print(len(todo), 'files', *(round(sum(d[k] for d in done) / 1e6, 1) for k in (0, 1)), 'MB')

@@ -1,6 +1,5 @@
 """Lets cloth fall over a body with Blender's simulator: `pip install bpy`."""
 
-import bpy
 import numpy as np
 
 
@@ -18,6 +17,8 @@ def settle(points, faces, body, body_faces, held, spare=0.06, frames=36, stiff=6
     `spare`: how much longer the cloth is than the shape it starts in; that is what makes folds.
     Everything is in metres, with y up.
     """
+    global bpy
+    import bpy  # only the townspeople's clothes need Blender
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.gravity = (0, -9.81, 0)

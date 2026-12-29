@@ -46,7 +46,7 @@ import { addNight } from './wake.js';
 import { soak } from './heroine.js';
 import { KNOWS, createJournal } from './journal.js';
 import { createMoths } from './moths.js';
-import { createAurelia, createStroll, createTamsin } from './women.js';
+import { createAurelia, createElio, createStroll, createTamsin } from './women.js';
 import { aimLight } from './filmlight.js';
 import { createControls } from './controls.js';
 import { createAudio } from './audio.js';
@@ -82,6 +82,7 @@ const HOUSEHOLD = ['flower_gazania', 'flower_ursinia', 'flower_empodium', 'periw
 
 // -- loading ------------------------------------------------------------------------
 
+const FRIENDS = ['Aurelia', 'Elio'];
 /** Who was played last, by name. */
 function chosen(name) {
   try { if (name) localStorage.setItem('starbough-who', name); return localStorage.getItem('starbough-who'); } catch { return null; } // some browsers keep nothing
@@ -120,14 +121,14 @@ function loadAll(onProgress) {
     });
     return g;
   }).catch(() => null);
-  let coming = null; // Aurelia comes along later, unless it is she who is to be played
+  const coming = {}; // Aurelia comes along later, unless it is she who is to be played; Elio only when he is chosen
   const album = phone ? openAlbum('assets/phone/mirrors.webp').catch(() => null) : null, heights = phone ? dots('assets/phone/roofs.webp').catch(() => null) : null;
-  const friend = () => coming ||= gltf.loadAsync(`${ASSETS}aurelia.glb`).catch(() => coming = null);
-  if (chosen() === 'Aurelia') friend();
+  const file = { Aurelia: `${ASSETS}aurelia.glb`, Elio: `${ASSETS}elio.glb` }, friend = name => coming[name] ||= gltf.loadAsync(file[name]).catch(() => coming[name] = null);
+  if (FRIENDS.includes(chosen())) friend(chosen());
   return Promise.all([her, ...TEXTURES.flatMap(n => [texture(n), texture(`${n}_n`)]), texture('leaves'), texture('falls', true), texture('spray', true), texture('foam', true), phone ? null : texture('leaves_n'), ...MODELS.map(model)])
     .then(async ([heroine]) => ({ heroine, tex, models, body, thing, friend, album: await album, heights: await heights }));
 }
-const RUNWAY = Array.from({ length: 13 }, (_, k) => [k * 0.355, 4.15 + 0.25 * Math.sin(k * 1.1) + 0.95 * Math.exp(-(((k * 0.355 - 4.07) / 0.55) ** 2)) + 0.4 * Math.exp(-(((k * 0.355 - 0.93) / 0.4) ** 2))]); // where the other of the two women walks on the landing deck, round the ship: directions from its middle, and how far out; well clear of its nose and its tail
+const RUNWAY = Array.from({ length: 13 }, (_, k) => [k * 0.355, 4.15 + 0.25 * Math.sin(k * 1.1) + 0.95 * Math.exp(-(((k * 0.355 - 4.07) / 0.55) ** 2)) + 0.4 * Math.exp(-(((k * 0.355 - 0.93) / 0.4) ** 2))]); // where one of those not played walks on the landing deck, round the ship: directions from its middle, and how far out; well clear of its nose and its tail
 const breathe = () => new Promise(r => { const on = () => setTimeout(r, 0); requestAnimationFrame(() => requestAnimationFrame(on)); setTimeout(r, 120); }); // let the loading bar draw: the words must tell what is being done now
 
 // -- the game -----------------------------------------------------------------------------
@@ -895,29 +896,31 @@ async function start() {
 
   // -- whom one plays: the other walks the landing deck
   const choices = [...document.querySelectorAll('#who button')];
-  let wanted = 'Tamsin', arriving = null;
+  const arriving = {};
+  let wanted = 'Tamsin';
   function become(name) {
     const next = women[name], other = her;
     if (!next || next === her) return;
     her = next;
     other.play(false);
     next.play(true);
-    stroll.let(other);
+    if (stroll.who && stroll.who !== next) stroll.who.frame.visible = false; // only one of them is out there
+    stroll.let(other, next.name);
     player.tall = next.tall;
     $('name').textContent = next.full;
     canvas.setAttribute('aria-label', `The Lanternwood, seen from behind ${next.full}`);
     for (const k of ['aria-label', 'title']) $('face').setAttribute(k, `See ${next.name} up close`);
   }
-  /** Aurelia is fetched once and made ready out of sight, so that nothing stutters. */
-  const aurelia = () => arriving ||= (async () => {
-    const model = await friend();
-    if (!model) { arriving = null; return; }
-    const she = createAurelia(model);
+  /** Aurelia and Elio are fetched once and made ready out of sight, so that nothing stutters. */
+  const fetchFriend = name => arriving[name] ||= (async () => {
+    const model = await friend(name);
+    if (!model) { arriving[name] = null; return; }
+    const she = name === 'Elio' ? createElio(model, tex) : createAurelia(model);
     she.play(false);
     await ready(she.frame);
     scene.add(she.frame);
     women[she.name] = she;
-    if (!stroll.who) stroll.let(she);
+    if (!stroll.who) stroll.let(she, her.name); else she.frame.visible = false;
   })();
   async function choose(name) {
     wanted = name;
@@ -925,7 +928,7 @@ async function start() {
     if (!women[name]) {
       $('begin').disabled = true;
       $('begin').textContent = 'One moment';
-      await aurelia();
+      await fetchFriend(name);
       if (!women[name] && wanted === name) { say(`${name} could not come. Check your connection and try again.`); return choose('Tamsin'); }
     }
     if (wanted !== name) return;
@@ -936,7 +939,7 @@ async function start() {
   for (const b of choices) b.addEventListener('click', () => { chosen(b.value); choose(b.value); });
 
   await stage('Nearly there', 98);
-  if (chosen() === 'Aurelia') await choose('Aurelia');
+  if (FRIENDS.includes(chosen())) await choose(chosen());
   advance(0.016);
   let warming = null;
   if (phone) {
@@ -968,7 +971,7 @@ async function start() {
 
   const met = (async () => {
     await warming?.rest(40); // the neighbourhood
-    await aurelia();
+    if (!stroll.who) await fetchFriend('Aurelia'); // whoever is played, somebody walks the deck
     const kinds = await herd.catch(() => null);
     if (kinds) { // made ready out of sight, so that nothing stutters
       const yard = new THREE.Group(), coming = addAnimals(yard, kinds, QUALITY, { pad: { x: TREES.pad.x - 8.5, y: TREES.pad.y, z: TREES.pad.z - 9 } });

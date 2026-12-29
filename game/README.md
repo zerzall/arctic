@@ -62,7 +62,7 @@ There is no build step: `index.html` loads the modules in `js/` as they are.
 - `mother.js`: the Skymother: her hall, the way up, the window, the bough with its nest, and who is found there. `ivy.js`: ivy on the great trunks. `rugs.js`: how the rugs are woven.
 - `people.js`: the townspeople, their clothes, routes, poses and lines. `birds.js`: the flocks.
 - `heroine.js`: her body, arms, jump, idle, blink and hair, worked out from how she moves. The townspeople move by the same code.
-- `women.js`: Tamsin and Aurelia, the two one can play, and how the other one strolls round the ship on the landing deck. `gown.js`: her chiffon gown, cloth that
+- `women.js`: Tamsin, Aurelia and Elio, whom one can play, and how one of the others strolls round the ship on the landing deck. `gown.js`: her chiffon gown, cloth that
   hangs from her hips, is pushed by her legs and trails behind her.
 - `hours.js`: the clock, where the sun, the ringed giant and the stars stand, and the light of each hour. `wake.js`: what comes out only at night.
 - `motion.js`: the legs: real recorded strides, blended by speed, with each foot planted on the ground until it lifts.
@@ -101,6 +101,7 @@ These tools rebuild the files in `assets/`, and `js/gait.js`:
     python3 tools/build_heroine.py          # needs numpy and Pillow
     python3 tools/shrink_heroine.py         # once, right after it: a smaller file with the same look
     python3 tools/build_aurelia.py           # Aurelia: her face, figure and hair; gown.py cuts her gown; shrink her in the same way
+    python3 tools/build_elio.py              # Elio: his face, figure, hair and clothes; shrink him in the same way
     node tools/pack.mjs in.glb out.glb      # last of all, for heroine, aurelia and the people: half the size, nothing lost
     python3 tools/phone_assets.py           # after ANY change in assets/: the phone's own copies with smaller pictures (assets/phone/); tools/mirrors.js takes the pictures its rivers mirror
     python3 tools/build_people.py           # also needs scipy and bpy, Blender as a Python module, which drapes the clothes; groom.py cuts and combs the hair
@@ -119,6 +120,7 @@ for a while, and the stamp gives each changed model a new address, so an old bod
   npm package `ara3d-data`. Her hair, canopy dress (`tools/canopy.py`, `js/outfit.js`), boots (`tools/boots.py`) and fine
   skin (`tools/fine.py`) are made here. `build_heroine.py --outfit sport` or `--outfit dress` brings back her earlier clothes.
 - Aurelia's body, eyes and lashes: the same data, CC0. Her face, waves and gown are made here from the owner's written description.
+- Elio's body, skin, eyes, brows and lashes: the same data, CC0. His face, hair and clothes are made here.
 - The walks and runs: averaged from recordings in the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/),
   created with funding from NSF EIA-0196217 and free to use, in the form fitted by Google DeepMind for `dm_control`.
 - Her face: `tools/face/shape.json` (proportions) and `tools/face/skin.webp` (painted skin) were measured and

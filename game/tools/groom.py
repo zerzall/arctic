@@ -115,6 +115,16 @@ def side_parted(skull, at, x, y, z, part=0.4):
     return way + (back - way) * smooth(-z, 0.35, 0.9)[..., None]
 
 
+def tousled(skull, at, x, y, z):
+    """Up off the brow and over to one side, a little unruly; short and close at the sides and behind."""
+    side, behind = smooth(np.abs(x), 0.55, 0.85) * (1 - smooth(y, 0.6, 0.85)), smooth(-z, 0.35, 0.85)
+    top = np.stack([0.8 + 0.3 * np.sin(z * 5 + x * 3), 0 * x + 0.3, -0.75 + 0.45 * np.sin(x * 7 + z * 2 + 1)], axis=-1)
+    flank = np.stack([0 * x, -np.ones_like(x), -0.75 + 0 * x], axis=-1)
+    back = np.stack([0.3 * np.sin(y * 7 + x * 4), -np.ones_like(x), 0 * x - 0.1], axis=-1)
+    way = top + (flank - top) * side[..., None]
+    return way + (back - way) * behind[..., None]
+
+
 def gathered(skull, at, x, y, z):
     """All of it drawn back to a knot behind the crown."""
     return skull.knot - at
@@ -125,6 +135,7 @@ STYLES = {
     "swept": dict(comb=swept_back, line="man", long=(0.068, 0.046, 0.03), high=(0.017, 0.0075, 0.004), loose=0.16, wide=0.0068),
     "parted": dict(comb=side_parted, line="worn", long=(0.064, 0.042, 0.028), high=(0.0165, 0.0085, 0.004), loose=0.2, wide=0.0062),
     "bun": dict(comb=gathered, line="woman", long=(0.085, 0.085, 0.075), high=(0.0085, 0.006, 0.005), loose=0.05, wide=0.0066),
+    "tousled": dict(comb=tousled, line="worn", long=(0.05, 0.016, 0.013), high=(0.0125, 0.0036, 0.003), rise=(0.3, 1.0), quiff=1.1, loose=0.24, wide=0.0042),
     "crop": dict(line="man", high=(0.0125, 0.0055, 0.003), tuft=0.0085, count=1000),
     "round": dict(line="woman", high=(0.041, 0.038, 0.024), tuft=0.0125, count=1200),
 }
@@ -173,7 +184,7 @@ def groom(skull, style, rng, count=230, steps=5):
         """A length that changes from the top over the sides to the nape."""
         top, flank, nape = values
         y = skull.height(p)
-        return nape + (flank - nape) * smooth(y, -0.6, 0.1) + (top - flank) * smooth(y, 0.35, 0.85)
+        return nape + (flank - nape) * smooth(y, -0.6, 0.1) + (top - flank) * smooth(y, *cut.get("rise", (0.35, 0.85))) * (1 + cut.get("quiff", 0) * smooth(p[..., 2] - skull.centre[2], 0.02, 0.09))
 
     out = [[] for _ in range(6)]
     total = 0

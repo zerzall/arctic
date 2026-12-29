@@ -90,7 +90,28 @@ SKIN_TONE = (211, 167, 149)  # the skin in the photographs, and Aurelia's; Tamsi
 HOOP = 0.0062  # half as wide as the rings in her ears
 # What is painted on her face (portrait.py): the colour of her skin, her brows (the darkest and the palest of their hairs, how strong they are, and the shade `under` them),
 # the line along her upper lashes, the fold above it, the cool `band` between them and the `dusk` towards her temples; how long her upper lashes are, how much red lies on her cheekbones.
-MAKEUP = {"tone": (1.0, 1.0, 1.0), "brows": (66, 52, 46), "pale": (119, 98, 86), "ink": 0.66, "under": 0.76, "line": 0.66, "crease": 0.7, "band": 1.0, "dusk": 0.8, "blush": 0.04, "lashes": 0.66}
+MAKEUP = {"tone": (1.0, 1.0, 1.0), "brows": (66, 52, 46), "pale": (119, 98, 86), "ink": 0.66, "under": 0.7, "line": 0.62, "crease": 0.62, "band": 0.88, "dusk": 0.72, "blush": 0.04, "lashes": 0.66}
+
+
+def softened(b, rounds=16, chin=1.0):
+    """Her jaw, chin and lower cheeks smoothed over a little, so that no corner shows; lips, nose, ears and neck stay, and so does the chin's depth. `chin`: how much longer it gets (mm)."""
+    p = b.pos * 1000 - [0, 1400, 0]
+    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
+    n, f = len(p), b.faces
+    pairs = np.unique(np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 3]], f[:, [3, 0]]]), axis=1), axis=0)
+    ends, others = np.r_[pairs[:, 0], pairs[:, 1]], np.r_[pairs[:, 1], pairs[:, 0]]
+    many = np.maximum(np.bincount(ends, minlength=n), 1)[:, None]
+    lips = np.exp(-(np.maximum(np.hypot(x / 27, (y - 56) / 17) - 1, 0) / 0.25) ** 2)
+    head = smooth(b.share("head"), 0.35, 0.8) * b.used
+    k = 0.5 * smooth(y, 92, 72) * smooth(z, 38, 58) * (1 - lips) * (1 - smooth(y, 58, 66) * smooth(x, 30, 22)) * head * smooth(b.normals[:, 1], -0.97, -0.75)
+    q = p.copy()
+    for _ in range(rounds):
+        near = np.stack([np.bincount(ends, q[others, axis], minlength=n) for axis in range(3)], axis=1) / many
+        q += k[:, None] * (near - q)
+    move = q - p
+    move[:, 2] *= 1 - 0.8 * np.exp(-(x / 16) ** 2) * smooth(z, 95, 115)
+    move[:, 1] -= chin * np.exp(-(x / 24) ** 2) * smooth(y, 34, 16) * smooth(z, 60, 84) * head
+    return b.pos + move / 1000
 
 
 def skeleton_spec():
@@ -259,9 +280,12 @@ class Body:
         if fine and low_brow:
             self.pos = fill_cheeks(self.pos)
             self.pos = toned_arms(self)
-        self.normals = vertex_normals(self.pos, tris)
         self.used = np.zeros(len(points), dtype=bool)
         self.used[self.faces] = True
+        self.normals = vertex_normals(self.pos, tris)
+        if own_eyes:
+            self.pos = softened(self)
+            self.normals = vertex_normals(self.pos, tris)
         self.quads_before = quads[skin_faces]
 
     @staticmethod
@@ -1663,7 +1687,7 @@ def build(assets, out, outfit="canopy"):
             open_ = np.array([0.2, 0.115, 0.105]) + smooth(ears.reached(pos, normals, tris, inside, reach=0.012), 0.52, 0.86)[:, None] ** [0.85, 1.0, 1.02] * [0.8, 0.885, 0.895]
             at = np.column_stack([np.abs(pos[inside, 0]), pos[inside, 1] - 1.4, pos[inside, 2]]) * 1000  # the openings themselves are dark, whichever way they are seen
             hole = smooth(at[:, 2], 145.5, 142.0) * smooth(at[:, 0], 5.8, 8.8) * smooth(at[:, 0], 13.2, 10.6) * smooth(at[:, 1], 73.6, 77.2) * smooth(at[:, 1], 84.0, 81.0)
-            open_ = np.minimum(open_, 1 - hole[:, None] * [0.85, 0.92, 0.925])
+            open_ = np.minimum(open_, 1 - hole[:, None] * [0.79, 0.87, 0.88])
             tint[inside] *= 1 - (1 - open_) * near[inside, None]
             tint *= lips.shade(pos, normals, tris)
         if name in ("face", "body"):

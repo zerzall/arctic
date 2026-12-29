@@ -98,7 +98,7 @@ function cap(model, [cloth, thread]) {
   model.traverse(o => {
     if (o.isBone && o.name === 'head') head = o;
     if (!o.isSkinnedMesh) return;
-    if (o.material.name === 'hair') hair = o;
+    if (o.material.name === 'hair' || o.material.name === 'hair-short') hair = o;
     else if (o.material.name === 'face' || o.material.name === 'skin') { const at = o.geometry.attributes.position; for (let i = 0; i < at.count; i++) skull.push(p.fromBufferAttribute(at, i).clone().applyMatrix4(o.matrixWorld)); }
   });
   const top = Math.max(...skull.map(q => q.y)), levels = 14, tall = 0.104, half = Array.from({ length: levels }, () => [0, 0, 0]);
@@ -414,6 +414,35 @@ export function addShoes(her, scene) {
   } };
 }
 
+/** Clothes, hair and brows for one who is played and dresses as the townspeople do. `colours` as in CLOTHES. */
+export function dressTown(root, colours, tex, { waist, top }, sway, stride) {
+  outfit(root, wear(...colours), 1, tex, { ...cutFor(waist - 0.05, 2, top), only: /^(fabric|hair|brows)$/ }, sway, stride);
+}
+
+/** A round cap for the mosque, for a man who is played: it comes down on his hair as he draws near. */
+export function addCap(him, colours = CAPS[1]) {
+  const hair = [], there = new Set();
+  him.group.traverse(o => { there.add(o); if (o.isMesh && o.material.name.startsWith('hair')) hair.push(o); });
+  const free = hair.map(o => o.geometry);
+  cap(him.group, colours);
+  const pressed = hair.map(o => o.geometry);
+  let mesh = null, worn = 0;
+  him.group.traverse(o => { if (o.isMesh && !there.has(o)) mesh = o; });
+  const home = mesh.position.y;
+  const show = on => { mesh.visible = worn > 0; hair.forEach((o, i) => { o.geometry = (on ? pressed : free)[i]; }); };
+  show(false);
+  return {
+    get worn() { return worn; },
+    update(dt, wear) {
+      const was = worn;
+      worn = clamp(worn + (wear ? dt : -dt) / 1.1);
+      if (worn === was) return;
+      mesh.position.y = home + 0.16 * (1 - smooth(0, 1, worn));
+      show(worn > 0.72);
+    },
+  };
+}
+
 /** Everyone, in the order that matters: phones leave the last ones out. */
 function cast() {
   const { pad, garden, loft, stair, hearth, hall } = TREES;
@@ -675,7 +704,8 @@ function outfit(root, colours, tone, tex, cut, sway, stride) {
   root.traverse(o => {
     if (!o.isSkinnedMesh) return;
     if (cut.socks && /^(boot|sole)/.test(o.name) && !/top/.test(o.name)) sock(o);
-    const kind = FABRICS.includes(o.material.name) ? 'fabric' : o.material.name;
+    const kind = FABRICS.includes(o.material.name) ? 'fabric' : o.material.name === 'hair-short' ? 'hair' : o.material.name;
+    if (cut.only && !cut.only.test(kind)) return;
     if (!byKind.has(kind)) byKind.set(kind, []);
     byKind.get(kind).push(o);
   });

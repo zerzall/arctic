@@ -1,11 +1,11 @@
-// The two women one can be. Each is wrapped here so that the game can move either in metres, though both were modelled
+// Those one can be: Tamsin, Aurelia and Elio. Each is wrapped here so that the game can move any of them in metres, though all were modelled
 // in Tamsin's measure; whoever is not being played walks the landing deck and talks to the other.
 import * as THREE from 'three';
 import { TAMSIN_STANDS, createHeroine, dressUp, paleHair, soak, veil, waded } from './heroine.js';
 import { createGown } from './gown.js';
 import { carryLight } from './filmlight.js';
 import { createSkirt } from './outfit.js';
-import { addScarf, addShoes } from './people.js';
+import { addCap, addScarf, addShoes, dressTown } from './people.js';
 import { time } from './shading.js';
 import { clamp, smooth } from './world.js';
 
@@ -48,8 +48,8 @@ function wrap(puppet, { name, full = name, tall = 1, scarf, shoes = null, gown =
 
 export function createTamsin(gltf, scene) {
   const puppet = createHeroine(gltf, { style: TAMSIN_STANDS });
-  return wrap(puppet, { name: 'Tamsin', full: 'Tamsin Vale', gown: createSkirt(gltf.scene, waded), scarf: addScarf(puppet, veil), shoes: addShoes(puppet, scene), wet: waded, lamp: { high: 0.93, hue: 0xffe8dc, power: 1.6, fill: 0.38, air: 0.33 }, calm: 1, day: { pace: 1.12, turn: 1.5, smile: 0.32,
-    lines: ['Hi, Aurelia! I only just landed, and I never want to leave.', 'I ran all the way round the deck. Twice!', 'Have you been up to the nest yet? You step into the light, and it lifts you.', 'Race you to the falls? No, not in that gown.'] } });
+  return wrap(puppet, { name: 'Tamsin', full: 'Tamsin Vale', gown: createSkirt(gltf.scene, waded), scarf: addScarf(puppet, veil), shoes: addShoes(puppet, scene), wet: waded, lamp: { high: 0.93, hue: 0xffe8dc, power: 1.6, fill: 0.42, air: 0.36 }, calm: 1, day: { pace: 1.12, turn: 1.5, smile: 0.32,
+    lines: ['Hi, {you}! I only just landed, and I never want to leave.', 'I ran all the way round the deck. Twice!', 'Have you been up to the nest yet? You step into the light, and it lifts you.', 'Race you to the falls?'] } });
 }
 
 export function createAurelia(gltf) {
@@ -58,7 +58,16 @@ export function createAurelia(gltf) {
   const puppet = createHeroine(gltf, { dress: (root, sway, stride) => dressUp(root, sway, stride, who), style: { width: 0.24, step: 0.98, hips: 1.4, arms: 0.8, kick: 0.16, stride: 0.74 }, seed: 11.3 });
   const gown = createGown(gltf.scene);
   return wrap(puppet, { name: 'Aurelia', tall: 1.78 / 1.61, gown, who, wet: gown.wet, scarf: addScarf(puppet, who.veil, [0.66, 0.56, 0.43], [0.5, 0.4, 0.28], true), day: { pace: 0.86, turn: 1.05, smile: 0.2,
-    lines: ['Good to see you, Tamsin. Isn\'t the light lovely up here?', 'I like it best when the wind comes over the deck.', 'Listen. You can hear the falls from here.', 'Walk with me a little, if you have time.'] } });
+    lines: ['Good to see you, {you}. Isn\'t the light lovely up here?', 'I like it best when the wind comes over the deck.', 'Listen. You can hear the falls from here.', 'Walk with me a little, if you have time.'] } });
+}
+
+const FLAX = '#e2d6bb', EARTH = '#5a4a3a', MOSS = '#5c6b3f', RED = '#8a4a2a';
+export function createElio(gltf, tex) {
+  const who = { tag: '-elio', hair: BROWN, eye: 0.0283, iris: 'vec3(1.32, 1.12, .62), .8', lips: 0.0015, bones: [0.9, 0.0], rim: { value: new THREE.Vector3(1.15, 1, 0.82) }, sheen: { value: 0.5 }, veil: { value: 9 }, soak, strands: [] };
+  const puppet = createHeroine(gltf, { dress: (root, sway, stride) => { dressUp(root, sway, stride, who); dressTown(root, [FLAX, EARTH, MOSS, MOSS, '#5b3a22', '#c99a4e', '#5a3d28', '#1d1612', '#33221a'], tex, { waist: 0.949, top: 1.295 }, sway, stride); },
+    style: { width: 0.95, step: 1, hips: 0.55, arms: 0.95, live: 1, stance: 0.082, poise: 0.8, hang: [13, 14] }, seed: 5.1 });
+  return wrap(puppet, { name: 'Elio', full: 'Elio Fenn', tall: 1.81 / 1.62, who, wet: { value: -1 }, scarf: addCap(puppet), day: { pace: 1.08, turn: 1.4, smile: 0.3,
+    lines: ['Hey, {you}! I was just about to go exploring. Coming?', 'I followed the glowing moss once. It goes farther than you think.', 'The shawarma up by the mosque is worth every single stair.', 'If you hear humming at night, it is only the stones. Probably.'] } });
 }
 
 /** She walks the harbour deck, stops to look at the valley, and turns to whoever comes near. `path`: where she goes, there and back, and `from` which point of it; `ground(x, z)`: how high the floor is. */
@@ -67,7 +76,7 @@ export function createStroll({ path, from = 0, ground }) {
   at.y = ground(at.x, at.z);
   const body = { at, r: 0.42 }; // whom others must walk round
   const st = { yaw: Math.atan2(path[from + 1][0] - path[from][0], path[from + 1][1] - path[from][1]), spin: 0, speed: 0, leg: from + 1, step: 1, wait: 1.5, met: 0 };
-  let she = null, line = 0, talking = false;
+  let she = null, you = '', line = 0, talking = false;
 
   /** `eyes`: where the player's eyes are; `gap`: how far off the player is. Returns whether she is giving them her attention. */
   function update(dt, eyes = null, gap = 99) {
@@ -102,8 +111,8 @@ export function createStroll({ path, from = 0, ground }) {
     return attentive;
   }
   return { at, state: st, body, get who() { return she; }, get speaking() { return talking; },
-    /** From now on it is `woman` who walks here. */
-    let(woman) { she = woman; line = 0; talking = false; },
+    /** From now on it is `one` who walks here, and `played` whom they meet. */
+    let(one, played) { she = one; you = played; line = 0; talking = false; },
     /** Her day on the deck. `say(name, line)` shows her words. */
     stroll(dt, player, eyes, camera, say) {
       if (!she) return;
@@ -113,7 +122,7 @@ export function createStroll({ path, from = 0, ground }) {
       const attentive = update(Math.min(dt, 0.05), eyes, gap), speaks = attentive && gap < 2.7 && !!say;
       if (speaks !== talking && (say || talking)) {
         talking = speaks;
-        if (say) { if (talking) say(she.name, she.day.lines[line++ % she.day.lines.length]); else say(null); }
+        if (say) { if (talking) say(she.name, she.day.lines[line++ % she.day.lines.length].replace('{you}', you)); else say(null); }
       }
     } };
 }

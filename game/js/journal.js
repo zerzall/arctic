@@ -89,7 +89,7 @@ export function createJournal(names, { onOpen, onLead, moths }) {
   function page(p) {
     const got = book.found[p.name], who = book.told[p.name], e = make('li', '', got ? 'got' : '');
     const plate = make('div', '', 'plate');
-    if (got?.shot) { const i = new Image(); i.src = got.shot; i.alt = `${p.name}, as she saw it`; plate.append(i); } else plate.append(make('span', got ? '✦' : '?'));
+    if (got?.shot) { const i = new Image(); i.src = got.shot; i.alt = `${p.name}, as you saw it`; plate.append(i); } else plate.append(make('span', got ? '✦' : '?'));
     const text = make('div');
     text.append(make('h3', got || who ? p.name : 'Not found yet'), make('p', got ? p.words : p.riddle));
     if (got) text.append(make('p', p.thing, 'thing'));

@@ -82,9 +82,9 @@
   "nose/nose-width3-incr": 0.194
  },
  "expression": {
-  "expression/units/caucasian/eye-$-closure": 0.13,
+  "expression/units/caucasian/eye-$-closure": 0.11,
   "expression/units/caucasian/eyebrows-$-extern-up": 0.1,
-  "expression/units/caucasian/eyebrows-$-inner-up": 0.044,
+  "expression/units/caucasian/eyebrows-$-inner-up": 0.09,
   "expression/units/caucasian/eyebrows-$-up": 0.16,
   "expression/units/caucasian/mouth-part-later": -0.2,
   "expression/units/caucasian/mouth-protusion": 0.12,

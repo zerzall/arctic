@@ -426,7 +426,7 @@ def shaded(b, image, shut, box=None):
     return Image.fromarray(np.clip(data * (1 - k * np.array([0.42, 0.56, 0.6], dtype=np.float32)), 0, 255).astype("u1"))
 
 
-def bearded(hero, face, strength, size, colour):
+def bearded(hero, face, strength, size, colour, beside=lambda lips: 1 - np.clip(lips * 2.4, 0, 1), over_lip=0):
     """Shade the jaw and lip for a short beard."""
     b, joint = hero.body, hero.joint
     p = b.pos - joint["head"]
@@ -435,7 +435,9 @@ def bearded(hero, face, strength, size, colour):
     mouth = (b.pos[:, 1] * b.lips).sum() / b.lips.sum()
     low = h.smooth(mouth + 0.018 - b.pos[:, 1], 0, 0.012) * h.smooth(b.pos[:, 1], chin - 0.03, chin - 0.005)
     side = h.smooth(mouth + 0.05 - b.pos[:, 1], 0, 0.02) * h.smooth(np.abs(p[:, 0]), 0.045, 0.06) * h.smooth(b.pos[:, 1], chin - 0.02, chin + 0.01) * h.smooth(p[:, 2], -0.01, 0.02)
-    mask = np.clip(np.maximum(low, side) * jaw * (1 - np.clip(b.lips * 2.4, 0, 1)), 0, 1)
+    if over_lip:
+        low = np.maximum(low, h.smooth(mouth + 0.029 - b.pos[:, 1], 0, 0.006) * h.smooth(b.pos[:, 1], mouth - 0.01, mouth) * h.smooth(0.036 - np.abs(p[:, 0]), 0, 0.012) * over_lip)
+    mask = np.clip(np.maximum(low, side) * jaw * beside(b.lips), 0, 1)
     k = np.asarray(h.paint_mask(b, mask * b.used, size, h.FACE_UV), dtype=np.float32).reshape(size, size)
     flat = Image.fromarray((np.clip(k, 0, 1) * 255).astype("u1")).filter(ImageFilter.GaussianBlur(size * 0.022))
     k = h.smooth(np.asarray(flat, dtype=np.float32) / 255, 0.12, 0.95)  # it thins out towards its edges
