@@ -1601,6 +1601,35 @@ def skull(hero):
     return np.array([0.0, hero.joint["head"][1] + 0.08, hero.joint["head"][2] + 0.012])
 
 
+def tucked(pos, normals, tris, more, wide=0.003, deep=0.0004):
+    """The mesh with a narrow strip along its open edges that runs on just under the next one, so that no light shows between the two. For bare shoulders."""
+    same = np.unique(np.round(pos, 5), axis=0, return_inverse=True)[1].ravel()
+    edges = np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]).astype(np.int64)
+    inner = pos[np.concatenate([tris[:, 2], tris[:, 0], tris[:, 1]])]
+    ends = np.sort(same[edges], axis=1)
+    _, at, times = np.unique(ends[:, 0] * len(pos) + ends[:, 1], return_inverse=True, return_counts=True)
+    open_ = (times[at.ravel()] == 1) & (ends[:, 0] != ends[:, 1])
+    edges, inner = edges[open_], inner[open_]
+    along = pos[edges[:, 1]] - pos[edges[:, 0]]
+    along /= np.linalg.norm(along, axis=1, keepdims=True)
+    out = pos[edges].mean(axis=1) - inner
+    out -= (out * along).sum(axis=1, keepdims=True) * along
+    out /= np.linalg.norm(out, axis=1, keepdims=True)
+    away = np.zeros_like(pos)
+    for k in (0, 1):  # corners that meet at one place move together
+        np.add.at(away, same[edges[:, k]], out)
+    rim = np.unique(edges)
+    new = np.full(len(pos), -1, dtype=np.int64)
+    new[rim] = len(pos) + np.arange(len(rim))
+    go = away[same[rim]]
+    go /= np.maximum(np.linalg.norm(go, axis=1, keepdims=True), 1e-6)
+    a, b = edges.T
+    strip = np.concatenate([np.column_stack([a, new[a], b]), np.column_stack([b, new[a], new[b]])])
+    print(f"tucked: {len(edges)} open edges")
+    return (np.concatenate([pos, pos[rim] + go * wide - normals[rim] * deep]), np.concatenate([normals, normals[rim]]),
+            np.concatenate([tris, strip.astype(tris.dtype)]), [np.concatenate([m, m[rim]]) for m in more])
+
+
 def add_teeth(hero):
     """Teeth and tongue, for speaking. Only the front half: nobody looks farther in."""
     teeth = hero.proxy("proxies/teeth_teeth_base.pack")
@@ -1613,8 +1642,11 @@ def add_teeth(hero):
         hero.add_proxy(name, part, hero.glb.material(name, hero.texture(picture, name=name), roughness=0.35))
 
 
-def build(assets, out, outfit="canopy"):
+def build(assets, out, outfit="canopy", other=None):
+    """`other`: another woman with a face as finely made as hers, who brings her own way to stand, clothes and hair (build_liv.py)."""
     hero = Heroine(assets)
+    if other:
+        other.stand(hero)
     b, glb, joint = hero.body, hero.glb, hero.joint
     y = b.pos[:, 1]
 
@@ -1641,7 +1673,10 @@ def build(assets, out, outfit="canopy"):
         boot_top = 0.17
     elif canopy:
         hidden, boot_top = under_canopy(b, joint), 0.17
-    hidden |= covered | ((b.share("shin", "foot", "toe") > 0.5) & (y < boot_top - 0.03))
+    if other:
+        hidden = other.hidden(hero)
+    else:
+        hidden |= covered | ((b.share("shin", "foot", "toe") > 0.5) & (y < boot_top - 0.03))
     keep = np.flatnonzero(~hidden[b.faces].all(axis=1))
     left, right, top_v, bottom_v = FACE_UV
     corner = b.uvs[b.face_uvs[keep]]
@@ -1655,6 +1690,8 @@ def build(assets, out, outfit="canopy"):
     follows = settle_neck(b, joint) if sport or canopy else b.weights
     vertex, coords, tris, extra = arms.corners()
     pos, normals, tris, (coords, weights, extra) = rounded(b.pos[vertex], b.normals[vertex], tris, [coords, follows[vertex], extra], 0.00012)
+    if other:
+        pos, normals, tris, (coords, weights, extra) = tucked(pos, normals, tris, [coords, weights, extra])
     hero.add("arms", pos, normals, coords, weights, tris,
              glb.material("arm", hero.texture(sharper_arms(arms, arms.picture(portrait.BASE), 0.25), name="arm"), roughness=0.5), along=extra)
     whole = complexion(hero, portrait.BASE)
@@ -1697,7 +1734,9 @@ def build(assets, out, outfit="canopy"):
                  moves=dict(zip(b.moves, moved)) if name != "body" else None)
 
     b.weights = follows
-    if sport:
+    if other:
+        other.dress(hero)
+    elif sport:
         make_tee(hero, glb.material("tee", color=(0.74, 0.755, 0.78, 1), roughness=0.8, double=True))
         make_sweats(hero, glb.material("sweats", color=(0.31, 0.316, 0.33, 1), roughness=0.92, double=True))
         make_trainers(hero, shoes)
@@ -1717,7 +1756,8 @@ def build(assets, out, outfit="canopy"):
 
         make_boots(hero, shoes, boot_top)
 
-    make_gold(hero, glb.material("gold", color=(0.86, 0.62, 0.3, 1), roughness=0.28, metalness=0.9))
+    if not other:
+        make_gold(hero, glb.material("gold", color=(0.86, 0.62, 0.3, 1), roughness=0.28, metalness=0.9))
 
     # Face.
     eye_mat = glb.material("eyes", hero.texture(her_eyes(hero.source("eyes_blue.png")), "PNG", "eyes"),
@@ -1735,6 +1775,8 @@ def build(assets, out, outfit="canopy"):
 
     hair.WAVE, hair.CROWN, hair.HOLD, hair.BROW = 1.55, 0.04, 0.2, 0.62  # soft waves, and a little air at the roots
     hair.GUIDES[0], hair.TUCKED[0], hair.LOOSE, hair.HAIRLINE, hair.CLOSE, hair.ROOTS, hair.EVEN = hair.CURTAIN, hair.SWEPT, 0.2, 0.21, 0.62, 0.007, True  # it frames her face on both sides; her left ear shows behind it
+    if other:
+        other.hair()
     make_hair(hero)
 
     out.parent.mkdir(parents=True, exist_ok=True)

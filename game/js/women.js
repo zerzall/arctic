@@ -1,22 +1,25 @@
-// Those one can be: Tamsin, Aurelia and Elio. Each is wrapped here so that the game can move any of them in metres, though all were modelled
+// Those one can be: Tamsin, Aurelia, Elio and Liv. Each is wrapped here so that the game can move any of them in metres, though all were modelled
 // in Tamsin's measure; whoever is not being played walks the landing deck and talks to the other.
 import * as THREE from 'three';
-import { TAMSIN_STANDS, createHeroine, dressUp, paleHair, soak, veil, waded } from './heroine.js';
+import { TAMSIN, TAMSIN_STANDS, createHeroine, dressUp, paleHair, soak, veil, waded } from './heroine.js';
 import { createGown } from './gown.js';
 import { carryLight } from './filmlight.js';
 import { createSkirt } from './outfit.js';
 import { addCap, addScarf, addShoes, dressTown } from './people.js';
-import { time } from './shading.js';
+import { trueColour } from './cloth.js';
+import { patch, time } from './shading.js';
 import { clamp, smooth } from './world.js';
 
 const BROWN = { curve: 1.9, far: [0.132, 0.077, 0.048], near: [0.136, 0.08, 0.051], shine: [0.12, 0.72], glint: [1.12, 0.92, 0.74], glow: [0.21, 0.128, 0.08], inside: [0.42, 0.4, 0.4], rim: [0.62, 0.5, 0.4], lit: [0.98, 1.2], gloss: 0.42, long: 1.3 };
+// Ash blonde, darker at the roots.
+const ASH = { fair: true, curve: 1.05, roots: [0.5, 0.42, 0.36], far: [0.84, 0.76, 0.66], near: [0.94, 0.99, 1.1], shine: [0.1, 0.4], glint: [1.05, 0.95, 0.78], glow: [0.2, 0.16, 0.105], inside: [0.46, 0.41, 0.36], rim: [0.75, 0.66, 0.52], lit: [1.34, 1.49], gloss: 0.3 };
 const near = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** How one of them is lit for a close portrait: how high the soft lamp stands over her eyes (metres), its colour and strength; how much light the sky and everything round her add. */
 const LAMP = { high: 0.34, hue: 0xffeee8, power: 1, fill: 0.5, air: 0.42 };
 
-/** `tall`: how much taller than Tamsin; `wet`: how high the river has wetted her clothes; `day`: how she spends her time when she is not played; `calm`: how plain her face is at rest, 0 to 1. */
-function wrap(puppet, { name, full = name, tall = 1, scarf, shoes = null, gown = null, who, wet, day, lamp = LAMP, calm = 0 }) {
+/** `tall`: how much taller than Tamsin; `wet`: how high the river has wetted her clothes; `day`: how she spends her time when she is not played; `calm`: how plain her face is at rest, 0 to 1; `heels`: how much higher than barefoot her shoes carry her (metres of her model). */
+function wrap(puppet, { name, full = name, tall = 1, scarf, shoes = null, gown = null, who, wet, day, lamp = LAMP, calm = 0, heels = 0 }) {
   const frame = new THREE.Group(), v = new THREE.Vector3(), g = new THREE.Vector3(), { group } = puppet;
   frame.scale.setScalar(tall);
   frame.add(group);
@@ -28,7 +31,8 @@ function wrap(puppet, { name, full = name, tall = 1, scarf, shoes = null, gown =
     /** Moves her to `at`; the rest as for `update` in heroine.js, all in metres. */
     move(dt, at, { speed, velocity, ground, gaze, act, rise, ...rest }) {
       group.position.copy(at).divideScalar(tall);
-      return puppet.update(dt, { ...rest, speed: speed / tall, velocity: v.copy(velocity).divideScalar(tall), rise: rise / tall, ground: ground && ((x, z) => ground(x * tall, z * tall) / tall),
+      group.position.y += heels;
+      return puppet.update(dt, { ...rest, speed: speed / tall, velocity: v.copy(velocity).divideScalar(tall), rise: rise / tall, ground: ground && ((x, z) => ground(x * tall, z * tall) / tall + heels),
         gaze: gaze ? g.copy(gaze).divideScalar(tall) : null, act: act?.seat && tall !== 1 ? { ...act, seat: act.seat / tall } : act });
     },
     /** Once her pose is settled: her gown or skirt. `floor(x, z)`: what the train lies on, unless it is level where she stands. */
@@ -68,6 +72,34 @@ export function createElio(gltf, tex) {
     style: { width: 0.95, step: 1, hips: 0.55, arms: 0.95, live: 1, stance: 0.082, poise: 0.8, hang: [13, 14] }, seed: 5.1 });
   return wrap(puppet, { name: 'Elio', full: 'Elio Fenn', tall: 1.81 / 1.62, who, wet: { value: -1 }, scarf: addCap(puppet), day: { pace: 1.08, turn: 1.4, smile: 0.3,
     lines: ['Hey, {you}! I was just about to go exploring. Coming?', 'I followed the glowing moss once. It goes farther than you think.', 'The shawarma up by the mosque is worth every single stair.', 'If you hear humming at night, it is only the stones. Probably.'] } });
+}
+
+const SAND = [0.72, 0.69, 0.64];
+/** The long skirt Liv wraps round herself together with her scarf (tools/build_liv.py): it comes down as the scarf does. Returns what tells it how far, 0 to 1. */
+function longSkirt(root) {
+  const down = { value: 0 };
+  let skirt = null;
+  root.traverse(o => { if (o.isMesh && o.material.name === 'wrap') skirt = o; });
+  if (!skirt) return () => {};
+  skirt.material.color.setRGB(...SAND);
+  patch(skirt.material, 'wrap', shader => {
+    shader.uniforms.uDown = down;
+    trueColour(shader, 0.4, '1., 1., .99');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHigh; uniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHigh = position.y; transformed += normal * sin(uTime * 1.5 + position.x * 15. + position.y * 9.) * .003 * smoothstep(.6, .1, position.y);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHigh; uniform float uDown;').replace('#include <color_fragment>', `#include <color_fragment>
+      if (vHigh < 1. - 1.1 * uDown) discard;
+      diffuseColor.rgb *= (gl_FrontFacing ? 1. : .5) * mix(1., .9, smoothstep(.0, -.003, vHigh));`);
+  });
+  skirt.visible = false;
+  return worn => { down.value = worn; skirt.visible = worn > 0; };
+}
+/** Liv, a singer. Her face is as finely made as Tamsin's. */
+export function createLiv(gltf) {
+  const who = { ...TAMSIN, tag: '-liv', fine: true, hair: ASH, edge: { ...TAMSIN.edge, over: undefined, tint: 'vec3(.2, .145, .095)' }, iris: 'vec3(1.1, 1.26, 1.36), .8', lipstick: 'vec3(1.12, 1.03, .97)', hangs: 0.3, rim: { value: new THREE.Vector3(1.15, 1, 0.82) }, sheen: { value: 0.5 }, veil: { value: 9 }, strands: [] };
+  const puppet = createHeroine(gltf, { dress: (root, sway, stride) => dressUp(root, sway, stride, who), style: { width: 0.3, step: 0.84, hips: 1.3, arms: 0.8, kick: 0.2, stride: 0.72, hang: [9.5, 11], poise: 1.5, stance: 0.058, live: 1, lids: 0.06 }, seed: 17.7 });
+  const scarf = addScarf(puppet, who.veil, SAND, [0.55, 0.5, 0.44], true), skirt = longSkirt(gltf.scene);
+  return wrap(puppet, { name: 'Liv', full: 'Liv Marlow', tall: 1.7 / 1.61, heels: 0.0538, who, wet: { value: -1 }, scarf: { get worn() { return scarf.worn; }, update(dt, wear) { scarf.update(dt, wear); skirt(scarf.worn); } }, lamp: { high: 0.8, hue: 0xffeadf, power: 1.4, fill: 0.44, air: 0.38 }, calm: 0.1, day: { pace: 0.9, turn: 1.1, smile: 0.25,
+    lines: ['Hello, {you}. I was humming to the falls. I think they hummed back.', 'They let me sing in the cave cantina once. Even the moss glowed brighter.', 'Up here every song comes back to you a little softer.', 'Heels on a rope bridge. I know, I know.'] } });
 }
 
 /** She walks the harbour deck, stops to look at the valley, and turns to whoever comes near. `path`: where she goes, there and back, and `from` which point of it; `ground(x, z)`: how high the floor is. */

@@ -13,7 +13,7 @@ const folk = ['assets/people', 'assets/phone/people'].flatMap(d => readdirSync(j
 
 const file = join(site, 'js/main.js');
 let code = readFileSync(file, 'utf8');
-for (const [name, files] of [['heroine.glb', both('heroine.glb')], ['aurelia.glb', both('aurelia.glb')], ['elio.glb', both('elio.glb')], ['people/${name}.glb', folk]]) {
+for (const [name, files] of [['heroine.glb', both('heroine.glb')], ['aurelia.glb', both('aurelia.glb')], ['elio.glb', both('elio.glb')], ['liv.glb', both('liv.glb')], ['people/${name}.glb', folk]]) {
   const from = `\${ASSETS}${name}\``;
   if (code.split(from).length !== 2) throw new Error(`${name}: not found once in js/main.js`);
   code = code.replace(from, () => `\${ASSETS}${name}?${mark(files)}\``);

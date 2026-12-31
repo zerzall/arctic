@@ -143,6 +143,11 @@ def lengthen(guides, more):
     return np.concatenate([guides, np.stack(grown, axis=1)], axis=1)
 
 
+def trimmed(guides, share):
+    """The same cut, shorter: only the first `share` of its length."""
+    return bend(guides.transpose(1, 0, 2), np.linspace(0, share, guides.shape[1])).transpose(1, 0, 2)
+
+
 def bend(knots, t):
     """A smooth curve through `knots` (along axis 0) at `t` in 0..1; carries on straight past the ends."""
     n = len(knots) - 1

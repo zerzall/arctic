@@ -36,7 +36,7 @@ export function paleHair(k, who = TAMSIN) {
 
 // Her running shirt, and her sweatpants, whose larger folds are really there (tools/sweats.py).
 const TEE = { hip: 1.04, hem: 0.945, waist: 1.03, chest: 1.17, deep: 0.007, calm: 0.42, pulled: true }, SWEATS = { hip: 0.88, hem: 0.7, waist: 0.8, chest: 0.94, deep: 0.0012, crumple: 0.22, creased: 0.18 };
-const GOWN = { hip: 0.93, hem: 0.56, waist: 1.015, chest: 1.2, deep: 0.017 };
+const SHEATH = { hip: 0.86, hem: 0.62, waist: 0.985, chest: 1.12, deep: 0.0015, crumple: 0.3, creased: 0.12, swing: 0.1 }; // Liv's fitted dress
 
 // Her hair is woven of pale thread and takes its colour here: `far` out of doors, `near` in a portrait; `curve` holds the threads apart;
 // `shine` is how bright the light on it is, of its own and by how pale a thread is; `glint` and `glow` colour the narrow and the wide shine; `gloss` is how much sky it mirrors out of doors.
@@ -164,10 +164,10 @@ function strayHairs(lock, count = 340) {
   return mesh;
 }
 
-const TAMSIN = { tag: '', edge: EDGE, tucked: true, hair: BLACK, eye: 0.0295, iris: 'vec3(.98, 1.1, 1.05), .87', lips: .0075, bones: [1, 0], rim, sheen, veil, soak, strands };
+export const TAMSIN = { tag: '', edge: EDGE, tucked: true, hair: BLACK, eye: 0.0295, iris: 'vec3(.98, 1.1, 1.05), .87', lips: .0075, bones: [1, 0], rim, sheen, veil, soak, strands };
 
 export function dressUp(root, sway, stride, who = TAMSIN) {
-  const { hair: HAIR, strands, rim, sheen, veil, soak } = who, real = !who.tag, high = y => (y + who.lips).toFixed(4), low = y => (y + (real ? 0 : who.lips)).toFixed(4);
+  const { hair: HAIR, strands, rim, sheen, veil, soak } = who, real = who.fine ?? !who.tag, dark = !HAIR.fair, high = y => (y + who.lips).toFixed(4), low = y => (y + (real ? 0 : who.lips)).toFixed(4);
   // The finest ends and edges of her hair are drawn a second time, softly, over what lies behind them.
   const locks = [];
   root.traverse(o => { if (o.isMesh && o.material.name === 'hair') locks.push(o); });
@@ -228,11 +228,12 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
           .replace('#include <color_fragment>', `#include <color_fragment>
             ${m.userData.soft ? 'diffuseColor.a = min(1., diffuseColor.a * 2.);' : ''}
             ${m.name === 'hair' ? '' : `{ float in_ = (vTurn - .3) / 2.84, much_ = in_ / .06 + 2. * smoothstep(1.49, 1.55, vLock.y) + 9. * smoothstep(.012, .005, abs(vLock.x)) * smoothstep(1.56, 1.58, vLock.y), wide_ = fwidth(in_), thin_ = mix(vnoise(vec2(in_ * 640., vLock.y * 5.)), .5, smoothstep(.3, .8, wide_ * 640.)) * .6 + mix(vnoise(vec2(in_ * 1500., vLock.y * 8.)), .5, smoothstep(.3, .8, wide_ * 1500.)) * .4; diffuseColor.a = sampledDiffuseColor.a * smoothstep(-.06, .06, min(much_, vColor.a * 1.15 + 9. * smoothstep(.009, .004, abs(vLock.x)) * smoothstep(1.575, 1.585, vLock.y)${real ? ' * smoothstep(.1205, .1145, vLock.z)' : ''}) - thin_ * 1.05); if (diffuseColor.a < .05) discard; } /* beside her cheek, over her shoulders and at its end it frays into single hairs */`}
-            { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(${HAIR.curve})) * mix(${rgb(HAIR.far)}, ${rgb(HAIR.near)}, near_); thread_ = pale.g; part_ = mix(1., ${real ? 'mix(.66, .42, near_) + mix(.34, .58, near_) * smoothstep(.001, mix(.011, .022, near_), abs(vLock.x))' : '.42 + .58 * smoothstep(.001, .022, abs(vLock.x))'}, smoothstep(1.56, 1.6, vLock.y)); // the two sides meet in the dark
+            { float near_ = (uSheen - .5) * 2.; vec3 pale = max(diffuseColor.rgb, vec3(0.)); diffuseColor.rgb = pow(pale, vec3(${HAIR.curve})) * mix(${rgb(HAIR.far)}, ${rgb(HAIR.near)}, near_); thread_ = pale.g; part_ = mix(1., ${HAIR.fair ? '.8 + .2 * smoothstep(.001, .02, abs(vLock.x))' : real ? 'mix(.66, .42, near_) + mix(.34, .58, near_) * smoothstep(.001, mix(.011, .022, near_), abs(vLock.x))' : '.42 + .58 * smoothstep(.001, .022, abs(vLock.x))'}, smoothstep(1.56, 1.6, vLock.y)); // the two sides meet in the dark
               { // the parting: a thin line of scalp, and hairs that begin at either side of it, none quite where its neighbour does
-                float on_ = smoothstep(1.585, 1.6, vLock.y) * (.35 * smoothstep(-.02, .03, vLock.z) + .65 * smoothstep(.04, .105, vLock.z)) * (1. - ${real ? '.9' : '0.'} * smoothstep(.00035, .0011, fwidth(vLock.x))), side_ = abs(vLock.x - .0007 * sin(vLock.z * 70.) - .0004 * sin(vLock.z * 190.)), slant_ = vLock.z + .22 * abs(vLock.x), ragged = vnoise(vec2(slant_ * 3100., vLock.x > 0. ? 3. : 9.)) * .8 + vnoise(vec2(slant_ * 600., vLock.x > 0. ? 5. : 1.)) * .2;
+                float on_ = ${HAIR.fair ? '.3 * ' : ''}smoothstep(1.585, 1.6, vLock.y) * (.35 * smoothstep(-.02, .03, vLock.z) + .65 * smoothstep(.04, .105, vLock.z)) * (1. - ${real ? '.9' : '0.'} * smoothstep(.00035, .0011, fwidth(vLock.x))), side_ = abs(vLock.x - .0007 * sin(vLock.z * 70.) - .0004 * sin(vLock.z * 190.)), slant_ = vLock.z + .22 * abs(vLock.x), ragged = vnoise(vec2(slant_ * 3100., vLock.x > 0. ? 3. : 9.)) * .8 + vnoise(vec2(slant_ * 600., vLock.x > 0. ? 5. : 1.)) * .2;
                 ${top && real ? `ragged = mix(ragged, .42, smoothstep(.6, 1.8, fwidth(slant_) * 2000.)); float off_ = side_ - (.0003 + .0017 * ragged * ragged) * on_ + .004 * (1. - smoothstep(.1, .3, on_)); diffuseColor.a *= clamp(off_ / max(fwidth(off_), 1e-5) + .5, 0., 1.);` : top ? `if (side_ < (.0011 + .0046 * ragged * ragged) * on_) discard;` : real ? `ragged = mix(ragged, .42, smoothstep(.6, 1.8, fwidth(slant_) * 2000.)); float brow_ = smoothstep(.1215, .1285, vLock.z); scalp_ = on_ * (1. - smoothstep(ragged * .6, ragged * .6 + .5, 1.3 * smoothstep(.0001, .0021 - .0007 * brow_, side_)));
                 float over_ = mix(vnoise(vec2(slant_ * 2300., side_ * 260.)), .5, smoothstep(.3, .8, fwidth(slant_) * 2300.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .285, .255) * (.3 + .75 * smoothstep(.25, .7, over_)), .8 * scalp_ * (1. - .55 * brow_)); part_ *= (1. - scalp_) * (1. - .8 * smoothstep(.055, .09, vLock.z)); /* single hairs cross it; what lies under her locks at her brow is in their shade */` : 'float brow_ = smoothstep(.1215, .1285, vLock.z); scalp_ = on_ * (1. - smoothstep(ragged, ragged + .3, 1.25 * smoothstep(.0006, .0046 - .0024 * brow_, side_))); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.23, .14, .11), vec3(.34, .21, .165), brow_), .8 * scalp_); part_ *= (1. - scalp_) * (1. - .85 * brow_);'} }
+              ${HAIR.roots ? `{ float grown_ = vnoise(vec2(vFall * 60., 3.)) * .6 + vnoise(vec2(vFall * 170., 9.)) * .4, off2_ = length(vec2(vLock.x, 1.7 * max(0., .03 - vLock.z) * step(vLock.z, .03))) - .012 - .022 * grown_; diffuseColor.rgb *= mix(${rgb(HAIR.roots)}, vec3(1.), max(smoothstep(-.005, .035, off2_), 1. - smoothstep(1.55, 1.585, vLock.y))); } // darker where it has grown since` : ''}
               diffuseColor.rgb *= mix(${rgb(HAIR.inside)}, vec3(1.), smoothstep(-.35, .1, dot(normalize(vNormal), normalize(vViewPosition))));
               if (uSoak > 0.) { float turn_ = vFall, clump = vnoise(vec2(turn_ * 14., vLock.y * 5.)) * .6 + vnoise(vec2(turn_ * 41., vLock.y * 9.)) * .4; // rain draws it together into darker strands
                 diffuseColor.rgb *= mix(vec3(1.), vec3(.8, .77, .73) * (.72 + .56 * clump), uSoak * (1. - near_)); } }`) // in a portrait she has dried it // the inside of it, behind her neck, lies in the dark
@@ -240,7 +241,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             { vec3 own_ = max(diffuseColor.rgb, vec3(.02)), falls_ = reflectedLight.indirectDiffuse / own_; // out of doors the green light of the wood must not turn her hair khaki
               reflectedLight.indirectDiffuse = own_ * mix(falls_, dot(falls_, vec3(.3, .59, .11)) * vec3(1.07, .99, .93), .75 * clamp((1. - uSheen) * 2., 0., 1.)); }
             { float out_ = clamp((1. - uSheen) * 2., 0., 1.), much_ = dot(reflectedLight.directDiffuse, vec3(.3333)), sun_ = out_ * 1.9 * max(much_ - .1, 0.); // nor full sun make it yellow
-              reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, much_ * ${real ? 'vec3(.98, .985, 1.03), .9' : 'vec3(1.02, .99, .97), .7'} * out_) / (1. + sun_${real ? ' * 1.5' : ''}); reflectedLight.directSpecular /= 1. + sun_; }
+              reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, much_ * ${real && dark ? 'vec3(.98, .985, 1.03), .9' : 'vec3(1.02, .99, .97), .7'} * out_) / (1. + sun_${real ? ' * 1.5' : ''}); reflectedLight.directSpecular /= 1. + sun_; }
             // The light lies on it in thin streaks, along threads and between locks, and hardly at all on the inside.
             float turned_ = vFall, streak_ = vnoise(vec2(turned_ * 34. + vLock.y * 4., vLock.y * 3.)) * .55 + vnoise(vec2(turned_ * 90., vLock.y * 6.)) * .45;
             float pale_ = part_ * smoothstep(.02, .25, thread_) * (.12 + 1.1 * smoothstep(.25, .8, thread_)) * (.25 + 1.2 * smoothstep(.3, .75, streak_)) * .42 * smoothstep(-.1, .35, dot(normalize(vNormal), normalize(vViewPosition)))${m.name === 'hair' ? '' : ' * .3'}; // the sheet beneath has no strands to shine
@@ -276,7 +277,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               totalEmissiveRadiance += diffuseColor.rgb * vec3(1.25, 1.02, .92) * (.05 + 1.5 * smoothstep(.38, .8, fine_)) * in_ * y_ * uSheen; }
             float lit = smoothstep(-.25, .55, dot(n, from)), glint = pow(max(1. - a1 * a1, 0.), 42.), warm = pow(max(1. - a2 * a2, 0.), 14.);
             totalEmissiveRadiance += (${rgb(HAIR.glint)} * glint * lum * .4 + ${rgb(HAIR.glow)} * warm * (.1 + .5 * lum)) * lit * uSheen;`);
-        if (real) shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', `{ float day_ = clamp((1. - uSheen) * 2., 0., 1.) * exp(-lampHue.r * 1.4); // black hair in the sun shines cool, not brown
+        if (real && dark) shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', `{ float day_ = clamp((1. - uSheen) * 2., 0., 1.) * exp(-lampHue.r * 1.4); // black hair in the sun shines cool, not brown
           gl_FragColor.rgb = mix(gl_FragColor.rgb, dot(gl_FragColor.rgb, vec3(.3, .59, .11)) * vec3(.955, .98, 1.035) * .82, .8 * day_ * (1. - scalp_)); }
           #include <tonemapping_fragment>`);
       });
@@ -298,7 +299,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
             { vec3 own_ = max(sampledDiffuseColor.rgb, vec3(.01)); float l_ = dot(diffuseColor.rgb, vec3(.3, .59, .11));
               ${m.name === 'face' ? `lipd_ = (vColor.a - .5) * 8. + (vnoise_(vRest.xy * vec2(1500., 900.)) - .5) * .3 + (vnoise_(vRest.xy * vec2(3100., 1700.) + 5.) - .5) * .15; lip_ = smoothstep(-1.6, 2.1, lipd_) * smoothstep(.0235, .0195, abs(vRest.x)); float pit_ = hill(vec2(abs(vRest.x), vRest.y), vec2(.0203, 1.4563), vec2(.0024, .0011)) * smoothstep(-2.5, -.2, lipd_); /* the corners of her mouth, where no light gets in */ oil_ = oily(vRest) * facial_;
               { float far_ = smoothstep(.00045, .0012, max(length(dFdx(vRest)), length(dFdy(vRest)))), x_ = abs(vRest.x), least_ = far_ * max(.66 * hill(vec2(x_, vRest.y), vec2(.0192, 1.4556), vec2(.0046, .0036)), .6 * smoothstep(1.4, .8, length((vec2(x_, vRest.y) - vec2(.0065, 1.4765)) / vec2(.0085, .0062))) * step(.09, vRest.z)); // from afar a line finer than a dot of the screen, or the hollows of her nose, would break up into single dark dots
-                { float t_ = (vRest.y - 1.49) / .06, hang_ = ((((-2.85 * t_ - 5.47) * t_ - 7.68) * t_ - .72) * t_ + 50.6) * .001; hung_ = smoothstep(hang_ - .0036, hang_ + .0012, x_) * smoothstep(1.416, 1.436, vRest.y) * smoothstep(1.552, 1.535, vRest.y) * smoothstep(.05, .075, vRest.z); behind_ = .92 * clamp(uSheen * 2. - 1., 0., 1.) * smoothstep(.055, .085, vRest.z) * smoothstep(1.404, 1.424, vRest.y); /* the lamp behind her in a portrait does not come through her hair onto her face */ hung_ *= hung_; diffuseColor.rgb *= 1. - vec3(.77, .8, .81) * hung_; } /* where her hair hangs before her cheek it leaves the skin in its shade */
+                { float t_ = (vRest.y - 1.49) / .06, hang_ = ((((-2.85 * t_ - 5.47) * t_ - 7.68) * t_ - .72) * t_ + 50.6) * .001; hung_ = smoothstep(hang_ - .0036, hang_ + .0012, x_) * smoothstep(1.416, 1.436, vRest.y) * smoothstep(1.552, 1.535, vRest.y) * smoothstep(.05, .075, vRest.z); behind_ = .92 * clamp(uSheen * 2. - 1., 0., 1.) * smoothstep(.055, .085, vRest.z) * smoothstep(1.404, 1.424, vRest.y); /* the lamp behind her in a portrait does not come through her hair onto her face */ hung_ *= hung_; diffuseColor.rgb *= 1. - vec3(.77, .8, .81) * hung_ * ${(who.hangs ?? 1).toFixed(2)}; } /* where her hair hangs before her cheek it leaves the skin in its shade */
                 least_ = max(least_, .34 * smoothstep(1.4, .8, length((vec2(x_, vRest.y) - vec2(.0065, 1.4765)) / vec2(.0085, .0062))) * step(.09, vRest.z)); /* and never quite black */
                 diffuseColor.rgb *= mix(max(vColor.rgb, vec3(least_)), 1. - vec3(.47, .56, .57) * hill(vec2(x_, vRest.y), vec2(.0084, 1.4778), vec2(.0036, .0021)), .85 * far_ * smoothstep(1.5, .8, length((vec2(x_, vRest.y) - vec2(.0068, 1.4768)) / vec2(.0085, .0055))) * step(.12, vRest.z)) / max(vColor.rgb, vec3(.02));
                 { vec2 b_ = (vec2(x_, vRest.y) - vec2(.031, 1.5325)) / vec2(.0235, .0062); diffuseColor.rgb *= mix(vec3(1.), clamp(diffuseColor.rgb / vec3(.7, .46, .4), .4, 1.), .4 * far_ * smoothstep(1.15, .85, length(b_ * b_)) * step(.06, vRest.z)); } // her brows keep their weight pit_ *= 1. - .85 * far_;
@@ -311,7 +312,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
                 float rim_ = smoothstep(2.2, .3, lipd_);
                 fold_ = folds(vRest.xy) * smoothstep(.0011, .00025, size_) * lip_;
                 vec3 rose_ = mix(vec3(.535, .41, .478), vec3(.52, .472, .545), up_); rose_ = mix(rose_, rose_ * vec3(.86, .68, .7), wet_); rose_ *= mix(vec3(1.), vec3(1.03, .9, 1.02) * (1. - .09 * up_), clamp((1. - uSheen) * 2., 0., 1.)); rose_ *= 1. + full_ * vec3(.05, .09, .08) + pad_ * vec3(.07, .11, .1) - side_ * vec3(.05, .09, .08) + rim_ * vec3(.03, .07, .06) + blot_ * vec3(.05, .12, .1);
-                lipform_ = pad_;
+                ${who.lipstick ? `rose_ *= ${who.lipstick};` : ''} lipform_ = pad_;
                 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l_, l_, l_) * vec3(1.42, .93, .82) * rose_ * (1. - fold_ * vec3(.1, .19, .17)), lip_ * .89); diffuseColor.rgb *= 1. - pit_ * vec3(.34, .43, .43); lipform_ -= .4 * pit_; }
               { float ear_ = shelled(vRest), blood_ = vnoise_(vRest.yz * 260.) * .6 + vnoise_(vRest.yz * 700. + 9.) * .4 - .5; diffuseColor.rgb *= mix(vec3(1.), vec3(1.) + blood_ * vec3(.1, .26, .24), ear_); } /* blood shimmers through unevenly */` : ''} }` : ''));
         // The inner edge of her lower lip lies in the shade of the upper one, however low the sun.
@@ -466,25 +467,25 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTall; uniform float uWaded, uSheen;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${lantern(0.24, 0.8, 0.5)}`).replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1., .7, smoothstep(.02, -.01, vTall - uWaded));');
         trueColour(shader, 0.4, '1., 1., .99', '1.7');
       });
-    } else if (m.name === 'dress' || m.name === 'pearl' || m.name === 'seam') {
-      m.envMapIntensity = 1.25;
-      if (m.name !== 'pearl') {
-        m.roughness = 0.52;
-        if (m.name === 'dress') { m.emissive.setRGB(0.05, 0.046, 0.043); m.color.setRGB(1, 1.02, 1.08); } // whiter than the thread
-        patch(m, m.name, shader => {
-          drape(shader, { ...GOWN, stride, sway });
-          trueColour(shader, 0.25, '1., 1., .985');
-        });
-      }
-      if (m.name === 'pearl') {
-        patch(m, 'pearl', shader => {
-          // Each pearl holds one small warm light and glows a little at its rim.
-          shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
-              vec3 toEye = normalize(vViewPosition), n = normalize(vNormal), back = reflect(-toEye, n);
-              float spark = pow(max(dot(back, normalize(vec3(-.28, .55, .8))), 0.), 48.), edge = 1. - max(dot(n, toEye), 0.);
-              totalEmissiveRadiance += vec3(3.2, 2.6, 2.1) * spark + vec3(.16, .1, .07) * edge * edge;`);
-        });
-      }
+    } else if (m.name === 'dress' || m.name === 'seam' || m.name === 'heel') { // white satin, and shoes of white leather
+      m.envMapIntensity = m.name === 'heel' ? 1.1 : 1.25;
+      if (m.name !== 'heel') m.emissive.setRGB(0.045, 0.043, 0.042);
+      patch(m, m.name + who.tag, shader => {
+        shader.uniforms.uSheen = sheen;
+        if (m.name !== 'heel') drape(shader, { ...SHEATH, stride, sway });
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSheen;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${lantern(0.24, 0.8, 0.3)}`);
+        trueColour(shader, 0.25, '1., 1., .985', '2.1 * clamp((1. - uSheen) * 2., 0., 1.)');
+      });
+    } else if (m.name === 'pearl') {
+      m.envMapIntensity = 1.2;
+      patch(m, 'pearl', shader => {
+        trueColour(shader, 0.35, '1.02, 1., .96');
+        // Each pearl holds one small warm light and glows a little at its rim.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+            vec3 toEye = normalize(vViewPosition), n = normalize(vNormal), back = reflect(-toEye, n);
+            float spark = pow(max(dot(back, normalize(vec3(-.28, .55, .8))), 0.), 48.), edge = 1. - max(dot(n, toEye), 0.);
+            totalEmissiveRadiance += vec3(1.1, .98, .86) * spark + vec3(.12, .085, .065) * edge * edge;`);
+      });
     } else if (m.name === 'eyes') {
       m.envMapIntensity = 0.45;
       patch(m, 'eyes' + who.tag, shader => {
@@ -517,7 +518,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
       if (real) { m.color.setRGB(0.72, 0.6, 0.55); m.envMapIntensity = 0.5; } // dark, as her hair is
     } else if (m.name === 'stray') {
       o.castShadow = o.receiveShadow = false;
-      patch(m, 'stray', shader => {
+      patch(m, 'stray' + who.tag, shader => {
         Object.assign(shader.uniforms, { uSway: sway, uVeil: veil, uSheen: sheen, uRim: rim });
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 across; varying vec3 vThread; varying vec2 vThin; varying float vTall; uniform vec3 uSway; uniform float uTime;')
           .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -533,7 +534,7 @@ export function dressUp(root, sway, stride, who = TAMSIN) {
               l_ = directionalLights[0].direction; c_ = directionalLights[0].color;
               #endif
               float a_ = dot(vThread, normalize(out_ + l_)), glint_ = pow(max(1. - a_ * a_, 0.), 24.), through_ = pow(max(-dot(out_, l_), 0.), 4.);
-              outgoingLight = vec3(.012, .0112, .011) + c_ * (.004 + .03 * glint_ + .02 * through_); diffuseColor.a = vThin.y * .85 * smoothstep(1., .3, abs(vThin.x)); if (diffuseColor.a < .01) discard; }
+              ${dark ? 'outgoingLight = vec3(.012, .0112, .011) + c_ * (.004 + .03 * glint_ + .02 * through_)' : 'outgoingLight = vec3(.1, .086, .062) * (.35 + .5 * uSheen) + c_ * vec3(1., .88, .66) * (.022 + .07 * glint_ + .08 * through_)'}; diffuseColor.a = vThin.y * .85 * smoothstep(1., .3, abs(vThin.x)); if (diffuseColor.a < .01) discard; }
             #include <opaque_fragment>`);
       });
     }
